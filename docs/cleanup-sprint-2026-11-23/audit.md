@@ -1306,6 +1306,8 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** removed; `pnpm install --frozen-lockfile` and build pass.
 - **Depends on:** none
 - **Verification:** `grep -rn "qrcode" apps/backend --include=*.ts` → 0; CLAUDE.md/README package-script rows checked.
+- **Done 2026-11-29:** `qrcode` and `@types/qrcode` out of `apps/backend/package.json` and the lockfile (the frontend's
+  `qrcode.react` stays); the grep → 0, `pnpm install --frozen-lockfile` and the build pass.
 
 ## [DEAD-02] Delete APP_CONFIG.tenantRoutePattern and OtpService.pruneExpired
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Dead-code
@@ -1313,6 +1315,8 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend "no readers"), but the row also lists `APP_CONFIG.throttle.submission`, which **is** read (`citizen-requests.controller.ts:45-46`) — keep it and fix the row.
 - **Depends on:** none
 - **Acceptance criteria / Verification:** greps → 0 readers before deleting; row corrected.
+- **Done 2026-11-29:** both deleted, and `OtpRepository.deleteExpired` with them (its only caller was `pruneExpired`;
+  `OtpCleanupJob` deletes through its own scope). `APP_CONFIG.throttle.submission` stays; the code-quality row is gone.
 
 ## [DEAD-03] Delete the test:e2e script and the @shared path alias
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Dead-code
@@ -1320,6 +1324,8 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend).
 - **Depends on:** none
 - **Acceptance criteria / Verification:** removed; `grep -rn "@shared/" apps/backend/src` → 0; docs table row for `package.json`.
+- **Done 2026-11-29:** both removed (the grep was 0 already; `baseUrl` stays, the scripts' `tsconfig-paths` reads it), and
+  apps/backend/CLAUDE.md's "`test:e2e` is broken" with them.
 
 ## [DEAD-04] Delete dummyfile.txt and the root copy of bazoreyye.kmz
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Dead-code
@@ -1327,6 +1333,8 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ CI).
 - **Depends on:** none
 - **Acceptance criteria / Verification:** `git ls-files dummyfile.txt bazoreyye.kmz` → empty; `pnpm db:seed:census` still works locally.
+- **Done 2026-11-29:** both deleted; `git ls-files` → empty. The seed and `import-parcels.ts` name `data/bazoreyye.kmz` (run
+  from `apps/backend`), so the root copy was read by nothing; `db:seed:census` was not run (it reads no kmz).
 
 ## [DEAD-05] Turn on deleteOutDir for the backend build
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Dead-code
@@ -1334,6 +1342,8 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ CI).
 - **Depends on:** none
 - **Acceptance criteria / Verification:** `deleteOutDir: true`; deploy job's build unaffected (check the pm2 path).
+- **Done 2026-11-29:** `deleteOutDir: true`. The deploy builds on a fresh runner and copies `apps/backend/dist` whole, and pm2
+  starts `dist/presentation/main.js` from the release folder; no tsconfig is `incremental`, so no build-info file can skip the emit.
 
 ## [DEAD-06] Delete the frontend modules nothing imports
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** Dead-code
@@ -1428,6 +1438,26 @@ False positives checked and excluded: `src/types/express.d.ts` (ambient), `lib/s
 - **Acceptance criteria:** each symbol deleted or adopted; the 9 used only by specs (`isEmptyChange`, `isStructuralBillableType`, `arrearsCellsFromHeaders`, `isDocumentNumber`, `shareWeight`, `propertyNumberCheckSchema`, `levelSpanLimits`, …) are reviewed: production code that should call them, or test-only code that goes.
 - **Depends on:** none
 - **Verification:** shared build; both apps' typecheck and tests.
+- **Done 2026-11-29**, symbol by symbol (a TypeScript scan of every shared export against every file of the three packages and
+  `scripts`, the knip report for the backend):
+  - **Adopted where a file restated the shape** (CODE-3): `StaffLogin`, `ChangePassword`, `ChangeEmail`, `ConfirmPasswordReset`,
+    `ReferenceLogin`, `ReferenceOnlyLogin` on `AuthController`'s bodies; `ReviewPayment`, `ReverseTransaction` on `FeesController`'s;
+    `ApproveArrearsBatchInput` on `ArrearsController.approve`; `ApiErrorBody` as the body `DomainExceptionFilter` builds;
+    `PropertyNumberCheckResponse` in place of the `PropertyNumberCheck` interface the backend and the frontend each declared;
+    `shareWeight` in `ownerWeight` (`fees.service.ts`) and `parcelShareOf` (`parcel-dues.ts`), which computed it inline (its
+    parameter now takes the two figures only); `isStructuralBillableType` in `billableUnitsOf`, which spelled it out.
+  - **Deleted** (no reader, no copy): `AdminCreateCitizen`, `AdminUpdateCitizen`, `IdentifiedPropertyEntry`, `PersonalDetails`,
+    `PartialPersonalDetails`, `ContactDetails`, `PartialContactDetails`, `FieldFlagInput`, `unverifiedPaths`, `arrearsDecisionOf`,
+    `isOpenRequestStatus`, `FeeExemptionListStatus`, `FeeTargetType`, `paymentStatusSchema`, `FeeMatrix`, `NewsArticleTextInput`,
+    `newsLanguageQuerySchema`, `BulkTender`, `SUGGESTED_PROPERTY_TYPE`, `InspectorRegistrationLogItem`,
+    `TREASURY_DAY_STORED_STATUSES`, `DailyCountLineInput`, `unitCoversFloor`; backend `CreateBuildingRow`, `CreateUnitRow`,
+    `BaseRepository` (its comment kept on the DI symbols).
+  - **The spec-only ones:** `arrearsCellsFromHeaders` and `ARREARS_HEADER_TO_KEY` deleted (`parseArrearsCsv` matches headers
+    through `normalizeArabic`, which they did not); `propertyNumberCheckSchema` deleted (the route takes
+    `propertyNumberParamSchema` since SEC-06); `isDocumentNumber` deleted with its four cases (nothing recognises a typed number);
+    `isEmptyChange` deleted, its spec asserting the two lists. `levelSpanLimits` stays: the building editor computes the same
+    limits in `building-unit-forms.tsx` (DRY-26, Abed's, after GOD-21). `isStructuralBillableType` adopted, above.
+  - Swept: the inline bodies with no shared type to take are DRY-25.
 
 ## [DEAD-16] Drop `export` from the 493 symbols used only inside their own file
 - **Priority:** P3 · **Assignee:** Hashem (backend + shared, 319) and Abed (frontend, 174) — one PR per package · **Estimate:** M · **Category:** Dead-code
@@ -1436,6 +1466,13 @@ False positives checked and excluded: `src/types/express.d.ts` (ambient), `lib/s
 - **Acceptance criteria:** `export` removed where nothing imports it; anything that then becomes unused inside its file is deleted too.
 - **Depends on:** DEAD-18 (let the tool produce the authoritative list, then work from it)
 - **Verification:** typecheck; the tool's report shows zero unused exports for the package.
+- **Done 2026-11-29 (backend and shared-schemas; the frontend's 174 are Abed's PR):** backend, from knip's report: `export`
+  dropped from 68 symbols, of which 3 were then unused in their file too and deleted (DEAD-15). `QueuePage` keeps its `export`:
+  `QualityController`'s return type names it, and with `declaration: true` an unexported one fails the build (TS4053) though knip
+  calls it unused. `SUPABASE_AUTH_SERVICE` waits on DEAD-08. Knip's backend report: 32 exports and 37 types → 1 and 1. Shared, from
+  the scan (knip does not follow `export *`): 115 of the 137 used only in their own file lost `export`; the 20 a spec also imports
+  keep it, and so do `EffectiveOwnerBilling` (the backend's declaration emit names it) and the 25 `as const` lists and schemas
+  whose only reader is an exported `typeof` type (eslint's `no-unused-vars` refuses them unexported). Baseline: 72 entries gone.
 
 ## [DEAD-17] Retire the four client functions nobody calls, and decide on their routes
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Dead-code
@@ -1444,6 +1481,12 @@ False positives checked and excluded: `src/types/express.d.ts` (ambient), `lib/s
 - **Acceptance criteria:** per route: delete the route and its client function (route inventory updated), or wire the screen that should call it and say which in the PR.
 - **Depends on:** none
 - **Verification:** `route-inventory.spec.ts`; `grep -n "getFeeTitles\|getUnitVisits\|updateBuilding\b\|updateExpenseCategory" apps/frontend` → 0, or a caller.
+- **Done 2026-11-29, per route:** `GET fees/titles` deleted with `getFeeTitles` (`GET fees/filter-options` carries the same
+  `titles`; `listDistinctTitles` stays for it). `GET buildings/units/:unitId/visits` deleted with `getUnitVisits` and
+  `UnitVisitsService.visits` (the building read carries each unit's `visits`, which the panel draws; the integration spec reads the
+  rows). `PATCH buildings/:id` deleted with `updateBuilding` (the editor saves through `POST buildings/:id/matrix-save`, which calls
+  `BuildingsService.update`; docs/building-census-plan.md's route table follows). `PATCH treasury/expenses/categories/:id` **kept**
+  (the user's decision, 2026-11-29): an expense band cannot be renamed or switched off from any screen, so the screen is PAGE-17.
 
 ## [DEAD-18] Fail CI on unused files, exports and dependencies
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** Dead-code
@@ -1815,6 +1858,11 @@ Filled in by whoever executes a task (section 0, step 4). One row per finding; t
 | DRY-24 | ARCH-15 | `DocumentService.createViewUrl`, `ReportingService.exportCsv` (`actor: { id: string; role: string; email?: string }`) | The two inline actors ARCH-10 left, because they carry an email; `role` a string | No | docs/code-quality.md |
 | — | ARCH-15 | `AuditService.onExport` `after.filter` | Read a `filter` the export never sends (`exportCsv` takes none), since the first scaffold | Yes: removed from the payload and the row (the row's content is unchanged) | — |
 | — | ARCH-16 | `EmailSender.isConfigured`, `TenantService.resolve`, `raw-sql-is-schema-qualified.spec.ts`, `ci.yml` «Database target guard» | The same contradictions as the ticket's list (Supabase's mail fallback, the registry and pooler on Supabase), and a step comment naming one of the seven files it runs | Yes: rewritten | — |
+| DRY-25 | DEAD-15 | `auth.controller.ts` (`totpEnrolmentSchema`, `requestOtpSchema`, `verifyOtpSchema`), `fees.controller.ts` (`noticeActiveSchema`), `staff.controller.ts` (`createStaffUserSchema`, `updateStaffUserSchema`, `staffActiveSchema`) | Bodies typed inline beside their schema, which exports no `z.infer` type (CODE-3) | No: each needs a new shared type; the nine that had one were adopted | docs/code-quality.md |
+| DRY-26 | DEAD-15 | `apps/frontend/components/admin/building-unit-forms.tsx` (the span-limit function at `:545`) | The same limits as the shared `levelSpanLimits`, computed again in the editor | No: the file is in Abed's GOD-21 stack (#235–#238) | — (`levelSpanLimits` kept for it) |
+| PAGE-17 | DEAD-17 | `ExpensesController.updateCategory`, `updateExpenseCategory` | No screen renames, re-codes or switches off an expense band; «بنود الإيرادات» has its editor | No: the route stays (the user's decision, 2026-11-29), the screen is Abed's | docs/code-quality.md |
+| — | DEAD-17 | `lib/api-client.ts` `getFeeTitles` | Carried `getAllPayments`' doc comment (CODE-7) | Yes: the comment moved to `getAllPayments` | — |
+| — | DEAD-16 | `packages/shared-schemas/src/owner-share.ts` `shareWeight` | Typed to take the full `OwnerShare`, so the domain's `BillableOwnerShare` (`mode: string`) could not pass it | Yes: `Pick<OwnerShare, 'numerator' \| 'denominator'>` | — |
 
 ---
 

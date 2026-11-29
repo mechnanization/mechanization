@@ -1362,14 +1362,13 @@ Everything the census offers, wrapped by `lib/api-client.ts`:
 | Census ledger, filters composed | `GET /t/:slug/buildings` |
 | One building + its unit matrix + occupants | `GET /t/:slug/buildings/:id` |
 | Damage history + current level | `GET /t/:slug/buildings/:id/damage` |
-| Create / edit a building | `POST`, `PATCH /t/:slug/buildings/:id` |
+| Create / edit a building | `POST /t/:slug/buildings`; an edit is the editor's `POST /t/:slug/buildings/:id/matrix-save` (the `PATCH` with no client went in DEAD-17) |
 | Fill a matrix from a blueprint | `POST /t/:slug/buildings/:id/units/generate` |
 | Add / correct one unit | `POST /t/:slug/buildings/:id/units`, `PATCH /t/:slug/buildings/units/:unitId` |
 | Register an occupant (auto-closes cases) | `POST /t/:slug/buildings/occupancies` |
 | End a tenancy | `PATCH /t/:slug/buildings/occupancies/:id/end` |
 | Record damage | `POST /t/:slug/buildings/damage` |
 | Log a visit (moves the unit too) | `POST /t/:slug/buildings/visits` |
-| A unit's attempts | `GET /t/:slug/buildings/units/:unitId/visits` |
 | Map pins with rollups | `GET /t/:slug/dashboard/map/buildings` |
 | Cases by type / building / unit | `GET /t/:slug/cases?caseType=&buildingId=&unitId=` |
 
