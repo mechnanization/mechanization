@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, ExternalLink, KeyRound, Loader2, UserRound } from 'lucide-react';
@@ -30,10 +30,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { CitizenPicker, type PickedCitizen } from '@/components/admin/citizen-picker';
 import { useToast } from '@/components/ui/toast';
-import { formatDate } from '@/lib/dates';
+import { formatDate, formatDay } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import {
   AfterTenancyQuestion,
@@ -125,6 +125,9 @@ export function EndOwnershipDialog({
   const [buyer, setBuyer] = useState<Buyer | null>(null);
   const [after, setAfter] = useState<AfterTenancyAnswer>({});
   const [busy, setBusy] = useState(false);
+  // `busy` is React state, set asynchronously: a double-click can pass its stale read
+  // before a re-render commits (SUBMIT-03). The ref is checked and set first.
+  const runningRef = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<EndOwnershipResult | null>(null);
 
@@ -140,6 +143,7 @@ export function EndOwnershipDialog({
       setBuyer(null);
       setAfter({});
       setBusy(false);
+      runningRef.current = false;
       setFailure(null);
       setDone(null);
       return;
@@ -230,7 +234,8 @@ export function EndOwnershipDialog({
   };
 
   const run = async () => {
-    if (!reason || !ready || busy || !preview) return;
+    if (!reason || !ready || busy || !preview || runningRef.current) return;
+    runningRef.current = true;
     setBusy(true);
     setFailure(null);
     const answer = {
@@ -261,6 +266,7 @@ export function EndOwnershipDialog({
       if (result.reason === 'OWNERSHIP_TRANSFERRED' && !result.newOwnerRecorded) {
         setDone(result);
         setBusy(false);
+        runningRef.current = false;
         return;
       }
       onOpenChange(false);
@@ -277,6 +283,7 @@ export function EndOwnershipDialog({
               : 'تعذّر إنهاء الملكية.',
       );
       setBusy(false);
+      runningRef.current = false;
     }
   };
 
@@ -551,17 +558,15 @@ export function EndOwnershipDialog({
             {sale ? (
               <>
                 <Field label={en ? 'Date of sale or transfer' : 'تاريخ انتقال الملكية'} htmlFor={dateId}>
-                  <Input
-                    id={dateId}
-                    type="date"
-                    min={preview.startedAt?.slice(0, 10)}
+                  <DatePicker
+            id={dateId}
+            value={endedAt}
+            onChange={setEndedAt}
+            min={preview.startedAt?.slice(0, 10)}
                     max={today()}
-                    value={endedAt}
-                    onChange={(event) => setEndedAt(event.target.value)}
-                    dir="ltr"
-                    className="text-start"
-                    aria-describedby={`${dateId}-help`}
-                  />
+            locale={en ? 'en' : 'ar'}
+            aria-describedby={`${dateId}-help`}
+          />
                   <p id={`${dateId}-help`} className="mt-1 text-xs text-muted-foreground">
                     {en
                       ? 'From this date they are no longer charged owner fees for these units.'
@@ -639,8 +644,8 @@ export function EndOwnershipDialog({
                     <>
                       <li>
                         {en
-                          ? `${ownerName} stops being charged owner fees for ${endingUnits.length === 1 ? 'this unit' : endingUnits.length ? 'these units' : 'this property'} from ${formatDate(endedAt || today())}.`
-                          : `يتوقف تحصيل رسوم المالك من ${ownerName} عن ${endingUnits.length === 1 ? 'هذه الوحدة' : endingUnits.length ? 'هذه الوحدات' : 'هذا العقار'} من ${formatDate(endedAt || today())}.`}
+                          ? `${ownerName} stops being charged owner fees for ${endingUnits.length === 1 ? 'this unit' : endingUnits.length ? 'these units' : 'this property'} from ${formatDay(endedAt || today())}.`
+                          : `يتوقف تحصيل رسوم المالك من ${ownerName} عن ${endingUnits.length === 1 ? 'هذه الوحدة' : endingUnits.length ? 'هذه الوحدات' : 'هذا العقار'} من ${formatDay(endedAt || today())}.`}
                       </li>
                       <li>
                         {everyRow

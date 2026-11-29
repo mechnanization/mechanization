@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   Ban,
   Banknote,
   CalendarDays,
@@ -47,7 +46,7 @@ import { SharedBillPayerField } from '@/components/admin/fees/shared-bill-payer'
 import { receiptOfEntry } from '@/lib/bill-receipts';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useStaffQuery } from '@/lib/use-staff-query';
-import { formatDate } from '@/lib/dates';
+import { formatDate, formatDay } from '@/lib/dates';
 import { formatForeign, formatLbp, formatTypedAmount, parseAmount } from '@/lib/currency';
 import { heldKey, keyIsSpent, spendKey } from '@/lib/request-id';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
@@ -498,7 +497,7 @@ export default function SettleCashPage({
       <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <HeaderBackLink fallbackHref={citizenHref} label={en ? 'Back' : 'رجوع'} />
         <ErrorState
-          description={profile.error}
+          description={profile.error} offline={profile.offline}
           onRetry={() => void profile.refetch()}
           retryLabel={en ? 'Try again' : 'إعادة المحاولة'}
         />
@@ -827,14 +826,11 @@ export default function SettleCashPage({
                   </div>
                 ) : !finance ? (
                   settingsQuery.loading ? null : (
-                    <p role="alert" className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2.5 text-sm text-warning">
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                      <span>
-                        {en
-                          ? `No official ${foreignCurrency} rate is set, so this counter cannot take ${foreignCurrency}. Only the system administrator sets it, in Settings.`
-                          : 'لا يوجد سعر صرف معتمد، فلا يمكن قبض العملة الأجنبية هنا. يحدّده مدير النظام وحده من الإعدادات.'}
-                      </span>
-                    </p>
+                    <Alert variant="warning" live="alert">
+                      {en
+                        ? `No official ${foreignCurrency} rate is set, so this counter cannot take ${foreignCurrency}. Only the system administrator sets it, in Settings.`
+                        : 'لا يوجد سعر صرف معتمد، فلا يمكن قبض العملة الأجنبية هنا. يحدّده مدير النظام وحده من الإعدادات.'}
+                    </Alert>
                   )
                 ) : (
                   <Field
@@ -1079,7 +1075,7 @@ export default function SettleCashPage({
                   <SummaryRow label={en ? 'Paid on' : 'تاريخ الدفع'}>
                     <span className="inline-flex items-center gap-1.5">
                       <CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />
-                      {paidOn ? formatDate(paidOn) : '—'}
+                      {paidOn ? formatDay(paidOn) : '—'}
                     </span>
                   </SummaryRow>
                 </SummaryList>

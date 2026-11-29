@@ -1,5 +1,10 @@
 {
   "common": {
+    "closeMenu": "Close menu",
+    "menu": "Menu",
+    "openInWhatsapp": "Open in WhatsApp",
+    "parcelsMap": "Parcels map",
+    "republic": "Lebanese Republic",
     "sharedUnitBill": "Shared unit {building} / {unit} — people registered: {count}",
     "sharedBillReceipts": "Bill receipts",
     "appName": "Municipal Register",
@@ -52,6 +57,7 @@
     "directionOnly": "Direction only",
     "errorBody": "An unexpected error occurred. Try again, and if it keeps happening contact the municipality.",
     "errorReference": "Error reference",
+    "errorHome": "Back to the home page",
     "refreshFailed": "The page could not be refreshed — what is shown is the last read"
   },
   "nav": {
@@ -142,6 +148,34 @@
     "propertiesSummary": "Registered Properties & Units",
     "invoicesSummary": "Invoices & Demands",
     "askAtMunicipality": "Visit the municipality with your ID card and a clerk will look it up."
+  },
+  "zones": {
+    "deleted": {
+      "title": "Zone deleted",
+      "description": "{name} — its {count} parcels now have no zone."
+    }
+  },
+  "themeToggle": {
+    "group": "Interface theme",
+    "theme": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "cycle": "Theme: {mode}. Press to switch.",
+    "cycleTitle": "Theme: {mode} — press to switch",
+    "systemResolved": "System ({mode})"
+  },
+  "errorState": {
+    "title": "Could not load the data",
+    "offlineTitle": "No connection",
+    "retry": "Try again"
+  },
+  "pager": {
+    "pages": "Pages",
+    "previous": "Previous page",
+    "next": "Next page",
+    "position": "Page {current} of {total}",
+    "range": "{first}–{last} of {total}"
   },
   "table": {
     "search": "Search…",
@@ -752,6 +786,10 @@
     "DAMAGE_REQUEST_KEY_REUSED": "This operation’s identifier already recorded a different damage reading. Check the damage history before saving again: saving again records a new, separate reading."
   },
   "damage": {
+    "readFailed": {
+      "title": "The damage records could not be read",
+      "message": "The building's condition log did not load, so it may look undamaged when it is not. Try again before relying on this page."
+    },
     "level": "Damage level",
     "source": "Source",
     "habitable": {
@@ -2548,6 +2586,10 @@
     "saveNew": "Save as a new record"
   },
   "citizenForm": {
+    "prefillFailed": {
+      "case": "The case this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the case.",
+      "building": "The building this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the building."
+    },
     "noPhone": {
       "label": "Does not have a phone number (elderly / special cases)",
       "note": "The two numbers below are left empty, and the record counts as complete without them. Give a relative’s number under «Contact number» so the municipality can still reach this person.",
@@ -3827,6 +3869,7 @@
     "unlinkedTotal": "Their total"
   },
   "buildingEditor": {
+    "cadastreUnchecked": "The parcel number could not be checked against the cadastre. You can still continue and save — verify the deed records first.",
     "deduplicated": {
       "title": "This building was already saved",
       "description": "An earlier press reached the server but its answer was lost, so nothing was created twice. What was saved is what that press sent: check {code} on the matrix."
@@ -4104,6 +4147,8 @@
     }
   },
   "billReceipts": {
+    "recordNotFound": "The payment record could not be found.",
+    "openFailed": "The receipt could not be opened — you can issue it from the citizen's file.",
     "title": "Receipts on this bill",
     "open": "Bill receipts",
     "loading": "Loading the receipts…",
@@ -4349,6 +4394,7 @@
     }
   },
   "citizenImport": {
+    "steps": "Import steps",
     "possibleDuplicatesHeading": "Rows that resemble someone already on file",
     "possibleDuplicatesNote": "These will be imported and held at “{status}” with “{flag}”, for someone to check whether it is the same person.",
     "resembles": "Resembles: {names}",

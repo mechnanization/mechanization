@@ -1,7 +1,7 @@
 ---
 name: Mechanization
 description: Operate-mode municipal register, Arabic and RTL first, on warm neutrals with one blue accent and status colours that each mean one thing.
-# Last verified against the code: fix/pr104-review (uncommitted review fixes), 2026-10-10; components re-checked on fix/fees-page-ux (uncommitted), 2026-10-12; FileInput and the municipal request screens on the same branch (uncommitted), 2026-10-13. Source: apps/frontend/app/globals.css, apps/frontend/tailwind.config.ts.
+# Last verified against the code: `chore/cleanup-decided-dead-13-page-03-cache-02-page-05-06` (on `refactor/cleanup-god-22-citizen-form-phase-2b`, cleanup sprint DEAD-13, PAGE-03, CACHE-02, PAGE-05, PAGE-06, the decisions U-15, U-21, U-3, U-22 and U-23 of 2026-11-24): the accent picker deleted, 2026-11-24; fix/pr104-review (uncommitted review fixes), 2026-10-10; components re-checked on fix/fees-page-ux (uncommitted), 2026-10-12; FileInput and the municipal request screens on the same branch (uncommitted), 2026-10-13. Source: apps/frontend/app/globals.css, apps/frontend/tailwind.config.ts.
 colors:
   background: "hsl(40 20% 98%)"
   foreground: "hsl(0 0% 4%)"
@@ -25,6 +25,16 @@ colors:
   success-foreground: "hsl(0 0% 100%)"
   info: "hsl(199 89% 36%)"
   info-foreground: "hsl(0 0% 100%)"
+  identity-1: "hsl(199 80% 30%)"
+  identity-2: "hsl(262 80% 53%)"
+  identity-3: "hsl(38 80% 27%)"
+  identity-4: "hsl(152 80% 23%)"
+  identity-5: "hsl(345 80% 39%)"
+  identity-6: "hsl(187 80% 25%)"
+  identity-7: "hsl(292 80% 38%)"
+  identity-8: "hsl(22 80% 33%)"
+  identity-9: "hsl(172 80% 23%)"
+  identity-10: "hsl(239 80% 58%)"
   border: "hsl(45 12% 87%)"
   input: "hsl(45 12% 84%)"
   ring: "hsl(213 72% 45%)"
@@ -59,6 +69,16 @@ colors:
   success-foreground-dark: "hsl(60 2% 5%)"
   info-dark: "hsl(199 89% 55%)"
   info-foreground-dark: "hsl(60 2% 5%)"
+  identity-1-dark: "hsl(199 85% 53%)"
+  identity-2-dark: "hsl(262 85% 77%)"
+  identity-3-dark: "hsl(38 85% 47%)"
+  identity-4-dark: "hsl(152 85% 40%)"
+  identity-5-dark: "hsl(345 85% 73%)"
+  identity-6-dark: "hsl(187 85% 42%)"
+  identity-7-dark: "hsl(292 85% 71%)"
+  identity-8-dark: "hsl(22 85% 62%)"
+  identity-9-dark: "hsl(172 85% 40%)"
+  identity-10-dark: "hsl(239 85% 79%)"
   border-dark: "hsl(60 2% 18%)"
   input-dark: "hsl(60 2% 22%)"
   ring-dark: "hsl(213 76% 56%)"
@@ -211,8 +231,8 @@ finished hex values and are not mapped in Tailwind.
   `var(--brand-primary, …)`. `TenantLayout` writes `--brand-primary` from the tenant
   config's `branding.primaryColor` after `safeHslTriple` checks its syntax. It is one
   triple for both themes, and nothing checks its contrast (UI §17).
-- The accent picker is dead code: `ACCENTS` in `lib/accents.ts` has one entry and
-  globals.css has no `[data-accent]` blocks.
+- The accent picker is gone (DEAD-13, decision U-15, 2026-11-24): the colour is the
+  municipality's brand colour or the default blue, and nothing else sets it.
 
 ### Neutral
 - **Page, card, popover** (`background`, `card`, `popover`): three layers, each a hair
@@ -233,6 +253,12 @@ Meanings are binding in COL-2; summary:
 - **Destructive** (`destructive`): overdue, refused, delete. Mostly a text colour.
 - Each has a `-foreground` for a solid fill: white in light mode, near-black in dark mode.
   COL-2 allows no solid `warning` fill; the solid uses that exist are debt (UI §17.2).
+
+### Identity
+- **Identity 1–10** (`identity-1` … `identity-10`): ten colours for telling neighbours apart, which is all they mean — the unit
+  grid gives each confirmed unit one, and the inspector's tiles take two. Always `text-identity-N` on `bg-identity-N/10` or
+  `/15`, and `ring-identity-N` at full strength. Measured for text on every surface and its own 0, 5, 10 and 15% tints in both
+  themes (4.55 to 4.88:1), so they are as vivid as the page lets them be; `lib/identity-colours.test.ts` recomputes it.
 
 ### Illustration
 - **Concrete** and **Shade** (`illustration-concrete`, `illustration-shade`): decorative

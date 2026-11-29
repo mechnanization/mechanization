@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import type { ColumnDef } from '@tanstack/react-table';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ban, Check, Copy, KeyRound, Loader2, Lock, RotateCcw, Search, ShieldCheck, UserPlus, UsersRound } from 'lucide-react';
-import { EmptyState } from '@/components/ui/states';
+import { EmptyState, ErrorState } from '@/components/ui/states';
 import {
   ApiRequestError,
   createStaff,
@@ -11,6 +13,7 @@ import {
   setStaffActive,
 } from '@/lib/api-client';
 import type { StaffSummary } from '@/lib/api-client';
+import { useTableLabels } from '@/lib/use-table-labels';
 import {
   ROLE_BACKEND_VALUE,
   ROLE_KEYS,
@@ -18,9 +21,10 @@ import {
   type RoleKey,
   type SettingsCopy,
 } from '@/lib/settings-i18n';
-import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { CellTag } from '@/components/ui/cell-tag';
+import { DataTable } from '@/components/ui/data-table';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -40,16 +44,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
-import { ScrollableTable, SettingsCard, SettingsField } from './settings-ui';
+import { SettingsCard, SettingsField } from './settings-ui';
 import { cn } from '@/lib/utils';
 
 const MIN_PASSWORD = 8;
@@ -101,25 +97,33 @@ export function UsersSection({
   token: string;
   copy: SettingsCopy;
 }) {
+  const tCommon = useTranslations('common');
   const toast = useToast();
 
   const [rows, setRows] = useState<StaffSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** The read never reached the server: a connection problem, said as one (ERR-06). */
+  const [offline, setOffline] = useState(false);
   const [search, setSearch] = useState('');
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [draft, setDraft] = useState<NewAccount>(EMPTY_ACCOUNT);
   const [creating, setCreating] = useState(false);
+  // SUBMIT-04: `creating` is React state, set asynchronously, so a double-click can pass
+  // its stale read. The ref is checked and set first, and released when the write settles.
+  const creatingRef = useRef(false);
 
   const load = useCallback(async () => {
     try {
       const { items } = await getStaff(tenant, token);
       setRows(items);
       setError(null);
+      setOffline(false);
     } catch (caught) {
       logApiError(caught);
+      setOffline(caught instanceof ApiRequestError && caught.status === 0);
       setError(caught instanceof ApiRequestError ? caught.message : copy.users.loadError);
     } finally {
       setLoading(false);
@@ -185,6 +189,8 @@ export function UsersSection({
       return;
     }
 
+    if (creatingRef.current) return;
+    creatingRef.current = true;
     setCreating(true);
     try {
       const result = await createStaff(tenant, token, {
@@ -215,11 +221,73 @@ export function UsersSection({
       );
     } finally {
       setCreating(false);
+      creatingRef.current = false;
     }
   }, [tenant, token, draft, load, toast, copy.users]);
 
   /** Roles a new account can actually be given — see the note on this file. */
   const assignableRoles = ROLE_KEYS.filter((key) => ROLE_BACKEND_VALUE[key] !== null);
+
+  const tableLabels = useTableLabels();
+
+  const columns = useMemo<ColumnDef<StaffSummary>[]>(
+    () => [
+      {
+        id: 'name',
+        header: copy.users.colName,
+        meta: { mobile: 'primary', cellClassName: 'font-medium' },
+        cell: ({ row }) => row.original.fullName,
+      },
+      {
+        /* An address is Latin inside an RTL table; without `dir` the @ and the dots reorder around the domain. */
+        id: 'email',
+        header: copy.users.colEmail,
+        cell: ({ row }) => <bdi dir="ltr">{row.original.email}</bdi>,
+      },
+      {
+        id: 'role',
+        header: copy.users.colRole,
+        /* Falls back to the raw enum rather than blank: an unrecognised role is something to notice, not hide. */
+        cell: ({ row }) => {
+          const key = roleKeyFor(row.original.role);
+          return key ? copy.users.roleNames[key] : row.original.role;
+        },
+      },
+      {
+        id: 'status',
+        header: copy.users.colStatus,
+        cell: ({ row }) => (
+          <CellTag tone={row.original.isActive ? 'success' : 'muted'}>
+            {row.original.isActive ? copy.users.statusActive : copy.users.statusSuspended}
+          </CellTag>
+        ),
+      },
+      {
+        id: 'actions',
+        header: copy.users.colActions,
+        enableSorting: false,
+        meta: { align: 'end', mobile: 'actions' },
+        cell: ({ row }) => (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={pendingId === row.original.id}
+            onClick={() => void toggleActive(row.original)}
+          >
+            {pendingId === row.original.id ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : row.original.isActive ? (
+              <Ban className="size-4" aria-hidden />
+            ) : (
+              <RotateCcw className="size-4" aria-hidden />
+            )}
+            {row.original.isActive ? copy.users.suspend : copy.users.reactivate}
+          </Button>
+        ),
+      },
+    ],
+    [copy, pendingId, toggleActive],
+  );
 
   return (
     <div className="space-y-6">
@@ -290,9 +358,7 @@ export function UsersSection({
         </div>
 
         {error ? (
-          <Alert variant="destructive" live="alert">
-            {error}
-          </Alert>
+          <ErrorState compact description={error} offline={offline} onRetry={() => void load()} />
         ) : loading ? (
           <div className="space-y-2">
             {[0, 1, 2, 3].map((index) => (
@@ -305,61 +371,17 @@ export function UsersSection({
              here says in the same shape. */
           <EmptyState compact icon={UsersRound} title={search ? copy.users.emptySearch : copy.users.empty} />
         ) : (
-          <ScrollableTable minWidth="44rem">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{copy.users.colName}</TableHead>
-                  <TableHead>{copy.users.colEmail}</TableHead>
-                  <TableHead>{copy.users.colRole}</TableHead>
-                  <TableHead>{copy.users.colStatus}</TableHead>
-                  <TableHead className="text-end">{copy.users.colActions}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((row) => {
-                  const key = roleKeyFor(row.role);
-                  return (
-                    <TableRow key={row.id}>
-                      <TableCell className="font-medium">{row.fullName}</TableCell>
-                      {/* An address is Latin inside an RTL table; without `dir`
-                          the @ and the dots reorder around the domain. */}
-                      <TableCell>
-                        <bdi dir="ltr">{row.email}</bdi>
-                      </TableCell>
-                      <TableCell>
-                        {/* Falls back to the raw enum rather than blank: an
-                            unrecognised role is something to notice, not hide. */}
-                        {key ? copy.users.roleNames[key] : row.role}
-                      </TableCell>
-                      <TableCell>
-                        <CellTag tone={row.isActive ? 'success' : 'muted'}>
-                          {row.isActive ? copy.users.statusActive : copy.users.statusSuspended}
-                        </CellTag>
-                      </TableCell>
-                      <TableCell className="text-end">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={pendingId === row.id}
-                          onClick={() => void toggleActive(row)}
-                        >
-                          {pendingId === row.id ? (
-                            <Loader2 className="size-4 animate-spin" aria-hidden />
-                          ) : row.isActive ? (
-                            <Ban className="size-4" aria-hidden />
-                          ) : (
-                            <RotateCcw className="size-4" aria-hidden />
-                          )}
-                          {row.isActive ? copy.users.suspend : copy.users.reactivate}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </ScrollableTable>
+          /* The card is the frame (BAN-4); below `sm` each account is a card of its own. */
+          <DataTable
+            className="rounded-none border-0 shadow-none"
+            columns={columns}
+            data={filtered}
+            labels={tableLabels}
+            getRowId={(row) => row.id}
+            searchable={false}
+            sortable={false}
+            paginated={false}
+          />
         )}
       </SettingsCard>
 
@@ -476,7 +498,7 @@ export function UsersSection({
           }
         }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent closeLabel={tCommon('close')} className="max-w-md">
           <DialogHeader>
             <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-xl bg-warning/10 text-warning ring-1 ring-warning/20">
               <KeyRound className="size-6" />
@@ -528,9 +550,9 @@ export function UsersSection({
               </div>
             </div>
 
-            <div className="rounded-lg bg-warning/5 p-3 border border-warning/20 text-xs text-warning leading-relaxed">
-              ⚠️ <strong>تنبيه:</strong> هذا المفتاح يُعرض <strong>لمرة واحدة فقط</strong> الآن ولن يمكن استرجاعه لاحقاً من الموقع. في حال فقدانه يمكن إعادة تعيينه عبر موجه الأوامر (CLI).
-            </div>
+            <Alert variant="warning">
+              <strong>تنبيه:</strong> هذا المفتاح يُعرض <strong>لمرة واحدة فقط</strong> الآن ولن يمكن استرجاعه لاحقاً من الموقع. في حال فقدانه يمكن إعادة تعيينه عبر موجه الأوامر (CLI).
+            </Alert>
           </div>
 
           <DialogFooter>

@@ -22,7 +22,7 @@ import {
   type DuplexMergePreview,
   type DuplexMergeResult,
 } from '@/lib/api-client';
-import { useStaffRole } from '@/components/admin/unit-correction-delete-dialog';
+import { useStaffRole } from '@/lib/use-staff-session';
 
 /*
   «دمج مع الوحدة العلوية كدوبلكس» (decision D28) — two flats recorded as two
@@ -70,6 +70,7 @@ function DuplexMergeDialog({
   onMerged: (result: DuplexMergeResult) => void;
 }) {
   const t = useTranslations('unitLevels.merge');
+  const tCommon = useTranslations('common');
   const blockerText = useBlockerText();
   const toast = useToast();
   const [preview, setPreview] = React.useState<DuplexMergePreview | null>(null);
@@ -78,6 +79,9 @@ function DuplexMergeDialog({
   const [reason, setReason] = React.useState('');
   const [code, setCode] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
+  // `submitting` is React state, set asynchronously: a double-click can pass its stale read
+  // before a re-render commits (SUBMIT-03). The ref is checked and set first.
+  const submittingRef = React.useRef(false);
   const [error, setError] = React.useState<string | null>(null);
 
   const load = React.useCallback(
@@ -121,7 +125,8 @@ function DuplexMergeDialog({
   const name = preview ? (unitLevelsLabel(preview.levelsAfter, locale) ?? '') : '';
 
   const submit = async () => {
-    if (!preview || !canSubmit) return;
+    if (!preview || !canSubmit || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -149,12 +154,13 @@ function DuplexMergeDialog({
       if (unitCorrectionRefusal(caught) === 'PREVIEW_STALE') void load();
     } finally {
       setSubmitting(false);
+      submittingRef.current = false;
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent closeLabel={tCommon('close')} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {preview ? t('title', { lower: preview.lower.unitCode, upper: preview.upper.unitCode }) : t('button')}

@@ -1,7 +1,6 @@
 'use client';
 
 import { use, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { FileWarning, RefreshCw } from 'lucide-react';
 import {
   ApiRequestError,
@@ -11,9 +10,10 @@ import {
   reviewBillBasis,
   type CorrectionAffectedBill,
 } from '@/lib/api-client';
-import { loadSession } from '@/lib/session';
+import { useStaffSession } from '@/lib/use-staff-session';
 import { FEE_ADMIN_ROLES, hasRole } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { usePagerLabels } from '@/lib/use-pager-labels';
 import { param, useUrlState } from '@/lib/use-url-state';
 import { formatLbp } from '@/lib/currency';
 import { BillReviewDialog, CorrectionBillCard } from '@/components/admin/correction-bills';
@@ -56,32 +56,24 @@ export default function CorrectionBillsPage({
 }) {
   const { tenant, locale, adminPath } = use(params);
   const en = locale === 'en';
-  const router = useRouter();
   const base = `/${tenant}/${locale}/${adminPath}`;
   const toast = useToast();
 
-  const [token, setToken] = useState<string | null>(null);
-  const [role, setRole] = useState<string | undefined>();
+  const { token, user: staffUser } = useStaffSession(tenant, base);
+  const role = staffUser?.role || undefined;
   const [{ status: show, page }, setUrlState] = useUrlState(CORRECTIONS_URL_STATE);
   const [reviewing, setReviewing] = useState<CorrectionAffectedBill | null>(null);
   const [saving, setSaving] = useState(false);
+  // `saving` is React state, set asynchronously: a double-click can record the decision twice (SUBMIT-06).
+  const savingRef = useRef(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   /** The top of the list, brought back into view when the page changes. */
   const listTop = useRef<HTMLUListElement>(null);
 
-  useEffect(() => {
-    const session = loadSession(tenant);
-    if (!session || session.user.kind !== 'STAFF') {
-      router.replace(`${base}/login`);
-      return;
-    }
-    setToken(session.accessToken);
-    setRole(session.user.role);
-  }, [tenant, base, router]);
-
   // AUDITOR reads the list; recording a decision is the accountant's.
   const canReview = hasRole(FEE_ADMIN_ROLES, role);
 
+  const pagerLabels = usePagerLabels();
   const listQuery = useStaffQuery({
     queryKey: ['correction-affected-bills', tenant, show, page],
     queryFn: (accessToken, signal) =>
@@ -110,7 +102,8 @@ export default function CorrectionBillsPage({
   }, [data, page, pages, setUrlState]);
 
   const saveReview = async (note: string) => {
-    if (!reviewing || !token) return;
+    if (!reviewing || !token || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setReviewError(null);
     try {
@@ -134,6 +127,7 @@ export default function CorrectionBillsPage({
       setReviewError(en ? 'Could not save the decision.' : 'تعذّر حفظ القرار.');
     } finally {
       setSaving(false);
+      savingRef.current = false;
     }
   };
 
@@ -144,7 +138,7 @@ export default function CorrectionBillsPage({
         title={en ? 'Bills affected by corrections' : 'فواتير تأثّرت بتصحيحات'}
         actions={
           <Button variant="outline" size="sm" onClick={() => listQuery.refetch()} disabled={listQuery.fetching}>
-            <RefreshCw className={cn('size-4 rtl:ml-1.5 ltr:mr-1.5', listQuery.fetching && 'animate-spin')} aria-hidden />
+            <RefreshCw className={cn('size-4', listQuery.fetching && 'animate-spin')} aria-hidden />
             {en ? 'Refresh' : 'تحديث'}
           </Button>
         }
@@ -186,7 +180,7 @@ export default function CorrectionBillsPage({
       {listQuery.loading ? (
         <LoadingState label={en ? 'Comparing open bills with the register…' : 'تُقارَن الفواتير المفتوحة بالسجل…'} />
       ) : listQuery.error ? (
-        <ErrorState description={listQuery.error} onRetry={() => listQuery.refetch()} />
+        <ErrorState description={listQuery.error} offline={listQuery.offline} onRetry={() => listQuery.refetch()} />
       ) : !data || data.items.length === 0 ? (
         <EmptyState
           icon={FileWarning}
@@ -229,7 +223,8 @@ export default function CorrectionBillsPage({
             // A step off the live URL, not the render's value, which can trail a
             // quick second click by one write.
             onPageChange={(target) => setUrlState((current) => ({ page: current.page + (target - page) }))}
-            locale={locale}
+            labels={pagerLabels}
+            disabled={listQuery.fetching}
             scrollTarget={listTop}
           />
         </>

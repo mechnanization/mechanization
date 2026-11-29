@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { SetOwnerBillingInput, SetUnitFeeExemptionInput } from '@mechanization/shared-schemas';
 import {
-  AlertTriangle,
   ArrowLeftToLine,
   ArrowRightToLine,
   Building2,
@@ -65,7 +64,8 @@ import {
   type UnitOccupant,
   type UnitWithOccupants,
 } from '@/lib/api-client';
-import { clearSession, loadSession } from '@/lib/session';
+import { clearSession } from '@/lib/session';
+import { useStaffSession } from '@/lib/use-staff-session';
 import { Alert } from '@/components/ui/alert';
 import { BackLink } from '@/components/ui/back-link';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -90,27 +90,27 @@ import { UnitCorrectionDeleteButton } from '@/components/admin/unit-correction-d
 import { DuplexMergeButton } from '@/components/admin/duplex-merge-dialog';
 import { AUDIT_ENTITY } from '@/lib/audit-labels';
 import {
-  type EndOccupancyAnswer,
   activeVacancy,
-  AddPersonForm,
   CaseForm,
   cellBadge,
-  ConfirmVacancyForm,
   effectiveUnitStatus,
   floorLabel,
   layoutBuilding,
   logVisitWithFollowUp,
   occupancyMessage,
-  OccupantList,
   ownerLinkMessage,
-  SeasonalHomePanel,
   spanLimitsAcross,
   UnitStateLegend,
   unitOwners,
   vacancyBlocker,
-  VacancyPanel,
   VisitForm,
 } from './building-unit-forms';
+import { type EndOccupancyAnswer } from './units/occupants/end-occupancy-dialog';
+import { AddPersonForm } from './units/occupants/add-person-form';
+import { OccupantList } from './units/occupants/occupant-list';
+import { ConfirmVacancyForm } from './units/vacancy/confirm-vacancy-form';
+import { SeasonalHomePanel } from './units/vacancy/seasonal-home-panel';
+import { VacancyPanel } from './units/vacancy/vacancy-panel';
 import { HouseGrowthPrompt, UnitContinuationTile, UnitLevelsPanel, upperFlatOf } from './unit-levels';
 import { OwnerBillingPanel } from './owner-billing-panel';
 import { UnitAreaPanel } from './unit-area-panel';
@@ -119,6 +119,7 @@ import { showsOwnerBilling } from '@/lib/owner-billing';
 import { CENSUS_WRITE_ROLES, FEE_EXEMPTION_GRANT_ROLES, FEE_EXEMPTION_READ_ROLES, hasRole } from '@/lib/staff-roles';
 import { DamageForm } from './damage/damage-form';
 import { DamageHistory } from './damage/damage-history';
+import { DamageReadFailed } from './damage/damage-read-failed';
 import { ReinspectNotice } from './damage/reinspect-notice';
 import { damageInput, isUninhabitableNow } from '@/lib/damage-reading';
 
@@ -189,21 +190,10 @@ export function BuildingUnitMatrixView({
   const labels = getLabels(locale);
   const base = `/${tenant}/${locale}/${adminPath}`;
 
-  const [token, setToken] = useState<string | null>(null);
-  const [role, setRole] = useState<string | null>(null);
+  const { token, user: staffUser } = useStaffSession(tenant, base);
+  const role = staffUser?.role || null;
   /** The signed-in officer — lets the visit form recognise their own visit from earlier today. */
-  const [viewerId, setViewerId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const session = loadSession(tenant);
-    if (!session || session.user.kind !== 'STAFF') {
-      router.replace(`${base}/login`);
-      return;
-    }
-    setToken(session.accessToken);
-    setRole(session.user.role ?? null);
-    setViewerId(session.user.id);
-  }, [tenant, base, router]);
+  const viewerId = staffUser?.id ?? null;
 
   // An allow-list (`CENSUS_WRITE_ROLES`), never a list of who may not: a role added later starts read-only.
   const canWrite = hasRole(CENSUS_WRITE_ROLES, role);
@@ -215,6 +205,8 @@ export function BuildingUnitMatrixView({
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** The damage read failed: the building must not read as undamaged (ERR-02). */
+  const [damageFailed, setDamageFailed] = useState(false);
 
   const [localSelectedUnitId, setLocalSelectedUnitId] = useState<string | null>(null);
   const requestedUnitId = onSelectUnit ? (selectedUnitIdProp ?? null) : localSelectedUnitId;
@@ -235,10 +227,15 @@ export function BuildingUnitMatrixView({
     try {
       const [detail, condition] = await Promise.all([
         getBuilding(tenant, token, buildingId),
-        getBuildingDamage(tenant, token, buildingId).catch(() => null),
+        getBuildingDamage(tenant, token, buildingId).catch((caught) => {
+          logApiError(caught);
+          return 'FAILED' as const;
+        }),
       ]);
       setBuilding(detail);
-      setDamage(condition);
+      // A failed damage read is not an undamaged building (ERR-02): say so, beside the history.
+      setDamage(condition === 'FAILED' ? null : condition);
+      setDamageFailed(condition === 'FAILED');
     } catch (caught) {
       logApiError(caught);
       if (caught instanceof ApiRequestError && caught.status === 401) {
@@ -257,6 +254,17 @@ export function BuildingUnitMatrixView({
       setLoading(false);
     }
   }, [tenant, token, buildingId, en, router, base]);
+
+  /** Reads the damage history alone, so a retry does not reload the matrix under an open form. */
+  const retryDamage = useCallback(async () => {
+    if (!token) return;
+    try {
+      setDamage(await getBuildingDamage(tenant, token, buildingId));
+      setDamageFailed(false);
+    } catch (caught) {
+      logApiError(caught);
+    }
+  }, [tenant, token, buildingId]);
 
   useEffect(() => {
     void load();
@@ -1136,7 +1144,7 @@ export function BuildingUnitMatrixView({
                             <span
                               aria-hidden
                               className={cn(
-                                'pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 rounded-full px-1.5 text-[10px] font-bold tabular-nums shadow',
+                                'pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 rounded-full px-1.5 text-xs font-bold tabular-nums shadow',
                                 delta > 0 ? 'bg-primary text-primary-foreground' : 'bg-destructive text-destructive-foreground',
                               )}
                             >
@@ -1332,13 +1340,12 @@ export function BuildingUnitMatrixView({
               ) : null}
 
               {duplicateUnits && duplicateUnits.floor === addingFloor ? (
-                <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-2.5">
-                  <p className="flex items-start gap-1.5 text-xs font-medium leading-relaxed">
-                    <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
-                    {en
-                      ? 'This floor already has a unit of the same type. Is the one you are adding different?'
-                      : 'يوجد على هذا الطابق وحدة من النوع نفسه. هل الوحدة التي تضيفها مختلفة عنها؟'}
-                  </p>
+                <Alert
+                  variant="warning"
+                  title={en
+                    ? 'This floor already has a unit of the same type. Is the one you are adding different?'
+                    : 'يوجد على هذا الطابق وحدة من النوع نفسه. هل الوحدة التي تضيفها مختلفة عنها؟'}
+                >
                   <ul className="space-y-1">
                     {duplicateUnits.candidates.map((row) => (
                       <li
@@ -1383,7 +1390,7 @@ export function BuildingUnitMatrixView({
                       </li>
                     ))}
                   </ul>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
                     <Button
                       size="sm"
                       disabled={busy}
@@ -1407,7 +1414,7 @@ export function BuildingUnitMatrixView({
                       {en ? 'No, it is one of these' : 'لا، إنها إحداها'}
                     </Button>
                   </div>
-                </div>
+                </Alert>
               ) : null}
             </div>
           ) : null}
@@ -1865,6 +1872,7 @@ export function BuildingUnitMatrixView({
           ) : null}
 
           {/* The structure's own «غير صالحة للسكن», from a whole-building reading. */}
+          {damageFailed ? <DamageReadFailed onRetry={() => void retryDamage()} /> : null}
           <ReinspectNotice history={damage?.history ?? []} target={{ buildingId: building.id }} />
 
           {damage ? (

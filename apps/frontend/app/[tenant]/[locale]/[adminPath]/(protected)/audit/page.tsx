@@ -1,16 +1,18 @@
 'use client';
 
-import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { CalendarDays, History, ListTree, ShieldCheck, X } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
-import { getAuditFacets, getAuditLog, type AuditEntry, type Session } from '@/lib/api-client';
+import { getAuditFacets, getAuditLog, type AuditEntry } from '@/lib/api-client';
+import { FORMAT_LOCALE } from '@/lib/api-errors';
 import { auditEntityLabel } from '@/lib/audit-labels';
 import { AUDIT_FAMILIES, auditFamilyOf } from '@/lib/audit-describe';
 import { formatMonth } from '@/lib/dates';
-import { loadSession } from '@/lib/session';
+import { useStaffSession } from '@/lib/use-staff-session';
 import { AUDIT_READ_ROLES, hasRole } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { usePagerLabels } from '@/lib/use-pager-labels';
 import { param, useUrlState } from '@/lib/use-url-state';
 import { AuditDaily } from '@/components/admin/audit-daily';
 import { AuditEntryItem } from '@/components/admin/audit-entry';
@@ -80,22 +82,16 @@ export default function AuditTrailPage({
   const base = `/${tenant}/${locale}/${adminPath}`;
   const labels = getLabels(locale);
 
-  const [session, setSession] = useState<Session | null>(null);
+  const staff = useStaffSession(tenant, base);
+  // The trail is SUPER_ADMIN's and the auditor's: anyone else is sent to the dashboard and given no token.
+  const mayRead = staff.user === null ? null : staff.user.role === 'SUPER_ADMIN' || staff.user.role === 'AUDITOR';
+  const session = mayRead && staff.token && staff.user ? { accessToken: staff.token, user: staff.user } : null;
   const [filters, setFilters] = useUrlState(AUDIT_FILTERS);
   const { view, actor: actorId, family, entity: entityType, from, to, page } = filters;
 
   useEffect(() => {
-    const existing = loadSession(tenant);
-    if (!existing || existing.user.kind !== 'STAFF') {
-      router.replace(`${base}/login`);
-      return;
-    }
-    if (!hasRole(AUDIT_READ_ROLES, existing.user.role)) {
-      router.replace(`${base}/dashboard`);
-      return;
-    }
-    setSession(existing);
-  }, [tenant, base, router]);
+    if (mayRead === false) router.replace(`${base}/dashboard`);
+  }, [mayRead, base, router]);
 
   const facets = useStaffQuery({
     queryKey: ['audit-facets', tenant],
@@ -121,6 +117,7 @@ export default function AuditTrailPage({
     [facets.data],
   );
 
+  const pagerLabels = usePagerLabels();
   const query = useStaffQuery({
     queryKey: ['audit', tenant, actorId, family, entityType, from, to, page, familyActions?.join(',')],
     queryFn: (token, signal) =>
@@ -300,7 +297,7 @@ export default function AuditTrailPage({
           {query.data
             ? en
               ? `${total.toLocaleString('en')} ${total === 1 ? 'entry' : 'entries'}`
-              : `${total.toLocaleString('ar')} نشاط`
+              : `${total.toLocaleString(FORMAT_LOCALE.ar)} نشاط`
             : null}
         </span>
         {pages > 1 ? (
@@ -311,7 +308,7 @@ export default function AuditTrailPage({
       </div>
 
       {query.error ? (
-        <ErrorState description={query.error} onRetry={query.refetch} retryLabel={en ? 'Retry' : 'إعادة المحاولة'} />
+        <ErrorState description={query.error} offline={query.offline} onRetry={query.refetch} retryLabel={en ? 'Retry' : 'إعادة المحاولة'} />
       ) : query.loading && !query.data ? (
         <div className="space-y-3" aria-busy>
           {[0, 1, 2].map((index) => (
@@ -376,7 +373,8 @@ export default function AuditTrailPage({
         pageSize={PAGE_SIZE}
         total={total}
         onPageChange={(next) => setFilters({ page: next })}
-        locale={locale}
+        labels={pagerLabels}
+        disabled={query.fetching}
         scrollTarget={listTop}
       />
       </>

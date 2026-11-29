@@ -41,7 +41,8 @@ import type {
   PublicTenantConfig,
 } from '@/lib/api-client';
 import { getOpenReturn, type OpenReturn } from '@/lib/quality-api';
-import { clearSession, loadSession } from '@/lib/session';
+import { clearSession } from '@/lib/session';
+import { useStaffSession } from '@/lib/use-staff-session';
 import { formatRelative } from '@/lib/dates';
 import { namesAnotherRelative } from '@/lib/citizen-contact';
 import { CITIZEN_EDITOR_ROLES, LANDLORD_LINK_ANSWER_ROLES, hasRole } from '@/lib/staff-roles';
@@ -63,7 +64,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { LoadingState } from '@/components/ui/states';
+import { ErrorState, LoadingState } from '@/components/ui/states';
 import { flagsFromArray, unverifiedFromArray } from '@/components/ui/field';
 import { ShellLink } from './shell-nav';
 import { useLeaveTo } from '@/lib/nav-history';
@@ -91,6 +92,7 @@ import {
   citizenDisplayName,
   parseFloorLabel,
   POSSIBLE_DUPLICATE_FLAG_PATH,
+  PROPERTY_TYPE,
   qualityLabels,
   STRUCTURE_TYPE_MAP,
   type CitizenResidence,
@@ -881,16 +883,27 @@ export function CitizenEditor({
   const canQueue = !editing && !isQueuedEdit && offlineStorageAvailable();
   const willQueue = canQueue && !online;
 
-  const [token, setToken] = useState<string | null>(null);
+  const staff = useStaffSession(tenant, base);
+  // Read-only roles are bounced rather than shown a form every save would refuse, and get no token
+  // meanwhile. The server is the enforcement; this keeps it out of their way. Collectors stay out
+  // too, though the save routes admit them: «إلغاء الربط» on the owner-link controls checks only a
+  // token and a card id, not a role (docs/security.md Known gaps, SEC-13) — until it checks
+  // `canAnswerLandlord` itself, this gate (CITIZEN_EDITOR_ROLES) is where a collector is kept from
+  // reaching a button the server would refuse.
+  const mayEdit = staff.user === null ? null : hasRole(CITIZEN_EDITOR_ROLES, staff.user.role);
+  const token = mayEdit ? staff.token : null;
   /** «دمج ملفين» is SUPER_ADMIN's alone — mirrored here, enforced by the server. */
-  const [canMerge, setCanMerge] = useState(false);
+  const canMerge = mayEdit === true && staff.user?.role === 'SUPER_ADMIN';
   // «ربط» / «ليس هو» on the owner question asked after a save.
-  const [canAnswerLinks, setCanAnswerLinks] = useState(false);
+  const canAnswerLinks = mayEdit === true && hasRole(LANDLORD_LINK_ANSWER_ROLES, staff.user?.role);
   const [config, setConfig] = useState<PublicTenantConfig | null>(null);
   const [initial, setInitial] = useState<CitizenFormValues | null>(null);
   /** The citizen's own reference, and the filing's beside it — two different numbers. */
   const [reference, setReference] = useState<{ citizen: string | null; filing: string | null } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** The load never reached the server (ERR-06), and the bump that runs it again. */
+  const [loadOffline, setLoadOffline] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   /**
    * The file a queued record already reached (`QueuedSubmission.citizenId`):
    * the officer revised it after a send whose answer was lost, and the server
@@ -900,6 +913,7 @@ export function CitizenEditor({
    */
   const [deliveredAs, setDeliveredAs] = useState<string | null>(null);
   const tQueue = useTranslations('offlineQueue');
+  const tPrefill = useTranslations('citizenForm.prefillFailed');
   const [submitting, setSubmitting] = useState(false);
   /**
    * One save at a time, decided synchronously.
@@ -996,6 +1010,8 @@ export function CitizenEditor({
    * pre-filled is indistinguishable from one showing somebody else's record.
    */
   const [restoredAt, setRestoredAt] = useState<Date | null>(null);
+  /** The case or building this registration was opened from could not be read, so the form opened blank (ERR-02). */
+  const [unreadSources, setUnreadSources] = useState<Array<'case' | 'building'>>([]);
 
   /**
    * Whether this screen keeps a draft at all.
@@ -1010,26 +1026,8 @@ export function CitizenEditor({
   const keepsDraft = !editing && !isQueuedEdit;
 
   useEffect(() => {
-    const session = loadSession(tenant);
-    if (!session || session.user.kind !== 'STAFF') {
-      router.replace(`${base}/login`);
-      return;
-    }
-    // Read-only roles are bounced rather than shown a form every save would
-    // refuse. The server is the enforcement; this keeps it out of their way.
-    // Collectors stay out too, though the save routes admit them: «إلغاء
-    // الربط» on the owner-link controls checks only a token and a card id,
-    // not a role (docs/security.md Known gaps, SEC-13) — until it checks
-    // `canAnswerLandlord` itself, this gate (CITIZEN_EDITOR_ROLES) is where a
-    // collector is kept from reaching a button the server would refuse.
-    if (!hasRole(CITIZEN_EDITOR_ROLES, session.user.role)) {
-      router.replace(`${base}/citizens`);
-      return;
-    }
-    setToken(session.accessToken);
-    setCanMerge(session.user.role === 'SUPER_ADMIN');
-    setCanAnswerLinks(hasRole(LANDLORD_LINK_ANSWER_ROLES, session.user.role));
-  }, [tenant, base, router]);
+    if (mayEdit === false) router.replace(`${base}/citizens`);
+  }, [mayEdit, base, router]);
 
   useEffect(() => {
     if (!token) return;
@@ -1041,11 +1039,18 @@ export function CitizenEditor({
         // accepts, so the form cannot offer one that would be refused on save.
         // `getQueuedSubmission` touches only IndexedDB, not the network — it
         // runs alongside the other two rather than blocking on them.
+        const unread: Array<'case' | 'building'> = [];
         const [tenantConfig, form, queued, fromCase, censusBuilding] = await Promise.all([
           getTenantConfig(tenant),
           citizenId ? getCitizenForm(tenant, token, citizenId) : Promise.resolve(null),
           queueId ? getQueuedSubmission(tenant, queueId) : Promise.resolve(null),
-          fromCaseId ? getCase(tenant, token, fromCaseId).catch(() => null) : Promise.resolve(null),
+          fromCaseId
+            ? getCase(tenant, token, fromCaseId).catch((caught) => {
+                logApiError(caught);
+                unread.push('case');
+                return null;
+              })
+            : Promise.resolve(null),
           /*
             The structure behind `?buildingId=`, fetched so the first card can
             be seeded from it.
@@ -1057,12 +1062,17 @@ export function CitizenEditor({
             better than a page that will not open.
           */
           lockedCensusTarget
-            ? getBuilding(tenant, token, lockedCensusTarget.buildingId).catch(() => null)
+            ? getBuilding(tenant, token, lockedCensusTarget.buildingId).catch((caught) => {
+                logApiError(caught);
+                unread.push('building');
+                return null;
+              })
             : Promise.resolve(null),
         ]);
         if (cancelled) return;
 
         setConfig(tenantConfig);
+        setUnreadSources(unread);
 
         if (queueId) {
           if (!queued) {
@@ -1183,13 +1193,14 @@ export function CitizenEditor({
             slug: tenant,
             name: tenant,
             nameAr: tenant,
-            enabledPropertyTypes: ['BUILDING', 'HOUSE', 'LAND', 'TENT'],
+            enabledPropertyTypes: [...PROPERTY_TYPE],
             requiredDocuments: [],
             branding: {},
           });
           setInitial(emptyCitizen());
           return;
         }
+        setLoadOffline(caught instanceof ApiRequestError && caught.status === 0);
         setLoadError(
           caught instanceof ApiRequestError && caught.status === 404
             ? (locale === 'en' ? 'No citizen found with this ID.' : 'لا يوجد مواطن بهذا المعرّف.')
@@ -1215,6 +1226,7 @@ export function CitizenEditor({
   }, [
     tenant,
     token,
+    loadAttempt,
     citizenId,
     queueId,
     fromCaseId,
@@ -1937,9 +1949,15 @@ export function CitizenEditor({
   if (loadError) {
     return (
       <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        <Alert variant="destructive" live="alert">
-          {loadError}
-        </Alert>
+        <ErrorState
+          compact
+          description={loadError}
+          offline={loadOffline}
+          onRetry={() => {
+            setLoadError(null);
+            setLoadAttempt((n) => n + 1);
+          }}
+        />
         <ShellLink href={`${base}/citizens`} className={buttonVariants({ variant: 'outline' })}>
           {locale === 'en' ? 'Back to Citizens Registry' : 'رجوع إلى سجل المواطنين'}
         </ShellLink>
@@ -2037,6 +2055,14 @@ export function CitizenEditor({
         «إلغاء» because the two are different intentions: cancel leaves the
         screen, this stays on it and starts over.
       */}
+      {unreadSources.length > 0 ? (
+        <Alert variant="warning" live="status">
+          {unreadSources.map((source) => (
+            <p key={source}>{tPrefill(source)}</p>
+          ))}
+        </Alert>
+      ) : null}
+
       {restoredAt ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-primary/40 bg-primary/5 px-4 py-3">
           <p className="text-xs text-foreground/80">
