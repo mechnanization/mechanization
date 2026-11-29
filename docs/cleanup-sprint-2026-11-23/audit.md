@@ -916,6 +916,15 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `emit` and `@OnEvent` take constants; payload types shared; `grep -rnE "\.emit\(\s*'" apps/backend/src | grep -v spec` → 0.
 - **Depends on:** none
 - **Verification:** grep; backend tests.
+- **Done 2026-11-28:** `application/common/events.ts`: the 21 names in `EVENTS` (the two an aggregate records, `registration.submitted`
+  and `user.logged-in`, from `domain/entities/domain-events.ts`, typed on `AggregateRoot<K>`), one payload type each in
+  `EventPayloads` (`CitizenChange`, `BuildingChange` and `DamageRecorded` moved out of `audit.service.ts`, the listeners' inline
+  types replaced), `publish` / `publishAll` / `markedAudited` for the emitters and `@OnAppEvent`, which refuses to compile on a
+  listener whose parameter does not take its payload. 81 emits and 40 listeners converted; `events.spec.ts` fails on any `.emit(`
+  or `@OnEvent(` outside the module, a name with no listener and a name nothing emits. The typing found three emits whose id could be
+  undefined (`caseId` in `unit-status.ts`, `buildingId` in the ownership and tenancy end) — each read in the same transaction, so
+  narrowed with a guard — and the CSV export's audit row reading a `filter` no emitter has ever sent (removed: `exportCsv` takes
+  none). Logged DRY-24.
 
 ## [ARCH-16] Rewrite the backend comments that contradict the code
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Architecture
@@ -923,6 +932,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** each matches the code; rows removed.
 - **Depends on:** none
 - **Verification:** review.
+- **Done 2026-11-28:** every listed comment rewritten to the code, and the same contradiction where the sweep found it again: the
+  email port's `isConfigured` docblock, `TenantService`'s «registry hosted on Supabase», `raw-sql-is-schema-qualified.spec.ts`'s
+  pooler paragraph, and `ci.yml`'s «Database target guard», which runs every `scripts/db/*.test.mjs`, not only `targets.mjs`.
+  `User.requiresTotp` and `challengeTotp` now say that nothing enforces SUPER_ADMIN 2FA and point to the open decision
+  (security.md); «one-step window» had already been put right by the 2FA replay fix (N-1); `ci.yml`'s other comments by SEC-09.
+  The stray `declare` docblock sits on `declare` again. Both debt rows removed.
 
 ## [ARCH-17] Refresh the counts in the debt docs
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Architecture
@@ -961,6 +976,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `.nvmrc` (or `.node-version`) read by CI `setup-node`, engines and the Dockerfiles' `ARG`.
 - **Depends on:** none
 - **Verification:** CI green; `grep -rn "node-version: 2" .github` → 0.
+- **Done 2026-11-28:** `.nvmrc` = 24 (the user's choice: the version the production bundle was already built on). `ci.yml` (both
+  jobs), `migrate-database.yml` and `deploy-backend.yml` read it with `node-version-file`; `engines` is `>=24`; both Dockerfiles
+  take `ARG NODE_VERSION=24` and `FROM node:${NODE_VERSION}-alpine`. A file cannot feed `engines` or a Dockerfile, so
+  `pnpm check:parity` (`scripts/check-parity.mjs`, with its tests) holds them to `.nvmrc` and refuses a `node-version:` in any
+  workflow; CI runs it as «Config parity». `grep -rn "node-version: 2" .github` → 0. The box's Node and Vercel's stay outside the
+  repo, **Unverified** as 24 (gotchas.md).
 
 ## [ARCH-22] Give shared-schemas a test script and specs for its logic
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** Architecture
@@ -969,6 +990,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `pnpm --filter @mechanization/shared-schemas test` exists and runs in CI.
 - **Depends on:** none
 - **Verification:** CI.
+- **Done 2026-11-28:** vitest (the frontend's 5.0.1, no new package in the lockfile), `vitest.config.mts`, `test` script, the tests
+  out of `dist/` by `tsconfig.json`, «Test (shared-schemas)» in CI and first in the root `pnpm test`. Moved in from the backend:
+  `payout-policy`, `arrears.schema`, `treasury-money`, `treasury-dates`, `arrears-settlement-order` and the shared half of
+  `payment-settlement.plan.spec.ts` (`planBulkSettlement`, `bulkSettlementOrder`, `bulkSettlePaymentsSchema`; `propertiesOf` stays
+  in the backend). New: `cash-policy.test.ts` (the Beirut day and instant in winter and summer, `daysBetween`, the override, the
+  rate) and `money-amount.test.ts`. 8 files, 81 tests. The 19 other backend specs of shared code are ARCH-29.
 
 ## [ARCH-23] Stamp the service worker VERSION at build time
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** Architecture
@@ -985,6 +1012,14 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** a CI step fails on either drift.
 - **Depends on:** none
 - **Verification:** a deliberately drifted branch fails the step.
+- **Done 2026-11-28:** the overrides in `pnpm check:parity` (strict reading of the YAML block, every pin compared both ways).
+  The schema in `apps/backend/src/infrastructure/prisma/tenant-schema-drift.integration.spec.ts`, inside «Test (backend)», which
+  has the Postgres service: `migrateTenantSchema` builds a schema, then `prisma migrate diff --from-url … --to-schema-datamodel …
+  --script` (Prisma 5.22.0, read from its `--help`), split one change per line. Two differences are by design (the `id` defaults
+  SQL keeps, the `_tenant_migrations` ledger); the 19 others found today are `KNOWN_DRIFT` (ARCH-28), which may only shrink.
+  Verified: `multer` changed in one copy and `node-version: 22` put back in `ci.yml` each fail «Config parity»; a column added to
+  `model Zone` fails the spec, naming `ALTER TABLE "zones" ADD COLUMN …`. Registry drift is not checked (it uses Prisma's own
+  migrations).
 
 ---
 
@@ -1775,6 +1810,11 @@ Filled in by whoever executes a task (section 0, step 4). One row per finding; t
 | ERR-10 | ARCH-12 | `buildings/occupancy-writes.service.ts`, `buildings/unit-visits.service.ts`: the `since` of `UNIT_VACANCY_STANDING`, `UNIT_VACANCY_ALREADY_CONFIRMED`, `VACANCY_END_BEFORE_CONFIRMATION` | The day is `observedAt.toISOString().slice(0, 10)`, the UTC date, as the prose had it; unverified whether `observedAt` is a stored calendar day or an instant | No: kept as it was; read the column first | docs/code-quality.md |
 | — | ARCH-12 | `buildings.service.ts` `assertNoOccupantBesidesOwner`, `units.service.ts` the structural conversion | Arabic labels chosen in code (`empty`, `label`, `reasons`) for the sentence | Yes: ICU selects and plurals on `status`, `occupancies`, `cardLinks` | — |
 | — | SEC-07 | `HealthController.ready` | `GET health/ready` runs a query on the registry and nginx serves it to the internet like every path; it had no throttle decision of its own | Yes: `DEFAULT_THROTTLE` | — (fixed) |
+| ARCH-28 | ARCH-24 | tenant `schema.prisma` against the migrations: the four `payment_transactions` foreign keys, `citizen_payments_collectedById_idx`, `citizen_payments_paymentStatus_isSeen_idx`, `zones_parcelNumbers_idx`, the `updatedAt` defaults of five tables and the `searchText` defaults of two, `payment_transactions.createdAt` | The models disagree with what the migrations build (other `ON DELETE` / `ON UPDATE`, indexes and defaults the models lack, `timestamptz` against `timestamp(3)`) | No: a `schema.prisma` change belongs in a `chore/migration` PR; listed in `KNOWN_DRIFT` | docs/code-quality.md |
+| ARCH-29 | ARCH-22 | 19 backend specs of shared-schemas code only (`csv-cell`, `document-number`, `shared-schemas-optional-defaults`, `damage-habitability`, `date-caps`, `numbering`, `unit-layout`, `unit-status`, `blanket-reason`, `census-link`, `citizen-import`, `edit-null-fields`, `field-flags`, `landlord-phone`, `phone`, `news-article-schemas`, `news-schemas`, `inspector-earnings`, `sentry-redaction`) | Written in the backend while the package had no runner; a change to the package does not run them | No: six moved, these left to keep the PR to its task | docs/code-quality.md |
+| DRY-24 | ARCH-15 | `DocumentService.createViewUrl`, `ReportingService.exportCsv` (`actor: { id: string; role: string; email?: string }`) | The two inline actors ARCH-10 left, because they carry an email; `role` a string | No | docs/code-quality.md |
+| — | ARCH-15 | `AuditService.onExport` `after.filter` | Read a `filter` the export never sends (`exportCsv` takes none), since the first scaffold | Yes: removed from the payload and the row (the row's content is unchanged) | — |
+| — | ARCH-16 | `EmailSender.isConfigured`, `TenantService.resolve`, `raw-sql-is-schema-qualified.spec.ts`, `ci.yml` «Database target guard» | The same contradictions as the ticket's list (Supabase's mail fallback, the registry and pooler on Supabase), and a step comment naming one of the seven files it runs | Yes: rewritten | — |
 
 ---
 

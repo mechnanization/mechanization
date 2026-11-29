@@ -6,7 +6,8 @@ Last verified against the code: `develop@8742c5b`, 2026-10-03; the two tiered-fe
 2026-11-21; the `lint:unused` command and definition-of-done lines, `fix/cleanup-sec-10-dead-18-dry-01`,
 2026-11-24; the frontend-shell row's Sentry path (the scrubber moved to shared-schemas),
 `fix/cleanup-dry-02-06`, 2026-11-24; the release line in Git (CI before the migration),
-`fix/cleanup-sec-04-06-07-09-12`, 2026-11-28. Code wins: where a
+`fix/cleanup-sec-04-06-07-09-12`, 2026-11-28; the Commands table (the shared-schemas tests, `pnpm check:parity`, Node from `.nvmrc`),
+`refactor/cleanup-arch-15-16-21-22-24`, 2026-11-28. Code wins: where a
 doc and the code disagree, the code is the fact and the doc is the bug.
 
 A multi-tenant registration system for Lebanese municipalities: the citizen
@@ -83,14 +84,15 @@ Every command below is a `package.json` script. Run them from the repo root.
 
 | Purpose | Command |
 |---|---|
-| Install | `pnpm install --frozen-lockfile` |
+| Install (Node from `.nvmrc`, 24) | `pnpm install --frozen-lockfile` |
 | Build shared schemas (consumers read `dist/`) | `pnpm --filter @mechanization/shared-schemas build` |
 | Generate both Prisma clients | `pnpm db:generate` |
 | Local DB + Redis + both apps | `pnpm start` (Docker required) |
 | Both apps against the local DB | `pnpm dev` |
 | Lint, typecheck | `pnpm lint`, `pnpm typecheck` |
 | Unused files, exports and dependencies (knip, held to `scripts/knip-baseline.json`) | `pnpm lint:unused` |
-| Tests: backend (DB suites skip without `TEST_DATABASE_URL`), frontend, DB tooling | `pnpm --filter @mechanization/backend test`, `pnpm --filter @mechanization/frontend test`, `pnpm db:test` |
+| Tests: shared schemas, backend (DB suites skip without `TEST_DATABASE_URL`), frontend, DB tooling | `pnpm --filter @mechanization/shared-schemas test`, `pnpm --filter @mechanization/backend test`, `pnpm --filter @mechanization/frontend test`, `pnpm db:test` |
+| The two copies of the security overrides, and the Node major everywhere it is written, agree | `pnpm check:parity` |
 | Production build check without touching `.next` | `pnpm build:check` |
 | Env files and targets, no network | `pnpm db:check` |
 | Pending migrations (`local`, `staging`, `production`) | `pnpm db:status:<target>` |
@@ -199,7 +201,7 @@ Docs, tests, lockfiles and generated files never trigger it.
 | Frontend shell: middleware, Next config, i18n, session, API client, offline store, service worker, Sentry | `apps/frontend/middleware.ts`, `apps/frontend/next.config.mjs`, `apps/frontend/i18n/**`, `apps/frontend/lib/{api-client,session,use-staff-session,use-staff-query,sentry-options,offline-db,offline-sync}.ts`, `packages/shared-schemas/src/sentry-redaction.ts`, `apps/frontend/public/sw.js`, `apps/frontend/instrumentation*.ts`, `apps/frontend/sentry.*.config.ts` | [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [docs/security.md](docs/security.md) |
 | A backend script: seed, provision, staff, reissue, the tenant migrator loop | `apps/backend/src/scripts/**` | [docs/database.md](docs/database.md), [docs/database-environments.md](docs/database-environments.md), [README.md](README.md) |
 | Vercel project config | `apps/*/vercel.json` | [docs/deploy-vercel.md](docs/deploy-vercel.md) |
-| A package script, workspace or toolchain config | `package.json`, `apps/*/package.json`, `packages/*/package.json`, `pnpm-workspace.yaml`, `eslint.config.mjs`, `tsconfig.base.json`, `docker-compose.yml`, `**/Dockerfile`, `.dockerignore` | [CLAUDE.md](CLAUDE.md), [README.md](README.md), [apps/backend/CLAUDE.md](apps/backend/CLAUDE.md), [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [packages/shared-schemas/CLAUDE.md](packages/shared-schemas/CLAUDE.md) |
+| A package script, workspace or toolchain config | `package.json`, `apps/*/package.json`, `packages/*/package.json`, `pnpm-workspace.yaml`, `.nvmrc`, `eslint.config.mjs`, `tsconfig.base.json`, `docker-compose.yml`, `**/Dockerfile`, `.dockerignore` | [CLAUDE.md](CLAUDE.md), [README.md](README.md), [apps/backend/CLAUDE.md](apps/backend/CLAUDE.md), [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [packages/shared-schemas/CLAUDE.md](packages/shared-schemas/CLAUDE.md) |
 | A CI or deploy workflow | `.github/workflows/**` | [docs/database-environments.md](docs/database-environments.md), [CLAUDE.md](CLAUDE.md) |
 | The Stop hook or project settings | `.claude/hooks/**`, `.claude/settings.json` | [CLAUDE.md](CLAUDE.md) |
 | A security gap fixed or found | — | [docs/security.md](docs/security.md): remove or add its row in the gaps table |
