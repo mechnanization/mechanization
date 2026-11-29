@@ -584,6 +584,12 @@ have one unguarded handler.
 - **Acceptance criteria:** additive only; applied with `pnpm db:deploy:local`; integration suites on PG17.
 - **Depends on:** none
 - **Verification:** `pnpm db:status:local`; docs/database.md updated.
+- **Done 2026-11-29**: `0117_census_retry_keys`, PR #262 stacked on #227. `clientRequestId` on `cases`, `unit_visits` and
+  `damage_assessments`, a **plain** unique index (not partial: every `clientRequestId` since 0066 is one, NULLs are distinct,
+  and Prisma's `@unique` declares exactly it, so the drift spec reads nothing). **Not on `unit_occupancies`** (the user's
+  decision of 2026-11-29): recording an occupancy is an upsert on the open spell of (unit, citizen), so a retry already lands
+  on the first row, and a key overwritten by each correction would let a late retry undo a newer one. U-20 was answered from
+  the code the same day: a duplicate visit is counted, not paid.
 
 ## [SUBMIT-08] Accept and replay a retry key on case, visit, damage and occupancy creation
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** L · **Category:** Double-submit
@@ -591,6 +597,15 @@ have one unguarded handler.
 - **Acceptance criteria:** replay answers the first row with `replayed: true`; a key reused for another act → coded `CONFLICT`.
 - **Depends on:** SUBMIT-07 merged and released
 - **Verification:** integration specs per route.
+- **Done 2026-11-29** (backend; stacked on #262 and #263, so released after them): `clientRequestId` optional on
+  `createCaseSchema`, `logVisitSchema` and `createDamageAssessmentSchema`; `CasesService.create` (through
+  `CaseRepository.findByClientRequestId`), `UnitVisitsService.logVisit` and `DamageService.record` answer a retry with the
+  first row and `replayed: true` before anything is judged (so a retried visit is never asked the 12-hour repeat question,
+  and a retried «تعذّر الوصول» is never `CASE_ALREADY_OPEN_ON_UNIT`), refuse the key for another act
+  (`CASE_REQUEST_KEY_REUSED`, `VISIT_REQUEST_KEY_REUSED`, `DAMAGE_REQUEST_KEY_REUSED`, each naming the first row in
+  `details`), and answer two racing presses from the unique index. Nine cases in `buildings.integration.spec.ts`. Occupancy
+  takes no key (SUBMIT-07). **Optional, and the frontend does not send it yet**: the four forms are in Abed's open
+  api-client and building-editor splits, so wiring them is his follow-up ticket; the key becomes required once they send it.
 
 ---
 
@@ -1279,6 +1294,11 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** schema-qualified paged raw query (or a generated `isExchange` column + index — that one is a migration PR first).
 - **Depends on:** none
 - **Verification:** transfers suites; `raw-sql-is-schema-qualified.spec.ts`.
+- **Done 2026-11-29**: the raw query, no migration (the user's choice). `TransfersService.list` for `SAME_CURRENCY` /
+  `EXCHANGE` is `listBetweenWallets`: one schema-qualified page and one count over `treasury_transfers` joined to the source
+  wallet, under the same review, void and Beirut-day filters, ordered `occurredAt`, `createdAt`, `id` (the Prisma path took the
+  same `id` tie-break, `TRANSFER_LIST_ORDER`), then the page's rows through `TRANSFER_SELECT`. A new case pins that the pages
+  tile the total.
 
 ## [PERF-02] Drop the unused totals and days from GET treasury/movements
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Performance
@@ -1286,6 +1306,10 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend). Summed on every read; no screen shows them.
 - **Depends on:** none
 - **Acceptance criteria / Verification:** removed from the contract; movements specs.
+- **Done 2026-11-29**: `totals`, `days`, `TreasuryMovementTotal` and `TreasuryMovementDay` removed from the contract and the
+  frontend's re-export; the service reads the page, one `count(*)` and the lines in its snapshot, and its subselect carries
+  no amount. The movements suite now checks the filters through the lines and `total`, and pins the answer's keys
+  (`movements`, `total`). No screen on any branch read either field (checked 2026-11-29).
 
 ## [PERF-03] Measure the top list queries against a seeded database before adding indexes
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** M · **Category:** Performance
@@ -1294,6 +1318,21 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** EXPLAIN ANALYZE on the local seed (`pnpm db:seed`, `db:seed:census`) — never staging/prod data on a laptop (non-negotiable 4); a migration PR per index that earns it.
 - **Depends on:** none
 - **Verification:** a short note in docs/database.md with the plans.
+- **Done 2026-11-29**: docs/database.md «Measured plans of the list reads». One index earned its migration:
+  `property_entries."registrationId"` had none since 0001, and the register's per-row card count scanned the table for each
+  listed citizen (27.7 → 10.1 ms a page with it; `0118_property_entries_registration_index`, PR #263). The census worklists
+  are index-backed and grow with the units; logged as **PERF-04**. Measured through the services themselves from a scratch
+  harness outside the repo, on the local seed only.
+
+## [PERF-04] Start the re-inspection worklist from the readings, not from every unit
+- **Priority:** P3 · **Assignee:** unassigned · **Estimate:** M · **Category:** Performance
+- **Files:** `buildings/census-worklists.ts` (`reinspections`, and `unsurveyedUnits`'s current-reading probe).
+- **Problem:** **NEW** (found by PERF-03, 2026-11-29). Both read each candidate unit's current damage reading through a
+  correlated `LIMIT 1`, one index probe per unit: 130.7 ms over the two statements of `reinspections` on 5,320 units with
+  617 readings, 53.5 ms for `unsurveyedUnits`. No index shortens it; it grows with the units, not the readings.
+- **Acceptance criteria:** `reinspections` drives from the readings that call for a visit, with the same answers
+  (`buildings.integration.spec.ts`), re-measured with PERF-03's method.
+- **Depends on:** none
 
 ---
 

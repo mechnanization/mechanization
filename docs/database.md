@@ -476,6 +476,49 @@ and fails intermittently with `42P01`.
   `BuildingsService.create` and `ParcelCorrectionService` both call), and take it
   through tagged `$executeRaw`.
 
+### Measured plans of the list reads (audit PERF-03, 2026-11-29)
+
+The register's list reads, measured before any index was proposed. Nothing was read from staging or
+production (non-negotiable 4): the local Docker database's seeded `tenant_albazourieh` (`pnpm db:seed`,
+`db:seed:census`; Postgres 17.11): 1,509 citizens and registrations, 5,739 bills, 377 receipts, 5,320 units in
+1,541 buildings, 617 damage readings, 129 audit rows, 3 old-debt lines. Method: each reader was driven through
+the service itself, read-only, from a scratch Jest harness outside the repo; every `SELECT` Prisma sent was
+captured from its `query` event and run again as `EXPLAIN (ANALYZE, BUFFERS)` with its own parameters, warm
+cache. A candidate index was judged by building it inside the same transaction as the `EXPLAIN` and rolling
+back.
+
+| Reader | Statements | Sum of execution | Worst statement |
+|---|---|---|---|
+| `CitizensService.list`, first page of 50 | 2 | 27.7 ms (10.1 ms with the index below) | the page, 27.2 ms |
+| `CitizensService.list`, search «علي» | 2 | 29.1 ms (7.0 ms with the index) | the page, 28.6 ms |
+| `CitizensService.reviewQueue` | 2 | 9.7 ms | 6.0 ms |
+| `FeesService.listAllPayments`, first page / search | 8 / 9 | 9.9 / 14.9 ms | 6.3 ms |
+| `AuditService.query`, first page | 8 | 0.7 ms | 0.3 ms |
+| `unsurveyedUnits` («وحدات غير ممسوحة») | 2 | 53.5 ms | the page, 33.8 ms |
+| `reinspections` («بانتظار إعادة الكشف») | 2 | 130.7 ms | the count, 75.0 ms |
+| `ArrearsReportService.report` | 8 | 3.2 ms | 2.0 ms |
+
+What they say:
+
+- **`property_entries."registrationId"` has no index**, and nothing since `0001` made one. The register's
+  `propertyCount` (each listed citizen's open cards) joins on it per row, so every page scanned the whole table
+  once per citizen on it: 0.36 ms × 50 rows here, and it grows with the cards of the whole municipality, not the
+  page. With the index the same subplan is an index probe (0.006 ms a row). It earns its migration:
+  `0118_property_entries_registration_index`, in its own PR.
+- **The two census worklists cost what their shape costs, and grow with the units.** Both read every candidate
+  unit's current damage reading through a correlated `LIMIT 1` over `damage_assessments` (its own and its
+  building's), and both already probe `damage_assessments_unitId_assessedAt_idx` /
+  `_buildingId_assessedAt_idx`; no index shortens a probe per unit. Starting `reinspections` from the readings
+  that call for one (617 here, against 5,320 units) would bound it by readings instead. Logged as PERF-04
+  (docs/code-quality.md), not changed here.
+- **Everything else is index-backed where it matters**, and its sequential scans are on tables small enough that
+  the planner is right to prefer them (`fee_notices`, `system_settings`, the old-debt tables, `audit_log_entries`
+  at 129 rows). The audit's other inputs (the `findMany` calls without `take`, the queries inside loops in
+  `citizen-merge.service.ts`, `landlord-link.service.ts` and `owner-billing.service.ts`) are not list reads and
+  were not measured here.
+- Measure again with the same method before indexing anything else, and once a municipality's register is ten
+  times this seed: the audit log and the payments list are the ones whose tables grow fastest.
+
 ## Transactions and constraints
 
 ### Transactions

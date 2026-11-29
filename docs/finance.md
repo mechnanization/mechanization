@@ -651,9 +651,10 @@ they were split the same day. Each page links to the other.
 - **The register.** Income vouchers and expense vouchers in one list, newest first
   (`occurredAt`, then `createdAt`, then id), each line with its municipal day (Asia/Beirut) in a
   column of its own. The page is the filter bar and the list, nothing else (2026-10-12): the
-  day headings with their totals and the period's figures above the list were taken out, though
-  `GET treasury/movements` still returns `totals` and `days`. Cancelled vouchers never count
-  in any total. They are listed, struck through, only when asked for.
+  day headings with their totals and the period's figures above the list were taken out, and
+  `GET treasury/movements` stopped summing them on 2026-11-29 (audit PERF-02): it answers the lines
+  and `total`, the count of every match. Cancelled vouchers are listed, struck through, and
+  counted only when asked for.
 - **Filters**, in a bar at the top of the list. Period: this month (the default), last month,
   this year, last year, all, or a range. Then direction, wallet, a category (it needs a direction: income categories and
   expense bands are two tables), cancelled, and a search over the voucher number, the payer

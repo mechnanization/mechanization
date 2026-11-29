@@ -1149,3 +1149,15 @@ Built in `chore/cleanup-dead-08-12`.
 | U-13: delete or rebuild `dump-tenant.js` and `reset-2fa.ts` | DEAD-11 | **Delete both.** A lost authenticator is reissued for one account with `pnpm staff:create --reset-totp`. |
 | U-14: retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | **Retire.** The field leaves the settings contract and `FeesService`, the section leaves the settings page; the column is dropped in a later contract release (non-negotiable 3). |
 | U-20: is a duplicate unit visit paid to the officer? | SUBMIT-07, SUBMIT-08 | **No — answered from the code, not decided.** `StaffService.getInspectorProfile` pays $1 per distinct unit on the officer's credited registrations (`creditBillableUnits`); a unit visit is not read, so a visit recorded twice pays nothing twice. SUBMIT-07/08 keep their P2. |
+
+## 27. Retry keys on the census and the transfers page (decided 2026-11-29)
+
+Decided by Hashem, 2026-11-29, for SUBMIT-07, SUBMIT-08 and PERF-01 (D3-297, D3-298, D3-355) of the cleanup sprint
+([audit](cleanup-sprint-2026-11-23/audit.md) §5 and §10), each the recommended answer. Built in `chore/migration-0117`
+and `fix/cleanup-submit-08-perf-01-03`.
+
+| Decision | Task | Answer |
+|---|---|---|
+| Does a recorded occupancy take a retry key? | SUBMIT-07, SUBMIT-08 | **No.** Recording an occupancy is an upsert on the open spell of (unit, citizen), so a retry already lands on the row the first press wrote; a key overwritten by each correction would let a late retry undo a newer one. `0117` keys `cases`, `unit_visits` and `damage_assessments` only. |
+| Who sends the census retry keys from the portal? | SUBMIT-08 | **Abed, as a follow-up.** The backend accepts and replays an optional key now; the case, visit and damage forms sit in his open api-client and building-editor splits. The key becomes required once they send it (docs/code-quality.md). |
+| A paged SQL query, or a generated `isExchange` column, for the transfers' kind filter? | PERF-01 | **The query.** No migration: `listBetweenWallets` pages and counts in SQL. |
