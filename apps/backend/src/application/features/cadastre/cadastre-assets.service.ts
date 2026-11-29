@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
 import { CADASTRE_STORAGE_SERVICE } from '../../../domain/interfaces/base-repository.interface';
 import type { CadastreStorage } from '../../../domain/interfaces/cadastre-storage.interface';
+import { EVENTS, OnAppEvent } from '../../common/events';
 
 /**
  * Reads the derived cadastre layers the import writes — parcel shapes and the
@@ -27,7 +27,7 @@ export class CadastreAssetsService {
 
   constructor(@Inject(CADASTRE_STORAGE_SERVICE) private readonly storage: CadastreStorage) {}
 
-  @OnEvent('cadastre.imported')
+  @OnAppEvent(EVENTS.CADASTRE_IMPORTED)
   handleImported(event: { tenantSlug: string }): void {
     for (const key of [...this.cache.keys()]) {
       if (key.startsWith(`${event.tenantSlug}:`)) this.cache.delete(key);

@@ -1,4 +1,5 @@
 import { AggregateRoot } from './aggregate-root.base';
+import { DOMAIN_EVENTS } from './domain-events';
 import { PropertyEntry } from './property-entry.entity';
 
 /**
@@ -17,7 +18,7 @@ import { PropertyEntry } from './property-entry.entity';
  * none to file, so an empty `properties` array is now a legitimate
  * registration — personal and household information with no عقار attached.
  */
-export class Registration extends AggregateRoot {
+export class Registration extends AggregateRoot<typeof DOMAIN_EVENTS.REGISTRATION_SUBMITTED> {
   private constructor(
     readonly id: string,
     readonly citizenId: string,
@@ -66,7 +67,7 @@ export class Registration extends AggregateRoot {
       props.properties,
     );
 
-    registration.record('registration.submitted', {
+    registration.record(DOMAIN_EVENTS.REGISTRATION_SUBMITTED, {
       registrationId: props.id,
       citizenId: props.citizenId,
       referenceNumber: props.referenceNumber,

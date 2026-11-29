@@ -50,6 +50,7 @@ import {
 } from '../../common/exceptions';
 import { sameId } from '../../common/ids';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * Staff accounts, managed by a SUPER_ADMIN.
@@ -104,7 +105,7 @@ export class StaffService {
       });
     }
     await this.users.restoreStaff(input.id);
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_RESTORED',
       tenantSlug: input.tenantSlug,
       staffId: input.id,
@@ -157,7 +158,7 @@ export class StaffService {
     const totp = input.role === 'SUPER_ADMIN' ? await this.enrolTotp(id) : undefined;
 
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_CREATED',
       tenantSlug: input.tenantSlug,
       staffId: id,
@@ -237,7 +238,7 @@ export class StaffService {
     }
 
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_UPDATED',
       tenantSlug: input.tenantSlug,
       staffId: input.id,
@@ -284,7 +285,7 @@ export class StaffService {
     await this.revocation.forget(input.id);
 
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: input.isActive ? 'STAFF_REACTIVATED' : 'STAFF_DEACTIVATED',
       tenantSlug: input.tenantSlug,
       staffId: input.id,
@@ -343,7 +344,7 @@ export class StaffService {
     // As on deactivation: the cached session goes now, not at its TTL.
     await this.revocation.forget(input.id);
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_DELETED',
       tenantSlug: input.tenantSlug,
       staffId: input.id,
@@ -384,7 +385,7 @@ export class StaffService {
 
     await this.revocation.forget(input.staffId);
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_PASSWORD_CHANGED',
       tenantSlug: input.tenantSlug,
       staffId: input.staffId,
@@ -434,7 +435,7 @@ export class StaffService {
 
     await this.users.updateStaff(input.staffId, { email: nextEmail });
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_EMAIL_CHANGED',
       tenantSlug: input.tenantSlug,
       staffId: input.staffId,

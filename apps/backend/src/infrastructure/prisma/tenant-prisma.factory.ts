@@ -8,7 +8,7 @@ import { PrismaClient as TenantPrismaClient } from '../../generated/tenant-clien
  *
  * This is the whole tenant-isolation mechanism. v1 used shared tables plus RLS
  * keyed on `SET app.current_tenant_id`, which has to be re-set correctly on
- * every request — and behind pgbouncer a connection is reused across requests,
+ * every request — and a pooled connection is reused across requests,
  * so a missed or stale SET reads another municipality's rows silently rather
  * than failing. Here the schema is part of the connection string, so a leak
  * requires handing out the wrong client object, which is visible in code review
@@ -47,9 +47,10 @@ export class TenantPrismaFactory implements OnModuleDestroy {
 
   /**
    * Rewrites the base DATABASE_URL's `schema` parameter. Built with the URL API
-   * rather than string concatenation because the pooled Supabase URL already
-   * carries `?pgbouncer=true&connection_limit=N`, and appending a second `?`
-   * would produce a connection string that fails only under load.
+   * rather than string concatenation because the base URL may already carry
+   * query parameters (Supabase's pooled one, until September 2026, carried
+   * `?pgbouncer=true&connection_limit=N`), and appending a second `?` would
+   * produce a connection string that fails only under load.
    */
   private connectionUrlFor(schemaName: string): string {
     const base = this.config.getOrThrow<string>('DATABASE_URL');

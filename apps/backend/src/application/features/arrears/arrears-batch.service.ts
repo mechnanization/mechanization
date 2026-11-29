@@ -38,6 +38,7 @@ import { approvalProblems, type StoredArrearsLine } from './arrears-approval.pla
 import { arrearsLineKey, isPrescribed } from './arrears-import.plan';
 import { ArrearsService } from './arrears.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 type Db = Prisma.TransactionClient;
 
@@ -441,7 +442,7 @@ export class ArrearsBatchService {
       return { view: await this.viewById(tx, batchId), raised: bills.length };
     });
     // The caches that count what is owed, once the bills are committed.
-    if (raised > 0) this.events.emit('arrears.bills.raised', { tenantSlug: this.tenantContext.tenantSlug, batchId });
+    if (raised > 0) publish(this.events, EVENTS.ARREARS_BILLS_RAISED, { tenantSlug: this.tenantContext.tenantSlug, batchId });
     return view;
   }
 
@@ -594,7 +595,7 @@ export class ArrearsBatchService {
       });
       return { line: row, billId: bill!.id };
     });
-    this.events.emit('arrears.bills.raised', { tenantSlug: this.tenantContext.tenantSlug, batchId: line.batchId, billId });
+    publish(this.events, EVENTS.ARREARS_BILLS_RAISED, { tenantSlug: this.tenantContext.tenantSlug, batchId: line.batchId, billId });
     return {
       id: line.id,
       batchId: line.batchId,

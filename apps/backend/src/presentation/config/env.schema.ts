@@ -88,7 +88,7 @@ export const envSchema = z
     }),
     PORT: z.coerce.number().int().positive().default(4000),
 
-    /** Pooled connection (pgbouncer) for application queries. */
+    /** The application's connection: the box's Postgres since September 2026, Supabase's pooler (pgbouncer) before. */
     DATABASE_URL: z.string().url(),
     /** Session-mode connection — migrations and DDL only. */
     DIRECT_URL: z.string().url(),
@@ -547,7 +547,7 @@ export const envSchema = z
         code: z.ZodIssueCode.custom,
         path: [env.SMTP_HOST ? 'MAIL_FROM' : 'SMTP_HOST'],
         message:
-          'SMTP_HOST and MAIL_FROM must be set together — with only one of them the mail sender stays disabled and password resets silently keep going through Supabase',
+          'SMTP_HOST and MAIL_FROM must be set together — with only one of them the mail sender stays disabled and every password reset email is refused',
       });
     }
 

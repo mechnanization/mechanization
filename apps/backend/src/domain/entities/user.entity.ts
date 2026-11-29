@@ -1,5 +1,6 @@
 import { citizenDisplayName } from '@mechanization/shared-schemas';
 import { AggregateRoot } from './aggregate-root.base';
+import { DOMAIN_EVENTS } from './domain-events';
 import { ForbiddenError, ValidationError } from '../errors/domain-error';
 
 export type UserKind = 'STAFF' | 'CITIZEN';
@@ -55,7 +56,7 @@ export interface CitizenProps {
  * "does this token's tenant match the URL's tenant" check existed twice — and a
  * check that exists twice is a check that eventually exists once.
  */
-export class User extends AggregateRoot {
+export class User extends AggregateRoot<typeof DOMAIN_EVENTS.USER_LOGGED_IN> {
   private constructor(
     readonly id: string,
     readonly kind: UserKind,
@@ -153,9 +154,12 @@ export class User extends AggregateRoot {
 
   /**
    * SUPER_ADMIN holds the keys to every citizen's national ID number, residency
-   * status and documents in this municipality. The v1 spec called 2FA
-   * "optional to consider"; at that blast radius it is a requirement, enforced
-   * here so no login path can skip it.
+   * status and documents in this municipality, which is the case for making 2FA
+   * a requirement there. **Nothing reads this yet**: sign-in asks for a code
+   * from whoever has enrolled (`IdentityService.challengeTotp`), so an
+   * unenrolled SUPER_ADMIN signs in with a password alone. Whether it becomes
+   * mandatory, with an enrolment-only session, is Undecided (docs/security.md
+   * Known gaps).
    */
   get requiresTotp(): boolean {
     return this.kind === 'STAFF' && this.role === 'SUPER_ADMIN';
@@ -178,7 +182,7 @@ export class User extends AggregateRoot {
   }
 
   recordLogin(context: { ip?: string; userAgent?: string }): void {
-    this.record('user.logged-in', {
+    this.record(DOMAIN_EVENTS.USER_LOGGED_IN, {
       userId: this.id,
       kind: this.kind,
       role: this.role,

@@ -52,6 +52,7 @@ import { toVacancyRow } from './unit-vacancy';
 import { settleUnit, unitsUnderReview } from './unit-status';
 import { BUILDINGS_PAGE_DEFAULT, BUILDINGS_PAGE_MAX } from '@mechanization/shared-schemas';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, publishAll } from '../../common/events';
 
 /** What a whole-matrix save did — or, on a dry run, would do. */
 export interface MatrixSaveResult {
@@ -297,7 +298,7 @@ export class BuildingsService {
     after?: Record<string, unknown>;
     actor: StaffActor;
   }): void {
-    this.events.emit('building.changed', {
+    publish(this.events, EVENTS.BUILDING_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: input.action,
       buildingId: input.buildingId,
@@ -324,7 +325,7 @@ export class BuildingsService {
       actor,
       via,
     });
-    for (const event of outcome?.events ?? []) this.events.emit(event.channel, event.payload);
+    publishAll(this.events, outcome?.events ?? []);
     return { statusChanged: Boolean(outcome && outcome.before !== outcome.after) };
   }
 
@@ -372,7 +373,7 @@ export class BuildingsService {
       if (outcome.before !== outcome.after) statusesChanged += 1;
       if (outcome.caseOpened) casesOpened += 1;
       casesResolved += outcome.casesResolved;
-      for (const event of outcome.events) this.events.emit(event.channel, event.payload);
+      publishAll(this.events, outcome.events);
     }
 
     const after = await unitsUnderReview(this.db);

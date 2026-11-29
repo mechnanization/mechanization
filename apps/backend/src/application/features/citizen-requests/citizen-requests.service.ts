@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   citizenDisplayName,
   getLabels,
@@ -46,6 +46,7 @@ import { isUniqueViolation, isUniqueViolationOn } from '../../../infrastructure/
 import { cancelRequestOfCancelledBill } from './cancelled-bill';
 import { settleRequestOfWrittenOffBill } from './written-off-bill';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, OnAppEvent, publish } from '../../common/events';
 
 /** Who is acting: a citizen through the portal, or a member of staff. */
 export type RequestActor = { kind: 'CITIZEN'; id: string } | ({ kind: 'STAFF' } & StaffActor);
@@ -625,20 +626,20 @@ export class CitizenRequestsService {
       };
     });
     if (outcome.raised) {
-      this.events.emit('request.bill.raised', { tenantSlug: this.tenantContext.tenantSlug, requestId: id });
+      publish(this.events, EVENTS.REQUEST_BILL_RAISED, { tenantSlug: this.tenantContext.tenantSlug, requestId: id });
     }
     return outcome.result;
   }
 
   // ─────────────────────────────  Paid is the bill's word  ─────────────────────────────
 
-  @OnEvent('payment.reviewed')
+  @OnAppEvent(EVENTS.PAYMENT_REVIEWED)
   async onPaymentReviewed(payload: { paymentId?: string }): Promise<void> {
     if (!payload?.paymentId) return;
     await this.afterBillMoved(payload.paymentId);
   }
 
-  @OnEvent('payment.reversed')
+  @OnAppEvent(EVENTS.PAYMENT_REVERSED)
   async onPaymentReversed(payload: { transactionId?: string }): Promise<void> {
     if (!payload?.transactionId) return;
     try {

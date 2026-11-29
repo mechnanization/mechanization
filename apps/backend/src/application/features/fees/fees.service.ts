@@ -81,6 +81,7 @@ import { writeOffView } from './bill-write-off';
 import { ARREARS_LINE_SELECT, arrearsView } from './bill-arrears';
 import { APP_CONFIG } from '../../common/app.config';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * A shared unit bill (0099) is paid at the office, by any of its debtors, named
@@ -2159,14 +2160,6 @@ export class FeesService {
   }
 
   /**
-   * The citizen's claim that they have paid.
-   *
-   * Moves to PENDING_REVIEW, never to PAID. Nothing here is verifiable by this
-   * system — the Whish reference is a string read off the citizen's own
-   * receipt — so the money is only confirmed once a clerk has matched it
-   * against the municipality's account.
-   */
-  /**
    * Moves an invoice between statuses, conditionally.
    *
    * The `WHERE` carries the status the caller decided on, so a settlement that
@@ -2223,6 +2216,14 @@ export class FeesService {
     });
   }
 
+  /**
+   * The citizen's claim that they have paid, by Whish Money and with its reference.
+   *
+   * Moves to PENDING_REVIEW, never to PAID. Nothing here is verifiable by this
+   * system — the Whish reference is a string read off the citizen's own
+   * receipt — so the money is only confirmed once a clerk has matched it
+   * against the municipality's account.
+   */
   async declare(input: {
     paymentId: string;
     citizenId: string;
@@ -2309,7 +2310,7 @@ export class FeesService {
     });
 
     // For the caches that list this invoice; the audit row is already written.
-    this.events.emit('payment.declared', {
+    publish(this.events, EVENTS.PAYMENT_DECLARED, {
       tenantSlug: this.tenantContext.tenantSlug,
       paymentId: payment.id,
       citizenId: input.citizenId,
@@ -2462,7 +2463,7 @@ export class FeesService {
         },
       });
 
-      this.events.emit('payment.reviewed', {
+      publish(this.events, EVENTS.PAYMENT_REVIEWED, {
         tenantSlug: this.tenantContext.tenantSlug,
         paymentId: payment.id,
         citizenId: payment.citizenId,
@@ -2536,7 +2537,7 @@ export class FeesService {
       data: { reviewedById: input.actor.id, reviewNote: input.note ?? null },
     });
 
-    this.events.emit('payment.reviewed', {
+    publish(this.events, EVENTS.PAYMENT_REVIEWED, {
       tenantSlug: this.tenantContext.tenantSlug,
       paymentId: payment.id,
       citizenId: payment.citizenId,
@@ -2663,7 +2664,7 @@ export class FeesService {
     if (created.raced) return created.raced;
 
     // For the caches that count bills; the audit row is already written.
-    this.events.emit('fee.issued', {
+    publish(this.events, EVENTS.FEE_ISSUED, {
       tenantSlug: this.tenantContext.tenantSlug,
       noticeId: null,
       title: input.title,
@@ -3462,7 +3463,7 @@ export class FeesService {
 
     // For the caches that show this invoice. A replayed retry changed nothing.
     if (!settled.replayed) {
-      this.events.emit('payment.reviewed', {
+      publish(this.events, EVENTS.PAYMENT_REVIEWED, {
         tenantSlug: this.tenantContext.tenantSlug,
         paymentId: input.paymentId,
         citizenId: invoice.citizenId,

@@ -52,8 +52,12 @@ import { OtplibTotpService } from './security/totp.service';
 import { SmsProviderService } from './sms/sms-provider.service';
 
 /**
- * Binds every domain port to its concrete adapter. This is the only module that
- * knows Prisma, Supabase or bcrypt exist — the application layer sees symbols.
+ * Binds every domain port in use to its concrete adapter (`SUPABASE_AUTH_SERVICE`
+ * is declared and left unbound). Application code injects the port symbols and
+ * reaches infrastructure otherwise only through the entry points
+ * `src/layer-imports.spec.ts` allows (`APPLICATION_MAY_IMPORT`): the tenant
+ * context and its transaction helpers, the Prisma error matchers, the cache and
+ * the generated client's types. It never imports an adapter.
  *
  * Global because the tenant context and Prisma clients are genuinely
  * cross-cutting: every feature module would otherwise re-import the same set.

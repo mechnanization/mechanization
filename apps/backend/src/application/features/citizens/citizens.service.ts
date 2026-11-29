@@ -47,7 +47,7 @@ import {
   type ReconcileResult,
   type RevertReport,
 } from './landlord-link.service';
-import { AuditService, type CitizenChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { readInTenantSnapshot, runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
 import {
   identityDocumentOf,
@@ -64,6 +64,7 @@ import { LandlordLinkQueueService } from './landlord-link-queue.service';
 import { LandlordUnlinkService } from './landlord-unlink.service';
 import { CitizenDuplicatesService } from './citizen-duplicates.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, type CitizenChange } from '../../common/events';
 
 /**
  * The stored «غير مؤكَّد» flags, read back defensively.
@@ -1328,7 +1329,7 @@ export class CitizensService {
     // wrote, and a second one would read as the citizen having been registered
     // twice by a clerk who only did it once.
     if (!result.deduplicated) {
-      this.events.emit('citizen.changed', {
+      publish(this.events, EVENTS.CITIZEN_CHANGED, {
         tenantSlug: input.tenantSlug,
         citizenId: result.citizenId,
         action: 'CITIZEN_CREATED',
@@ -2292,7 +2293,7 @@ export class CitizensService {
         ];
       });
       for (const payload of unlinkChanges) {
-        await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload }, tx);
+        await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload }, tx);
       }
 
       return registrationId;
@@ -2315,7 +2316,7 @@ export class CitizensService {
     this.landlordLinks.emitAll(revertEvents, input.actor);
     // The rows are written; the events are for the caches that listen.
     for (const payload of unlinkChanges) {
-      this.events.emit('citizen.changed', { ...payload, alreadyAudited: true });
+      publish(this.events, EVENTS.CITIZEN_CHANGED, { ...payload, alreadyAudited: true });
     }
 
     const census = await this.census.syncQuietly({
@@ -2362,7 +2363,7 @@ export class CitizensService {
     */
     const changes = fileChanges(fileBefore, await this.getEditable(citizen.id));
 
-    this.events.emit('citizen.changed', {
+    publish(this.events, EVENTS.CITIZEN_CHANGED, {
       tenantSlug: input.tenantSlug,
       citizenId: citizen.id,
       action: 'CITIZEN_UPDATED',
@@ -2757,10 +2758,10 @@ export class CitizensService {
         where: { id: citizen.id, kind: 'CITIZEN' },
         data: { isActive: input.isActive },
       });
-      await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload: changed });
+      await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload: changed });
     });
 
-    this.events.emit('citizen.changed', { ...changed, alreadyAudited: true });
+    publish(this.events, EVENTS.CITIZEN_CHANGED, { ...changed, alreadyAudited: true });
 
     return { isActive: input.isActive };
   }

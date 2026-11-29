@@ -10,6 +10,7 @@ import { ValidationError } from '../../common/exceptions';
 import { mergeParcelPoints, type Parcel } from './kmz-parser';
 import { buildCadastreGeometryAssets } from './parcel-geometry';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /** Six decimal places is ~0.11m at this latitude — finer than any survey's own
  * accuracy, and it keeps the static file a fraction of the raw upload's size. */
@@ -130,7 +131,7 @@ export class CadastreImportService {
       );
     }
 
-    this.events.emit('cadastre.imported', {
+    publish(this.events, EVENTS.CADASTRE_IMPORTED, {
       tenantSlug: input.tenantSlug,
       actorId: input.actor.id,
       actorRole: input.actor.role,

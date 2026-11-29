@@ -10,6 +10,7 @@ import type {
 import type { UserRepository } from '../../../domain/interfaces/user-repository.interface';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * The follow-up case types a unit can only usefully have one of at a time.
@@ -48,7 +49,7 @@ export class CasesService {
     after?: Record<string, unknown>;
     actor: StaffActor;
   }): void {
-    this.events.emit('case.changed', {
+    publish(this.events, EVENTS.CASE_CHANGED, {
       caseId: input.caseId,
       action: input.action,
       before: input.before,

@@ -21,6 +21,7 @@ import {
 } from './fees.service';
 import { FeeNoticesService } from './fee-notices.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * A short, safe classifier for a billing failure — never the driver's message.
@@ -336,7 +337,7 @@ export class RecurringBillingService {
         this.logger.log(
           `Recurring: "${notice.title}" → ${created.count} invoice(s) for ${periodKey}`,
         );
-        this.events.emit('fee.issued', {
+        publish(this.events, EVENTS.FEE_ISSUED, {
           tenantSlug: this.tenantContext.tenantSlug,
           noticeId: notice.id,
           title: notice.title,

@@ -6,6 +6,7 @@ import { tenantSchemaPrefix } from '../../../infrastructure/prisma/tenant-schema
 import { ValidationError } from '../../common/exceptions';
 import { APP_CONFIG } from '../../common/app.config';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * The snapshot format's own version.
@@ -557,7 +558,7 @@ export class BackupService {
       `Restored ${scope.tenantSlug} from snapshot of ${manifest.createdAt} by ${actor.id}`,
     );
 
-    this.events.emit('backup.restored', {
+    publish(this.events, EVENTS.BACKUP_RESTORED, {
       tenantSlug: scope.tenantSlug,
       actorId: actor.id,
       actorRole: actor.role,

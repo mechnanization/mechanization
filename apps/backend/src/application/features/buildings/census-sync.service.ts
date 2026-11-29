@@ -13,6 +13,7 @@ import { CasesService } from '../cases/cases.service';
 import { activeVacancy, closeActiveVacancy, openVacancy } from './unit-vacancy';
 import { settleUnit } from './unit-status';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, publishAll } from '../../common/events';
 
 /**
  * The write path from a citizen's registration back into the census (P5-T1).
@@ -540,7 +541,7 @@ export class CensusSyncService {
           },
         });
         vacancyEnded = true;
-        this.events.emit('building.changed', {
+        publish(this.events, EVENTS.BUILDING_CHANGED, {
           tenantSlug: this.tenantContext.tenantSlug,
           action: 'UNIT_VACANCY_ENDED',
           buildingId: unit.buildingId,
@@ -679,7 +680,7 @@ export class CensusSyncService {
     */
     await this.settle(input.unitId, input.actor);
 
-    this.events.emit('building.changed', {
+    publish(this.events, EVENTS.BUILDING_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'OCCUPANCY_RECORDED',
       buildingId: unit.buildingId,
@@ -800,7 +801,7 @@ export class CensusSyncService {
               ...(closed.restore.surveyStatus !== undefined ? { surveyStatus: closed.restore.surveyStatus } : {}),
             },
           });
-          this.events.emit('building.changed', {
+          publish(this.events, EVENTS.BUILDING_CHANGED, {
             tenantSlug: this.tenantContext.tenantSlug,
             action: 'UNIT_VACANCY_ENDED',
             buildingId: input.unit.buildingId,
@@ -894,7 +895,7 @@ export class CensusSyncService {
         actorId: input.actor.id,
       });
       const casesResolved = await this.cases.resolveVacancyCasesForUnit(input.unitId, input.actor);
-      this.events.emit('building.changed', {
+      publish(this.events, EVENTS.BUILDING_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
         action: 'UNIT_VACANCY_CONFIRMED',
         buildingId: input.unit.buildingId,
@@ -919,7 +920,7 @@ export class CensusSyncService {
       data: { unitStatus: declared },
     });
 
-    this.events.emit('building.changed', {
+    publish(this.events, EVENTS.BUILDING_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'UNIT_UPDATED',
       buildingId: input.unit.buildingId,
@@ -1091,7 +1092,7 @@ export class CensusSyncService {
     }
 
     for (const { row, end } of stamped) {
-      this.events.emit('building.changed', {
+      publish(this.events, EVENTS.BUILDING_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
         action: 'OCCUPANCY_ENDED',
         buildingId: row.unit.buildingId,
@@ -1189,7 +1190,7 @@ export class CensusSyncService {
         ...(closed.restore.surveyStatus !== undefined ? { surveyStatus: closed.restore.surveyStatus } : {}),
       },
     });
-    this.events.emit('building.changed', {
+    publish(this.events, EVENTS.BUILDING_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'UNIT_VACANCY_ENDED',
       buildingId: input.unit.buildingId,
@@ -1214,7 +1215,7 @@ export class CensusSyncService {
       actor,
       via: 'REGISTRATION',
     });
-    for (const event of outcome?.events ?? []) this.events.emit(event.channel, event.payload);
+    publishAll(this.events, outcome?.events ?? []);
   }
 
   async syncQuietly(input: {

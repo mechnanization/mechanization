@@ -6,11 +6,12 @@ import { PrismaClient as TenantPrismaClient } from '../../generated/tenant-clien
  * Not a convenience wrapper — it exists for the `connection_limit` below, which
  * every one of these specs needs and none of them had.
  *
- * The production factory builds its URL from `DATABASE_URL`, which on Supabase
- * already carries `?pgbouncer=true&connection_limit=N` (see
+ * The production factory builds its URL from `DATABASE_URL`, whose pool size is
+ * whatever that URL says (Supabase's pooled URL, until September 2026, carried
+ * `?pgbouncer=true&connection_limit=N`; see
  * `TenantPrismaFactory.connectionUrlFor`). The specs build theirs from
- * `TEST_DATABASE_URL` — the *direct*, session-mode string — which carries
- * neither, so Prisma falls back to its own default pool of `num_cpus * 2 + 1`.
+ * `TEST_DATABASE_URL` — a direct, session-mode string — which carries no
+ * `connection_limit`, so Prisma falls back to its own default pool of `num_cpus * 2 + 1`.
  * On an eight-core machine that is seventeen session connections per suite, and
  * these suites were first run against hosted staging (before `TARGETS.local`
  * became a local container), where that ceiling is shared with everything else

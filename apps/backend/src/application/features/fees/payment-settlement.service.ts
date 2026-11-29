@@ -25,6 +25,7 @@ import { officialRateFor } from './fees.service';
 import { assertLiveCollector } from './live-collector';
 import { PaymentLedgerService, type Tender } from './payment-ledger.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /** What the transaction decided, before the receipt is read back. */
 interface SettleOutcome {
@@ -115,7 +116,7 @@ export class PaymentSettlementService {
     // For the caches that show these bills. A replayed retry changed nothing.
     if (!outcome.replayed) {
       for (const paymentId of outcome.paymentIds) {
-        this.events.emit('payment.reviewed', {
+        publish(this.events, EVENTS.PAYMENT_REVIEWED, {
           tenantSlug: this.tenantContext.tenantSlug,
           paymentId,
           citizenId: outcome.citizenId,

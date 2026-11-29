@@ -12,6 +12,7 @@ import {
 import { ImageStorageService } from '../../../domain/interfaces/image-storage-service.interface';
 import { ValidationError } from '../../common/exceptions';
 import { APP_CONFIG } from '../../common/app.config';
+import { EVENTS, publish } from '../../common/events';
 
 export interface IncomingFile {
   fieldName: string;
@@ -141,7 +142,7 @@ export class DocumentService {
       APP_CONFIG.documents.signedUrlTtlSeconds,
     );
 
-    this.events.emit('document.viewed', {
+    publish(this.events, EVENTS.DOCUMENT_VIEWED, {
       tenantSlug: input.tenantSlug,
       documentId: document.id,
       documentType: document.type,

@@ -10,10 +10,12 @@ import { ValidationError } from '../errors/domain-error';
 /**
  * The municipality identifier that appears in every URL path.
  *
- * Also the source of the Postgres schema name, which is why the character set is
- * this strict: `schemaName` is interpolated the slug into DDL that cannot be
- * parameterised, so anything outside [a-z0-9-] must be impossible to construct
- * rather than merely escaped later.
+ * Also the source of the Postgres schema name (`tenantSchemaNameFor`: `tenant_`
+ * and the slug with its hyphens as underscores), which DDL and raw SQL write in
+ * because an identifier cannot be a bound parameter. So a slug is runs of
+ * lowercase letters and digits joined by single hyphens and nothing else, and
+ * every place that writes a schema name into SQL checks it again
+ * (`isTenantSchemaName`) rather than trust it was built here.
  */
 export class TenantSlug {
   private constructor(readonly value: string) {}

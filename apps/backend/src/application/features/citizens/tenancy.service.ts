@@ -11,7 +11,7 @@ import {
 import { Prisma } from '../../../generated/tenant-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
-import { AuditService, type CitizenChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { settleUnit, type UnitStatusEvent } from '../buildings/unit-status';
 import { ConflictError, NotFoundError, ValidationError } from '../../../domain/errors/domain-error';
 import { claimsFlat } from '../../../domain/entities/census-claim';
@@ -28,6 +28,7 @@ import {
 } from './landlord-link.service';
 import { StaffActor } from '../../common/actor';
 import { LandlordUnlinkService } from './landlord-unlink.service';
+import { EVENTS, publish, publishAll, type CitizenChange } from '../../common/events';
 
 /**
  * «إنهاء الإيجار» — one operation, whichever door it is reached through.
@@ -605,11 +606,12 @@ export class TenancyService {
         });
         result.occupanciesEnded += 1;
         const unit = target.units.find((row) => row.unitId === spell.unitId);
-        events.push({
-          name: 'building.changed',
+        // Always found: the spells and the units are read by the same unit ids, and a spell's unit is its foreign key.
+        if (unit) events.push({
+          name: EVENTS.BUILDING_CHANGED,
           payload: {
             action: 'OCCUPANCY_ENDED',
-            buildingId: unit?.buildingId,
+            buildingId: unit.buildingId,
             before: { unitCode: unit?.unitCode, citizenId: target.citizenId },
             after: { occupancyId: spell.id, reason: input.reason, toDate: endedAt, via: 'TENANCY_ENDED' },
           },
@@ -790,14 +792,14 @@ export class TenancyService {
         })),
       ];
       for (const payload of changes) {
-        await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload });
+        await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload });
       }
     });
 
-    for (const event of settleEvents) this.events.emit(event.channel, event.payload);
+    publishAll(this.events, settleEvents);
     this.links.emitAll(events, actor);
     // Already audited inside the transaction; these clear the caches that listen.
-    for (const payload of changes) this.events.emit('citizen.changed', { ...payload, alreadyAudited: true });
+    for (const payload of changes) publish(this.events, EVENTS.CITIZEN_CHANGED, { ...payload, alreadyAudited: true });
 
     return result;
   }
@@ -986,7 +988,7 @@ export class TenancyService {
     }
 
     events.push({
-      name: 'building.changed',
+      name: EVENTS.BUILDING_CHANGED,
       payload: {
         action: 'UNIT_STATUS_AFTER_TENANCY',
         buildingId: unit.buildingId,

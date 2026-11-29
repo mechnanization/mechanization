@@ -37,11 +37,12 @@ import { RedisThrottlerStorage } from './infrastructure/cache/redis-throttler-st
      * In-process timers, only where a process outlives the request — and only
      * where someone has said so.
      *
-     * On Vercel the instance is torn down moments after the response, so a
-     * registered `@Cron` would never fire — and worse, it would *look* like it
-     * had, because `ScheduleModule` boots without complaint. The schedule moves
-     * to Vercel Cron (`vercel.json`), which calls the same job classes over
-     * HTTP through `InternalCronController`.
+     * The API runs as a long-lived pm2 process on Lightsail, which owns the
+     * schedule. The retired Vercel runtime tore its instance down moments after
+     * each response, so a registered `@Cron` never fired there — and looked as if
+     * it had, because `ScheduleModule` boots without complaint; its schedule was
+     * Vercel Cron (`vercel.json`), calling the same job classes over HTTP through
+     * `InternalCronController`, which is still mounted (DEAD-09).
      *
      * This used to read `VERCEL` from the environment directly, which meant "which
      * runtime owns the schedule" was decided by a variable the platform injects

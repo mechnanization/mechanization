@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OnEvent } from '@nestjs/event-emitter';
 import { AuditLogEntry } from '../../../domain/entities/audit-log-entry.entity';
 import { AUDIT_REPOSITORY } from '../../../domain/interfaces/base-repository.interface';
 import {
@@ -13,55 +12,28 @@ import { RedisCacheService } from '../../../infrastructure/cache/redis-cache.ser
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { NotFoundError } from '../../common/exceptions';
 import { toAuditViews, type AuditView } from './audit-view';
+import {
+  EVENTS,
+  OnAppEvent,
+  type AuditedChange,
+  type BackupRestored,
+  type BuildingChange,
+  type CadastreImported,
+  type CaseChange,
+  type CitizenChange,
+  type DamageRecorded,
+  type DocumentViewed,
+  type FeeIssued,
+  type NewsChange,
+  type QualityChange,
+  type ReportExported,
+  type StaffChange,
+  type ZoneChange,
+} from '../../common/events';
+import type { RegistrationSubmitted, UserLoggedIn } from '../../../domain/entities/domain-events';
 
 /** What one audit row records; the entity fills in the timestamp. */
 export type AuditEntryInput = Parameters<typeof AuditLogEntry.create>[0];
-
-/** The `citizen.changed` event. */
-export interface CitizenChange {
-  citizenId: string;
-  action: string;
-  changed?: string[];
-  before?: Record<string, unknown>;
-  after?: Record<string, unknown>;
-  actorId?: string;
-  actorRole?: string;
-  /** The row is already in the trail, written inside the change's transaction (Tier 1). */
-  alreadyAudited?: boolean;
-}
-
-/** The `building.changed` event. */
-export interface BuildingChange {
-  action: string;
-  buildingId: string;
-  before?: Record<string, unknown>;
-  after?: Record<string, unknown>;
-  actorId: string;
-  actorRole: string;
-  /** As on `CitizenChange`. */
-  alreadyAudited?: boolean;
-}
-
-/**
- * The `damage.recorded` event: one reading, filed under the building it
- * belongs to — the unit's own building for a reading on one unit.
- */
-export interface DamageRecorded {
-  tenantSlug: string;
-  assessmentId: string;
-  buildingId: string;
-  /** Null for a reading on the whole building. */
-  unitId: string | null;
-  /** The unit's code, which is how «فواتير تأثّرت بتصحيحات» finds its holders; null for the whole building. */
-  unitCode: string | null;
-  level: string;
-  habitable: boolean | null;
-  /** The planned «موعد إعادة الكشف», `YYYY-MM-DD`, or null. */
-  reinspectAt: string | null;
-  source: string;
-  actorId: string;
-  actorRole: string;
-}
 
 function citizenEntry(payload: CitizenChange): AuditEntryInput {
   return {
@@ -130,13 +102,8 @@ export class AuditService {
     private readonly config: ConfigService,
   ) {}
 
-  @OnEvent('registration.submitted')
-  async onRegistrationSubmitted(payload: {
-    registrationId: string;
-    citizenId: string;
-    referenceNumber: string;
-    propertyCount: number;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.REGISTRATION_SUBMITTED)
+  async onRegistrationSubmitted(payload: RegistrationSubmitted): Promise<void> {
     await this.record({
       actorId: payload.citizenId,
       actorType: 'CITIZEN',
@@ -173,16 +140,8 @@ export class AuditService {
    * Nothing about the credential itself is recorded: `changed` names which
    * fields moved, never their values.
    */
-  @OnEvent('staff.changed')
-  async onStaffChanged(payload: {
-    staffId: string;
-    action: string;
-    email?: string;
-    role?: string;
-    changed?: string[];
-    actorId: string;
-    actorRole: string;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.STAFF_CHANGED)
+  async onStaffChanged(payload: StaffChange): Promise<void> {
     await this.record({
       actorId: payload.actorId,
       actorType: 'STAFF',
@@ -203,15 +162,8 @@ export class AuditService {
    * after Day3ati accepted it. The content is Day3ati's; who changed it is ours.
    * `after` holds ids and switches (a key, a kind, whether it is on), never a name.
    */
-  @OnEvent('news.changed')
-  async onNewsChanged(payload: {
-    action: string;
-    entityType: string;
-    entityId: string;
-    after?: Record<string, unknown>;
-    actorId: string;
-    actorRole: string;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.NEWS_CHANGED)
+  async onNewsChanged(payload: NewsChange): Promise<void> {
     await this.record({
       actorId: payload.actorId,
       actorType: 'STAFF',
@@ -224,15 +176,8 @@ export class AuditService {
   }
 
   /** Sector writes — who redrew which sector, and how its membership moved. */
-  @OnEvent('zone.changed')
-  async onZoneChanged(payload: {
-    zoneId: string;
-    action: string;
-    before?: Record<string, unknown>;
-    after?: Record<string, unknown>;
-    actorId: string;
-    actorRole: string;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.ZONE_CHANGED)
+  async onZoneChanged(payload: ZoneChange): Promise<void> {
     await this.record({
       actorId: payload.actorId,
       actorType: 'STAFF',
@@ -246,15 +191,8 @@ export class AuditService {
   }
 
   /** حالات writes — a field visit logged, edited, resolved or removed. */
-  @OnEvent('case.changed')
-  async onCaseChanged(payload: {
-    caseId: string;
-    action: string;
-    before?: Record<string, unknown>;
-    after?: Record<string, unknown>;
-    actorId: string;
-    actorRole: string;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.CASE_CHANGED)
+  async onCaseChanged(payload: CaseChange): Promise<void> {
     await this.record({
       actorId: payload.actorId,
       actorType: 'STAFF',
@@ -277,7 +215,7 @@ export class AuditService {
    * was pressed by mistake in the field there was no row saying who pressed it,
    * on which flat, or when. This is that row.
    */
-  @OnEvent('building.changed')
+  @OnAppEvent(EVENTS.BUILDING_CHANGED)
   async onBuildingChanged(payload: BuildingChange): Promise<void> {
     if (payload.alreadyAudited) return;
     await this.record(buildingEntry(payload));
@@ -293,7 +231,7 @@ export class AuditService {
    * thing a resident disputing an exempt or a resumed bill asks. Filed under the building, as every
    * census write is, with the unit named in `after`.
    */
-  @OnEvent('damage.recorded')
+  @OnAppEvent(EVENTS.DAMAGE_RECORDED)
   async onDamageRecorded(payload: DamageRecorded): Promise<void> {
     await this.record({
       actorId: payload.actorId,
@@ -320,16 +258,8 @@ export class AuditService {
    * return, a completed check) arrive as `citizen.changed` so they sit in that
    * citizen's own trail.
    */
-  @OnEvent('quality.changed')
-  async onQualityChanged(payload: {
-    action: string;
-    entityType?: string;
-    entityId?: string | null;
-    before?: Record<string, unknown>;
-    after?: Record<string, unknown>;
-    actorId: string;
-    actorRole: string;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.QUALITY_CHANGED)
+  async onQualityChanged(payload: QualityChange): Promise<void> {
     await this.record({
       actorId: payload.actorId,
       actorType: 'STAFF',
@@ -342,15 +272,8 @@ export class AuditService {
     });
   }
 
-  @OnEvent('user.logged-in')
-  async onLogin(payload: {
-    userId: string;
-    kind: string;
-    role?: string;
-    email?: string;
-    ip?: string;
-    userAgent?: string;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.USER_LOGGED_IN)
+  async onLogin(payload: UserLoggedIn): Promise<void> {
     await this.record({
       actorId: payload.userId,
       actorType: payload.kind === 'STAFF' ? 'STAFF' : 'CITIZEN',
@@ -364,14 +287,8 @@ export class AuditService {
     });
   }
 
-  @OnEvent('document.viewed')
-  async onDocumentViewed(payload: {
-    documentId: string;
-    documentType: string;
-    actorId: string;
-    actorRole: string;
-    actorEmail?: string;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.DOCUMENT_VIEWED)
+  async onDocumentViewed(payload: DocumentViewed): Promise<void> {
     await this.record({
       actorId: payload.actorId,
       actorType: 'STAFF',
@@ -384,14 +301,8 @@ export class AuditService {
     });
   }
 
-  @OnEvent('cadastre.imported')
-  async onCadastreImported(payload: {
-    actorId: string;
-    actorRole: string;
-    parcelsImported: number;
-    parcelsSkipped: number;
-    linesImported: number;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.CADASTRE_IMPORTED)
+  async onCadastreImported(payload: CadastreImported): Promise<void> {
     // Rebuilding the parcel registry a citizen's submission validates against
     // is exactly the kind of system-wide change an audit trail exists to
     // record, not just per-registration edits.
@@ -409,7 +320,7 @@ export class AuditService {
     });
   }
 
-  @OnEvent('citizen.changed')
+  @OnAppEvent(EVENTS.CITIZEN_CHANGED)
   async onCitizenChanged(payload: CitizenChange): Promise<void> {
     if (payload.alreadyAudited) return;
     await this.record(citizenEntry(payload));
@@ -427,36 +338,17 @@ export class AuditService {
    * would to `recordInTransaction`.
    */
   async recordChangeInTransaction(
-    change:
-      | { channel: 'citizen.changed'; payload: CitizenChange }
-      | { channel: 'building.changed'; payload: BuildingChange },
+    change: AuditedChange,
     transaction?: TransactionHandle,
   ): Promise<void> {
     await this.recordInTransaction(
-      change.channel === 'citizen.changed' ? citizenEntry(change.payload) : buildingEntry(change.payload),
+      change.channel === EVENTS.CITIZEN_CHANGED ? citizenEntry(change.payload) : buildingEntry(change.payload),
       transaction,
     );
   }
 
-  @OnEvent('fee.issued')
-  async onFeeIssued(payload: {
-    /** Null for a one-off charge, which has no notice. */
-    noticeId: string | null;
-    title: string;
-    amount: number;
-    targetType: string;
-    /** «من يشمل الإشعار» (0100): the categories, statuses and kinds of file chosen, and the warnings confirmed. */
-    scope?: unknown;
-    /** The active notices the clerk was warned this one duplicates and issued beside (F11), by id. */
-    duplicatesConfirmed?: readonly string[];
-    issuedCount: number;
-    actorId?: string | null;
-    actorRole?: string | null;
-    recurring?: boolean;
-    periodKey?: string;
-    /** A one-off charge writes its own Tier 1 row (`FEE_INDIVIDUAL_LEVIED`); the event is for the caches. */
-    alreadyAudited?: boolean;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.FEE_ISSUED)
+  async onFeeIssued(payload: FeeIssued): Promise<void> {
     if (payload.alreadyAudited || !payload.noticeId) return;
     await this.record({
       /*
@@ -502,13 +394,8 @@ export class AuditService {
    * entry meaningful: it is written *into* the log that outlives the operation
    * it describes.
    */
-  @OnEvent('backup.restored')
-  async onRegisterRestored(payload: {
-    actorId: string;
-    actorRole: string;
-    snapshotCreatedAt: string;
-    written: Record<string, number>;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.BACKUP_RESTORED)
+  async onRegisterRestored(payload: BackupRestored): Promise<void> {
     await this.record({
       actorId: payload.actorId,
       actorType: 'STAFF',
@@ -524,14 +411,8 @@ export class AuditService {
     });
   }
 
-  @OnEvent('report.exported')
-  async onExport(payload: {
-    actorId: string;
-    actorRole: string;
-    actorEmail?: string;
-    rowCount: number;
-    filter: Record<string, unknown>;
-  }): Promise<void> {
+  @OnAppEvent(EVENTS.REPORT_EXPORTED)
+  async onExport(payload: ReportExported): Promise<void> {
     // Bulk export is the highest-consequence action in the system: one click
     // turns a controlled dashboard into a spreadsheet on someone's laptop.
     await this.record({
@@ -541,7 +422,7 @@ export class AuditService {
       actorEmail: payload.actorEmail,
       action: 'CSV_EXPORT',
       entityType: 'Registration',
-      after: { rowCount: payload.rowCount, filter: payload.filter },
+      after: { rowCount: payload.rowCount },
     });
   }
 

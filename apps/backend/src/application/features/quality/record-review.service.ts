@@ -1,9 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
-import { AuditService, type CitizenChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   QUALITY_CHECK_ROLES,
   QUALITY_REVIEWER_ROLES,
@@ -23,6 +23,7 @@ import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-re
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { StaffActor } from '../../common/actor';
 import { APP_CONFIG } from '../../common/app.config';
+import { EVENTS, OnAppEvent, publish, type CitizenChange } from '../../common/events';
 
 /**
  * Where a filed record stands with its reviewer.
@@ -135,9 +136,9 @@ export class RecordReviewService {
    * serves it for the whole TTL — see `ReportingService`, which states the
    * rule, and `DataQualityService.invalidate`, which follows it.
    */
-  @OnEvent('quality.changed')
-  @OnEvent('citizen.changed')
-  @OnEvent('registration.submitted')
+  @OnAppEvent(EVENTS.QUALITY_CHANGED)
+  @OnAppEvent(EVENTS.CITIZEN_CHANGED)
+  @OnAppEvent(EVENTS.REGISTRATION_SUBMITTED)
   async onQueueChanged(): Promise<void> {
     const scope = this.tenantContext.peek();
     if (!scope?.tenantSlug) return;
@@ -411,7 +412,7 @@ export class RecordReviewService {
         data: { registrationId, outcome: 'APPROVED', reviewedById: actor.id },
         select: { id: true, createdAt: true },
       });
-      await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload: change });
+      await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload: change });
       return created;
     });
 
@@ -447,7 +448,7 @@ export class RecordReviewService {
         },
         select: { id: true, createdAt: true },
       });
-      await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload: change });
+      await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload: change });
       return created;
     });
 
@@ -462,7 +463,7 @@ export class RecordReviewService {
    * dependency: its `CITIZEN_UPDATED` event is emitted after the transaction
    * commits, which is the moment the fix exists.
    */
-  @OnEvent('citizen.changed')
+  @OnAppEvent(EVENTS.CITIZEN_CHANGED)
   async onCitizenChanged(payload: { citizenId: string; action: string; actorId?: string }): Promise<void> {
     if (payload.action !== 'CITIZEN_UPDATED' || !payload.actorId) return;
     try {
@@ -543,8 +544,8 @@ export class RecordReviewService {
 
       // Tier 2: a consequence of a save that already committed, not a decision,
       // so the `citizen.changed` listener writes its row (no `alreadyAudited`).
-      this.events.emit(
-        'citizen.changed',
+      publish(this.events, 
+        EVENTS.CITIZEN_CHANGED,
         this.change('RECORD_CORRECTED', payload.citizenId, { id: payload.actorId, role: actor?.role }, {
           reviewsClosed: closed.count,
           // The grounds, so an auto-close is legible in the trail rather than
@@ -693,7 +694,7 @@ export class RecordReviewService {
       inSample: entry.alreadySampled + picks.filter((pick) => pick.originalOfficerId === officerId).length,
     }));
 
-    this.events.emit('quality.changed', {
+    publish(this.events, EVENTS.QUALITY_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'QUALITY_SAMPLE_DRAWN',
       actorId: actor.id,
@@ -842,7 +843,7 @@ export class RecordReviewService {
     }
 
     await this.db.qualityCheck.update({ where: { id: checkId }, data: { assignedToId: input.assignedToId } });
-    this.events.emit('quality.changed', {
+    publish(this.events, EVENTS.QUALITY_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'QUALITY_CHECK_ASSIGNED',
       entityId: check.registration.citizenId,
@@ -909,7 +910,7 @@ export class RecordReviewService {
           checkedAt: now,
         },
       });
-      await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload: change });
+      await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload: change });
     });
 
     this.announce(change);
@@ -942,6 +943,6 @@ export class RecordReviewService {
 
   /** After the commit: the decision as an event, for the caches. Its row is already written. */
   private announce(change: CitizenChange & { tenantSlug: string }) {
-    this.events.emit('citizen.changed', { ...change, alreadyAudited: true });
+    publish(this.events, EVENTS.CITIZEN_CHANGED, { ...change, alreadyAudited: true });
   }
 }

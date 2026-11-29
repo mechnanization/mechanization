@@ -28,6 +28,7 @@ import {
 } from './buildings.service';
 import { UnitVisitsService } from './unit-visits.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * Who lives in or holds a unit, written: «تسجيل إشغال» (`recordOccupancy`), the
@@ -510,7 +511,7 @@ export class OccupancyWritesService {
       return;
     }
 
-    this.events.emit('citizen.changed', {
+    publish(this.events, EVENTS.CITIZEN_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       citizenId: context.citizenId,
       action: 'CITIZEN_UPDATED',

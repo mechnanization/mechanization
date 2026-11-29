@@ -19,12 +19,14 @@ import { Prisma } from '../../generated/tenant-client';
  * connection's `search_path` — session state, on a connection this application
  * does not own.
  *
- * And it does not own it, because the app talks to Supabase through the
- * **transaction pooler** (`DATABASE_URL` is port 6543, `pgbouncer=true`). In
- * transaction mode a client's statements are handed to whichever server
- * connection is free, and session-level settings are explicitly not guaranteed
- * to travel with them. Supabase and Prisma both document this; the failure it
- * produces is the nastiest kind:
+ * And it does not own it. Until the databases moved to the Lightsail box in
+ * September 2026, `DATABASE_URL` was Supabase's **transaction pooler** (port
+ * 6543, `pgbouncer=true`), and a pooled URL may name one again. In transaction
+ * mode a client's statements are handed to whichever server connection is free,
+ * and session-level settings are explicitly not guaranteed to travel with them;
+ * even without a pooler, Prisma's own pool hands a query whichever of its
+ * connections is free. Supabase and Prisma both document the pooler case; the
+ * failure it produced is the nastiest kind:
  *
  * > `Raw query failed. Code: 42P01. Message: relation "damage_assessments"
  * > does not exist`

@@ -13,6 +13,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../common/exce
 import { CadastreAssetsService } from '../cadastre/cadastre-assets.service';
 import { BuildingsService } from '../buildings/buildings.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 export interface ZoneSummary {
   id: string;
@@ -101,7 +102,7 @@ export class ZonesService {
     after?: Record<string, unknown>;
     actor: StaffActor;
   }): void {
-    this.events.emit('zone.changed', {
+    publish(this.events, EVENTS.ZONE_CHANGED, {
       tenantSlug: input.tenantSlug,
       action: input.action,
       zoneId: input.zoneId,

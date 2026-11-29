@@ -4,7 +4,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { isDwellingUnitType, statusForFlags, type AfterTenancyStatus, type FieldFlag } from '@mechanization/shared-schemas';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
-import { AuditService, type CitizenChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { settleUnit, type UnitStatusEvent } from '../buildings/unit-status';
 import { ConflictError, NotFoundError, ValidationError } from '../../../domain/errors/domain-error';
 import { assertFileOpen, assertNotMergedAway } from './merged-away';
@@ -17,6 +17,7 @@ import { LandlordLinkService, type PendingEvent, type SaleRelease } from './land
 import type { TenancyService } from './tenancy.service';
 import { StaffActor } from '../../common/actor';
 import { LandlordUnlinkService } from './landlord-unlink.service';
+import { EVENTS, publish, publishAll, type CitizenChange } from '../../common/events';
 
 /**
  * «إنهاء الملكية» — an owner no longer holds a property, or never did.
@@ -597,11 +598,12 @@ export class OwnershipService {
         });
         result.occupanciesEnded += 1;
         const unit = target.units.find((row) => row.unitId === spell.unitId);
-        events.push({
-          name: 'building.changed',
+        // Always found: the spells and the units are read by the same unit ids, and a spell's unit is its foreign key.
+        if (unit) events.push({
+          name: EVENTS.BUILDING_CHANGED,
           payload: {
             action: 'OCCUPANCY_ENDED',
-            buildingId: unit?.buildingId,
+            buildingId: unit.buildingId,
             before: { unitCode: unit?.unitCode, citizenId: target.citizenId },
             after: { occupancyId: spell.id, role: 'OWNER', reason: input.reason, toDate: closedAt, via: 'OWNERSHIP_ENDED' },
           },
@@ -831,11 +833,11 @@ export class OwnershipService {
         actorRole: actor.role,
       }));
       for (const payload of [ownershipEnded, ...linksReleased]) {
-        await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload });
+        await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload });
       }
     });
 
-    for (const event of settleEvents) this.events.emit(event.channel, event.payload);
+    publishAll(this.events, settleEvents);
 
     result.tenantsReleased = tenantsReleased;
     result.newOwnerRecorded = newOwnerRecorded;
@@ -844,7 +846,7 @@ export class OwnershipService {
     this.links.emitAll(events, actor);
     // Already audited inside the transaction; these clear the caches that listen.
     for (const payload of [ownershipEnded, ...linksReleased]) {
-      if (payload) this.events.emit('citizen.changed', { ...payload, alreadyAudited: true });
+      if (payload) publish(this.events, EVENTS.CITIZEN_CHANGED, { ...payload, alreadyAudited: true });
     }
 
     return result;

@@ -33,6 +33,7 @@ import { activeVacancy } from './unit-vacancy';
 import { APP_CONFIG } from '../../common/app.config';
 import { BuildingsService, MatrixSaveResult, changedUnitFields, nonResidentUnitConflict, personName, toUnitRow } from './buildings.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * The census's write side: structures, their unit matrices, and who is in them.
@@ -705,7 +706,7 @@ export class UnitsService {
       actor,
     });
     for (const card of promoted) {
-      this.events.emit('citizen.changed', {
+      publish(this.events, EVENTS.CITIZEN_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
         citizenId: card.citizenId,
         action: 'CITIZEN_UPDATED',

@@ -8,10 +8,11 @@ import { TenantContextService } from '../../../infrastructure/context/tenant-con
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
 import { isUniqueViolation } from '../../../infrastructure/prisma/prisma-errors';
 import { buildingSuffixLockKey } from './suffix-lock-key';
-import { AuditService, type BuildingChange, type CitizenChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { BuildingsService, sharedParcelsExcluding } from './buildings.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, markedAudited, publishAll, type BuildingChange, type CitizenChange } from '../../common/events';
 
 /**
  * «تصحيح رقم العقار» — a building was filed under the wrong parcel.
@@ -53,8 +54,8 @@ import { StaffActor } from '../../common/actor';
  */
 /** A change a parcel correction records, as the audit trail and the caches read it. */
 type CorrectionChange =
-  | { channel: 'building.changed'; payload: BuildingChange & { tenantSlug: string } }
-  | { channel: 'citizen.changed'; payload: CitizenChange & { tenantSlug: string } };
+  | { channel: typeof EVENTS.BUILDING_CHANGED; payload: BuildingChange & { tenantSlug: string } }
+  | { channel: typeof EVENTS.CITIZEN_CHANGED; payload: CitizenChange & { tenantSlug: string } };
 
 @Injectable()
 export class ParcelCorrectionService {
@@ -313,7 +314,7 @@ export class ParcelCorrectionService {
       const base = { tenantSlug: this.tenantContext.tenantSlug, actorId: actor.id, actorRole: actor.role };
       changes = [
         {
-          channel: 'building.changed',
+          channel: EVENTS.BUILDING_CHANGED,
           payload: {
             ...base,
             action: 'BUILDING_PARCEL_CORRECTED',
@@ -351,7 +352,7 @@ export class ParcelCorrectionService {
         },
         ...[...byCitizen].map(
           ([citizenId, propertyEntryIds]): CorrectionChange => ({
-            channel: 'citizen.changed',
+            channel: EVENTS.CITIZEN_CHANGED,
             payload: {
               ...base,
               citizenId,
@@ -369,7 +370,7 @@ export class ParcelCorrectionService {
     });
 
     // After the commit: the same changes as events, for the caches. The rows are already written.
-    for (const change of changes) this.events.emit(change.channel, { ...change.payload, alreadyAudited: true });
+    publishAll(this.events, changes.map(markedAudited));
 
     return {
       building: {

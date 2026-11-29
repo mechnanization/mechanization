@@ -11,8 +11,11 @@
 generator client {
   provider = "prisma-client-js"
   output   = "../../../generated/registry-client"
-  /// "native" is the local dev machine; "rhel-openssl-3.0.x" is Vercel's
-  /// Amazon Linux 2023 runtime. The query engine is a platform-specific binary,
+  /// "native" is the machine that runs `prisma generate`: a developer's, and the
+  /// ubuntu-latest runner that builds the Lightsail release (deploy-backend.yml),
+  /// whose engine the box loads. "rhel-openssl-3.0.x" was the retired Vercel
+  /// runtime's (Amazon Linux 2023), kept until its files go (DEAD-09). The query
+  /// engine is a platform-specific binary,
   /// so a client generated without the deployment target loads fine at build
   /// time and then throws at the first query with "Query engine library for
   /// current platform could not be found".

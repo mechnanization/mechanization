@@ -11,11 +11,12 @@ import { join } from 'node:path';
  * sends raw SQL through untouched, so `FROM damage_assessments` resolves
  * through the connection's `search_path`.
  *
- * That is session state, and this application does not own the session. It
- * reaches Supabase through the **transaction pooler** (`DATABASE_URL`, port
- * 6543, `pgbouncer=true`), where statements are handed to whichever server
- * connection is free and session settings are explicitly not guaranteed to
- * travel with them.
+ * That is session state, and this application does not own the session. Until
+ * September 2026 it reached Supabase through the **transaction pooler**
+ * (`DATABASE_URL`, port 6543, `pgbouncer=true`), where statements are handed to
+ * whichever server connection is free and session settings are explicitly not
+ * guaranteed to travel with them; on the Lightsail box's Postgres, Prisma's own
+ * pool still hands a query whichever connection is free (`tenant-schema-ref.ts`).
  *
  * On 2026-09-10 at 08:18:23Z, on staging, one request produced:
  *

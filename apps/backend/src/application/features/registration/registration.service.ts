@@ -24,6 +24,7 @@ import {
 import { RegistrationRepository } from '../../../domain/interfaces/registration-repository.interface';
 import { ConflictError } from '../../common/exceptions';
 import { TenantService } from '../tenant/tenant.service';
+import { EVENTS, publish } from '../../common/events';
 
 /** How many alternative parcel numbers to offer when a number is not found. */
 const SUGGESTION_LIMIT = 8;
@@ -264,7 +265,7 @@ export class RegistrationService {
     // offline submission wrote nothing, so there is no new fact to publish.
     registration.pullEvents();
     if (!result.deduplicated) {
-      this.events.emit('registration.submitted', {
+      publish(this.events, EVENTS.REGISTRATION_SUBMITTED, {
         tenantSlug: input.tenantSlug,
         registrationId: result.registrationId,
         citizenId: result.citizenId,

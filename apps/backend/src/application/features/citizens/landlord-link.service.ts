@@ -16,7 +16,7 @@ import { Prisma } from '../../../generated/tenant-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
-import { AuditService, type CitizenChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { ConflictError, DomainError, NotFoundError, ValidationError, refusedBy } from '../../../domain/errors/domain-error';
 import { OccupancyWritesService } from '../buildings/occupancy-writes.service';
 import type { FileLinkResult } from '../buildings/building.types';
@@ -24,6 +24,7 @@ import { withoutCardFlags, withoutRowFlags } from './card-flags';
 import { cardClaiming } from '../../../domain/entities/census-claim';
 import { foldNamePart } from './possible-duplicates';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, type BuildingChange, type CitizenChange } from '../../common/events';
 
 /**
  * Identifying the owner a مستأجر named, among the register's own citizens.
@@ -1919,7 +1920,7 @@ export class LandlordLinkService {
           });
           report.occupanciesEnded += 1;
           events.push({
-            name: 'building.changed',
+            name: EVENTS.BUILDING_CHANGED,
             payload: {
               action: 'OCCUPANCY_ENDED',
               buildingId: closing.unit.buildingId,
@@ -2181,7 +2182,7 @@ export class LandlordLinkService {
     `;
 
     if (count > 0) {
-      this.events.emit('citizen.changed', {
+      publish(this.events, EVENTS.CITIZEN_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
         citizenId: ids[0],
         action: 'LANDLORD_MATCH_DISMISSED',
@@ -2224,7 +2225,7 @@ export class LandlordLinkService {
     `;
 
     if (count > 0) {
-      this.events.emit('citizen.changed', {
+      publish(this.events, EVENTS.CITIZEN_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
         citizenId: ids[0],
         action: 'LANDLORD_MATCH_RESTORED',
@@ -2250,7 +2251,7 @@ export class LandlordLinkService {
   /** Emits what a revert returned, once its transaction has committed. */
   emitAll(events: readonly PendingEvent[], actor: StaffActor): void {
     for (const event of events) {
-      this.events.emit(event.name, {
+      publish(this.events, event.name, {
         tenantSlug: this.tenantContext.tenantSlug,
         ...event.payload,
         actorId: actor.id,
@@ -2292,13 +2293,13 @@ export class LandlordLinkService {
    */
   async recordAnnouncement(changes: readonly AnnouncedChange[]): Promise<void> {
     for (const payload of changes) {
-      await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload });
+      await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload });
     }
   }
 
   /** After the commit: the same changes as events, for the caches. The rows are already written. */
   announce(changes: readonly AnnouncedChange[]): void {
-    for (const payload of changes) this.events.emit('citizen.changed', { ...payload, alreadyAudited: true });
+    for (const payload of changes) publish(this.events, EVENTS.CITIZEN_CHANGED, { ...payload, alreadyAudited: true });
   }
 }
 
@@ -2449,9 +2450,10 @@ interface PlanTarget {
   block: LinkBlock | null;
 }
 
+/** A `building.changed` a write returns for after its commit; `emitAll` adds the municipality and the actor. */
 export interface PendingEvent {
-  name: string;
-  payload: Record<string, unknown>;
+  name: typeof EVENTS.BUILDING_CHANGED;
+  payload: Omit<BuildingChange, 'tenantSlug' | 'actorId' | 'actorRole'>;
 }
 
 /**

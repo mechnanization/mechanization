@@ -33,6 +33,8 @@ import { OtpService } from './otp.service';
 import { SessionRevocationService } from './session-revocation.service';
 import { sessionSignOptions, verifySessionToken } from './session-token';
 import { IssuedRefreshToken, StaffRefreshTokenService } from './staff-refresh-token.service';
+import { EVENTS, publish } from '../../common/events';
+import type { DOMAIN_EVENTS, DomainEvent } from '../../../domain/entities/domain-events';
 
 /**
  * Compared against when a staff row has no `passwordHash`, so that a sign-in
@@ -338,7 +340,7 @@ export class IdentityService {
 
     await this.users.markLoggedIn(user.id);
     user.recordLogin(input.context);
-    this.publish(user.pullEvents(), input.tenantSlug);
+    this.publishLogins(user.pullEvents(), input.tenantSlug);
 
     const session = this.issueSession({
       id: user.id,
@@ -496,10 +498,12 @@ export class IdentityService {
    * answering it with the same `UnauthorizedError` a wrong code gets would
    * leave the client unable to tell "ask for a code" from "you got it wrong".
    *
-   * Enforcement follows enrolment rather than role for everyone except
-   * SUPER_ADMIN. An AUDITOR who has set up an authenticator is asked for it —
-   * having enrolled, being able to sign in without it is precisely the defect
-   * this closes.
+   * Enforcement follows enrolment rather than role, for every role:
+   * SUPER_ADMIN included, since nothing here reads `User.requiresTotp`
+   * (whether a SUPER_ADMIN must enrol is Undecided, docs/security.md Known
+   * gaps). An AUDITOR who has set up an authenticator is asked for it — having
+   * enrolled, being able to sign in without it is precisely the defect this
+   * closes.
    */
   private async challengeTotp(
     user: User,
@@ -551,7 +555,7 @@ export class IdentityService {
       if (countFailures) {
         const { lockedUntil } = await this.users.recordTotpFailure(user.id, APP_CONFIG.totp, now);
         if (lockedUntil) {
-          this.events.emit('staff.changed', {
+          publish(this.events, EVENTS.STAFF_CHANGED, {
             action: 'TOTP_LOCKED_OUT',
             tenantSlug: user.tenantSlug,
             staffId: user.id,
@@ -658,7 +662,7 @@ export class IdentityService {
     // Recorded because issuing a new second factor is exactly the step an
     // account takeover needs, and the trail is the only place that would show
     // it happening. The secret itself is never part of the payload.
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'TOTP_ENROLLED',
       tenantSlug,
       staffId: user.id,
@@ -701,7 +705,7 @@ export class IdentityService {
     }
     await this.revocation.forget(user.id);
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'TOTP_CONFIRMED',
       tenantSlug: user.tenantSlug,
       staffId: user.id,
@@ -726,7 +730,7 @@ export class IdentityService {
     await this.users.disableTotp(user.id);
     await this.revocation.forget(user.id);
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'TOTP_DISABLED',
       tenantSlug,
       staffId: user.id,
@@ -767,7 +771,7 @@ export class IdentityService {
     // `StaffService` has always done this; this path never did.
     await this.revocation.forget(user.id);
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_PASSWORD_CHANGED',
       tenantSlug,
       staffId: user.id,
@@ -814,7 +818,7 @@ export class IdentityService {
 
     await this.users.updateStaff(user.id, { email: nextEmail });
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_EMAIL_CHANGED',
       tenantSlug,
       staffId: user.id,
@@ -928,7 +932,7 @@ export class IdentityService {
     // password, and that attacker's session is live right now.
     await this.revocation.forget(user.id);
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_PASSWORD_CHANGED',
       tenantSlug: user.tenantSlug,
       staffId: user.id,
@@ -985,7 +989,7 @@ export class IdentityService {
 
     await this.users.markLoggedIn(citizen.id);
     citizen.recordLogin(input.context);
-    this.publish(citizen.pullEvents(), input.tenantSlug);
+    this.publishLogins(citizen.pullEvents(), input.tenantSlug);
 
     return this.issueSession({
       id: citizen.id,
@@ -1028,7 +1032,7 @@ export class IdentityService {
 
     await this.users.markLoggedIn(citizen.id);
     citizen.recordLogin(input.context);
-    this.publish(citizen.pullEvents(), input.tenantSlug);
+    this.publishLogins(citizen.pullEvents(), input.tenantSlug);
 
     return this.issueSession({
       id: citizen.id,
@@ -1112,7 +1116,7 @@ export class IdentityService {
 
     await this.users.markLoggedIn(user.id);
     user.recordLogin(input.context);
-    this.publish(user.pullEvents(), input.tenantSlug);
+    this.publishLogins(user.pullEvents(), input.tenantSlug);
 
     return this.issueSession({
       id: user.id,
@@ -1346,7 +1350,7 @@ export class IdentityService {
   ): void {
     if (user.kind !== 'STAFF' || !user.role) return;
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action,
       tenantSlug,
       staffId: user.id,
@@ -1462,10 +1466,9 @@ export class IdentityService {
     };
   }
 
-  private publish(events: ReturnType<typeof Array.prototype.slice>, tenantSlug: string): void {
-    for (const event of events as Array<{ name: string; payload: Record<string, unknown> }>) {
-      this.events.emit(event.name, { ...event.payload, tenantSlug });
-    }
+  /** The sign-ins a `User` recorded, each stamped with the municipality it happened in. */
+  private publishLogins(events: readonly DomainEvent<typeof DOMAIN_EVENTS.USER_LOGGED_IN>[], tenantSlug: string): void {
+    for (const event of events) publish(this.events, event.name, { ...event.payload, tenantSlug });
   }
 }
 

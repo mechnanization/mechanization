@@ -30,9 +30,10 @@ import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-re
 import { citizenSearchText } from '../../common/citizen-search';
 import { NotFoundError, ValidationError } from '../../common/exceptions';
 import { likePattern, searchTokens } from '../../../domain/value-objects/search-terms';
-import { AuditService, type BuildingChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { setLocalLockTimeout } from '../../common/lock-timeout';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, type BuildingChange } from '../../common/events';
 
 /** The audit actions, and the names «فواتير تأثّرت بتصحيحات» traces them by. */
 export const UNIT_FEE_EXEMPTION_SET = 'UNIT_FEE_EXEMPTION_SET';
@@ -301,7 +302,7 @@ export class FeeExemptionService {
       };
     });
 
-    if (change.audited) this.events.emit('building.changed', { ...change.audited, alreadyAudited: true });
+    if (change.audited) publish(this.events, EVENTS.BUILDING_CHANGED, { ...change.audited, alreadyAudited: true });
     return this.unitView(unitId);
   }
 
@@ -365,7 +366,7 @@ export class FeeExemptionService {
       actorId: actor.id,
       actorRole: actor.role,
     };
-    await this.auditTrail.recordChangeInTransaction({ channel: 'building.changed', payload });
+    await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.BUILDING_CHANGED, payload });
     return payload;
   }
 

@@ -4,9 +4,9 @@ import { DAMAGE_LEVEL, calendarDayOf, type CreateDamageAssessmentInput } from '@
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { NotFoundError } from '../../common/exceptions';
-import type { DamageRecorded } from '../audit/audit.service';
 import type { DamageRow } from './building.types';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, type DamageRecorded } from '../../common/events';
 
 /**
  * War-damage assessments — an append-only log, never a column.
@@ -98,7 +98,7 @@ export class DamageService {
       Heard by the dashboard cache, and by the audit trail: a reading can hold
       or resume a flat's fees, so it is a row a resident can be shown.
     */
-    this.events.emit('damage.recorded', {
+    publish(this.events, EVENTS.DAMAGE_RECORDED, {
       tenantSlug: this.tenantContext.tenantSlug,
       assessmentId: created.id,
       buildingId: buildingId!,

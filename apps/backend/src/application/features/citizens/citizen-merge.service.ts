@@ -27,7 +27,7 @@ import {
   creditedRegistrationsWhere,
   EARNINGS_CARD_SELECT,
 } from '../../../infrastructure/repositories/earnings-registrations';
-import { AuditService, type BuildingChange, type CitizenChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { ConflictError, NotFoundError, refusedBy } from '../../common/exceptions';
 import { citizenPhoneRuleError } from '../../../infrastructure/prisma/check-violation';
@@ -44,6 +44,7 @@ import {
   type PlanPerson,
 } from './citizen-merge.plan';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, markedAudited, publishAll, type BuildingChange, type CitizenChange } from '../../common/events';
 
 /**
  * «دمج ملفين» and «التراجع عن الدمج» — see `citizen-merge.plan.ts` for every
@@ -228,8 +229,8 @@ interface Loaded {
 
 /** A change a merge or its undo records, as the audit trail and the caches read it. */
 type MergeChange =
-  | { channel: 'citizen.changed'; payload: CitizenChange & { tenantSlug: string } }
-  | { channel: 'building.changed'; payload: BuildingChange & { tenantSlug: string } };
+  | { channel: typeof EVENTS.CITIZEN_CHANGED; payload: CitizenChange & { tenantSlug: string } }
+  | { channel: typeof EVENTS.BUILDING_CHANGED; payload: BuildingChange & { tenantSlug: string } };
 
 @Injectable()
 export class CitizenMergeService {
@@ -1599,7 +1600,7 @@ export class CitizenMergeService {
     const base = { tenantSlug: input.tenantSlug, actorId: input.actor.id, actorRole: input.actor.role };
     return [
       {
-        channel: 'citizen.changed',
+        channel: EVENTS.CITIZEN_CHANGED,
         payload: {
           ...base,
           citizenId: input.keepId,
@@ -1608,7 +1609,7 @@ export class CitizenMergeService {
         },
       },
       {
-        channel: 'citizen.changed',
+        channel: EVENTS.CITIZEN_CHANGED,
         payload: {
           ...base,
           citizenId: input.absorbId,
@@ -1617,7 +1618,7 @@ export class CitizenMergeService {
         },
       },
       ...input.buildings.map((buildingId): MergeChange => ({
-        channel: 'building.changed',
+        channel: EVENTS.BUILDING_CHANGED,
         payload: {
           ...base,
           buildingId,
@@ -1639,7 +1640,7 @@ export class CitizenMergeService {
 
   /** After the commit: the same changes as events, for the caches. The rows are already written. */
   private announce(changes: readonly MergeChange[]): void {
-    for (const change of changes) this.events.emit(change.channel, { ...change.payload, alreadyAudited: true });
+    publishAll(this.events, changes.map(markedAudited));
   }
 
   /** The buildings a merge's ended and moved cards sit on. */

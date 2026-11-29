@@ -12,9 +12,11 @@ import { EmailMessage, EmailSender } from '../../domain/interfaces/email-sender.
  * municipality's own mail server all speak SMTP, so the choice becomes five
  * environment variables rather than a second adapter and another dependency.
  *
- * Unconfigured is a supported state, not a failure. `IdentityService` falls
- * back to Supabase's reset mail while `SMTP_HOST` is unset, which is what makes
- * it possible to ship this before anyone has an account to put in it.
+ * Unconfigured is a supported state, not a failure. While `SMTP_HOST` or
+ * `MAIL_FROM` is unset, `IdentityService.sendStaffPasswordResetEmail` refuses
+ * (`PASSWORD_RESET_EMAIL_DISABLED`) and an administrator sets the password
+ * directly, which is what makes it possible to ship this before anyone has an
+ * account to put in it.
  */
 @Injectable()
 export class SmtpEmailSender implements EmailSender {

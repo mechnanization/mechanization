@@ -11,6 +11,7 @@ import { ConflictError, DomainError, NotFoundError } from '../../common/exceptio
 import { PaymentLedgerService } from './payment-ledger.service';
 import { AuditService } from '../audit/audit.service';
 import { assertNotSharedOnline } from './fees.service';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * The ledger's refusals that mean a Whish success cannot be banked as it stands
@@ -438,7 +439,7 @@ export class WhishCheckoutService {
     }
     if (settled.replayed) return { applied: false };
 
-    this.events.emit('payment.reviewed', {
+    publish(this.events, EVENTS.PAYMENT_REVIEWED, {
       tenantSlug: this.tenantContext.tenantSlug,
       paymentId: payment.id,
       citizenId: payment.citizenId,

@@ -17,6 +17,7 @@ import { activeVacancy, closeActiveVacancy, toVacancyRow } from './unit-vacancy'
 import { APP_CONFIG } from '../../common/app.config';
 import { BuildingsService, toUnitRow, toVisitRow } from './buildings.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * Metres between two pins, on a sphere.
@@ -122,7 +123,7 @@ export class UnitVisitsService {
       ...houses.map((card) => ({ citizenId: card.registration.citizenId, propertyEntryId: card.id })),
     ];
     for (const change of touched) {
-      this.events.emit('citizen.changed', {
+      publish(this.events, EVENTS.CITIZEN_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
         citizenId: change.citizenId,
         action: 'CITIZEN_UPDATED',

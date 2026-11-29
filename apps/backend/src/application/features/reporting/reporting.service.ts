@@ -1,11 +1,12 @@
 import { citizenDisplayName, csvCell } from '@mechanization/shared-schemas';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { RedisCacheService } from '../../../infrastructure/cache/redis-cache.service';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
+import { EVENTS, OnAppEvent, publish } from '../../common/events';
 
 export interface DashboardCounters {
   total: number;
@@ -1061,7 +1062,7 @@ export class ReportingService {
       if (rows.length < BATCH_SIZE) break;
     }
 
-    this.events.emit('report.exported', {
+    publish(this.events, EVENTS.REPORT_EXPORTED, {
       tenantSlug: input.tenantSlug,
       actorId: input.actor.id,
       actorRole: input.actor.role,
@@ -1081,10 +1082,10 @@ export class ReportingService {
    * Listeners run inside the emitting request's tenant scope (see
    * app.module.ts), so this needs no tenant slug from the event payload.
    */
-  @OnEvent('registration.submitted')
-  @OnEvent('cadastre.imported')
+  @OnAppEvent(EVENTS.REGISTRATION_SUBMITTED)
+  @OnAppEvent(EVENTS.CADASTRE_IMPORTED)
   /** A staff edit rewrites the very profile this caches under `citizen:{id}`. */
-  @OnEvent('citizen.changed')
+  @OnAppEvent(EVENTS.CITIZEN_CHANGED)
   /**
    * The profile now carries the citizen's invoices, so money events stale it
    * too. Without these three a clerk who has just confirmed a payment reloads
@@ -1092,17 +1093,17 @@ export class ReportingService {
    * is five minutes in the shipped config and reads as "the confirmation did
    * not save".
    */
-  @OnEvent('fee.issued')
-  @OnEvent('payment.declared')
-  @OnEvent('payment.reviewed')
+  @OnAppEvent(EVENTS.FEE_ISSUED)
+  @OnAppEvent(EVENTS.PAYMENT_DECLARED)
+  @OnAppEvent(EVENTS.PAYMENT_REVIEWED)
   /** A reversal moves the same totals back, so it stales the same caches. */
-  @OnEvent('payment.reversed')
+  @OnAppEvent(EVENTS.PAYMENT_REVERSED)
   /** A cancelled bill leaves what is owed, so it stales them too. */
-  @OnEvent('payment.cancelled')
+  @OnAppEvent(EVENTS.PAYMENT_CANCELLED)
   /** A municipal request raising its fee is a new bill on the citizen's profile and the totals (0092). */
-  @OnEvent('request.bill.raised')
+  @OnAppEvent(EVENTS.REQUEST_BILL_RAISED)
   /** An approved old-debts batch, or one linked line, raises bills on citizens' files (task 5). */
-  @OnEvent('arrears.bills.raised')
+  @OnAppEvent(EVENTS.ARREARS_BILLS_RAISED)
   /**
    * The census moves the map, so the census has to clear the map's cache.
    *
@@ -1117,13 +1118,13 @@ export class ReportingService {
    * recorded or ended, a visit logged, a code recomputed — and each of those
    * can change what a marker is, where it sits, or who is listed under it.
    */
-  @OnEvent('building.changed')
+  @OnAppEvent(EVENTS.BUILDING_CHANGED)
   /**
    * Damage is drawn as the ring on every census pin and counted on the ledger's
    * «مبانٍ متضررة» tile, so an assessment recorded in the field is stale data on
    * two screens until this fires.
    */
-  @OnEvent('damage.recorded')
+  @OnAppEvent(EVENTS.DAMAGE_RECORDED)
   async onDashboardDataChanged(): Promise<void> {
     /*
       From inside a transaction, cleared once it commits. Cleared before, a read

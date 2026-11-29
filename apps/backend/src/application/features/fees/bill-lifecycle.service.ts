@@ -15,6 +15,7 @@ import { AuditService } from '../audit/audit.service';
 import { billWriteOffRefusal, writeOffDecisionInFuture } from './bill-write-off';
 import { FeesService } from './fees.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * Why a bill cannot be cancelled now, or null when it can — «إلغاء الفاتورة»'s
@@ -106,7 +107,7 @@ export class BillLifecycleService {
       }),
     });
 
-    this.events.emit('payment.reversed', {
+    publish(this.events, EVENTS.PAYMENT_REVERSED, {
       tenantSlug: this.tenantContext.tenantSlug,
       transactionId: input.transactionId,
       receiptNumber: reversed.receiptNumber,
@@ -196,7 +197,7 @@ export class BillLifecycleService {
     });
 
     // For the caches that count what is owed; the audit row is already written.
-    this.events.emit('payment.cancelled', {
+    publish(this.events, EVENTS.PAYMENT_CANCELLED, {
       tenantSlug: this.tenantContext.tenantSlug,
       paymentId,
       citizenId,
@@ -308,7 +309,7 @@ export class BillLifecycleService {
     });
 
     // For the caches that count what is owed, as a cancellation; the audit row is already written.
-    this.events.emit('payment.cancelled', {
+    publish(this.events, EVENTS.PAYMENT_CANCELLED, {
       tenantSlug: this.tenantContext.tenantSlug,
       paymentId,
       citizenId,

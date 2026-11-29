@@ -5,9 +5,10 @@ import type { ConfigService } from '@nestjs/config';
  * *unconfigured* deployment behaves like one.
  *
  * `IdentityService` branches on `isConfigured` to decide whether a password
- * reset goes out through SMTP or stays on Supabase's mail. If this class ever
- * reported itself configured while it was not, resets would stop arriving and
- * the only symptom would be staff saying the email never came. The other half
+ * reset email is sent at all or refused (`PASSWORD_RESET_EMAIL_DISABLED`). If
+ * this class ever reported itself configured while it was not, resets would be
+ * accepted and never arrive, and the only symptom would be staff saying the
+ * email never came. The other half
  * is the transport: these messages carry a link that sets a password, so a
  * connection that silently stays in the clear is the failure worth a test.
  */
@@ -71,7 +72,7 @@ describe('SmtpEmailSender.isConfigured', () => {
   /**
    * Each half alone is the dangerous state, which is why `env.schema.ts` also
    * refuses it: the file looks configured to whoever set one variable, and this
-   * class reports `false`, so resets keep silently going through Supabase.
+   * class reports `false`, so every reset email is refused and nothing says why.
    */
   it.each([
     ['SMTP_HOST', { SMTP_HOST: undefined }],

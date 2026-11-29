@@ -12,9 +12,10 @@ export interface EmailSender {
    * Whether a provider is actually configured.
    *
    * Callers branch on this rather than discovering the answer from a thrown
-   * error, because the alternative path is a working one: password reset falls
-   * back to Supabase's mail until SMTP credentials exist. A sender that cannot
-   * send has to be able to say so before it is asked.
+   * error: a password reset email is refused with its own code
+   * (`PASSWORD_RESET_EMAIL_DISABLED`) until SMTP credentials exist, and an
+   * administrator sets the password instead. A sender that cannot send has to
+   * be able to say so before it is asked.
    */
   readonly isConfigured: boolean;
 

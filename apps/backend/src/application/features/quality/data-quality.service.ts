@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   ar,
   calendarDayOf,
@@ -44,6 +44,7 @@ import {
 } from '../citizens/possible-duplicates';
 import { LandlordLinkQueueService } from '../citizens/landlord-link-queue.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, OnAppEvent, publish } from '../../common/events';
 
 /**
  * Two buildings on one parcel closer than this are shown as a possible single
@@ -230,12 +231,12 @@ export class DataQualityService {
     clear must never fail the write that triggered it: the worst case is a
     finding that lingers until the TTL expires.
   */
-  @OnEvent('citizen.changed')
-  @OnEvent('building.changed')
-  @OnEvent('registration.submitted')
-  @OnEvent('quality.changed')
+  @OnAppEvent(EVENTS.CITIZEN_CHANGED)
+  @OnAppEvent(EVENTS.BUILDING_CHANGED)
+  @OnAppEvent(EVENTS.REGISTRATION_SUBMITTED)
+  @OnAppEvent(EVENTS.QUALITY_CHANGED)
   // A «غير صالحة للسكن» reading clears UNINHABITED_WITHOUT_READING.
-  @OnEvent('damage.recorded')
+  @OnAppEvent(EVENTS.DAMAGE_RECORDED)
   async onRegisterChanged(): Promise<void> {
     try {
       await this.invalidate();
@@ -311,7 +312,7 @@ export class DataQualityService {
     await this.db.dataQualityDismissal.create({
       data: { kind: input.kind, subjectKey: input.subjectKey, reason: input.reason, dismissedById: actor.id },
     });
-    this.events.emit('quality.changed', {
+    publish(this.events, EVENTS.QUALITY_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'QUALITY_FINDING_DISMISSED',
       actorId: actor.id,
@@ -331,7 +332,7 @@ export class DataQualityService {
       message: 'The finding is not dismissed',
     });
     await this.db.dataQualityDismissal.delete({ where: { id: existing.id } });
-    this.events.emit('quality.changed', {
+    publish(this.events, EVENTS.QUALITY_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'QUALITY_FINDING_RESTORED',
       actorId: actor.id,

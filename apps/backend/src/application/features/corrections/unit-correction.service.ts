@@ -34,6 +34,7 @@ import { planDuplexMerge, type DuplexMergeState, type MergeFlat } from './duplex
 import { assertNoFeeExemptionHistory } from '../buildings/fee-exemption';
 import { StaffActor } from '../../common/actor';
 import { setLocalLockTimeout } from '../../common/lock-timeout';
+import { EVENTS, publish } from '../../common/events';
 
 
 /** The audit actions this writes. Labelled in the frontend's `audit-labels.ts`. */
@@ -114,7 +115,7 @@ export class UnitCorrectionService {
       rows are already written, so `AuditService` is told not to add another.
     */
     const tenantSlug = this.tenantContext.tenantSlug;
-    this.events.emit('building.changed', {
+    publish(this.events, EVENTS.BUILDING_CHANGED, {
       tenantSlug,
       action: UNIT_CORRECTION_DELETED,
       buildingId: outcome.result.buildingId,
@@ -123,7 +124,7 @@ export class UnitCorrectionService {
       alreadyAudited: true,
     });
     for (const citizenId of outcome.citizens) {
-      this.events.emit('citizen.changed', {
+      publish(this.events, EVENTS.CITIZEN_CHANGED, {
         tenantSlug,
         citizenId,
         action: UNIT_CORRECTION_FILE_ENDED,
@@ -178,7 +179,7 @@ export class UnitCorrectionService {
     }
 
     const tenantSlug = this.tenantContext.tenantSlug;
-    this.events.emit('building.changed', {
+    publish(this.events, EVENTS.BUILDING_CHANGED, {
       tenantSlug,
       action: UNITS_MERGED_AS_DUPLEX,
       buildingId: outcome.result.buildingId,
@@ -187,7 +188,7 @@ export class UnitCorrectionService {
       alreadyAudited: true,
     });
     for (const citizenId of outcome.citizens) {
-      this.events.emit('citizen.changed', {
+      publish(this.events, EVENTS.CITIZEN_CHANGED, {
         tenantSlug,
         citizenId,
         action: UNITS_MERGED_AS_DUPLEX,

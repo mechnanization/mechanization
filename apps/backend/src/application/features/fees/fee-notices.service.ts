@@ -45,6 +45,7 @@ import {
   scopeOf,
 } from './fees.service';
 import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /**
  * The scope a notice is issued with, as stored in `fee_notices.scope`: only
@@ -683,7 +684,7 @@ export class FeeNoticesService {
       );
     }
 
-    this.events.emit('fee.issued', {
+    publish(this.events, EVENTS.FEE_ISSUED, {
       tenantSlug: this.tenantContext.tenantSlug,
       noticeId: result.noticeId,
       title: input.title,
@@ -1317,7 +1318,7 @@ export class FeeNoticesService {
 
     // For the caches that count what is owed; the audit rows are already written.
     if (outcome.cancelled > 0) {
-      this.events.emit('payment.cancelled', {
+      publish(this.events, EVENTS.PAYMENT_CANCELLED, {
         tenantSlug: this.tenantContext.tenantSlug,
         noticeId,
         actorId: actor.id,

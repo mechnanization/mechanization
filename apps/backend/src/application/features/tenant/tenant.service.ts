@@ -40,7 +40,7 @@ export class TenantService {
    * Cached: `TenantMiddleware` calls this on every tenant-scoped request,
    * before anything else runs, against a table that only changes at
    * onboarding time — so an uncached lookup here taxes every single request
-   * with a round trip to the registry (hosted on Supabase) for data that is,
+   * with a round trip to the registry (the `public` schema) for data that is,
    * for practical purposes, static. `RedisCacheService` degrades to a no-op
    * when `REDIS_URL` is unset, so this is additive, same as the dashboard
    * cache. A newly onboarded tenant is never stale — a not-found slug is

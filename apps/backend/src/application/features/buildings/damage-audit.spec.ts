@@ -4,7 +4,8 @@ import type { AuditLogEntry } from '../../../domain/entities/audit-log-entry.ent
 import type { AuditRepository } from '../../../domain/interfaces/audit-repository.interface';
 import type { RedisCacheService } from '../../../infrastructure/cache/redis-cache.service';
 import type { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
-import { AuditService, type DamageRecorded } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
+import type { DamageRecorded } from '../../common/events';
 import { DamageService } from './damage.service';
 
 /*
