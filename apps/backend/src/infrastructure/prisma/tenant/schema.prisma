@@ -846,6 +846,8 @@ model PropertyEntry {
   filedRegistrationId String?       @db.Uuid
   filedRegistration   Registration? @relation("CardFiledOn", fields: [filedRegistrationId], references: [id], onDelete: SetNull)
 
+  /// Every read of a citizen's cards joins on it (0118, audit PERF-03).
+  @@index([registrationId])
   @@index([propertyType])
   @@index([propertyNumber])
   @@index([latitude, longitude])
