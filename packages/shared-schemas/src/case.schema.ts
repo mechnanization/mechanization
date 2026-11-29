@@ -95,6 +95,13 @@ export const createCaseSchema = z.object({
   landType: landTypeSchema.optional(),
   tentLocation: optionalText(200),
   ...censusLinks,
+  /**
+   * One id per press of «حفظ» (0117, SUBMIT-08): a retry after a lost answer is
+   * answered with the case the first press opened (`replayed`), and the key
+   * sent with any other case is refused (`CASE_REQUEST_KEY_REUSED`). Optional
+   * while the forms do not send it yet, and for a case the system opens itself.
+   */
+  clientRequestId: uuid.optional(),
 });
 
 export type CreateCaseInput = z.infer<typeof createCaseSchema>;

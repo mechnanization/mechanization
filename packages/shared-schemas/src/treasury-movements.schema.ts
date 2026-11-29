@@ -34,8 +34,8 @@ export type TreasuryMovementDirection = (typeof TREASURY_MOVEMENT_DIRECTIONS)[nu
  *   filter would silently drop the other half of the books.
  * - `search` matches the voucher number, the payer or payee, the description,
  *   and the cheque, transfer or invoice number.
- * - `includeVoid` lists the cancelled vouchers among the others; the totals
- *   never count them.
+ * - `includeVoid` lists the cancelled vouchers among the others, and counts
+ *   them in `total`.
  */
 export const listTreasuryMovementsQuerySchema = z
   .object({
@@ -84,29 +84,12 @@ export type TreasuryMovement =
   | { direction: 'IN'; day: string; voucher: IncomeVoucherView }
   | { direction: 'OUT'; day: string; voucher: ExpenseVoucherView };
 
-/** What came in and what went out in one currency; cancelled vouchers never count. */
-export interface TreasuryMovementTotal {
-  currency: string;
-  amountIn: number;
-  amountOut: number;
-}
-
-/** A day's whole totals under the same filters, whichever page its vouchers fall on. */
-export interface TreasuryMovementDay {
-  day: string;
-  totals: TreasuryMovementTotal[];
-}
-
 export interface TreasuryMovementsResult {
   movements: TreasuryMovement[];
-  /** Every voucher the filters match, cancelled ones included when asked for. */
-  total: number;
-  /** Over the whole filtered set, per currency, sorted by currency. */
-  totals: TreasuryMovementTotal[];
   /**
-   * One entry for each day that has a line on this page, newest first. A day
-   * that runs over two pages still reads whole on both: these are summed over
-   * the filtered set, not over the page.
+   * Every voucher the filters match, cancelled ones included when asked for.
+   * The register sums no money: the per-currency `totals` and per-day `days` it
+   * answered were shown by no screen and went in audit PERF-02 (2026-11-29).
    */
-  days: TreasuryMovementDay[];
+  total: number;
 }

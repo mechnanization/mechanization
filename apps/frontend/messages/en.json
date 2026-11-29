@@ -744,7 +744,10 @@
     "ZONE_CODE_TAKEN": "Sector code \"{code}\" is already in use.",
     "ZONE_PARCELS_NOT_IN_REGISTRY": "{count, plural, =1 {Parcel {parcels} is} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} are}} not in the municipality’s land register.",
     "ZONE_PARCELS_OUTSIDE_BOUNDARY": "{count, plural, =1 {Parcel {parcels} lies} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} lie}} outside the municipality’s approved boundary and cannot be added to the sector.",
-    "ZONE_PARCELS_IN_OTHER_ZONE": "{count, plural, =1 {Parcel {parcels} is} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} are}} already in sector \"{zoneName}\"."
+    "ZONE_PARCELS_IN_OTHER_ZONE": "{count, plural, =1 {Parcel {parcels} is} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} are}} already in sector \"{zoneName}\".",
+    "CASE_REQUEST_KEY_REUSED": "This operation’s identifier already opened a different case. Check the unit’s cases before saving again: saving again opens a new, separate case.",
+    "VISIT_REQUEST_KEY_REUSED": "This operation’s identifier already logged a different visit. Check the unit’s visits before saving again: saving again logs a new, separate visit.",
+    "DAMAGE_REQUEST_KEY_REUSED": "This operation’s identifier already recorded a different damage reading. Check the damage history before saving again: saving again records a new, separate reading."
   },
   "damage": {
     "level": "Damage level",

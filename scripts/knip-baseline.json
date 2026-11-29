@@ -375,8 +375,6 @@
         "TransferKind",
         "TreasuryDayEvent",
         "TreasuryDayStatus",
-        "TreasuryMovementDay",
-        "TreasuryMovementTotal",
         "UnitCorrectionBlocker",
         "UpdateBuildingInput",
         "UpdateExpenseCategoryInput"

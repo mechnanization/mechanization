@@ -744,7 +744,10 @@
     "ZONE_CODE_TAKEN": "رمز القطاع \"{code}\" مستخدم بالفعل",
     "ZONE_PARCELS_NOT_IN_REGISTRY": "{count, plural, =1 {العقار رقم {parcels} غير موجود} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} غير موجودة}} في السجل العقاري للبلدية",
     "ZONE_PARCELS_OUTSIDE_BOUNDARY": "{count, plural, =1 {العقار رقم {parcels} يقع} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} تقع}} خارج نطاق البلدية المعتمد ولا يمكن إضافته للقطاع",
-    "ZONE_PARCELS_IN_OTHER_ZONE": "{count, plural, =1 {العقار رقم {parcels} مضاف} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} مضافة}} بالفعل إلى قطاع \"{zoneName}\""
+    "ZONE_PARCELS_IN_OTHER_ZONE": "{count, plural, =1 {العقار رقم {parcels} مضاف} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} مضافة}} بالفعل إلى قطاع \"{zoneName}\"",
+    "CASE_REQUEST_KEY_REUSED": "معرّف هذه العملية فتح حالة أخرى. راجع حالات الوحدة قبل الحفظ مجدداً: الحفظ مرة أخرى يفتح حالة جديدة منفصلة.",
+    "VISIT_REQUEST_KEY_REUSED": "معرّف هذه العملية سجّل زيارة أخرى. راجع زيارات الوحدة قبل الحفظ مجدداً: الحفظ مرة أخرى يسجّل زيارة جديدة منفصلة.",
+    "DAMAGE_REQUEST_KEY_REUSED": "معرّف هذه العملية سجّل كشف أضرار آخر. راجع سجل الأضرار قبل الحفظ مجدداً: الحفظ مرة أخرى يسجّل كشفاً جديداً منفصلاً."
   },
   "damage": {
     "level": "مستوى الضرر",

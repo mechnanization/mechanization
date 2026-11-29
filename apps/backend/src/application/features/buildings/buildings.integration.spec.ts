@@ -2484,4 +2484,141 @@ describeIfDb('BuildingsService', () => {
       ).resolves.toMatchObject({ lifecycleStatus: 'IN_USE' });
     });
   });
+  // ─────────────────  Retry keys (0117, audit SUBMIT-08)  ─────────────────
+
+  describe('a retry key on a visit, a damage reading and a case', () => {
+    /** One flat on its own parcel, for one test. */
+    const oneFlat = async (parcelNumber: string) => {
+      const { building } = await createBuilding(
+        { parcelNumber, structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
+        actor(),
+      );
+      const { units } = await unitsService.generateUnits(
+        building.id,
+        { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
+        actor(),
+      );
+      return { buildingId: building.id, unitId: units[0]!.id };
+    };
+
+    const refusal = async (run: () => Promise<unknown>): Promise<ConflictError> => {
+      try {
+        await run();
+      } catch (error) {
+        if (error instanceof ConflictError) return error;
+        throw error;
+      }
+      throw new Error('expected a refusal, and nothing was thrown');
+    };
+
+    it('answers a retried visit with the first one, before the repeat question is asked', async () => {
+      const { unitId } = await oneFlat('9710');
+      const key = randomUUID();
+      const first = await unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', clientRequestId: key }, actor());
+      // No acknowledgedRepeat: without the key this press is VISIT_REPEATED.
+      const again = await unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', clientRequestId: key }, actor());
+
+      expect(first.replayed).toBe(false);
+      expect(again).toMatchObject({ replayed: true, visitCount: 1, visit: { id: first.visit.id } });
+      await expect(db.unitVisit.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('refuses a visit key sent with another outcome', async () => {
+      const { unitId } = await oneFlat('9711');
+      const key = randomUUID();
+      await unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', clientRequestId: key }, actor());
+      const refused = await refusal(() =>
+        unitVisits.logVisit({ unitId, outcome: 'INACCESSIBLE', acknowledgedRepeat: true, clientRequestId: key }, actor()),
+      );
+      expect(refused.code).toBe('VISIT_REQUEST_KEY_REUSED');
+      await expect(db.unitVisit.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('logs one visit when two presses with one key arrive together', async () => {
+      const { unitId } = await oneFlat('9712');
+      const key = randomUUID();
+      const results = await Promise.all(
+        [0, 1].map(() =>
+          unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', acknowledgedRepeat: true, clientRequestId: key }, actor()),
+        ),
+      );
+      expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+      expect(new Set(results.map((r) => r.visit.id)).size).toBe(1);
+      await expect(db.unitVisit.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('answers a retried damage reading with the first one and appends nothing', async () => {
+      const { unitId } = await oneFlat('9713');
+      const key = randomUUID();
+      const reading = {
+        unitId,
+        level: 'SAFE_MINOR_DAMAGE' as const,
+        source: 'FIELD_VISIT' as const,
+        observations: 'شقوق في الجدار',
+        clientRequestId: key,
+      };
+      const first = await damage.record(reading, actor());
+      const again = await damage.record(reading, actor());
+
+      expect(first.replayed).toBe(false);
+      expect(again).toMatchObject({ replayed: true, id: first.id });
+      await expect(db.damageAssessment.count({ where: { unitId } })).resolves.toBe(1);
+
+      const refused = await refusal(() => damage.record({ ...reading, level: 'NOT_AFFECTED' }, actor()));
+      expect(refused.code).toBe('DAMAGE_REQUEST_KEY_REUSED');
+      await expect(db.damageAssessment.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('records one damage reading when two presses with one key arrive together', async () => {
+      const { buildingId } = await oneFlat('9714');
+      const key = randomUUID();
+      const reading = { buildingId, level: 'UNSAFE_EVACUATE' as const, source: 'FIELD_VISIT' as const, habitable: false, clientRequestId: key };
+      const results = await Promise.all([damage.record(reading, actor()), damage.record(reading, actor())]);
+      expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+      await expect(db.damageAssessment.count({ where: { buildingId } })).resolves.toBe(1);
+    });
+
+    it('answers a retried one-per-door case with the first, not as a second open one', async () => {
+      const { unitId } = await oneFlat('9715');
+      const key = randomUUID();
+      const opened = { notes: 'الباب مقفل', caseType: 'UNIT_UNREACHABLE' as const, unitId, clientRequestId: key };
+      const first = await cases.create(opened, actor());
+      // Without the key this press is CASE_ALREADY_OPEN_ON_UNIT.
+      const again = await cases.create(opened, actor());
+
+      expect(first.replayed).toBe(false);
+      expect(again).toMatchObject({ replayed: true, id: first.id });
+      await expect(db.case.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('refuses a case key sent with other notes, or by another officer', async () => {
+      const { unitId } = await oneFlat('9716');
+      const key = randomUUID();
+      await cases.create({ notes: 'لا يوجد أحد', unitId, clientRequestId: key }, actor());
+
+      const otherNotes = await refusal(() => cases.create({ notes: 'رفض الدخول', unitId, clientRequestId: key }, actor()));
+      expect(otherNotes.code).toBe('CASE_REQUEST_KEY_REUSED');
+      const otherOfficer = await refusal(() =>
+        cases.create({ notes: 'لا يوجد أحد', unitId, clientRequestId: key }, { id: randomUUID(), role: 'FIELD_INSPECTOR' }),
+      );
+      expect(otherOfficer.code).toBe('CASE_REQUEST_KEY_REUSED');
+      await expect(db.case.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('opens one case when two presses with one key arrive together', async () => {
+      const { unitId } = await oneFlat('9717');
+      const key = randomUUID();
+      const opened = { notes: 'مغلق', unitId, clientRequestId: key };
+      const results = await Promise.all([cases.create(opened, actor()), cases.create(opened, actor())]);
+      expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+      await expect(db.case.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('still writes a row each time when no key is sent', async () => {
+      const { unitId } = await oneFlat('9718');
+      await damage.record({ unitId, level: 'SAFE_MINOR_DAMAGE', source: 'FIELD_VISIT' }, actor());
+      await damage.record({ unitId, level: 'SAFE_MINOR_DAMAGE', source: 'FIELD_VISIT' }, actor());
+      await expect(db.damageAssessment.count({ where: { unitId } })).resolves.toBe(2);
+    });
+  });
 });

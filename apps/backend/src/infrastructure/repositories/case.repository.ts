@@ -168,6 +168,13 @@ export class PrismaCaseRepository implements CaseRepository {
     return row ? toDomain(row as unknown as CaseRow) : null;
   }
 
+  async findByClientRequestId(clientRequestId: string): Promise<Case | null> {
+    const row = await withConnectionRetry(() =>
+      this.db.case.findUnique({ where: { clientRequestId }, include: includeRelations }),
+    );
+    return row ? toDomain(row as unknown as CaseRow) : null;
+  }
+
   async create(input: {
     notes: string;
     propertyNumber?: string;
@@ -179,6 +186,7 @@ export class PrismaCaseRepository implements CaseRepository {
     landType?: string;
     tentLocation?: string;
     createdById?: string;
+    clientRequestId?: string;
   } & CaseCensusLinks): Promise<Case> {
     const row = await this.db.case.create({
       data: {
@@ -197,6 +205,7 @@ export class PrismaCaseRepository implements CaseRepository {
         unitId: input.unitId ?? null,
         damageAssessmentId: input.damageAssessmentId ?? null,
         scheduledRevisitAt: input.scheduledRevisitAt ?? null,
+        clientRequestId: input.clientRequestId ?? null,
       },
       include: includeRelations,
     });

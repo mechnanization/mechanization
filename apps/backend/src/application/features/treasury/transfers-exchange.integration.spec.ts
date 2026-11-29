@@ -403,6 +403,29 @@ describeIfDb('TransfersService — transfers, fees and exchange', () => {
       const internal = await scoped(() => transfers.list({ kind: 'SAME_CURRENCY' }));
       expect(internal.transfers.every((row) => row.kind === 'SAME_CURRENCY')).toBe(true);
     });
+
+    it('pages a kind in SQL: the total counts every match and the pages tile it (PERF-01)', async () => {
+      for (let i = 0; i < 4; i += 1) await move({ amount: 1 });
+      const all = await scoped(() => transfers.list({ kind: 'SAME_CURRENCY', pageSize: 200 }));
+      const first = await scoped(() => transfers.list({ kind: 'SAME_CURRENCY', page: 1, pageSize: 2 }));
+      const second = await scoped(() => transfers.list({ kind: 'SAME_CURRENCY', page: 2, pageSize: 2 }));
+
+      expect(all.total).toBeGreaterThanOrEqual(4);
+      expect(first.total).toBe(all.total);
+      expect(second.total).toBe(all.total);
+      expect([...first.transfers, ...second.transfers].map((row) => row.id)).toEqual(
+        all.transfers.slice(0, 4).map((row) => row.id),
+      );
+      // Newest first, as the Prisma path orders.
+      const times = all.transfers.map((row) => new Date(row.occurredAt).getTime());
+      expect([...times].sort((a, b) => b - a)).toEqual(times);
+
+      // The other filters still apply beside the kind.
+      const pendingExchanges = await scoped(() => transfers.list({ kind: 'EXCHANGE', review: 'PENDING' }));
+      expect(
+        pendingExchanges.transfers.every((row) => row.kind === 'EXCHANGE' && row.review?.reviewedAt === null),
+      ).toBe(true);
+    });
   });
 
   // ──────────────────────────────────  cancelling  ──────────────────────────────────

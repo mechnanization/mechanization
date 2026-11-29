@@ -11,6 +11,8 @@ import type { UserRepository } from '../../../domain/interfaces/user-repository.
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
+import { sameId } from '../../common/ids';
+import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 
 /**
  * The follow-up case types a unit can only usefully have one of at a time.
@@ -82,8 +84,20 @@ export class CasesService {
     return rows.find((row) => row.status === 'OPEN' || row.status === 'SCHEDULED') ?? null;
   }
 
-  /** An officer opening a case. Refuses a second open one of a one-per-door type. */
-  async create(input: CreateCaseInput, actor: StaffActor): Promise<Case> {
+  /**
+   * An officer opening a case. Refuses a second open one of a one-per-door type.
+   *
+   * A retry key (0117, SUBMIT-08) is answered before anything is judged: a
+   * retry of a press that opened a «تعذّر الوصول» would otherwise be refused as
+   * the second open one of its type, and the officer told the door already has
+   * a case they never saw opened. Two presses racing meet on the unique index,
+   * and the loser is answered from the winner's row.
+   */
+  async create(input: CreateCaseInput, actor: StaffActor): Promise<Case & { replayed: boolean }> {
+    if (input.clientRequestId) {
+      const earlier = await this.replayCase(input, actor);
+      if (earlier) return earlier;
+    }
     /*
       «تعارض في حالة الوحدة» is the status rule's (`settleUnit`): it opens one
       when a flat's records disagree and closes it when they stop. Opened by
@@ -104,7 +118,52 @@ export class CasesService {
         details: { existingCaseId: standing.id },
       });
     }
-    return this.insert(input, actor);
+    try {
+      return { ...(await this.insert(input, actor)), replayed: false };
+    } catch (error) {
+      if (input.clientRequestId && isUniqueViolationOn(error, 'clientRequestId')) {
+        const raced = await this.replayCase(input, actor);
+        if (raced) return raced;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * The case a retry key already opened, or null (0117).
+   *
+   * A key names one act: this officer opening a case of this type, on this
+   * unit, building and reading, with these notes and this رقم العقار. The same
+   * press again is answered with the first case, `replayed`; anything else
+   * under the key is refused (`CASE_REQUEST_KEY_REUSED`, the first case's id in
+   * `details`), rather than answered with a case the officer did not ask for.
+   * A case edited, resolved or rescheduled since is still the one the key
+   * opened, but its fields no longer say what was pressed, so a retry after an
+   * edit of one of them is refused too: the screen sends the officer to the
+   * unit's cases, where the first one is.
+   */
+  private async replayCase(input: CreateCaseInput, actor: StaffActor): Promise<(Case & { replayed: true }) | null> {
+    if (!input.clientRequestId) return null;
+    const earlier = await this.cases.findByClientRequestId(input.clientRequestId);
+    if (!earlier) return null;
+    const sameRef = (a: string | null | undefined, b: string | null | undefined) =>
+      (a ?? null) === null ? (b ?? null) === null : sameId(a, b);
+    const same =
+      sameId(earlier.createdById, actor.id) &&
+      earlier.caseType === (input.caseType ?? 'GENERAL_NOTE') &&
+      sameRef(earlier.unitId, input.unitId) &&
+      sameRef(earlier.buildingId, input.buildingId) &&
+      sameRef(earlier.damageAssessmentId, input.damageAssessmentId) &&
+      earlier.notes === input.notes &&
+      (earlier.propertyNumber ?? null) === (input.propertyNumber ?? null);
+    if (!same) {
+      throw new ConflictError({
+        code: 'CASE_REQUEST_KEY_REUSED',
+        message: 'This request id already opened another case.',
+        details: { existingCaseId: earlier.id },
+      });
+    }
+    return { ...earlier, replayed: true };
   }
 
   /**

@@ -17,6 +17,8 @@ import { APP_CONFIG } from '../../common/app.config';
 import { BuildingsService, toUnitRow, toVisitRow } from './buildings.service';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
+import { sameId } from '../../common/ids';
+import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 
 /**
  * Metres between two pins, on a sphere.
@@ -438,7 +440,19 @@ export class UnitVisitsService {
   async logVisit(
     input: LogVisitInput,
     actor: StaffActor,
-  ): Promise<{ visit: VisitRow; visitCount: number; vacancyStands: boolean }> {
+  ): Promise<{ visit: VisitRow; visitCount: number; vacancyStands: boolean; replayed: boolean }> {
+    /*
+      A retry key (0117, SUBMIT-08) is answered first, before the repeat
+      question below: a retry of a press that was logged would otherwise be
+      asked «سجّلت هذه الزيارة قبل دقيقة، هل هي محاولة جديدة؟», and an officer
+      who thinks the first press failed answers yes — the second visit this
+      key exists to stop.
+    */
+    if (input.clientRequestId) {
+      const earlier = await this.replayVisit(input, actor);
+      if (earlier) return earlier;
+    }
+
     const unit = await this.db.unit.findUnique({
       where: { id: input.unitId },
       select: { id: true, buildingId: true, unitCode: true, surveyStatus: true },
@@ -510,7 +524,7 @@ export class UnitVisitsService {
     */
     const standing = await activeVacancy(this.db, input.unitId);
 
-    const [visit, visitCount] = await runInTenantTransaction(this.tenantContext, async () => {
+    const written = await runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Prisma.TransactionClient;
       const created = await tx.unitVisit.create({
         data: {
@@ -519,6 +533,7 @@ export class UnitVisitsService {
           outcome: input.outcome,
           ...(input.visitedAt ? { visitedAt: input.visitedAt } : {}),
           notes: input.notes?.trim() || null,
+          clientRequestId: input.clientRequestId ?? null,
         },
         include: { officer: { select: { firstName: true, lastName: true } } },
       });
@@ -531,7 +546,16 @@ export class UnitVisitsService {
       }
 
       return [created, await tx.unitVisit.count({ where: { unitId: input.unitId } })] as const;
+    }).catch(async (error: unknown) => {
+      // Two presses with one key racing: the loser's insert meets the unique index and is answered from the winner's row.
+      if (input.clientRequestId && isUniqueViolationOn(error, 'clientRequestId')) {
+        const raced = await this.replayVisit(input, actor);
+        if (raced) return raced;
+      }
+      throw error;
     });
+    if ('replayed' in written) return written;
+    const [visit, visitCount] = written;
 
     this.buildings.record({
       action: 'UNIT_VISIT_LOGGED',
@@ -549,6 +573,44 @@ export class UnitVisitsService {
       actor,
     });
 
-    return { visit: toVisitRow(visit), visitCount, vacancyStands: standing !== null };
+    return { visit: toVisitRow(visit), visitCount, vacancyStands: standing !== null, replayed: false };
+  }
+
+  /**
+   * The visit a retry key already logged, or null (0117).
+   *
+   * A key names one knock: this officer, this unit, this outcome, these notes,
+   * and the day when one was sent (absent, the server dated it, so a retry has
+   * nothing to compare). The same press again is answered with the first
+   * visit, `replayed`, and the unit's count and vacancy as they stand now;
+   * anything else under the key is refused (`VISIT_REQUEST_KEY_REUSED`). Nothing
+   * is written and nothing is audited on a replay.
+   */
+  private async replayVisit(
+    input: LogVisitInput,
+    actor: StaffActor,
+  ): Promise<{ visit: VisitRow; visitCount: number; vacancyStands: boolean; replayed: true } | null> {
+    if (!input.clientRequestId) return null;
+    const earlier = await this.db.unitVisit.findUnique({
+      where: { clientRequestId: input.clientRequestId },
+      include: { officer: { select: { firstName: true, lastName: true } } },
+    });
+    if (!earlier) return null;
+    const same =
+      sameId(earlier.officerId, actor.id) &&
+      sameId(earlier.unitId, input.unitId) &&
+      earlier.outcome === input.outcome &&
+      earlier.notes === (input.notes?.trim() || null) &&
+      (!input.visitedAt || earlier.visitedAt.getTime() === input.visitedAt.getTime());
+    if (!same) {
+      throw new ConflictError({
+        code: 'VISIT_REQUEST_KEY_REUSED',
+        message: 'This request id already logged another visit.',
+        details: { existingVisitId: earlier.id },
+      });
+    }
+    const visitCount = await this.db.unitVisit.count({ where: { unitId: earlier.unitId } });
+    const standing = await activeVacancy(this.db, earlier.unitId);
+    return { visit: toVisitRow(earlier), visitCount, vacancyStands: standing !== null, replayed: true };
   }
 }

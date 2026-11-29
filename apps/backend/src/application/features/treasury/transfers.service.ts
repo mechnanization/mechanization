@@ -111,6 +111,17 @@ const ROUND_PERSON_SELECT = {
 } satisfies Prisma.UserSelect;
 
 /**
+ * The register's order, newest first: back-dated transfers share a nominal
+ * midday (`documentOccurredAt`), so the id breaks the last tie and a page never
+ * repeats or skips a row. `listBetweenWallets` orders its SQL the same way.
+ */
+const TRANSFER_LIST_ORDER: Prisma.TreasuryTransferOrderByWithRelationInput[] = [
+  { occurredAt: 'desc' },
+  { createdAt: 'desc' },
+  { id: 'desc' },
+];
+
+/**
  * المناقلات — money between the municipality's own wallets.
  *
  * ## «تسليم صندوق الجابي», and why it is a transfer and not a payment
@@ -376,30 +387,19 @@ export class TransfersService {
     const pageSize = Math.min(Math.max(query.pageSize ?? TRANSFERS_PAGE_DEFAULT, 1), TRANSFERS_PAGE_MAX);
     const page = Math.max(query.page ?? 1, 1);
 
-    const sameCurrency = Prisma.sql`"fromCurrency" = "toCurrency"`;
-    const kindFilter =
-      query.kind === 'HANDOVER'
-        ? { from: { type: 'COLLECTOR_CUSTODY' as const } }
-        : query.kind === 'SAME_CURRENCY' || query.kind === 'EXCHANGE'
-          ? { from: { type: { not: 'COLLECTOR_CUSTODY' as const } } }
-          : {};
     /*
-      «same currency» compares two columns of one row, which Prisma's filters
-      cannot say, so the ids come from one schema-qualified query.
+      «تحويل داخلي» and «مصارفة» compare two columns of one row, which Prisma's
+      filters cannot say, so their page is chosen in SQL (PERF-01). It used to
+      read the id of every transfer of the kind, unpaged and unfiltered, and
+      send them back as an `IN` list: a list that grew with every transfer ever
+      recorded, to show twenty.
     */
-    const currencyIds =
-      query.kind === 'SAME_CURRENCY' || query.kind === 'EXCHANGE'
-        ? (
-            await this.db.$queryRaw<Array<{ id: string }>>`
-              SELECT "id" FROM ${this.S}treasury_transfers
-               WHERE ${query.kind === 'SAME_CURRENCY' ? sameCurrency : Prisma.sql`NOT (${sameCurrency})`}
-            `
-          ).map((row) => row.id)
-        : null;
+    if (query.kind === 'SAME_CURRENCY' || query.kind === 'EXCHANGE') {
+      return this.listBetweenWallets(query, page, pageSize);
+    }
 
     const where: Prisma.TreasuryTransferWhereInput = {
-      ...kindFilter,
-      ...(currencyIds ? { id: { in: currencyIds } } : {}),
+      ...(query.kind === 'HANDOVER' ? { from: { type: 'COLLECTOR_CUSTODY' as const } } : {}),
       ...(query.review === 'PENDING' ? { requiresReview: true, reviewedAt: null } : {}),
       ...(query.review === 'REVIEWED' ? { requiresReview: true, reviewedAt: { not: null } } : {}),
       ...(query.includeVoid ? {} : { voidedAt: null }),
@@ -410,16 +410,82 @@ export class TransfersService {
     const [rows, total, pendingReview] = await Promise.all([
       this.db.treasuryTransfer.findMany({
         where,
-        orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
+        orderBy: TRANSFER_LIST_ORDER,
         skip: (page - 1) * pageSize,
         take: pageSize,
         select: TRANSFER_SELECT,
       }),
       this.db.treasuryTransfer.count({ where }),
-      this.db.treasuryTransfer.count({ where: { requiresReview: true, reviewedAt: null, voidedAt: null } }),
+      this.pendingReviewCount(),
     ]);
 
     return { transfers: rows.map((row) => this.view(row)), total, pendingReview };
+  }
+
+  private pendingReviewCount(): Promise<number> {
+    return this.db.treasuryTransfer.count({ where: { requiresReview: true, reviewedAt: null, voidedAt: null } });
+  }
+
+  /**
+   * One page of «تحويل داخلي» or «مصارفة», chosen and counted in SQL under the
+   * same filters the Prisma path applies (PERF-01): the source is not a
+   * collector's custody, and the two currencies are the same or differ. The
+   * page's rows are then read through `TRANSFER_SELECT`, so a line is exactly
+   * what every other page of the register returns, in the page's order.
+   */
+  private async listBetweenWallets(
+    query: Partial<ListTransfersQuery>,
+    page: number,
+    pageSize: number,
+  ): Promise<TransferListResult> {
+    const period = query.from || query.to ? incomePeriod(query.from, query.to) : {};
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`a."type" <> 'COLLECTOR_CUSTODY'`,
+      query.kind === 'SAME_CURRENCY'
+        ? Prisma.sql`t."fromCurrency" = t."toCurrency"`
+        : Prisma.sql`t."fromCurrency" <> t."toCurrency"`,
+      ...(query.review === 'PENDING' ? [Prisma.sql`t."requiresReview" AND t."reviewedAt" IS NULL`] : []),
+      ...(query.review === 'REVIEWED' ? [Prisma.sql`t."requiresReview" AND t."reviewedAt" IS NOT NULL`] : []),
+      ...(query.includeVoid ? [] : [Prisma.sql`t."voidedAt" IS NULL`]),
+      // Beirut midnights, the same bounds as the income register's.
+      ...(period.gte ? [Prisma.sql`t."occurredAt" >= ${period.gte}`] : []),
+      ...(period.lt ? [Prisma.sql`t."occurredAt" < ${period.lt}`] : []),
+    ];
+    const where = Prisma.join(conditions, ' AND ');
+
+    const [pageIds, counted, pendingReview] = await Promise.all([
+      this.db.$queryRaw<Array<{ id: string }>>`
+        SELECT t."id"
+          FROM ${this.S}treasury_transfers t
+          JOIN ${this.S}treasury_accounts a ON a."id" = t."fromAccountId"
+         WHERE ${where}
+         ORDER BY t."occurredAt" DESC, t."createdAt" DESC, t."id" DESC
+         LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
+      `,
+      this.db.$queryRaw<Array<{ total: bigint }>>`
+        SELECT COUNT(*) AS total
+          FROM ${this.S}treasury_transfers t
+          JOIN ${this.S}treasury_accounts a ON a."id" = t."fromAccountId"
+         WHERE ${where}
+      `,
+      this.pendingReviewCount(),
+    ]);
+
+    const ids = pageIds.map((row) => row.id);
+    const rows = ids.length
+      ? await this.db.treasuryTransfer.findMany({ where: { id: { in: ids } }, select: TRANSFER_SELECT })
+      : [];
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const ordered = ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
+
+    return {
+      transfers: ordered.map((row) => this.view(row)),
+      total: Number(counted[0]?.total ?? 0),
+      pendingReview,
+    };
   }
 
   async get(id: string): Promise<TransferView> {

@@ -89,6 +89,9 @@ export interface CaseRepository {
 
   findById(id: string): Promise<Case | null>;
 
+  /** The case a retry key opened, if any (0117, SUBMIT-08). */
+  findByClientRequestId(clientRequestId: string): Promise<Case | null>;
+
   create(input: {
     notes: string;
     propertyNumber?: string;
@@ -100,6 +103,8 @@ export interface CaseRepository {
     landType?: string;
     tentLocation?: string;
     createdById?: string;
+    /** One id per press of the case form (0117); unique, so a second insert under it is P2002. */
+    clientRequestId?: string;
   } & CaseCensusLinks): Promise<Case>;
 
   /**

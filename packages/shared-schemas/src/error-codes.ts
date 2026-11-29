@@ -713,6 +713,10 @@ export const ERROR_CODES = [
   'ZONE_PARCELS_NOT_IN_REGISTRY',
   'ZONE_PARCELS_OUTSIDE_BOUNDARY',
   'ZONE_PARCELS_IN_OTHER_ZONE',
+  // Census retry keys (0117, SUBMIT-08)
+  'CASE_REQUEST_KEY_REUSED',
+  'VISIT_REQUEST_KEY_REUSED',
+  'DAMAGE_REQUEST_KEY_REUSED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

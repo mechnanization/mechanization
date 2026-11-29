@@ -827,6 +827,14 @@ export const createDamageAssessmentSchema = z
      * municipality's calendar.
      */
     reinspectAt: z.coerce.date(typeError({ invalid: 'موعد إعادة الكشف غير صالح' })).optional(),
+    /**
+     * One id per press (0117, SUBMIT-08): a retry after a lost answer is
+     * answered with the reading the first press recorded (`replayed`) instead
+     * of appending a second one to a history that is never pruned. The key sent
+     * with any other reading is refused (`DAMAGE_REQUEST_KEY_REUSED`). Optional
+     * while the forms do not send it.
+     */
+    clientRequestId: uuid.optional(),
   })
   /*
     The level's own answer fills an absent one, on the server as on the form, so
@@ -1318,6 +1326,14 @@ export const logVisitSchema = z.object({
    * A second knock in the evening is real and is one tap; a double submit is not.
    */
   acknowledgedRepeat: z.boolean().optional(),
+  /**
+   * One id per press (0117, SUBMIT-08): a retry after a lost answer is answered
+   * with the visit the first press logged (`replayed`), before the repeat
+   * question above is asked, so the officer is never asked whether a knock the
+   * server already holds is a new one. The key sent with any other visit is
+   * refused (`VISIT_REQUEST_KEY_REUSED`). Optional while the forms do not send it.
+   */
+  clientRequestId: uuid.optional(),
 });
 
 export type LogVisitInput = z.infer<typeof logVisitSchema>;
