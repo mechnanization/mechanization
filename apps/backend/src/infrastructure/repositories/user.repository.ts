@@ -1,5 +1,6 @@
 import { citizenDisplayName } from '@mechanization/shared-schemas';
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '../../generated/tenant-client';
 import { isUniqueViolation, isUniqueViolationOn } from '../prisma/prisma-errors';
 import { StaffRole, User } from '../../domain/entities/user.entity';
 import { ConflictError, NotFoundError } from '../../domain/errors/domain-error';
