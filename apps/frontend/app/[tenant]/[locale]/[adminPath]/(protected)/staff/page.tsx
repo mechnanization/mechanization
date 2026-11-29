@@ -105,7 +105,7 @@ export default function StaffPage({
 
   const staff = useStaffSession(tenant, base);
   // SUPER_ADMIN's alone: anyone else is sent to the dashboard and given no token meanwhile.
-  const isAdmin = staff.user === null ? null : staff.user.role === 'SUPER_ADMIN';
+  const isAdmin = staff.user === null ? null : hasRole(STAFF_READ_ROLES, staff.user.role);
   const token = isAdmin ? staff.token : null;
   const selfId = isAdmin ? (staff.user?.id ?? null) : null;
   const role = isAdmin ? (staff.user?.role ?? null) : null;

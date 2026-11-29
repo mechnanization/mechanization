@@ -84,7 +84,7 @@ export default function AuditTrailPage({
 
   const staff = useStaffSession(tenant, base);
   // The trail is SUPER_ADMIN's and the auditor's: anyone else is sent to the dashboard and given no token.
-  const mayRead = staff.user === null ? null : staff.user.role === 'SUPER_ADMIN' || staff.user.role === 'AUDITOR';
+  const mayRead = staff.user === null ? null : hasRole(AUDIT_READ_ROLES, staff.user.role);
   const session = mayRead && staff.token && staff.user ? { accessToken: staff.token, user: staff.user } : null;
   const [filters, setFilters] = useUrlState(AUDIT_FILTERS);
   const { view, actor: actorId, family, entity: entityType, from, to, page } = filters;
