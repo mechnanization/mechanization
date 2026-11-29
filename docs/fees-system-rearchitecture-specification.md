@@ -128,8 +128,9 @@ existing per-citizen unique key is left exactly as it is.
   bill, which debtor the money came from, for the receipt. NULL on every other
   transaction. CHECK in code, not SQL: it must be one of the bill's debtors.
 
-The new table points at citizens: list it in `BackupService` `TABLE_ORDER`, and
-confirm `setup-claude-ro.sql` does not expose it ([docs/database.md](database.md)).
+The new table points at citizens: confirm `setup-claude-ro.sql` does not expose it
+([docs/database.md](database.md)). (It was listed in `BackupService` `TABLE_ORDER`
+until the in-app backup was deleted in DEAD-10.)
 
 Making `citizenId` nullable changes its Prisma type to `string | null`. That is
 intended: every read of a bill's citizen (about 70 in fees, citizen-requests

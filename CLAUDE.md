@@ -8,7 +8,8 @@ Last verified against the code: `develop@8742c5b`, 2026-10-03; the two tiered-fe
 `fix/cleanup-dry-02-06`, 2026-11-24; the release line in Git (CI before the migration),
 `fix/cleanup-sec-04-06-07-09-12`, 2026-11-28; the Commands table (the shared-schemas tests, `pnpm check:parity`, Node from `.nvmrc`),
 `refactor/cleanup-arch-15-16-21-22-24`, 2026-11-28; the package-script row rechecked (DEAD-01, DEAD-03: no command here changed),
-`chore/cleanup-dead-01-05-15-17`, 2026-11-29. Code wins: where a
+`chore/cleanup-dead-01-05-15-17`, 2026-11-29; the package-script row rechecked again (DEAD-08: `@supabase/supabase-js` out of the backend; no command here changed),
+`chore/cleanup-dead-08-12`, 2026-11-29. Code wins: where a
 doc and the code disagree, the code is the fact and the doc is the bug.
 
 A multi-tenant registration system for Lebanese municipalities: the citizen

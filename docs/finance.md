@@ -1325,8 +1325,8 @@ inspectors who carry the cash; staff with no custody get an empty round.
 Rules for every migration: idempotent, schema-qualified guards, additive,
 `schema.prisma` kept in step with `map:` names, a plpgsql function pins
 `search_path`, every foreign key indexed. If a table holds or points at citizen
-data (a payer name may be a citizen), decide whether `BackupService` `TABLE_ORDER`
-must list it, and make sure `setup-claude-ro.sql` does not expose it.
+data (a payer name may be a citizen), make sure `setup-claude-ro.sql` does not
+expose it (the in-app backup and its `TABLE_ORDER` were deleted in DEAD-10).
 
 ---
 

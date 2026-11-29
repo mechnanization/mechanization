@@ -183,19 +183,16 @@ On that day, both of these, not one:
 
 1. Set `REDIS_URL` on every replica, to one Redis they share: the throttler
    already counts there when it is set (above, 2026-11-28).
-2. Set `SCHEDULER_ENABLED=false` on every replica but one — or `false` on all of
-   them and drive the jobs from an external scheduler through
-   `InternalCronController`, which is what the Vercel deployment already does
-   and is the better answer once "which box is the one" stops being obvious.
+2. Set `SCHEDULER_ENABLED=false` on every replica but one. Driving the jobs from
+   an external scheduler instead would need an HTTP trigger built again: the one
+   there was, `InternalCronController`, went with the Vercel runtime in DEAD-09
+   (§26).
 
-**Open, and not an engineering call:** which runtime owns the schedule. The
-repository contains a Vercel deployment (`apps/backend/vercel.json`, with
-`crons`) and a Docker deployment (`apps/backend/Dockerfile`,
-`docker-compose.yml`), and no artefact for any other host. If the API in fact
-runs somewhere else — a VM behind nginx, say — then nothing in this repository
-describes how it is started, `VERCEL` is unset there, and that box has been the
-scheduler by default since it was stood up. Someone has to say which it is and
-write it down here; it cannot be derived from the code.
+**Answered (2026-11-29, §26):** the runtime that owns the schedule is the API's
+pm2 process on Lightsail. The Vercel deployment and its `crons` were deleted, and
+`SCHEDULER_ENABLED` unset now means on, with no platform variable read. What the
+box's `.env` sets for it is still **Unverified** (docs/gotchas.md, "Every process
+owns the schedule unless told otherwise").
 
 ---
 
@@ -1135,3 +1132,20 @@ with no row opens to every role (`canAccessPath`).
 
 Nobody outside the product owner was asked and no screen was rendered for this decision; the
 implementing tasks check each move in the running app (ui-ux-standards §16).
+
+---
+
+## 26. Dead code the cleanup sprint was waiting on (decided 2026-11-29)
+
+Decided by Hashem, 2026-11-29, for DEAD-08 to DEAD-12 (D3-365 to D3-369) of the cleanup sprint
+([audit](cleanup-sprint-2026-11-23/audit.md) §11 and its decisions table), each the recommended answer.
+Built in `chore/cleanup-dead-08-12`.
+
+| Decision | Task | Answer |
+|---|---|---|
+| U-9: when to delete the Supabase adapters | DEAD-08 | **Now.** The auth and storage adapters, `CadastreStorageService`, `SUPABASE_AUTH_SERVICE`, `SUPABASE_*` in `envSchema` and `@supabase/supabase-js` are deleted; S3 is the one store. Deleting the retired Supabase project and its copy of the register is a separate question (security.md, Undecided). |
+| U-10: retire the Vercel runtime; does `InternalCronController` stay? | DEAD-09 | **Retire it, and the controller with it.** `serverless.ts`, `api/index.js`, `vercel.json`, `public/index.html`, `GET internal/cron/*` and `CRON_SECRET` are deleted; `SCHEDULER_ENABLED` unset means on (§5). |
+| U-11: rebuild or delete `BackupController` / `BackupService` | DEAD-10 | **Delete.** With the orphaned `settings/backup-section.tsx` and its helpers, and `backupSchedule` out of the settings contract. Backups are the pipeline's (`migrate-database.yml` to S3); an in-app export, if one is wanted, is built new. |
+| U-13: delete or rebuild `dump-tenant.js` and `reset-2fa.ts` | DEAD-11 | **Delete both.** A lost authenticator is reissued for one account with `pnpm staff:create --reset-totp`. |
+| U-14: retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | **Retire.** The field leaves the settings contract and `FeesService`, the section leaves the settings page; the column is dropped in a later contract release (non-negotiable 3). |
+| U-20: is a duplicate unit visit paid to the officer? | SUBMIT-07, SUBMIT-08 | **No — answered from the code, not decided.** `StaffService.getInspectorProfile` pays $1 per distinct unit on the officer's credited registrations (`creditBillableUnits`); a unit visit is not read, so a visit recorded twice pays nothing twice. SUBMIT-07/08 keep their P2. |

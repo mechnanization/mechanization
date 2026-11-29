@@ -580,7 +580,7 @@ have one unguarded handler.
 ## [SUBMIT-07] Add retry-key columns for census records that are created (migration PR)
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** Double-submit
 - **Files:** new tenant migration (next free number — check every unmerged branch first): nullable `clientRequestId` + unique partial index on `cases`, `unit_visits`, `damage_assessments`, `unit_occupancies`; `schema.prisma`. Own `chore/migration-NNNN` PR (non-negotiable 5).
-- **Problem:** **NEW**. `createCaseSchema` (`case.schema.ts:79`), `logVisitSchema` (`building.schema.ts:1281`), `createDamageAssessmentSchema` (803), `upsertOccupancySchema` (912) take no key; a lost answer retried creates a second row. Whether a duplicate visit is paid to the officer is **unverified** — check before ranking higher.
+- **Problem:** **NEW**. `createCaseSchema` (`case.schema.ts:79`), `logVisitSchema` (`building.schema.ts:1281`), `createDamageAssessmentSchema` (803), `upsertOccupancySchema` (912) take no key; a lost answer retried creates a second row. Whether a duplicate visit is paid to the officer is **unverified** — check before ranking higher. **Checked 2026-11-29 (U-20):** it is not — pay is $1 per distinct unit on the officer's credited registrations and reads no visit ([open-decisions §26](../open-decisions.md#26-dead-code-the-cleanup-sprint-was-waiting-on-decided-2026-11-29)); the priority stays P2.
 - **Acceptance criteria:** additive only; applied with `pnpm db:deploy:local`; integration suites on PG17.
 - **Depends on:** none
 - **Verification:** `pnpm db:status:local`; docs/database.md updated.
@@ -1366,6 +1366,13 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend), **Undecided: when** (U-9).
 - **Depends on:** decision U-9
 - **Acceptance criteria / Verification:** `grep -rn supabase apps/backend/src -il` → 0; boot with no `SUPABASE_*` set.
+- **Done 2026-11-29** (U-9: now): the four files, `SUPABASE_AUTH_SERVICE`, the three `SUPABASE_*` in `envSchema` (and in its
+  spec's fixtures), `seed.ts`'s scrub of them and `@supabase/supabase-js` (and its six transitive packages in the lockfile)
+  deleted. **The grep is not 0, on purpose:** 21 files still say "Supabase" in comments that explain why the S3 adapters
+  and the identity service are shaped as they are (byte-for-byte keys, the retired reset flow), and two specs hold a
+  pooler URL as an error string; the two comments that described the deleted adapters as present
+  (`infrastructure.module.ts`) were rewritten. Nothing imports, binds or reads Supabase; boot needs no `SUPABASE_*`, and
+  a value left on the box is stripped by `envSchema` (a plain `z.object`).
 
 ## [DEAD-09] Retire the Vercel runtime files (after the decision)
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Dead-code
@@ -1373,6 +1380,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend), **Undecided** (U-10).
 - **Depends on:** decision U-10
 - **Acceptance criteria / Verification:** files gone; docs/deploy-vercel.md row; scheduler default explicit.
+- **Done 2026-11-29** (U-10: retire, and the controller with it): the four files, `InternalCronController` (its three
+  `GET internal/cron/*` routes and its spec block in `staff-refresh-token-cleanup.job.spec.ts`) and `CRON_SECRET` deleted;
+  `isSchedulerEnabled` reads no platform variable, unset is on (pinned in `env.schema.spec.ts`, `VERCEL: '1'` included);
+  deploy-vercel.md §3 and §4 rewritten. The Prisma generators' `rhel-openssl-3.0.x` target, whose comment said "kept until
+  its files go", stays: nothing in the repository says which OS the box runs, and if it is Amazon Linux that is the
+  engine it loads (ARCH-31). Logged ARCH-30 (Sentry's release read from `VERCEL_GIT_COMMIT_SHA`, never set on the box).
 
 ## [DEAD-10] Rebuild or delete BackupController and BackupService (after the decision)
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** M · **Category:** Dead-code
@@ -1380,6 +1393,13 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend), **Undecided**; restore aborts once a tenant has ledger rows (memory: backup snapshot gaps).
 - **Depends on:** decision U-11
 - **Acceptance criteria / Verification:** per decision.
+- **Done 2026-11-29** (U-11: delete): `BackupController`, `BackupService` and its two specs, `settings/backup-section.tsx`
+  with the two modules only it imported (`lib/zip.ts`, `lib/settings-store.ts`), `exportSnapshot` / `restoreSnapshot`,
+  the `backup.restored` event and its audit listener, `APP_CONFIG.transactions.backupRestore`, the eleven `BACKUP_*`
+  codes (added by ARCH-12…14, never released) with their messages, `settingsCopy.backup`, and `backupSchedule` from the
+  settings contract (no scheduler ever read it). `cross-tenant-routes.spec.ts` now expects every controller on disk
+  mounted. The `REGISTER_RESTORED` audit label stays, for any row written before. Logged DEAD-21 (the two settings
+  columns) and DEAD-22 (`LocalOnlyNotice`).
 
 ## [DEAD-11] Delete or rebuild dump-tenant.js and reset-2fa.ts (after the decision)
 - **Priority:** P1 · **Assignee:** Hashem · **Estimate:** S · **Category:** Dead-code
@@ -1388,6 +1408,10 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Depends on:** decision U-13
 - **Acceptance criteria:** deleted, or rebuilt on `resolveTarget` with dry run, confirmation and an audit row.
 - **Verification:** `git ls-files` / script tests.
+- **Done 2026-11-29** (U-13: delete both): `git ls-files apps/backend/backups apps/backend/src/scripts/reset-2fa.ts` →
+  empty. Neither had a package script. One account's lost authenticator is `pnpm staff:create --reset-totp`; the
+  `.gitignore` rule for `apps/backend/backups/*.json` stays for any dump left on a laptop. security.md's Medium row and
+  its Undecided question removed.
 
 ## [DEAD-12] Retire or wire the numbering sequences (after the decision)
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** S · **Category:** Dead-code
@@ -1395,6 +1419,10 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend; SEC gap Low). The screen says it sets the next number; nothing reads it since `0079`.
 - **Depends on:** decision U-14
 - **Acceptance criteria / Verification:** per decision; if retired, the column drop is a later contract release (non-negotiable 3).
+- **Done 2026-11-29** (U-14: retire): `numberingSequences`, `SEQUENCE_KEYS`, `SequenceKey`, `NumberingSequence` out of
+  `fee.schema.ts`; `FeesService` neither returns nor writes it; `numbering-section.tsx`, its tab and `settingsCopy.numbering`
+  deleted (an old `?tab=numbering` opens the profile, `param.oneOf`'s fallback). An older portal that still sends the
+  field has it stripped by the schema. The column stays (DEAD-21); security.md's Low row removed.
 
 ## [DEAD-13] Remove the accent system (after the decision)
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** Dead-code
@@ -1863,6 +1891,10 @@ Filled in by whoever executes a task (section 0, step 4). One row per finding; t
 | PAGE-17 | DEAD-17 | `ExpensesController.updateCategory`, `updateExpenseCategory` | No screen renames, re-codes or switches off an expense band; «بنود الإيرادات» has its editor | No: the route stays (the user's decision, 2026-11-29), the screen is Abed's | docs/code-quality.md |
 | — | DEAD-17 | `lib/api-client.ts` `getFeeTitles` | Carried `getAllPayments`' doc comment (CODE-7) | Yes: the comment moved to `getAllPayments` | — |
 | — | DEAD-16 | `packages/shared-schemas/src/owner-share.ts` `shareWeight` | Typed to take the full `OwnerShare`, so the domain's `BillableOwnerShare` (`mode: string`) could not pass it | Yes: `Pick<OwnerShare, 'numerator' \| 'denominator'>` | — |
+| DEAD-21 | DEAD-12, DEAD-10 | tenant `schema.prisma` `SystemSettings.numberingSequences`, `backupSchedule` (0015) | No reader or writer once the settings contract dropped both; the columns still hold what a municipality saved | No: a drop is destructive DDL, a later contract release in its own migration PR (non-negotiable 3) | docs/code-quality.md, docs/database.md |
+| ARCH-30 | DEAD-09 | `presentation/config/sentry.ts` `initSentry` (`release: process.env.VERCEL_GIT_COMMIT_SHA`) | Vercel set that variable and pm2 on the box does not, so the API's Sentry events carry no release | No: it needs a variable the deploy writes, a workflow change | docs/code-quality.md |
+| ARCH-31 | DEAD-09 | registry and tenant `schema.prisma` `binaryTargets = ["native", "rhel-openssl-3.0.x"]` | The comment kept the Amazon Linux engine "until its files go" (the Vercel runtime). The release's client is generated on an ubuntu runner, and nothing in the repository says what OS the Lightsail box runs, so whether the box loads the native or the rhel engine is **Unverified** | No: dropping it on an unchecked OS could fail the first query in production; the comment says why it stays | docs/code-quality.md |
+| DEAD-22 | DEAD-10 | `settings/settings-ui.tsx` `LocalOnlyNotice`, `settingsCopy.common.notConnected` / `notConnectedHint` | Written for the backup history; nothing renders it (already in the knip baseline) | No: `settings-ui.tsx` is outside this change and in Abed's DEAD-06 sweep | docs/code-quality.md, the frontend dead-modules row |
 
 ---
 
@@ -1953,18 +1985,18 @@ an open treasury or fees PR touches it — check `gh pr list` first; GOD splits 
 | U-6 | Rate-limit topology: the `trust proxy` hop, Redis throttler store, per-account limits | SEC-04 | **Decided 2026-11-28**: loopback, Redis when `REDIS_URL` is set, a loose per-account bucket on staff sign-in; [open-decisions §5](../open-decisions.md#5-horizontal-scaling--rate-limiting-and-the-job-schedule) |
 | U-7 | Offline PII on field devices: encrypt, clear on sign-out, or accept | (no task written) | security.md Undecided |
 | U-8 | A time primitive (CTL-2): build one or extend `DatePicker` | UX-02's time inputs | ui-ux §3.1 CTL-2 |
-| U-9 | When to delete the Supabase adapters | DEAD-08 | code-quality CQ Backend |
-| U-10 | Retire the Vercel runtime; does `InternalCronController` stay? | DEAD-09 | code-quality CQ Backend |
-| U-11 | Rebuild or delete `BackupController`/`BackupService` | DEAD-10, DEAD-06 (`backup-section.tsx`) | code-quality CQ Backend |
+| U-9 | When to delete the Supabase adapters | DEAD-08 | **Decided 2026-11-29**: now; [open-decisions §26](../open-decisions.md#26-dead-code-the-cleanup-sprint-was-waiting-on-decided-2026-11-29) |
+| U-10 | Retire the Vercel runtime; does `InternalCronController` stay? | DEAD-09 | **Decided 2026-11-29**: retire, the controller too; open-decisions §26 |
+| U-11 | Rebuild or delete `BackupController`/`BackupService` | DEAD-10, DEAD-06 (`backup-section.tsx`) | **Decided 2026-11-29**: delete, `backup-section.tsx` with them (in DEAD-10); open-decisions §26 |
 | U-12 | Require CI + audit before a production deploy, and an approval on the deploy job | SEC-09 (gating part) | **Decided 2026-11-28**: CI and the audit gate the deploy; no approval beyond the release PR's review; [database-environments.md §6](../database-environments.md#6-secrets) |
-| U-13 | Delete `dump-tenant.js` and `reset-2fa.ts`, or rebuild behind the target guard | DEAD-11 | security.md Undecided; memory: Abed PR review 2026-11-20 |
-| U-14 | Retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | security.md gaps; code-quality |
+| U-13 | Delete `dump-tenant.js` and `reset-2fa.ts`, or rebuild behind the target guard | DEAD-11 | **Decided 2026-11-29**: delete both; open-decisions §26 |
+| U-14 | Retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | **Decided 2026-11-29**: retire; open-decisions §26 |
 | U-15 | Keep or remove the accent system | DEAD-13 | code-quality CQ Frontend |
 | U-16 | SUPER_ADMIN TOTP mandatory or officially optional | the High SEC gap (no task written) | security.md Undecided |
 | U-17 | `exportCsv` carrying `reference_number`; `reissue-references` printing credentials | the High/Medium SEC gaps | security.md Undecided |
 | U-18 | A collector's Whish entry: finance confirmation or reconcile with the provider | the Medium SEC gap | open-decisions §22.1 |
 | U-19 | Old debts: fee types on the template, prescription start, maker ≠ checker, entering the books' totals per year (no route takes them), bulk write-off | arrears follow-ups (none written: product first) | open-decisions §23.1–23.5 |
-| U-20 | Whether a duplicate unit visit is paid to the officer (decides SUBMIT-07/08's priority) | SUBMIT-07, SUBMIT-08 | not tracked — **NEW question** |
+| U-20 | Whether a duplicate unit visit is paid to the officer (decides SUBMIT-07/08's priority) | SUBMIT-07, SUBMIT-08 | **Answered from the code 2026-11-29**: no, pay reads no visit; SUBMIT-07/08 stay P2; open-decisions §26 |
 | U-21 | Retire the portal's phone-code sign-in and «حسابي», now that «ملفّي» and the reference sign-in cover them | PAGE-03 | open-decisions §2 (OTP not used), §21 |
 | U-22 | Is «سجل العمليات» a view of «الرسوم والمدفوعات» or its own row (its roles are wider) | PAGE-05 | **NEW question** |
 | U-23 | Keep «مدفوعاتي» and its own sign-in beside «ملفّي» and the front door | PAGE-06 | open-decisions §21 |

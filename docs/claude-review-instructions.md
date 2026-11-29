@@ -45,7 +45,7 @@ Divide your audit systematically into the following 7 phases, dedicating thoroug
   - Verify all table relationships, foreign keys, cascading deletes, and unique indexes.
   - Verify that write-once triggers (`reject_closed_day_entry`, `reject_day_closure_rewrite`, `reject_transfer_review_rewrite`, `reject_inspector_payout_rewrite`) are correctly schema-scoped.
   - Check `DocumentCounter` locking mechanisms and race conditions.
-  - Check `BackupService.TABLE_ORDER`: verify whether newly introduced tables are registered for backup/restore.
+  - Check `scripts/db/setup-claude-ro.sql`: verify that newly introduced tables holding citizen data are not exposed to the read-only role (the in-app backup and its `TABLE_ORDER` were deleted in DEAD-10).
 
 ---
 
