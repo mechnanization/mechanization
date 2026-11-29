@@ -221,11 +221,6 @@ export class OtpService {
     return phone.e164;
   }
 
-  /** Scheduled cleanup — see application/background-jobs/. */
-  async pruneExpired(): Promise<number> {
-    return this.challenges.deleteExpired(new Date());
-  }
-
   assertDeliverable(): void {
     if (!this.sms.hasFallback && this.isProduction) {
       throw new ValidationError({

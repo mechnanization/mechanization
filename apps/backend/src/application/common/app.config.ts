@@ -20,8 +20,6 @@ export const APP_CONFIG = {
    */
   metricsPath: 'metrics',
 
-  tenantRoutePattern: 'api/v1/t/:tenantSlug/*',
-
   otp: {
     codeLength: 6,
     ttlSeconds: 300,

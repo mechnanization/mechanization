@@ -7,8 +7,7 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "strictPropertyInitialization": false,
-    "noUncheckedIndexedAccess": false,
-    "paths": { "@shared/*": ["../../../packages/shared-schemas/src/*"] }
+    "noUncheckedIndexedAccess": false
   },
   "include": ["src/**/*"],
   "exclude": ["src/generated/**/*", "dist", "node_modules"]
