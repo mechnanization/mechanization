@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import {
   businessDay,
@@ -8,7 +9,7 @@ import {
   recordExpenseSchema,
   recordIncomeVoucherSchema,
   treasuryDayQuerySchema,
-} from '@mechanization/shared-schemas';
+} from './index';
 
 /**
  * A treasury date is a day that exists (`businessDay` in the shared package).

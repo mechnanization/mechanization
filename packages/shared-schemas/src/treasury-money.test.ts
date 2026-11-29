@@ -1,5 +1,6 @@
+import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { dailyCountLineSchema, recordExpenseSchema, recordIncomeVoucherSchema } from '@mechanization/shared-schemas';
+import { dailyCountLineSchema, recordExpenseSchema, recordIncomeVoucherSchema } from './index';
 
 /*
   The income voucher's amount and the count's figures judge two decimals by the

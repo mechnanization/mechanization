@@ -1,4 +1,5 @@
-import { bulkSettlementOrder, planBulkSettlement, type BulkBill } from '@mechanization/shared-schemas';
+import { describe, expect, it } from 'vitest';
+import { bulkSettlementOrder, planBulkSettlement, type BulkBill } from './index';
 
 /**
  * Old debts and the order a settlement pays in (old-debts task 6): the oldest due

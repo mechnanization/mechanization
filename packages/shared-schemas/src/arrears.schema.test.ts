@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   ARREARS_HEADER_TO_KEY,
   ARREARS_TEMPLATE_COLUMNS,
@@ -15,7 +16,7 @@ import {
   writeOffBillSchema,
   formatDocumentNumber,
   type ArrearsTemplateCells,
-} from '@mechanization/shared-schemas';
+} from './index';
 
 /**
  * The old-debts contract in `@mechanization/shared-schemas` (task 3,

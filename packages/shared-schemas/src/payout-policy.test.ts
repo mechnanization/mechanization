@@ -1,4 +1,5 @@
-import { payoutAllowance, payoutRefusal, recordInspectorPayoutSchema } from '@mechanization/shared-schemas';
+import { describe, expect, it } from 'vitest';
+import { payoutAllowance, payoutRefusal, recordInspectorPayoutSchema } from './index';
 
 /*
   The payout rule, as the server enforces it: never more than is owed.
