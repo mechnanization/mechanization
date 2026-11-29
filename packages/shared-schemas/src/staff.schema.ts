@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { staffRoleSchema } from './enums';
 import { positiveMoneyAmount } from './money-amount';
 
-export const inspectorPropertyBreakdownSchema = z.object({
+const inspectorPropertyBreakdownSchema = z.object({
   houses: z.number().int().nonnegative(),
   apartments: z.number().int().nonnegative(),
   buildings: z.number().int().nonnegative(),
@@ -15,7 +15,7 @@ export const inspectorPropertyBreakdownSchema = z.object({
 
 export type InspectorPropertyBreakdown = z.infer<typeof inspectorPropertyBreakdownSchema>;
 
-export const inspectorPayoutItemSchema = z.object({
+const inspectorPayoutItemSchema = z.object({
   id: z.string().guid(),
   amount: z.number().nonnegative(),
   currency: z.string().default('USD'),
@@ -43,7 +43,7 @@ export const inspectorPayoutItemSchema = z.object({
 
 export type InspectorPayoutItem = z.infer<typeof inspectorPayoutItemSchema>;
 
-export const inspectorRegistrationLogItemSchema = z.object({
+const inspectorRegistrationLogItemSchema = z.object({
   registrationId: z.string().guid(),
   citizenId: z.string().guid(),
   citizenName: z.string(),
@@ -68,8 +68,6 @@ export const inspectorRegistrationLogItemSchema = z.object({
   propertyTypes: z.array(z.string()),
   commissionEarned: z.number().nonnegative(),
 });
-
-export type InspectorRegistrationLogItem = z.infer<typeof inspectorRegistrationLogItemSchema>;
 
 export const inspectorProfileResponseSchema = z.object({
   inspector: z.object({

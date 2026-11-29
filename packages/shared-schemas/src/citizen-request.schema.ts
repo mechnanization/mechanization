@@ -28,7 +28,7 @@ import {
  * (open decisions §20 D4). A residence certificate and a general request may
  * name one, and need not.
  */
-export const REQUEST_TYPES_ON_PROPERTY = [
+const REQUEST_TYPES_ON_PROPERTY = [
   'CLEARANCE',
   'OCCUPANCY',
   'VACANCY',
@@ -47,10 +47,6 @@ export const OPEN_REQUEST_STATUSES = [
   'IN_REVIEW',
   'READY_FOR_PICKUP',
 ] as const satisfies readonly RequestStatus[];
-
-export function isOpenRequestStatus(status: RequestStatus): boolean {
-  return (OPEN_REQUEST_STATUSES as readonly RequestStatus[]).includes(status);
-}
 
 /** The largest paper a request takes, checked by the browser and by the server's interceptor. */
 export const REQUEST_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;

@@ -87,11 +87,4 @@ export class PrismaOtpRepository implements OtpRepository {
       where: { phone, createdAt: { gte: since } },
     });
   }
-
-  async deleteExpired(before: Date): Promise<number> {
-    const result = await this.db.otpChallenge.deleteMany({
-      where: { expiresAt: { lt: before } },
-    });
-    return result.count;
-  }
 }

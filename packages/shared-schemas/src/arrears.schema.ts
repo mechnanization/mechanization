@@ -5,7 +5,6 @@ import {
   arrearsComponentSchema,
   type ArrearsBatchStatus,
   type ArrearsComponent,
-  type ArrearsLineDecision,
 } from './enums';
 import { ADJUSTMENT_REASON_MIN } from './cash-policy';
 import { hasAtMostTwoDecimals } from './money-amount';
@@ -45,7 +44,7 @@ export const ARREARS_FEE_TYPE = [
   'OTHER',
   'LUMP_SUM',
 ] as const;
-export const arrearsFeeTypeSchema = z.enum(ARREARS_FEE_TYPE, { error: 'اختر نوع الرسم' });
+const arrearsFeeTypeSchema = z.enum(ARREARS_FEE_TYPE, { error: 'اختر نوع الرسم' });
 export type ArrearsFeeType = z.infer<typeof arrearsFeeTypeSchema>;
 
 /**
@@ -80,7 +79,7 @@ export function arrearsLineMode(feeType: string): ArrearsLineMode {
 export const ARREARS_PRESCRIPTION_YEARS = 5;
 
 /** Old debts are LBP at face value (decision 13). */
-export const ARREARS_CURRENCY = 'LBP';
+const ARREARS_CURRENCY = 'LBP';
 
 /** The most citizens one template is exported for. */
 export const ARREARS_EXPORT_MAX_CITIZENS = 200;
@@ -89,13 +88,13 @@ export const ARREARS_EXPORT_MAX_CITIZENS = 200;
 export const ARREARS_IMPORT_MAX_ROWS = 2000;
 
 /** The most one line may carry: `arrears_lines.amount` is `DECIMAL(14,2)`. */
-export const ARREARS_AMOUNT_MAX = 999_999_999_999.99;
+const ARREARS_AMOUNT_MAX = 999_999_999_999.99;
 
 /** Free text on a line or a batch. */
-export const ARREARS_TEXT_MAX = 500;
+const ARREARS_TEXT_MAX = 500;
 
 /** The oldest year a line may name (CHECK `arrears_lines_year_range`). */
-export const ARREARS_YEAR_MIN = 1900;
+const ARREARS_YEAR_MIN = 1900;
 
 // ──────────────────────────────  template  ──────────────────────────────
 
@@ -125,7 +124,7 @@ export const ARREARS_TEMPLATE_COLUMN_KEYS = [
 ] as const;
 export type ArrearsTemplateColumnKey = (typeof ARREARS_TEMPLATE_COLUMN_KEYS)[number];
 
-export interface ArrearsTemplateColumn {
+interface ArrearsTemplateColumn {
   key: ArrearsTemplateColumnKey;
   /** The Arabic header in the template's first row. */
   header: string;
@@ -154,11 +153,6 @@ export const ARREARS_TEMPLATE_COLUMNS: readonly ArrearsTemplateColumn[] = [
   { key: 'dueDate', header: 'تاريخ الاستحقاق', hint: 'اختياري، YYYY-MM-DD أو DD/MM/YYYY', filledBy: 'ACCOUNTANT' },
   { key: 'note', header: 'ملاحظة', hint: 'اختياري', filledBy: 'ACCOUNTANT' },
 ];
-
-/** Header → key, for whatever order the accountant's file comes back in. */
-export const ARREARS_HEADER_TO_KEY: Readonly<Record<string, ArrearsTemplateColumnKey>> = Object.fromEntries(
-  ARREARS_TEMPLATE_COLUMNS.map((column) => [column.header, column.key]),
-);
 
 /** One row of the file, as the browser read it: cells by column key, as typed. */
 export type ArrearsTemplateCells = Partial<Record<ArrearsTemplateColumnKey, string>>;
@@ -418,7 +412,7 @@ export type ArrearsLineIssue = (typeof ARREARS_LINE_ISSUE)[number];
 
 /** What becomes of a line: kept, dropped (by prescription or the accountant), waiting for a file, or refused. */
 export const ARREARS_LINE_VERDICT = ['KEEP', 'DROP', 'UNMATCHED', 'REFUSED'] as const;
-export type ArrearsLineVerdictStatus = (typeof ARREARS_LINE_VERDICT)[number];
+type ArrearsLineVerdictStatus = (typeof ARREARS_LINE_VERDICT)[number];
 
 /** What the preview flags on a line for the accountant (`arrears_lines.flags`). */
 export interface ArrearsLineFlags {
@@ -538,6 +532,35 @@ export interface ArrearsBatchReview {
   bills: { count: number; amount: number; citizens: number };
 }
 
+/**
+ * A page of `GET arrears/batches` and of `GET arrears/lines/unmatched`: the default and
+ * the most one request may ask for (audit PAG-06). Each default is the cut the list
+ * made before it was paged, so a screen that sends no page sees what it saw; the
+ * answer's `total` is how many there are, and the screen says «معروض N من أصل M»
+ * when that is more. Before, the 201st batch and the 1,001st line disappeared with
+ * nothing said, and a clerk working «للمطابقة» could not know lines were missing.
+ */
+export const ARREARS_BATCHES_PAGE_DEFAULT = 200;
+export const ARREARS_BATCHES_PAGE_MAX = 500;
+export const ARREARS_UNMATCHED_PAGE_DEFAULT = 1000;
+export const ARREARS_UNMATCHED_PAGE_MAX = 1000;
+/** The approved batches «تقرير المتأخرات» lists; `ArrearsReport.approvedBatchCount` counts them all. */
+export const ARREARS_REPORT_BATCHES_MAX = 200;
+
+/** `GET arrears/batches`, newest first. */
+export interface ArrearsBatchPage {
+  items: ArrearsBatchView[];
+  /** Every batch, not only this page's. */
+  total: number;
+}
+
+/** `GET arrears/lines/unmatched`, by year. */
+export interface ArrearsUnmatchedPage {
+  items: ArrearsUnmatchedLine[];
+  /** Every line waiting, not only this page's. */
+  total: number;
+}
+
 /** A «للمطابقة» line of an approved batch, waiting to be linked to a file (`GET arrears/lines/unmatched`). */
 export interface ArrearsUnmatchedLine {
   id: string;
@@ -655,8 +678,10 @@ export interface ArrearsReport {
   years: ArrearsReportYear[];
   coverage: ArrearsReportCoverage;
   collections: ArrearsReportCollection[];
-  /** The approved batches, newest first. */
+  /** The approved batches, newest first: the latest `ARREARS_REPORT_BATCHES_MAX`. */
   batches: ArrearsReportBatch[];
+  /** Every approved batch, so the report says when `batches` is not all of them (PAG-06). */
+  approvedBatchCount: number;
   /** The rows summed. */
   totals: Omit<ArrearsReportRow, 'year' | 'feeType'>;
 }
@@ -696,13 +721,13 @@ export function arrearsReportBalances(row: Pick<ArrearsReportRow, 'billed' | 'co
 // ──────────────────────────  reading a row  ──────────────────────────
 
 /** One debt a row holds: its principal, or its penalty. */
-export interface ParsedArrearsLine {
+interface ParsedArrearsLine {
   component: ArrearsComponent;
   amount: number;
 }
 
 /** A row read, before anything is asked of the register. */
-export type ParsedArrearsRow =
+type ParsedArrearsRow =
   | {
       /** No year and no amount: checked, nothing owed (when it has a row key). */
       kind: 'BLANK';
@@ -872,17 +897,3 @@ export function parseArrearsRow(cells: ArrearsTemplateCells): ParsedArrearsRow {
   };
 }
 
-/** Cells by column key, from a row keyed by the template's Arabic headers. Unknown headers are dropped. */
-export function arrearsCellsFromHeaders(row: Readonly<Record<string, string>>): ArrearsTemplateCells {
-  const cells: ArrearsTemplateCells = {};
-  for (const [header, value] of Object.entries(row)) {
-    const key = ARREARS_HEADER_TO_KEY[header.trim()];
-    if (key) cells[key] = value;
-  }
-  return cells;
-}
-
-/** The line decision a verdict lands as in `arrears_lines`. Refused and unmatched lines are not decisions. */
-export function arrearsDecisionOf(status: ArrearsLineVerdictStatus): ArrearsLineDecision | null {
-  return status === 'KEEP' || status === 'UNMATCHED' ? 'KEEP' : status === 'DROP' ? 'DROP' : null;
-}

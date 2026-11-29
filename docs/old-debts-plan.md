@@ -1,6 +1,6 @@
 # Old debts — «متأخرات سنوات سابقة» (code: `arrears`)
 
-Last verified against the code: `feat/arrears-lump-sum` (on `develop@ff70e839`), 2026-11-23; decision 15, «رصيد إجمالي» and one mode per رقم العقار (§2.1, §4, §5, §6); `feat/arrears-bills-everywhere` (on `develop@90cebdc`), 2026-11-21; task 10, an old-debt bill read as one on every screen that shows a bill (§7); `feat/arrears-report` (on `develop@90cebdc`), 2026-11-21; task 11, «تقرير المتأخرات» and the batch sheet (§8); `feat/arrears-approval` (on `develop@c6e7462`), 2026-11-21; the cutoff year fixed once a batch is approved (`ARREARS_CUTOFF_LOCKED`, task 6), 2026-11-21.
+Last verified against the code: `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): the in-app backup, which never took these tables, deleted (DEAD-10), 2026-11-29; `chore/cleanup-dead-01-05-15-17` (on `refactor/cleanup-arch-15-16-21-22-24`, #259): the eight audit action names in `arrears-batch.service.ts` no longer exported, `arrearsDecisionOf`, `arrearsCellsFromHeaders` and `ARREARS_HEADER_TO_KEY` deleted (DEAD-15, DEAD-16); no rule changed, 2026-11-29; `refactor/cleanup-god-11-13-pag-06-07` (on `refactor/cleanup-god-06-10`, #254), 2026-11-28; the batch list and «للمطابقة» paged with their totals, the report counting every approved batch (audit PAG-06); `feat/arrears-lump-sum` (on `develop@ff70e839`), 2026-11-23; decision 15, «رصيد إجمالي» and one mode per رقم العقار (§2.1, §4, §5, §6); `feat/arrears-bills-everywhere` (on `develop@90cebdc`), 2026-11-21; task 10, an old-debt bill read as one on every screen that shows a bill (§7); `feat/arrears-report` (on `develop@90cebdc`), 2026-11-21; task 11, «تقرير المتأخرات» and the batch sheet (§8); `feat/arrears-approval` (on `develop@c6e7462`), 2026-11-21; the cutoff year fixed once a batch is approved (`ARREARS_CUTOFF_LOCKED`, task 6), 2026-11-21.
 
 > **Status, 2026-11-21:** tasks 1–4 merged to `develop` (PRs #174–#177). Task 5, the backend after the import — submit,
 > return, discard, approve and the «ARR-» bills, a single line, the link of a «للمطابقة» line, the cutoff year, and «دمج
@@ -25,6 +25,11 @@ Last verified against the code: `feat/arrears-lump-sum` (on `develop@ff70e839`),
 > `arrears_control_totals` and shows «غير مدخل» for a year with none, so «المتبقي للإدخال» appears the day a total exists, with
 > no change here. A batch has no number of its own (no column holds one, and a number is a migration), so its sheet is named by
 > a code, the first eight characters of its id.
+>
+> Audit PAG-06 (2026-11-28): `GET arrears/batches` and `GET arrears/lines/unmatched` take `limit` / `offset` and answer
+> `{ items, total }`, their defaults the cuts they made before (200 batches, 1,000 lines), and «تقرير المتأخرات» carries
+> `approvedBatchCount` beside the latest 200 approved batches. Each screen says «معروض N من أصل M» when there are more:
+> before, the 201st batch and the 1,001st line waiting for a file disappeared with nothing said.
 >
 > **Earlier status: tasks 1–4 in review, 2026-11-21, none merged.** This spec (PR #174); the migrations
 > `0107`/`0108` (`chore/migration-0107-old-debts`, PR #175); the contract in shared-schemas
@@ -371,10 +376,9 @@ reverses on «ARR-» bills), and the cancel dialog asks staff to cite the old re
 - **«دمج ملفين»** moves `arrears_lines.citizenId` and `arrears_batch_citizens`, and its
   undo puts them back (task 5, built). A live line the kept file already holds for the same debt stays on the absorbed
   file, as a colliding bill does.
-- **The in-app backup** does **not** take the new tables, and this is a change from this plan: restore empties every
-  table it carries, and the old-debts tables refuse a delete by trigger, as `payment_transactions` does, so adding them
-  would make every restore fail once a batch exists. It is the same open question the ledger waits on, a decision for a
-  person (docs/gotchas.md, "The in-app backup cannot restore old debts"). `BackupController` is unregistered today.
+- **The in-app backup** never took the new tables (its restore emptied every table it carried, and the old-debts tables
+  refuse a delete by trigger, as `payment_transactions` does), and it was deleted in DEAD-10 (decision U-11 of
+  2026-11-29): the pipeline's `pg_dump` carries every table.
 - **Reports** (task 11, built): `ArrearsReportService` reads the approved batches only (a draft, a submitted or a discarded one is
   in no figure), in SQL over the lines and their bills.
   - **By year × fee type** (a penalty with its fee): `billed` (the bills raised: the kept lines that have a citizen),

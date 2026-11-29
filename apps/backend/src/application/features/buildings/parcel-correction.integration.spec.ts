@@ -12,6 +12,7 @@ import { CasesService } from '../cases/cases.service';
 import { BuildingsService } from './buildings.service';
 import { CensusSyncService } from './census-sync.service';
 import { ParcelCorrectionService } from './parcel-correction.service';
+import { UnitsService } from './units.service';
 
 /**
  * «تصحيح رقم العقار», against a real Postgres.
@@ -36,12 +37,13 @@ describeIfDb('ParcelCorrectionService', () => {
   let db: TenantPrismaClient;
   let context: TenantContextService;
   let buildings: BuildingsService;
+  let unitsService: UnitsService;
   let census: CensusSyncService;
   let correction: ParcelCorrectionService;
   let events: EventEmitter2;
   let officerId: string;
 
-  const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' });
+  const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' as const });
   const within = <T>(work: () => Promise<T>): Promise<T> =>
     context.run({ tenantId: 'tenant-parcel', tenantSlug: 'parcel', schemaName: SCHEMA, prisma: db }, work);
 
@@ -59,7 +61,8 @@ describeIfDb('ParcelCorrectionService', () => {
       { findById: async () => ({ id: officerId, kind: 'CITIZEN' }) } as never,
       events,
     );
-    buildings = new BuildingsService(context, cases, events);
+    buildings = new BuildingsService(context, events);
+    unitsService = new UnitsService(context, events, buildings);
     census = new CensusSyncService(context, cases, events);
     correction = new ParcelCorrectionService(context, buildings, events, new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never));
 
@@ -72,7 +75,7 @@ describeIfDb('ParcelCorrectionService', () => {
         email: `officer-${officerId}@parcel.gov.lb`,
         firstName: 'موظف',
         lastName: 'البلدية',
-        role: 'FIELD_INSPECTOR',
+        role: 'FIELD_INSPECTOR' as const,
       },
     });
 
@@ -122,7 +125,7 @@ describeIfDb('ParcelCorrectionService', () => {
         } as never,
         actor(),
       );
-      const { units } = await buildings.generateUnits(
+      const { units } = await unitsService.generateUnits(
         created.id,
         { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 2, unitType: 'APARTMENT' },
         actor(),
@@ -327,7 +330,7 @@ describeIfDb('ParcelCorrectionService', () => {
     await expect(correct(wrong.id, 'PC-A7')).rejects.toMatchObject({ code: 'PARCEL_NUMBER_UNCHANGED' });
     await expect(
       correct(wrong.id, 'PC-F', { expectedUpdatedAt: new Date(Date.now() - 86_400_000).toISOString() }),
-    ).rejects.toThrow(/بعد أن فتحتَه/);
+    ).rejects.toThrow(expect.objectContaining({ code: 'BUILDING_EDITED_SINCE_OPENED' }));
 
     // PC-F already carries the building an earlier test corrected onto it: answered here.
     const result = await correct(wrong.id, 'PC-F', {

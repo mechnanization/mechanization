@@ -249,8 +249,8 @@ const floorField = z.coerce
  *
  * Asked by the server (`HOUSE_GROWTH_UNANSWERED`), never assumed.
  */
-export const HOUSE_GROWTH = ['EXTRA_LEVEL', 'SEPARATE_UNIT'] as const;
-export const houseGrowthSchema = z.enum(HOUSE_GROWTH);
+const HOUSE_GROWTH = ['EXTRA_LEVEL', 'SEPARATE_UNIT'] as const;
+const houseGrowthSchema = z.enum(HOUSE_GROWTH);
 export type HouseGrowth = z.infer<typeof houseGrowthSchema>;
 
 /**
@@ -761,7 +761,7 @@ const matrixCell = upsertUnitSchema.pick({
  *
  * It used to be one PATCH for the building and one request per unit, so a save
  * could half-succeed — «حُفظ المبنى، لكن رُفض…» — leaving a building nobody
- * had intended. `BuildingsService.saveMatrix` runs it all in one transaction:
+ * had intended. `UnitsService.saveMatrix` runs it all in one transaction:
  * the first refusal names its unit and nothing is written. `dryRun` does the
  * same and rolls back, so the editor can show what a save would do, or why it
  * would be refused, before anyone presses it.
@@ -827,6 +827,14 @@ export const createDamageAssessmentSchema = z
      * municipality's calendar.
      */
     reinspectAt: z.coerce.date(typeError({ invalid: 'موعد إعادة الكشف غير صالح' })).optional(),
+    /**
+     * One id per press (0117, SUBMIT-08): a retry after a lost answer is
+     * answered with the reading the first press recorded (`replayed`) instead
+     * of appending a second one to a history that is never pruned. The key sent
+     * with any other reading is refused (`DAMAGE_REQUEST_KEY_REUSED`). Optional
+     * while the forms do not send it.
+     */
+    clientRequestId: uuid.optional(),
   })
   /*
     The level's own answer fills an absent one, on the server as on the form, so
@@ -904,7 +912,7 @@ export const ownerSharesValue = z.coerce
  * inviting a client to assert a registration it does not own.
  *
  * The server still *backs* the spell onto that citizen's file if they have
- * one — see `BuildingsService.claimOnFile`, the mirror of the release
+ * one — see `OccupancyWritesService.claimOnFile`, the mirror of the release
  * `endOccupancy` already performs. Recording an occupant and having their own
  * card go on saying nothing about the flat is the asymmetry that produced the
  * «غير مرتبط بملفه» warning on the commonest correct action in the census.
@@ -1122,7 +1130,7 @@ export type UpsertOccupancyInput = z.infer<typeof upsertOccupancySchema>;
  *    a visit.
  */
 export const AFTER_TENANCY_STATUS = ['OWNER_OCCUPIED', 'VACANT', 'RENTED_TO_OTHER', 'UNKNOWN'] as const;
-export const afterTenancyStatusSchema = z.enum(AFTER_TENANCY_STATUS, {
+const afterTenancyStatusSchema = z.enum(AFTER_TENANCY_STATUS, {
   error: 'حدِّد حالة الوحدة بعد خروج الشاغل',
 });
 export type AfterTenancyStatus = z.infer<typeof afterTenancyStatusSchema>;
@@ -1318,6 +1326,14 @@ export const logVisitSchema = z.object({
    * A second knock in the evening is real and is one tap; a double submit is not.
    */
   acknowledgedRepeat: z.boolean().optional(),
+  /**
+   * One id per press (0117, SUBMIT-08): a retry after a lost answer is answered
+   * with the visit the first press logged (`replayed`), before the repeat
+   * question above is asked, so the officer is never asked whether a knock the
+   * server already holds is a new one. The key sent with any other visit is
+   * refused (`VISIT_REQUEST_KEY_REUSED`). Optional while the forms do not send it.
+   */
+  clientRequestId: uuid.optional(),
 });
 
 export type LogVisitInput = z.infer<typeof logVisitSchema>;
@@ -1497,6 +1513,10 @@ export interface OwnerBillingState {
   }>;
 }
 
+/** A page of «سجل المباني» (`buildingFilterSchema`): the default and the most one request may ask for (PAG-07). */
+export const BUILDINGS_PAGE_DEFAULT = 100;
+export const BUILDINGS_PAGE_MAX = 500;
+
 /**
  * What the census ledger filters on.
  *
@@ -1542,7 +1562,7 @@ export const buildingFilterSchema = z.object({
     .union([z.boolean(), z.enum(['true', 'false'])])
     .transform((value) => value === true || value === 'true')
     .optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(100),
+  limit: z.coerce.number().int().min(1).max(BUILDINGS_PAGE_MAX).default(BUILDINGS_PAGE_DEFAULT),
   offset: z.coerce.number().int().min(0).default(0),
 });
 
@@ -1563,10 +1583,14 @@ export type BuildingFilter = z.infer<typeof buildingFilterSchema>;
  */
 export const WORKLIST_UNASSIGNED = 'UNASSIGNED';
 
+/** A page of a worklist (`worklistQuerySchema`): the default and the most one request may ask for (PAG-07). */
+export const WORKLIST_PAGE_DEFAULT = 25;
+export const WORKLIST_PAGE_MAX = 100;
+
 export const worklistQuerySchema = z.object({
   search: z.string().trim().max(120).optional(),
   owner: z.union([uuid, z.literal(WORKLIST_UNASSIGNED)]).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(25),
+  limit: z.coerce.number().int().min(1).max(WORKLIST_PAGE_MAX).default(WORKLIST_PAGE_DEFAULT),
   offset: z.coerce.number().int().min(0).default(0),
 });
 

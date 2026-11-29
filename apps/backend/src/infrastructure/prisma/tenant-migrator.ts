@@ -1,11 +1,12 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from 'pg';
+import { isTenantSchemaName } from '../../domain/value-objects/tenant-schema-name';
 
 const MIGRATIONS_DIR = join(__dirname, 'tenant', 'migrations');
 
 /** Mirrors the shape of a Prisma migration folder: `0001_init/migration.sql`. */
-export interface TenantMigration {
+interface TenantMigration {
   name: string;
   sql: string;
 }
@@ -16,7 +17,7 @@ export interface TenantMigration {
  * this loop; the point to reconsider the whole approach is the hundreds, not
  * before.
  */
-export function loadTenantMigrations(): TenantMigration[] {
+function loadTenantMigrations(): TenantMigration[] {
   return readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     // Lexicographic order is chronological because names are zero-padded.
@@ -28,7 +29,7 @@ export function loadTenantMigrations(): TenantMigration[] {
 }
 
 function assertSafeSchemaName(schemaName: string): void {
-  if (!/^tenant_[a-z0-9_]{1,50}$/.test(schemaName)) {
+  if (!isTenantSchemaName(schemaName)) {
     throw new Error(`Refusing to run DDL against unsafe schema name '${schemaName}'`);
   }
 }

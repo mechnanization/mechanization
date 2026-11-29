@@ -117,7 +117,7 @@ const occupancyBranch = z.discriminatedUnion(
   { error: 'نوع الإشغال مطلوب' },
 );
 
-export const sharedRightsField = z
+const sharedRightsField = z
   .array(z.string().trim().min(1, 'القيمة غير صالحة'))
   .max(20)
   .default([]);
@@ -142,7 +142,7 @@ export const areaField = z.coerce
  * multiple parties on one structure are handled instead), so shares only
  * ever describe a share of the *land itself*.
  */
-export const sharesField = z.coerce
+const sharesField = z.coerce
   .number(typeError({ required: 'عدد الأسهم مطلوب', invalid: 'عدد الأسهم يجب أن يكون رقماً' }))
   .int('يجب أن يكون رقماً صحيحاً')
   .min(1, 'يجب أن يكون سهماً واحداً على الأقل')
@@ -177,6 +177,9 @@ export const sharesField = z.coerce
  */
 export const unitStatusField = unitStatusSchema.optional();
 
+/** The longest رقم العقار the form and the API take. */
+const PROPERTY_NUMBER_MAX_LENGTH = 40;
+
 /**
  * رقم العقار as it is saved: trimmed, and in Latin digits whatever keyboard
  * typed it («١٥٥٣» is saved «1553»). The same number typed two ways was two
@@ -189,8 +192,23 @@ export const propertyNumberField = z
   .string(typeError({ required: 'رقم العقار مطلوب' }))
   .trim()
   .min(1, 'رقم العقار مطلوب')
-  .max(40)
+  .max(PROPERTY_NUMBER_MAX_LENGTH)
   .transform((value) => normalizeDigits(value));
+
+/**
+ * رقم العقار in a path (`citizens/parcel/:propertyNumber`, the cadastre check):
+ * the field's bounds, without its digit fold.
+ *
+ * The roster still compares as stored (docs/gotchas.md, `parcelNumberKey`), so
+ * folding «١٥٥٣» here would miss the older rows typed that way, which the form
+ * opens the roster with. The cadastre check folds both sides itself. What this
+ * adds is the bound: a path was any length (audit SEC-06).
+ */
+export const propertyNumberParamSchema = z
+  .string(typeError({ required: 'رقم العقار مطلوب' }))
+  .trim()
+  .min(1, 'رقم العقار مطلوب')
+  .max(PROPERTY_NUMBER_MAX_LENGTH);
 
 /**
  * الحي — common to every property type, unlike رقم العقار it is not checked
@@ -332,7 +350,7 @@ export const buildingUnitsSchema = z
  * The element rules are the identical field constants either way; what is
  * dropped is only the requiredness the flag has accounted for.
  */
-export const partialBuildingUnitSchema = partialKeepingAbsent(buildingUnitSchema);
+const partialBuildingUnitSchema = partialKeepingAbsent(buildingUnitSchema);
 
 /**
  * No `min(1)` here, and that is not a loosening.
@@ -342,7 +360,7 @@ export const partialBuildingUnitSchema = partialKeepingAbsent(buildingUnitSchema
  * officer flagged the whole array and said why. Re-asserting it on the
  * coercion pass could only ever fail a record that was already accepted.
  */
-export const partialBuildingUnitsSchema = z
+const partialBuildingUnitsSchema = z
   .array(partialBuildingUnitSchema)
   .max(60, 'عدد الوحدات كبير جداً — يرجى مراجعة البلدية');
 
@@ -507,7 +525,7 @@ export const partialPropertyEntrySchema = partialKeepingAbsent(
    */
   .required({ occupancyType: true, propertyType: true });
 
-export type PartialPropertyEntry = z.infer<typeof partialPropertyEntrySchema>;
+type PartialPropertyEntry = z.infer<typeof partialPropertyEntrySchema>;
 
 /** Every field name any branch of the strict card schema can require. */
 type CardField =
@@ -538,16 +556,6 @@ export const BUILDING_UNIT_FIELDS = [
   'sharedRights',
   'unitStatus',
 ] as const;
-
-/**
- * صفة الإقامة only *suggests* a property type — a refugee may still own an
- * apartment, so this is a changeable default and never a gate.
- */
-export const SUGGESTED_PROPERTY_TYPE: Record<string, 'TENT' | undefined> = {
-  REFUGEE: 'TENT',
-  DISPLACED: undefined,
-  VILLAGE_RESIDENT: undefined,
-};
 
 /**
  * خيمة is offered only to a لاجئ.

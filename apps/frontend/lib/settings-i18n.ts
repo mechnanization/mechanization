@@ -33,10 +33,8 @@ export interface SettingsCopy {
     label: string;
     profile: string;
     finance: string;
-    numbering: string;
     cadastre: string;
     security: string;
-    backup: string;
     users: string;
   };
   common: {
@@ -137,28 +135,6 @@ export interface SettingsCopy {
     invalidDueDays: string;
     invalidExchange: string;
   };
-  numbering: {
-    title: string;
-    description: string;
-    heading: string;
-    hint: string;
-    prefix: string;
-    prefixHint: string;
-    nextNumber: string;
-    nextNumberHint: string;
-    padding: string;
-    paddingHint: string;
-    document: string;
-    preview: string;
-    previewHint: string;
-    previewNext: string;
-    previewAfter: string;
-    documents: Record<SequenceKey, string>;
-    documentHints: Record<SequenceKey, string>;
-    invalidNext: string;
-    invalidPadding: string;
-    collision: string;
-  };
   security: {
     title: string;
     description: string;
@@ -208,85 +184,6 @@ export interface SettingsCopy {
     colResult: string;
     resultSuccess: string;
     resultFailed: string;
-  };
-  backup: {
-    title: string;
-    description: string;
-    manualHeading: string;
-    manualHint: string;
-    backupNow: string;
-    backingUp: string;
-    includes: string;
-    lastBackup: string;
-    neverBackedUp: string;
-    backupDone: string;
-    backupFailed: string;
-    partial: string;
-    scheduleHeading: string;
-    scheduleHint: string;
-    frequency: string;
-    frequencyOff: string;
-    frequencyDaily: string;
-    frequencyWeekly: string;
-    frequencyMonthly: string;
-    timeOfDay: string;
-    dayOfWeek: string;
-    dayOfMonth: string;
-    keepCopies: string;
-    keepCopiesHint: string;
-    nextRun: string;
-    nextRunNever: string;
-    scheduleNotRun: string;
-    restoreHeading: string;
-    restoreHint: string;
-    dropZone: string;
-    dropZoneHint: string;
-    browse: string;
-    wrongFormat: string;
-    reading: string;
-    archiveContents: string;
-    archiveEmpty: string;
-    unreadableArchive: string;
-    noManifest: string;
-    archiveIncomplete: string;
-    foreignArchive: string;
-    restoreBlocked: string;
-    restoreBlockedWhy: string;
-    csvNotRestorable: string;
-    snapshotHeading: string;
-    snapshotHint: string;
-    downloadSnapshot: string;
-    snapshotDropZone: string;
-    snapshotDropHint: string;
-    notASnapshot: string;
-    dryRun: string;
-    dryRunHint: string;
-    dryRunDone: string;
-    dryRunResult: string;
-    restoreDone: string;
-    restoreFailed: string;
-    restoreWarning: string;
-    restoreWarningWhy: string;
-    typeTenant: string;
-    colTable: string;
-    colRemoved: string;
-    colWritten: string;
-    restoreSelected: string;
-    restoreDisabled: string;
-    clearFile: string;
-    historyHeading: string;
-    historyHint: string;
-    historyEmpty: string;
-    colWhen: string;
-    colAction: string;
-    colScope: string;
-    colSize: string;
-    colOutcome: string;
-    actionBackup: string;
-    actionRestore: string;
-    outcomeOk: string;
-    outcomeFailed: string;
-    tables: Record<string, string>;
   };
   cadastre: {
     title: string;
@@ -385,16 +282,6 @@ export function roleKeyFor(backendRole: string): RoleKey | undefined {
   return ROLE_KEYS.find((key) => ROLE_BACKEND_VALUE[key] === backendRole);
 }
 
-/** The documents this portal issues a reference number for. */
-export const SEQUENCE_KEYS = [
-  'invoice',
-  'serviceOrder',
-  'permit',
-  'taxReceipt',
-  'refund',
-] as const;
-export type SequenceKey = (typeof SEQUENCE_KEYS)[number];
-
 /** The currencies a Lebanese municipality actually quotes in. */
 export const CURRENCIES = ['LBP', 'USD', 'EUR'] as const;
 export type CurrencyCode = (typeof CURRENCIES)[number];
@@ -412,10 +299,8 @@ const AR: SettingsCopy = {
     label: 'أقسام الإعدادات',
     profile: 'الملف الشخصي للبلدية',
     finance: 'المالية',
-    numbering: 'تسلسل الترقيم',
     cadastre: 'السجل العقاري',
     security: 'الأمان',
-    backup: 'النسخ الاحتياطي والاستعادة',
     users: 'المستخدمون والأدوار',
   },
   common: {
@@ -518,40 +403,6 @@ const AR: SettingsCopy = {
     invalidDueDays: 'مهلة السداد يجب أن تكون عدداً صحيحاً بين 0 و365 يوماً.',
     invalidExchange: 'سعر الصرف يجب أن يكون أكبر من صفر.',
   },
-  numbering: {
-    title: 'تسلسل الترقيم',
-    description: 'صيغة الأرقام المرجعية للمستندات التي تصدرها البلدية.',
-    heading: 'تسلسلات المستندات',
-    hint: 'لكل نوع مستند بادئته وعدّاده الخاص، فلا يتداخل ترقيم نوع مع آخر.',
-    prefix: 'البادئة',
-    prefixHint: 'حروف لاتينية وأرقام وشرطات، مثل MUN-',
-    nextNumber: 'الرقم التالي',
-    nextNumberHint: 'رقم أول مستند يصدر بعد الحفظ.',
-    padding: 'خانات التصفير',
-    paddingHint: 'طول الرقم مع الأصفار على اليسار — 4 تعطي 0042.',
-    document: 'المستند',
-    preview: 'المعاينة',
-    previewHint: 'هكذا يظهر الرقم على المستند.',
-    previewNext: 'التالي',
-    previewAfter: 'ثم',
-    documents: {
-      invoice: 'فاتورة بلدية',
-      serviceOrder: 'أمر خدمة',
-      permit: 'رخصة رسمية',
-      taxReceipt: 'إيصال رسم',
-      refund: 'مذكرة استرداد',
-    },
-    documentHints: {
-      invoice: 'المطالبات المرسلة إلى المواطنين.',
-      serviceOrder: 'أوامر العمل الصادرة إلى الأقسام والمتعهدين.',
-      permit: 'رخص البناء والإشغال والأنشطة.',
-      taxReceipt: 'الإيصالات المسلّمة عند القبض.',
-      refund: 'المبالغ المعادة إلى المواطن.',
-    },
-    invalidNext: 'الرقم التالي يجب أن يكون عدداً صحيحاً أكبر من صفر.',
-    invalidPadding: 'خانات التصفير يجب أن تكون بين 1 و12.',
-    collision: 'هذه البادئة مستخدمة في تسلسل آخر — الأرقام ستتشابه.',
-  },
   security: {
     title: 'الأمان',
     description: 'بيانات الدخول، التحقق بخطوتين، وسجل محاولات الدخول.',
@@ -603,95 +454,6 @@ const AR: SettingsCopy = {
     colResult: 'النتيجة',
     resultSuccess: 'ناجحة',
     resultFailed: 'فاشلة',
-  },
-  backup: {
-    title: 'النسخ الاحتياطي والاستعادة',
-    description: 'تنزيل نسخة من بيانات البلدية، وجدولة النسخ، واستعادتها.',
-    manualHeading: 'نسخة احتياطية الآن',
-    manualHint: 'تُصدَّر الجداول ملفات CSV مجمّعة في أرشيف ZIP واحد يُنزَّل على جهازك.',
-    backupNow: 'أنشئ نسخة الآن',
-    backingUp: 'جارٍ التصدير…',
-    includes: 'الجداول المشمولة',
-    lastBackup: 'آخر نسخة',
-    neverBackedUp: 'لم تُنشأ نسخة بعد',
-    backupDone: 'تم إنشاء النسخة وتنزيلها.',
-    backupFailed: 'تعذّر إنشاء النسخة.',
-    partial: 'تعذّر تصدير بعض الجداول — الأرشيف ناقص.',
-    scheduleHeading: 'النسخ التلقائي',
-    scheduleHint: 'موعد تشغيل النسخ دون تدخّل.',
-    frequency: 'التكرار',
-    frequencyOff: 'معطّل',
-    frequencyDaily: 'يومياً',
-    frequencyWeekly: 'أسبوعياً',
-    frequencyMonthly: 'شهرياً',
-    timeOfDay: 'الساعة',
-    dayOfWeek: 'يوم الأسبوع',
-    dayOfMonth: 'يوم الشهر',
-    keepCopies: 'عدد النسخ المحفوظة',
-    keepCopiesHint: 'تُحذف الأقدم تلقائياً عند تجاوز العدد.',
-    nextRun: 'التشغيل التالي',
-    nextRunNever: 'لا تشغيل مجدول',
-    scheduleNotRun: 'الجدولة محفوظة على الخادم، لكن لا توجد مهمة مجدولة تشغّلها بعد.',
-    restoreHeading: 'الاستعادة',
-    restoreHint: 'ارفع أرشيف ZIP من نسخة سابقة.',
-    dropZone: 'اسحب ملف ZIP إلى هنا',
-    dropZoneHint: 'أو اخترْه من جهازك',
-    browse: 'اختيار ملف',
-    wrongFormat: 'الملف ليس أرشيف ZIP.',
-    reading: 'جارٍ القراءة…',
-    archiveContents: 'محتويات الأرشيف',
-    archiveEmpty: 'الأرشيف لا يحتوي على أي ملف CSV.',
-    unreadableArchive: 'تعذّرت قراءة الملف كأرشيف ZIP سليم.',
-    noManifest: 'لا يحتوي الأرشيف على ملف manifest.json — لا يمكن التحقق من مصدره أو تاريخه.',
-    archiveIncomplete: 'الأرشيف ناقص؛ فشل تصدير:',
-    foreignArchive: 'هذا الأرشيف يخصّ بلدية «{archive}» وأنت في «{current}».',
-    restoreBlocked: 'الاستعادة غير ممكنة من هذا الأرشيف',
-    restoreBlockedWhy:
-      'الأرشيف تصدير لما تعرضه واجهة البرمجة لا لصفوف الجداول — يحتوي مثلاً الاسم الكامل والمجاميع المحسوبة، بينما جدول المستخدمين يحتاج الاسم الأول والأوسط والأخير والجنس وحجم الأسرة وغيرها. تحتاج الاستعادة إلى نقطة خدمة على الخادم وإلى تصدير بصيغة الجداول نفسها.',
-    csvNotRestorable: 'هذا الأرشيف تقرير للقراءة ولا يمكن الاستعادة منه — استخدم «نسخة قابلة للاستعادة» أدناه.',
-    snapshotHeading: 'نسخة قابلة للاستعادة',
-    snapshotHint: 'ملف يحتوي صفوف الجداول كما هي، وهو الوحيد الذي يمكن إعادته إلى قاعدة البيانات.',
-    downloadSnapshot: 'تنزيل نسخة قابلة للاستعادة',
-    snapshotDropZone: 'اسحب ملف .json.gz إلى هنا',
-    snapshotDropHint: 'أو اخترْه من جهازك',
-    notASnapshot: 'الملف ليس نسخة قابلة للاستعادة (.json.gz).',
-    dryRun: 'تجربة دون تنفيذ',
-    dryRunHint: 'يتحقّق من الملف ويعرض ما سيحدث، دون أي تغيير.',
-    dryRunDone: 'انتهت التجربة — راجع الأرقام قبل التنفيذ.',
-    dryRunResult: 'نتيجة التجربة (لم يُنفَّذ أي تغيير)',
-    restoreDone: 'تمت الاستعادة.',
-    restoreFailed: 'تعذّرت الاستعادة.',
-    restoreWarning: 'هذه العملية تستبدل بيانات البلدية بالكامل',
-    restoreWarningWhy:
-      'ستُحذف كل الصفوف الحالية وتحلّ محلها صفوف النسخة، في عملية واحدة لا يمكن التراجع عنها. اكتب «{tenant}» للتأكيد.',
-    typeTenant: 'اكتب «{tenant}»',
-    colTable: 'الجدول',
-    colRemoved: 'سيُحذف',
-    colWritten: 'سيُكتب',
-    restoreSelected: 'تنفيذ الاستعادة',
-    restoreDisabled: 'الاستعادة تحتاج نقطة خدمة على الخادم — غير متاحة بعد.',
-    clearFile: 'إزالة الملف',
-    historyHeading: 'سجل النسخ والاستعادة',
-    historyHint: 'العمليات التي جرت من هذا المتصفح.',
-    historyEmpty: 'لا عمليات بعد.',
-    colWhen: 'التاريخ والوقت',
-    colAction: 'العملية',
-    colScope: 'النطاق',
-    colSize: 'الحجم',
-    colOutcome: 'النتيجة',
-    actionBackup: 'نسخ احتياطي',
-    actionRestore: 'استعادة',
-    outcomeOk: 'ناجحة',
-    outcomeFailed: 'فاشلة',
-    tables: {
-      citizens: 'المواطنون',
-      staff: 'الموظفون',
-      fees: 'الرسوم',
-      payments: 'المدفوعات',
-      zones: 'القطاعات',
-      audit: 'سجل النشاطات',
-      settings: 'الإعدادات',
-    },
   },
   cadastre: {
     title: 'السجل العقاري',
@@ -779,10 +541,8 @@ const EN: SettingsCopy = {
     label: 'Settings sections',
     profile: 'Municipality profile',
     finance: 'Finance',
-    numbering: 'Numbering sequences',
     cadastre: 'Cadastre',
     security: 'Security',
-    backup: 'Backup & restore',
     users: 'Users & roles',
   },
   common: {
@@ -884,40 +644,6 @@ const EN: SettingsCopy = {
     invalidDueDays: 'The payment term must be a whole number between 0 and 365 days.',
     invalidExchange: 'The exchange rate must be greater than zero.',
   },
-  numbering: {
-    title: 'Numbering sequences',
-    description: 'The reference-number format for each document the municipality issues.',
-    heading: 'Document sequences',
-    hint: 'Each document type has its own prefix and counter, so no two share a number.',
-    prefix: 'Prefix',
-    prefixHint: 'Latin letters, digits, and dashes — for example MUN-',
-    nextNumber: 'Next number',
-    nextNumberHint: 'The number the first document issued after saving will take.',
-    padding: 'Zero-padding',
-    paddingHint: 'Total digit length, zero-filled on the left — 4 gives 0042.',
-    document: 'Document',
-    preview: 'Preview',
-    previewHint: 'How the reference will read on the document.',
-    previewNext: 'Next',
-    previewAfter: 'Then',
-    documents: {
-      invoice: 'Municipal invoice',
-      serviceOrder: 'Service order',
-      permit: 'Official permit',
-      taxReceipt: 'Tax receipt',
-      refund: 'Refund note',
-    },
-    documentHints: {
-      invoice: 'Charges sent to citizens.',
-      serviceOrder: 'Work orders issued to departments and contractors.',
-      permit: 'Construction, occupancy, and activity permits.',
-      taxReceipt: 'Receipts handed over when payment is taken.',
-      refund: 'Amounts returned to a citizen.',
-    },
-    invalidNext: 'The next number must be a whole number greater than zero.',
-    invalidPadding: 'Zero-padding must be between 1 and 12.',
-    collision: 'Another sequence already uses this prefix — their numbers will look alike.',
-  },
   security: {
     title: 'Security',
     description: 'Sign-in credentials, two-factor verification, and login history.',
@@ -969,95 +695,6 @@ const EN: SettingsCopy = {
     colResult: 'Result',
     resultSuccess: 'Successful',
     resultFailed: 'Failed',
-  },
-  backup: {
-    title: 'Backup & restore',
-    description: 'Download a copy of the municipality data, schedule backups, and restore them.',
-    manualHeading: 'Back up now',
-    manualHint: 'Each table is exported as CSV and bundled into a single ZIP archive.',
-    backupNow: 'Back up now',
-    backingUp: 'Exporting…',
-    includes: 'Tables included',
-    lastBackup: 'Last backup',
-    neverBackedUp: 'No backup taken yet',
-    backupDone: 'Backup created and downloaded.',
-    backupFailed: 'Could not create the backup.',
-    partial: 'Some tables could not be exported — the archive is incomplete.',
-    scheduleHeading: 'Automatic backups',
-    scheduleHint: 'When backups should run without anyone asking.',
-    frequency: 'Frequency',
-    frequencyOff: 'Off',
-    frequencyDaily: 'Daily',
-    frequencyWeekly: 'Weekly',
-    frequencyMonthly: 'Monthly',
-    timeOfDay: 'Time',
-    dayOfWeek: 'Day of week',
-    dayOfMonth: 'Day of month',
-    keepCopies: 'Copies to keep',
-    keepCopiesHint: 'The oldest is deleted once the count is exceeded.',
-    nextRun: 'Next run',
-    nextRunNever: 'Nothing scheduled',
-    scheduleNotRun: 'The schedule is saved on the server, but no scheduled job runs it yet.',
-    restoreHeading: 'Restore',
-    restoreHint: 'Upload a ZIP archive from an earlier backup.',
-    dropZone: 'Drop a ZIP file here',
-    dropZoneHint: 'or choose one from your computer',
-    browse: 'Choose file',
-    wrongFormat: 'That file is not a ZIP archive.',
-    reading: 'Reading…',
-    archiveContents: 'Archive contents',
-    archiveEmpty: 'The archive contains no CSV files.',
-    unreadableArchive: 'The file could not be read as a valid ZIP archive.',
-    noManifest: 'This archive has no manifest.json — its origin and date cannot be verified.',
-    archiveIncomplete: 'The archive is incomplete; these tables failed to export:',
-    foreignArchive: 'This archive belongs to «{archive}» and you are in «{current}».',
-    restoreBlocked: 'This archive cannot be restored from',
-    restoreBlockedWhy:
-      'The archive is an export of what the API returns, not of table rows — it holds a joined full name and computed totals, while the users table needs first, middle and last name, gender, household size and more. Restore needs both a server endpoint and an export in the shape of the tables.',
-    csvNotRestorable: 'This archive is a read-only report and cannot be restored from — use the restorable snapshot below.',
-    snapshotHeading: 'Restorable snapshot',
-    snapshotHint: 'A file holding the table rows themselves — the only one that can be written back to the database.',
-    downloadSnapshot: 'Download restorable snapshot',
-    snapshotDropZone: 'Drop a .json.gz snapshot here',
-    snapshotDropHint: 'or choose one from your computer',
-    notASnapshot: 'That file is not a restorable snapshot (.json.gz).',
-    dryRun: 'Rehearse',
-    dryRunHint: 'Checks the file and reports what would happen, changing nothing.',
-    dryRunDone: 'Rehearsal finished — check the numbers before running it.',
-    dryRunResult: 'Rehearsal result (nothing was changed)',
-    restoreDone: 'Restore complete.',
-    restoreFailed: 'The restore failed.',
-    restoreWarning: 'This replaces the municipality data entirely',
-    restoreWarningWhy:
-      'Every current row is deleted and replaced by the snapshot rows, in one operation that cannot be undone. Type «{tenant}» to confirm.',
-    typeTenant: 'Type «{tenant}»',
-    colTable: 'Table',
-    colRemoved: 'Removed',
-    colWritten: 'Written',
-    restoreSelected: 'Run restore',
-    restoreDisabled: 'Restore needs a server endpoint — not available yet.',
-    clearFile: 'Remove file',
-    historyHeading: 'Backup & restore history',
-    historyHint: 'Operations run from this browser.',
-    historyEmpty: 'Nothing yet.',
-    colWhen: 'Date and time',
-    colAction: 'Operation',
-    colScope: 'Scope',
-    colSize: 'Size',
-    colOutcome: 'Outcome',
-    actionBackup: 'Backup',
-    actionRestore: 'Restore',
-    outcomeOk: 'Successful',
-    outcomeFailed: 'Failed',
-    tables: {
-      citizens: 'Citizens',
-      staff: 'Staff',
-      fees: 'Fees',
-      payments: 'Payments',
-      zones: 'Zones',
-      audit: 'Activity log',
-      settings: 'Settings',
-    },
   },
   cadastre: {
     title: 'Cadastre',

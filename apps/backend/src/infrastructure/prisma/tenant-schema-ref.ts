@@ -1,15 +1,13 @@
+import { isTenantSchemaName } from '../../domain/value-objects/tenant-schema-name';
 import { Prisma } from '../../generated/tenant-client';
 
-/**
- * A Postgres schema name we are willing to interpolate into SQL.
- *
- * The same rule `TenantPrismaFactory` applies to the connection string, restated
- * here because this module also builds SQL by concatenation and must not trust a
- * caller to have checked. Schema names come from the tenant registry, never from
- * a request — but "never" is a property of today's call graph, and this is the
- * line that keeps it true if that changes.
- */
-const SAFE_SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+/*
+  Every function here checks the name itself (`isTenantSchemaName`, the rule
+  `TenantPrismaFactory` applies to the connection string) rather than trust a
+  caller to have: it builds SQL by concatenation. Schema names come from the
+  tenant registry, never from a request — but "never" is a property of today's
+  call graph, and this is the line that keeps it true if that changes.
+*/
 
 /**
  * Why every raw query in this codebase names its schema.
@@ -21,12 +19,14 @@ const SAFE_SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
  * connection's `search_path` — session state, on a connection this application
  * does not own.
  *
- * And it does not own it, because the app talks to Supabase through the
- * **transaction pooler** (`DATABASE_URL` is port 6543, `pgbouncer=true`). In
- * transaction mode a client's statements are handed to whichever server
- * connection is free, and session-level settings are explicitly not guaranteed
- * to travel with them. Supabase and Prisma both document this; the failure it
- * produces is the nastiest kind:
+ * And it does not own it. Until the databases moved to the Lightsail box in
+ * September 2026, `DATABASE_URL` was Supabase's **transaction pooler** (port
+ * 6543, `pgbouncer=true`), and a pooled URL may name one again. In transaction
+ * mode a client's statements are handed to whichever server connection is free,
+ * and session-level settings are explicitly not guaranteed to travel with them;
+ * even without a pooler, Prisma's own pool hands a query whichever of its
+ * connections is free. Supabase and Prisma both document the pooler case; the
+ * failure it produced is the nastiest kind:
  *
  * > `Raw query failed. Code: 42P01. Message: relation "damage_assessments"
  * > does not exist`
@@ -46,7 +46,7 @@ const SAFE_SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
  * without it.
  */
 export function tenantSchemaRef(schemaName: string): Prisma.Sql {
-  if (!SAFE_SCHEMA_NAME.test(schemaName)) {
+  if (!isTenantSchemaName(schemaName)) {
     throw new Error(`Refusing to build SQL for unsafe schema name '${schemaName}'`);
   }
 
@@ -63,7 +63,7 @@ export function tenantSchemaRef(schemaName: string): Prisma.Sql {
 
 /** The same prefix as a plain string, for the two `$queryRawUnsafe` call sites. */
 export function tenantSchemaPrefix(schemaName: string): string {
-  if (!SAFE_SCHEMA_NAME.test(schemaName)) {
+  if (!isTenantSchemaName(schemaName)) {
     throw new Error(`Refusing to build SQL for unsafe schema name '${schemaName}'`);
   }
   return `"${schemaName}".`;

@@ -1,6 +1,6 @@
-import { calendarDayOf, citizenDisplayName, citizenStoredName, storedLandlordName } from '@mechanization/shared-schemas';
+import { calendarDayOf, citizenDisplayName } from '@mechanization/shared-schemas';
 import { Injectable, Logger } from '@nestjs/common';
-import { OWNER_RECORD_RESIDENCE, isNonPersonRecord, isOwnerRecord } from '@mechanization/shared-schemas';
+import { isNonPersonRecord, isOwnerRecord } from '@mechanization/shared-schemas';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   formatBuildingCode,
@@ -9,34 +9,14 @@ import {
   nextBuildingSuffix,
   OCCUPIABLE_LIFECYCLE,
   STRUCTURE_TYPE_MAP,
-  contradictsVacancy,
-  getLabels,
   isDwellingUnitType,
   isStructuralUnitType,
-  isUnoccupied,
   feeBearerClass,
-  canSpanLevels,
-  floorsOfUnit,
-  layoutBuildingFloors,
-  levelSpanOverlap,
-  MAX_UNIT_COLUMN,
-  MAX_UNIT_LEVELS,
   unitTopFloor,
-  OCCUPANCY_LIFTS_SURVEY_STATUS,
   SURVEYED_STATUS,
-  unitStatusForRole,
-  type ConfirmVacancyInput,
   type CreateBuildingInput,
-  type EndVacancyInput,
   type StructureType,
-  type UnitBlueprint,
-  type LogVisitInput,
-  type ResizeUnitSpanInput,
-  type SaveBuildingMatrixInput,
   type UpdateBuildingInput,
-  type UpdateUnitInput,
-  type UpsertOccupancyInput,
-  type UpsertUnitInput,
   type WorklistQuery,
   type ReinspectionsPage,
   IMPAIRED_DAMAGE_LEVELS,
@@ -45,6 +25,7 @@ import { worklistOwner, type WorklistViewer } from '../../common/worklist-viewer
 import { reinspections, unsurveyedUnits } from './census-worklists';
 import { assertNoFeeExemptionHistory } from './fee-exemption';
 import { resolveBuildingType } from './building-types';
+import { buildingSuffixLockKey } from './suffix-lock-key';
 import { loadUnitTypes } from './unit-types';
 import { Prisma } from '../../../generated/tenant-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
@@ -52,18 +33,14 @@ import { runInTenantTransaction } from '../../../infrastructure/context/tenant-t
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
-import { assertFileOpen, assertNotMergedAway } from '../citizens/merged-away';
-import { cardClaiming, takesAnotherFlat } from '../../../domain/entities/census-claim';
-import { houseOnFile, promoteHouseCards, type HouseOnFile, type PromotedCard } from './house-growth';
-import { CasesService } from '../cases/cases.service';
+import type { BlockRefusal } from '@mechanization/shared-schemas';
+import { cardClaiming } from '../../../domain/entities/census-claim';
 import type {
   BuildingLedgerRow,
   BuildingListFilter,
   BuildingMapPin,
   BuildingRow,
   CensusSummary,
-  FileLinkResult,
-  LandlordSpec,
   OccupancyOwnerLink,
   OccupancyRow,
   UnitRow,
@@ -71,20 +48,11 @@ import type {
   VacancyRow,
   VisitRow,
 } from './building.types';
-import { activeVacancy, closeActiveVacancy, toVacancyRow } from './unit-vacancy';
+import { toVacancyRow } from './unit-vacancy';
 import { settleUnit, unitsUnderReview } from './unit-status';
-
-/**
- * The census's write side: structures, their unit matrices, and who is in them.
- *
- * Reads the tenant client directly rather than through a repository port, for
- * the reason set out in `building.types.ts` — the suffix allocation below is a
- * read-then-write under a lock, which is not something a port can hand out
- * without handing out the transaction with it.
- */
-
-/** How many units one blueprint may generate in a single call. */
-const MAX_GENERATED_UNITS = 400;
+import { BUILDINGS_PAGE_DEFAULT, BUILDINGS_PAGE_MAX } from '@mechanization/shared-schemas';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, publishAll } from '../../common/events';
 
 /** What a whole-matrix save did — or, on a dry run, would do. */
 export interface MatrixSaveResult {
@@ -95,13 +63,6 @@ export interface MatrixSaveResult {
   /** Unit codes after the save — a moved unit's new code. */
   updated: string[];
   added: string[];
-}
-
-/** Thrown at the end of a dry run so the transaction rolls back with the answer in hand. */
-class MatrixDryRun extends Error {
-  constructor(readonly building: BuildingRow) {
-    super('dry run');
-  }
 }
 
 /**
@@ -207,7 +168,7 @@ function cleanList(values: readonly string[] | undefined): string[] {
  * tenant's `buildings` table ever reaches the tens of thousands — in a migration
  * of its own, and see AGENTS.md §3 on `CONCURRENTLY` under the tenant migrator.
  */
-export function standsOnParcels(parcelNumbers: readonly string[]): Prisma.BuildingWhereInput {
+function standsOnParcels(parcelNumbers: readonly string[]): Prisma.BuildingWhereInput {
   const wanted = cleanList(parcelNumbers);
   return {
     OR: [{ parcelNumber: { in: wanted } }, { sharedParcelNumbers: { hasSome: wanted } }],
@@ -240,7 +201,6 @@ const MAX_VISITS_RETURNED = 10;
  * because a flat confirmed empty five times is already an unusual history.
  */
 const MAX_VACANCIES_RETURNED = 5;
-
 
 /**
  * A building with its units, as the matrix drawer reads it.
@@ -296,7 +256,6 @@ export class BuildingsService {
 
   constructor(
     private readonly tenantContext: TenantContextService,
-    private readonly cases: CasesService,
     private readonly events: EventEmitter2,
   ) {}
 
@@ -308,7 +267,7 @@ export class BuildingsService {
     return tenantSchemaRef(this.tenantContext.schemaName);
   }
 
-  private record(input: {
+  record(input: {
     action:
       | 'BUILDING_CREATED'
       | 'BUILDING_UPDATED'
@@ -337,9 +296,9 @@ export class BuildingsService {
     buildingId: string;
     before?: Record<string, unknown>;
     after?: Record<string, unknown>;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): void {
-    this.events.emit('building.changed', {
+    publish(this.events, EVENTS.BUILDING_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: input.action,
       buildingId: input.buildingId,
@@ -355,9 +314,9 @@ export class BuildingsService {
    * unit's «تعارض» case with it — see `settleUnit`. Called last by every action
    * here that changes who is in a flat or what anyone says about it.
    */
-  private async settle(
+  async settle(
     unitId: string,
-    actor: { id: string; role: string },
+    actor: StaffActor,
     via: string,
   ): Promise<{ statusChanged: boolean }> {
     const outcome = await settleUnit(this.db, {
@@ -366,7 +325,7 @@ export class BuildingsService {
       actor,
       via,
     });
-    for (const event of outcome?.events ?? []) this.events.emit(event.channel, event.payload);
+    publishAll(this.events, outcome?.events ?? []);
     return { statusChanged: Boolean(outcome && outcome.before !== outcome.after) };
   }
 
@@ -382,7 +341,7 @@ export class BuildingsService {
    * and closes cases whose disagreement is gone. Safe to run again: a settled
    * flat is left alone.
    */
-  async settleAllUnits(actor: { id: string; role: string }): Promise<{
+  async settleAllUnits(actor: StaffActor): Promise<{
     unitsChecked: number;
     statusesChanged: number;
     casesOpened: number;
@@ -392,8 +351,8 @@ export class BuildingsService {
     const held = await unitsUnderReview(this.db);
     const withCases = await this.db.case.findMany({
       where: {
-        caseType: 'STATUS_CONFLICT' as never,
-        status: { in: ['OPEN', 'SCHEDULED'] as never },
+        caseType: 'STATUS_CONFLICT',
+        status: { in: ['OPEN', 'SCHEDULED'] },
         unitId: { not: null },
       },
       select: { unitId: true },
@@ -414,7 +373,7 @@ export class BuildingsService {
       if (outcome.before !== outcome.after) statusesChanged += 1;
       if (outcome.caseOpened) casesOpened += 1;
       casesResolved += outcome.casesResolved;
-      for (const event of outcome.events) this.events.emit(event.channel, event.payload);
+      publishAll(this.events, outcome.events);
     }
 
     const after = await unitsUnderReview(this.db);
@@ -495,7 +454,7 @@ export class BuildingsService {
       so a percentage that looks too good can be explained on the same screen.
     */
     const occupiableWhere: Prisma.BuildingWhereInput = {
-      AND: [where, { lifecycleStatus: { in: [...OCCUPIABLE_LIFECYCLE] as never } }],
+      AND: [where, { lifecycleStatus: { in: [...OCCUPIABLE_LIFECYCLE] } }],
     };
 
     /*
@@ -523,7 +482,7 @@ export class BuildingsService {
           `LIMIT`/`OFFSET` is how a row appears on two pages or on neither.
         */
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: filter.limit ?? 100,
+        take: Math.min(filter.limit ?? BUILDINGS_PAGE_DEFAULT, BUILDINGS_PAGE_MAX),
         skip: filter.offset ?? 0,
       }),
     );
@@ -655,7 +614,7 @@ export class BuildingsService {
     const surveys = await withConnectionRetry(() =>
       this.db.unit.groupBy({
         by: ['surveyStatus'],
-        where: { building: { lifecycleStatus: { in: [...OCCUPIABLE_LIFECYCLE] as never } } },
+        where: { building: { lifecycleStatus: { in: [...OCCUPIABLE_LIFECYCLE] } } },
         orderBy: { surveyStatus: 'asc' },
       }),
     );
@@ -670,7 +629,7 @@ export class BuildingsService {
     const unsurveyedShells = await withConnectionRetry(() =>
       this.db.building.count({
         where: {
-          lifecycleStatus: { in: [...OCCUPIABLE_LIFECYCLE] as never },
+          lifecycleStatus: { in: [...OCCUPIABLE_LIFECYCLE] },
           units: { none: {} },
         },
       }),
@@ -800,9 +759,9 @@ export class BuildingsService {
         standsOnParcels(filter.parcelNumbers),
       ];
     }
-    if (filter.structureType) where.structureType = filter.structureType as never;
+    if (filter.structureType) where.structureType = filter.structureType;
     if (filter.buildingTypeId) where.buildingTypeId = filter.buildingTypeId;
-    if (filter.lifecycleStatus) where.lifecycleStatus = filter.lifecycleStatus as never;
+    if (filter.lifecycleStatus) where.lifecycleStatus = filter.lifecycleStatus;
 
     /*
       «بلا مدخل مُثبت», and its complement.
@@ -859,7 +818,7 @@ export class BuildingsService {
       where.OR =
         filter.surveyStatus === 'NOT_SURVEYED'
           ? [{ units: { some: { surveyStatus: 'NOT_SURVEYED' } } }, { units: { none: {} } }]
-          : [{ units: { some: { surveyStatus: filter.surveyStatus as never } } }];
+          : [{ units: { some: { surveyStatus: filter.surveyStatus } } }];
 
       /*
         And only structures that can hold a household, matching the tiles.
@@ -876,7 +835,7 @@ export class BuildingsService {
       */
       where.AND = [
         ...(Array.isArray(where.AND) ? where.AND : []),
-        { lifecycleStatus: { in: [...OCCUPIABLE_LIFECYCLE] as never } },
+        { lifecycleStatus: { in: [...OCCUPIABLE_LIFECYCLE] } },
       ];
     }
 
@@ -977,7 +936,10 @@ export class BuildingsService {
       }),
     );
 
-    if (!row) throw new NotFoundError('المبنى غير موجود');
+    if (!row) throw new NotFoundError({
+      code: 'BUILDING_NOT_FOUND',
+      message: 'Building was not found',
+    });
 
     const zone = await this.zoneOfParcel(row.parcelNumber);
     const backing = await this.claimsBackingOccupancies(row.id, row.units);
@@ -1040,7 +1002,7 @@ export class BuildingsService {
           unitId: { in: open },
           unitStatus: { not: null },
           endedAt: null,
-          propertyEntry: { occupancyType: 'OWNER' as never, endedAt: null },
+          propertyEntry: { occupancyType: 'OWNER', endedAt: null },
         },
         orderBy: { updatedAt: 'desc' },
         select: { unitId: true, unitStatus: true },
@@ -1049,8 +1011,8 @@ export class BuildingsService {
         ? this.db.propertyEntry.findMany({
             where: {
               buildingId,
-              propertyType: 'HOUSE' as never,
-              occupancyType: 'OWNER' as never,
+              propertyType: 'HOUSE',
+              occupancyType: 'OWNER',
               unitStatus: { not: null },
               endedAt: null,
             },
@@ -1155,7 +1117,7 @@ export class BuildingsService {
         ? this.db.propertyEntry.findMany({
             where: {
               buildingId,
-              propertyType: 'HOUSE' as never,
+              propertyType: 'HOUSE',
               endedAt: null,
               registration: { citizenId: { in: citizenIds } },
             },
@@ -1241,7 +1203,7 @@ export class BuildingsService {
       where: {
         buildingId,
         endedAt: null,
-        occupancyType: { in: ['TENANT', 'FREE_OCCUPANT'] as never },
+        occupancyType: { in: ['TENANT', 'FREE_OCCUPANT'] },
         registration: { citizenId: { in: tenantIds } },
       },
       orderBy: { createdAt: 'asc' },
@@ -1337,7 +1299,7 @@ export class BuildingsService {
    */
   async create(
     input: CreateBuildingInput,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<{ building: BuildingRow; reconciled: boolean; deduplicated: boolean }> {
     const parcelNumber = input.parcelNumber.trim();
 
@@ -1364,9 +1326,11 @@ export class BuildingsService {
         because a client reaching this is confused about which creation it is
         retrying and no answer this method can invent is the right one.
       */
-      throw new ConflictError(
-        `المعرّف المرسل يخص مبنى على العقار ${existing.parcelNumber}، لا العقار ${parcelNumber}.`,
-      );
+      throw new ConflictError({
+        code: 'BUILDING_ID_ON_OTHER_PARCEL',
+        message: 'The id sent belongs to a building on another parcel',
+        params: { existingParcel: existing.parcelNumber, parcel: parcelNumber },
+      });
     }
 
     if (existing) {
@@ -1429,9 +1393,11 @@ export class BuildingsService {
     const unitTypes = input.units?.length ? await loadUnitTypes(this.db) : null;
 
     if (!input.acknowledgedDuplicates && neighbours.length > 0) {
-      throw new ConflictError(
-        `يوجد ${neighbours.length === 1 ? 'مبنى مسجَّل' : `${neighbours.length} مبانٍ مسجَّلة`} على العقار ${parcelNumber}. تأكَّد أن هذه منشأة مختلفة قبل المتابعة.`,
-        {
+      throw new ConflictError({
+        code: 'BUILDING_DUPLICATE_ON_PARCEL',
+        message: `${neighbours.length} buildings already stand on parcel ${parcelNumber}`,
+        params: { count: neighbours.length, parcel: parcelNumber },
+        details: {
           /*
             The candidates travel with the refusal so the dialog can show
             them without a second round trip — an officer offline enough to
@@ -1440,22 +1406,17 @@ export class BuildingsService {
           parcelNumber,
           candidates: neighbours,
         },
-      );
+      });
     }
 
-    const created = await this.db.$transaction(async (tx) => {
+    const created = await runInTenantTransaction(this.tenantContext, async () => {
+      const tx = this.db as Prisma.TransactionClient;
       /*
         The lock key names the schema explicitly, for the same reason the query
-        above does. `current_schema()` reads the connection's `search_path`, so
-        on a pooled connection that had drifted it would return `public` — and
-        every municipality's parcel 28 would serialise against every other's,
-        or worse, two officers on one parcel would take *different* locks and
-        the suffix race §4.4 exists to prevent would be back.
+        above does (`buildingSuffixLockKey` says why); without it the suffix
+        race §4.4 exists to prevent would be back.
       */
-      await tx.$executeRawUnsafe(
-        'SELECT pg_advisory_xact_lock(hashtext($1))',
-        `${this.tenantContext.schemaName}:building-suffix:${parcelNumber}`,
-      );
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${buildingSuffixLockKey(this.tenantContext.schemaName, parcelNumber)}))`;
 
       const codeSuffix = nextBuildingSuffix(await this.suffixesInUse(tx, parcelNumber));
       const zone = await this.zoneOfParcel(parcelNumber, tx);
@@ -1477,9 +1438,9 @@ export class BuildingsService {
           partitionNumbers: partitionNumbersFor(input.isPartitioned, input.partitionNumbers),
           // Never the parcel the code derives from — see `sharedParcelsExcluding`.
           sharedParcelNumbers: sharedParcelsExcluding(input.sharedParcelNumbers, parcelNumber),
-          structureType: typed.structureType as never,
+          structureType: typed.structureType,
           buildingTypeId: typed.buildingTypeId,
-          lifecycleStatus: input.lifecycleStatus as never,
+          lifecycleStatus: input.lifecycleStatus,
           latitude: input.latitude ?? null,
           longitude: input.longitude ?? null,
           floorsCount: input.floorsCount,
@@ -1525,13 +1486,13 @@ export class BuildingsService {
               startCol: unit.startCol ?? null,
               endCol: unit.endCol ?? null,
               unitCode: formatUnitCode(unit.floor, next),
-              unitType: unitTyped.unitType as never,
+              unitType: unitTyped.unitType,
               unitTypeId: unitTyped.unitTypeId,
               postedNumber: unit.postedNumber?.trim() || null,
               side: unit.side?.trim() || null,
               unitArea: unit.unitArea ?? null,
-              unitStatus: (unit.unitStatus ?? null) as never,
-              surveyStatus: (unit.surveyStatus ?? 'NOT_SURVEYED') as never,
+              unitStatus: (unit.unitStatus ?? null),
+              surveyStatus: (unit.surveyStatus ?? 'NOT_SURVEYED'),
               notes: unit.notes?.trim() || null,
             };
           }),
@@ -1688,10 +1649,13 @@ export class BuildingsService {
   async update(
     id: string,
     input: UpdateBuildingInput,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<BuildingRow> {
     const before = await this.db.building.findUnique({ where: { id } });
-    if (!before) throw new NotFoundError('المبنى غير موجود');
+    if (!before) throw new NotFoundError({
+      code: 'BUILDING_NOT_FOUND',
+      message: 'Building was not found',
+    });
 
     await this.assertFresh(before, input.expectedUpdatedAt, actor);
 
@@ -1739,10 +1703,17 @@ export class BuildingsService {
         basementsAfter,
       );
       if (outside.length > 0) {
-        throw new ConflictError(
-          `لا يمكن إنقاص طوابق المبنى ${before.code}: ${outside.length === 1 ? 'الوحدة' : 'الوحدات'} ${listCodes(outside)} خارج الطوابق الجديدة. احذفها من مصفوفة الوحدات أو انقلها إلى طابق قائم أولاً`,
-          { unitCodes: outside.map((unit) => unit.unitCode), floorsCount: floorsAfter, basementsCount: basementsAfter },
-        );
+        throw new ConflictError({
+          code: 'BUILDING_FLOORS_EXCLUDE_UNITS',
+          message: `Building ${before.code} would leave ${outside.length} units outside its floors`,
+          params: {
+            buildingCode: before.code,
+            count: outside.length,
+            unitCodes: outside.slice(0, 6).map((unit) => unit.unitCode).join(', '),
+            more: Math.max(0, outside.length - 6),
+          },
+          details: { unitCodes: outside.map((unit) => unit.unitCode), floorsCount: floorsAfter, basementsCount: basementsAfter },
+        });
       }
     }
 
@@ -1786,9 +1757,9 @@ export class BuildingsService {
               ),
             }
           : {}),
-        ...(typed ? { structureType: typed.structureType as never, buildingTypeId: typed.buildingTypeId } : {}),
+        ...(typed ? { structureType: typed.structureType, buildingTypeId: typed.buildingTypeId } : {}),
         ...(input.lifecycleStatus !== undefined
-          ? { lifecycleStatus: input.lifecycleStatus as never }
+          ? { lifecycleStatus: input.lifecycleStatus }
           : {}),
         ...(input.latitude !== undefined ? { latitude: input.latitude } : {}),
         ...(input.longitude !== undefined ? { longitude: input.longitude } : {}),
@@ -1828,107 +1799,6 @@ export class BuildingsService {
   }
 
   /**
-   * A whole building edit — the shell and the matrix difference — in one
-   * transaction. See `saveBuildingMatrixSchema`.
-   *
-   * It used to be one request for the building and one per unit, each free to
-   * fail on its own, so a save could leave «حُفظ المبنى، لكن رُفض…»: a building
-   * half in the state the officer meant and half in the old one. Now the first
-   * refusal — a flat somebody lived in, a floor count that strands a unit —
-   * names what refused and nothing is written.
-   *
-   * The same checks run as they always did, because the same methods do the
-   * work: `deleteUnit`, `updateUnit`, `addUnit` and `update` all join the
-   * transaction (`atomic`, `runInTenantTransaction`). In this order:
-   * removals, so a freed position can be taken; changes; additions, lowest
-   * floor and leftmost column first so each floor's sequences read like the
-   * grid; the shell last, so its floor counts are judged against the matrix
-   * this save leaves — which is what made the old two-step shrink necessary.
-   *
-   * `dryRun` does all of it and rolls back. Audit rows wait for a commit
-   * (`AuditService.record`), so a rehearsal leaves no trace.
-   */
-  async saveMatrix(
-    id: string,
-    input: SaveBuildingMatrixInput,
-    actor: { id: string; role: string },
-  ): Promise<MatrixSaveResult> {
-    const before = await this.db.building.findUnique({ where: { id } });
-    if (!before) throw new NotFoundError('المبنى غير موجود');
-    await this.assertFresh(before, input.expectedUpdatedAt, actor);
-
-    const summary = { removed: [] as string[], updated: [] as string[], added: [] as string[] };
-    try {
-      const building = await runInTenantTransaction(this.tenantContext, async () => {
-        /*
-          The freshness check again, under the building's row lock. Two officers
-          saving the same stale screen a moment apart both pass the check above,
-          and the second would write over the first. Locked, the second waits for
-          the first to commit and then reads its `updatedAt`, which refuses it.
-        */
-        const S = tenantSchemaRef(this.tenantContext.schemaName);
-        await this.db.$queryRaw`SELECT "id" FROM ${S}"buildings" WHERE "id" = ${id}::uuid FOR UPDATE`;
-        const locked = await this.db.building.findUnique({ where: { id } });
-        if (!locked) throw new NotFoundError('المبنى غير موجود');
-        await this.assertFresh(locked, input.expectedUpdatedAt, actor);
-
-        // Every unit named must still be this building's — a stale screen could name another's.
-        const named = [...input.remove, ...input.update.map((row) => row.id)];
-        if (named.length > 0) {
-          const own = await this.db.unit.findMany({
-            where: { id: { in: named }, buildingId: id },
-            select: { id: true, unitCode: true },
-          });
-          if (own.length !== named.length) {
-            throw new ConflictError('إحدى الوحدات لم تعد في هذا المبنى — أعد فتحه لترى المصفوفة الحالية');
-          }
-          const codeOf = new Map(own.map((unit) => [unit.id, unit.unitCode]));
-          for (const unitId of input.remove) {
-            await this.deleteUnit(unitId, actor);
-            summary.removed.push(codeOf.get(unitId)!);
-          }
-        }
-
-        for (const cell of input.update) {
-          const row = await this.updateUnit(
-            cell.id,
-            {
-              floor: cell.floor,
-              startCol: cell.startCol,
-              endCol: cell.endCol,
-              unitType: cell.unitType,
-              unitTypeId: cell.unitTypeId,
-            },
-            actor,
-          );
-          summary.updated.push(row.unitCode);
-        }
-
-        const additions = [...input.add].sort(
-          (a, b) => a.floor - b.floor || (a.startCol ?? 0) - (b.startCol ?? 0),
-        );
-        for (const cell of additions) {
-          // The grid drew every unit already on the floor, so there is no duplicate left to ask about.
-          const row = await this.addUnit(
-            id,
-            { ...cell, acknowledgedDuplicates: true, houseGrowth: input.houseGrowth },
-            actor,
-          );
-          summary.added.push(row.unitCode);
-        }
-
-        const updated = await this.update(id, input.building, actor);
-        if (input.dryRun) throw new MatrixDryRun(updated);
-        return updated;
-      });
-      return { dryRun: false, building, ...summary };
-    } catch (caught) {
-      if (caught instanceof MatrixDryRun) return { dryRun: true, building: caught.building, ...summary };
-      throw caught;
-    }
-  }
-
-  /**
    * Somebody saved this building after the screen was opened. Refused before
    * anything is written, naming them, so a screen loaded an hour ago does not
    * quietly put back a lifecycle, a فرز or a pin a colleague has since changed.
@@ -1954,11 +1824,11 @@ export class BuildingsService {
         })
       : null;
     const who = staff ? `${staff.firstName} ${staff.lastName}` : null;
-    throw new ConflictError(
-      who
-        ? `عدّل ${who} هذا المبنى بعد أن فتحتَه. أعد فتح المبنى لترى تعديلاته قبل الحفظ.`
-        : 'عُدِّل هذا المبنى بعد أن فتحتَه. أعد فتح المبنى لترى التعديلات قبل الحفظ.',
-      {
+    throw new ConflictError({
+      code: 'BUILDING_EDITED_SINCE_OPENED',
+      message: 'The building was edited after it was opened',
+      params: { hasEditor: who ? 'yes' : 'no', editor: who ?? '' },
+      details: {
         staleEdit: {
           updatedAt: before.updatedAt.toISOString(),
           lastEditedBy: who,
@@ -1966,15 +1836,18 @@ export class BuildingsService {
           byViewer: last?.actorId === actor.id,
         },
       },
-    );
+    });
   }
 
-  async remove(id: string, actor: { id: string; role: string }): Promise<void> {
+  async remove(id: string, actor: StaffActor): Promise<void> {
     const before = await this.db.building.findUnique({
       where: { id },
       include: { _count: { select: { units: true } } },
     });
-    if (!before) throw new NotFoundError('المبنى غير موجود');
+    if (!before) throw new NotFoundError({
+      code: 'BUILDING_NOT_FOUND',
+      message: 'Building was not found',
+    });
 
     /*
       A building with occupancies on it is a building somebody has been
@@ -2004,16 +1877,20 @@ export class BuildingsService {
       where: { unit: { buildingId: id }, toDate: null },
     });
     if (current > 0) {
-      throw new ConflictError(
-        `لا يمكن حذف المبنى: ${current} إشغال قائم على وحداته. أنهِ الإشغالات أولاً`,
-      );
+      throw new ConflictError({
+        code: 'BUILDING_DELETE_HAS_OCCUPANCIES',
+        message: `The building has ${current} current occupancies`,
+        params: { count: current },
+      });
     }
 
     const historical = await this.db.unitOccupancy.count({ where: { unit: { buildingId: id } } });
     if (historical > 0) {
-      throw new ConflictError(
-        `لا يمكن حذف مبنى سُجّل فيه سكان: ${historical} إشغال سابق على وحداته. حذفه يمحو سجل من سكنها. عدّل بيانات المبنى أو غيّر حالته إلى «مهدوم» بدلاً من الحذف، وإن كان رقم العقار خاطئاً فاستخدم «تصحيح رقم العقار»`,
-      );
+      throw new ConflictError({
+        code: 'BUILDING_DELETE_HAS_PAST_OCCUPANCIES',
+        message: `The building has ${historical} past occupancies`,
+        params: { count: historical },
+      });
     }
 
     // A unit's fee exemption history keys onto it with RESTRICT (0104): refused here, with a code.
@@ -2027,209 +1904,6 @@ export class BuildingsService {
       before: { code: before.code, parcelNumber: before.parcelNumber, units: before._count.units },
       actor,
     });
-  }
-
-  // ───────────────────────────  The unit matrix  ───────────────────────────
-
-  /**
-   * Fills a building's matrix from a blueprint.
-   *
-   * Every generated unit is `NOT_SURVEYED`, and that is the entire point:
-   * generating the matrix asserts that the flats exist, not that anyone has
-   * been inside them. A building of twelve flats where three have been
-   * surveyed is now three rows of data and nine rows of work — which is a
-   * dispatch list. Before this table it was one building with three flats on it
-   * and no way to say the other nine were missing.
-   *
-   * Additive. Positions already taken on a floor are skipped rather than
-   * overwritten, so running a blueprint twice, or running a wider one over a
-   * partly-filled matrix, tops it up instead of destroying what is there.
-   */
-  async generateUnits(
-    buildingId: string,
-    blueprint: UnitBlueprint,
-    actor: { id: string; role: string },
-  ): Promise<{ created: number; skipped: number; units: UnitRow[] }> {
-    const building = await this.db.building.findUnique({ where: { id: buildingId } });
-    if (!building) throw new NotFoundError('المبنى غير موجود');
-
-    const plan =
-      blueprint.kind === 'uniform'
-        ? Array.from(
-            { length: blueprint.toFloor - blueprint.fromFloor + 1 },
-            (_, index) => ({
-              floor: blueprint.fromFloor + index,
-              unitCount: blueprint.unitsPerFloor,
-              unitType: blueprint.unitType,
-              unitTypeId: blueprint.unitTypeId,
-            }),
-          )
-        : blueprint.floors;
-
-    const requested = plan.reduce((sum, entry) => sum + entry.unitCount, 0);
-    if (requested > MAX_GENERATED_UNITS) {
-      throw new ValidationError(
-        `عدد الوحدات المطلوب توليدها (${requested}) يتجاوز الحد الأقصى ${MAX_GENERATED_UNITS}`,
-      );
-    }
-
-    /*
-      A blueprint may not reach above the building's own عدد الطوابق.
-
-      The two numbers were unrelated on both sides until now: a building
-      declared `floorsCount: 1` accepted `toFloor: 40` and quietly became a
-      forty-storey block, and `floorsCount` was then *raised* to match — so the
-      form's own field was overwritten by the range beside it, silently, in the
-      same save.
-
-      Refused here rather than reconciled, because this is the one path where
-      the officer states both numbers in one form. Two contradicting statements
-      are an error to show them, not a correction to apply. Where only one
-      number is stated the other is still derived: `addUnit` raises `floorsCount`
-      for a floor discovered one unit at a time, and `create` derives it from
-      inline units on a registration card that never asks for it.
-
-      Floors are 0-indexed — ground is 0 — so the top floor of an N-storey
-      building is N-1. Basements are negative and counted separately, by
-      `basementsCount`, so the bottom of the range is checked against that.
-    */
-    const topFloor = plan.reduce((max, entry) => Math.max(max, entry.floor), 0);
-    if (topFloor > building.floorsCount - 1) {
-      throw new ValidationError(
-        `الطابق الأعلى في المخطط (${topFloor}) يتجاوز عدد طوابق المبنى (${building.floorsCount}). عدّل عدد الطوابق أو اخفض نطاق الطوابق`,
-      );
-    }
-
-    /*
-      Downward the rule is the opposite, and deliberately so.
-
-      `floorsCount` is required and always stated in the same form as the
-      range, so a blueprint above it is two contradicting statements. Depth is
-      not: `basementsCount` is optional and defaults to zero, so a caller that
-      reached B1 without mentioning it has contradicted nothing — it has told
-      us something the register did not know. That is the `addUnit` case, and
-      it is reconciled the same way, downward only.
-
-      A قبو never has to be made room for before it can be recorded.
-    */
-    const bottomFloor = plan.reduce((min, entry) => Math.min(min, entry.floor), 0);
-    const deepened = bottomFloor < -building.basementsCount ? -bottomFloor : null;
-
-    const existing = await this.db.unit.findMany({
-      where: { buildingId },
-      select: { floor: true, sequence: true },
-    });
-    const taken = new Map<number, Set<number>>();
-    for (const unit of existing) {
-      const set = taken.get(unit.floor) ?? new Set<number>();
-      set.add(unit.sequence);
-      taken.set(unit.floor, set);
-    }
-
-    const data: Prisma.UnitCreateManyInput[] = [];
-    let skipped = 0;
-    // «نوع الوحدة» (0109): a floor's type decides the `unitType` of every unit generated on it.
-    const unitTypes = await loadUnitTypes(this.db);
-
-    for (const entry of plan) {
-      const entryType = unitTypes.resolve(entry, null)!;
-      const used = taken.get(entry.floor) ?? new Set<number>();
-      taken.set(entry.floor, used);
-
-      /*
-        Top up to the requested count, do not add to it.
-
-        "Four flats on floor 3" means the floor ends up with four, whether it
-        had none or had two an officer entered by hand — so re-running a
-        blueprint, or widening one over a partly-filled matrix, converges
-        instead of doubling. Adding four more each time is the behaviour that
-        turns a re-tap on a slow connection into an eight-flat floor.
-      */
-      const missing = Math.max(0, entry.unitCount - used.size);
-      skipped += entry.unitCount - missing;
-
-      for (let n = 0; n < missing; n += 1) {
-        let sequence = 1;
-        while (used.has(sequence)) sequence += 1;
-        used.add(sequence);
-
-        data.push({
-          buildingId,
-          floor: entry.floor,
-          sequence,
-          unitCode: formatUnitCode(entry.floor, sequence),
-          unitType: entryType.unitType as never,
-          unitTypeId: entryType.unitTypeId,
-        });
-      }
-    }
-
-    this.assertUnitFits(building, existing.length, data.length);
-
-    /*
-      «هذا المنزل يصبح مبنى» (D28): a blueprint only ever adds units, so the one
-      answer it can take is «وحدة مستقلة». A level of the same home is added
-      from the matrix, one floor directly above it.
-    */
-    const house = data.length > 0 ? await houseOnFile(this.db, building) : null;
-    if (house && blueprint.houseGrowth !== 'SEPARATE_UNIT') {
-      if (blueprint.houseGrowth === 'EXTRA_LEVEL') {
-        const above = house.unit.floor + house.unit.levels;
-        throw new ValidationError({
-          code: 'HOUSE_GROWTH_NOT_ABOVE',
-          message: 'A level of the same home is added from the matrix, directly above it.',
-          params: { unitCode: house.unit.unitCode, floor: above },
-        });
-      }
-      throw houseGrowthUnanswered(house);
-    }
-
-    let promoted: PromotedCard[] = [];
-    if (data.length > 0) {
-      promoted = await this.atomic(async (tx) => {
-        await tx.unit.createMany({ data, skipDuplicates: true });
-        const growing = house ? await houseOnFile(tx, building) : null;
-        return growing ? promoteHouseCards(tx, growing) : [];
-      });
-    }
-
-    /*
-      `floorsCount` is not touched here any more.
-
-      It used to be raised to `topFloor + 1`, which is what made the two numbers
-      able to disagree in the first place — the range silently rewrote the field
-      the officer had just filled in. The guard above now refuses that case
-      instead, so by this point the blueprint is known to fit inside the
-      building the officer described. Raising it belongs on `addUnit`, where
-      there is no second number to contradict.
-
-      `basementsCount` *is* touched, for exactly that reason: it is optional and
-      defaults to zero, so a blueprint reaching B1 in a building that never
-      declared a depth has contradicted nothing. Deepened only, never raised
-      back — a blueprint confined to the ground floor is not evidence that the
-      basement was filled in.
-    */
-    if (deepened !== null) {
-      await this.db.building.update({
-        where: { id: buildingId },
-        data: { basementsCount: deepened },
-      });
-    }
-
-    const units = await this.db.unit.findMany({
-      where: { buildingId },
-      orderBy: [{ floor: 'asc' }, { sequence: 'asc' }],
-    });
-
-    this.record({
-      action: 'BUILDING_UNITS_GENERATED',
-      buildingId,
-      after: { created: data.length, skipped, total: units.length },
-      actor,
-    });
-    this.announcePromotions(buildingId, promoted, null, actor);
-
-    return { created: data.length, skipped, units: units.map(toUnitRow) };
   }
 
   /**
@@ -2252,7 +1926,7 @@ export class BuildingsService {
    * only the officer can make — the structure type decides which card shape
    * describes it, and changing it under them would rewrite what they said.
    */
-  private assertUnitFits(
+  assertUnitFits(
     building: { structureType: string; code: string },
     existingUnits: number,
     adding: number,
@@ -2268,935 +1942,42 @@ export class BuildingsService {
       of eleven being relabelled a house, and a message naming one of those
       reads as a non-sequitur on the other.
     */
-    throw new ValidationError(
-      `لا يمكن أن يكون المبنى ${building.code} «منزل مستقل» وفيه ${total} وحدة — المنزل مسكن واحد. اختر «بناية سكنية» لتسجيل عدة وحدات`,
-    );
-  }
-
-  /** One unit added by hand, at the next free position on its floor. */
-  async addUnit(
-    buildingId: string,
-    asked: UpsertUnitInput,
-    actor: { id: string; role: string },
-  ): Promise<UnitRow> {
-    const building = await this.db.building.findUnique({ where: { id: buildingId } });
-    if (!building) throw new NotFoundError('المبنى غير موجود');
-
-    /*
-      «نوع الوحدة» (0109): the type decides `unitType`, so every guard below —
-      the sibling check, the house question, the structural rules — reads the
-      base the unit will be billed as, whichever custom type it was filed under.
-      Refused here, before anything is written, if the type is switched off.
-    */
-    const typed = (await loadUnitTypes(this.db)).resolve(asked, null)!;
-    const input: UpsertUnitInput = { ...asked, unitType: typed.unitType as UpsertUnitInput['unitType'] };
-
-    /*
-      «هذا المنزل يصبح مبنى» (decision D28) — see `house-growth.ts`. Asked before
-      `assertUnitFits`, which refuses a «منزل مستقل» any second unit: a storey
-      added to a house is usually more of the same home, and that answer creates
-      no unit at all.
-    */
-    const house = await houseOnFile(this.db, building);
-    if (house) {
-      if (!input.houseGrowth) throw houseGrowthUnanswered(house);
-      if (input.houseGrowth === 'EXTRA_LEVEL') return this.growHouseByLevel(house, input.floor, actor);
-    }
-
-    this.assertUnitFits(
-      building,
-      await this.db.unit.count({ where: { buildingId } }),
-      1,
-    );
-
-    // Never on the upper level of a home rising through this floor (0095).
-    if (input.startCol != null && input.endCol != null) {
-      await this.assertNotOnUpperLevel(buildingId, input.floor, { startCol: input.startCol, endCol: input.endCol });
-    }
-
-    /*
-      The same shape of hole D18 closed for buildings, one level down.
-
-      `sequence` is allocated below as the next free position, so a second محل
-      on a ground floor that already has one is always created and the unique
-      `(buildingId, floor, sequence)` never fires — it is satisfied by
-      construction. The constraint only catches an explicitly supplied
-      `sequence`, which the registration form never sends.
-
-      So the matrix could only grow, silently, and the officer standing in front
-      of the one shop on the ground floor had no way to tell whether the `0001`
-      chip on their screen *was* that shop. Pressing «إضافة وحدة» is the
-      rational move when the chip shows nothing but a number, and it produced a
-      second row for one physical unit.
-
-      Matched on floor **and** unit type, not floor alone. Four apartments on
-      one floor is the ordinary shape of a building and refusing it would make
-      the guard noise; a second محل beside an existing محل is the shape of the
-      mistake. Where it fires the answer is still allowed to be yes — what is
-      not allowed is never being asked.
-
-      Refused before the transaction, like the building guard, so an
-      acknowledgement never arrives after a row it was meant to prevent.
-    */
-    if (!input.acknowledgedDuplicates) {
-      const siblings = await this.db.unit.findMany({
-        where: { buildingId, floor: input.floor, unitType: input.unitType as never },
-        orderBy: { sequence: 'asc' },
-        select: {
-          id: true,
-          unitCode: true,
-          unitType: true,
-          floor: true,
-          side: true,
-          unitArea: true,
-          postedNumber: true,
-          unitStatus: true,
-          surveyStatus: true,
-          /*
-            Who is in them travels with the refusal, because it is the fact that
-            settles the question. «0001 — محل تجاري، يمين، ٤٠م²، مستأجر: فلان»
-            is answerable from the doorway; «0001» is not, and the dialog cannot
-            fetch it — the phone that most needs this guard is the one with no
-            signal.
-          */
-          occupancies: {
-            where: { toDate: null },
-            select: {
-              role: true,
-              citizen: { select: { firstName: true, lastName: true, residence: true } },
-            },
-          },
-        },
-      });
-
-      if (siblings.length > 0) {
-        throw new ConflictError(
-          `يوجد على هذا الطابق ${
-            siblings.length === 1 ? 'وحدة مسجَّلة' : `${siblings.length} وحدات مسجَّلة`
-          } من النوع نفسه (${siblings.map((row) => row.unitCode).join('، ')}). تأكَّد أن هذه وحدة مختلفة قبل المتابعة.`,
-          {
-            buildingId,
-            floor: input.floor,
-            unitType: input.unitType,
-            candidates: siblings.map(({ occupancies, ...row }) => ({
-              ...row,
-              unitArea: row.unitArea != null ? Number(row.unitArea) : null,
-              occupants: occupancies.map((row) => ({
-                role: row.role,
-                citizenName: row.citizen ? citizenDisplayName(row.citizen, { middleName: false }) : null,
-              })),
-            })),
-          },
-        );
-      }
-    }
-
-    // `atomic`, not `$transaction`: a whole-matrix save (`saveMatrix`) runs this inside its own.
-    const added = await this.atomic(async (tx) => {
-      /*
-        The schema is a literal here for the same reason it is in `create` —
-        `current_schema()` reads the connection's `search_path`, which this app
-        does not own behind the transaction pooler. A drifted connection returns
-        `public`, so two officers adding a unit to one building take *different*
-        lock keys, both read the same `used` set, both compute the same
-        `sequence`, and the second one hits the unique constraint as a 500
-        instead of being serialised behind the first.
-      */
-      await tx.$executeRawUnsafe(
-        'SELECT pg_advisory_xact_lock(hashtext($1))',
-        `${this.tenantContext.schemaName}:unit-sequence:${buildingId}`,
-      );
-
-      /*
-        Asked again under the lock: the question was answered about the
-        structure as it was, and another officer may have filed a «منزل» on it
-        since. An answer of «وحدة مستقلة» converts whatever cards stand now.
-      */
-      const growing = await houseOnFile(tx, building);
-      if (growing && input.houseGrowth !== 'SEPARATE_UNIT') throw houseGrowthUnanswered(growing);
-
-      const used = new Set(
-        (
-          await tx.unit.findMany({
-            where: { buildingId, floor: input.floor },
-            select: { sequence: true },
-          })
-        ).map((u) => u.sequence),
-      );
-
-      if (input.sequence !== undefined && used.has(input.sequence)) {
-        throw new ConflictError(`الوحدة رقم ${input.sequence} موجودة على هذا الطابق`);
-      }
-
-      let sequence = input.sequence ?? 1;
-      while (input.sequence === undefined && used.has(sequence)) sequence += 1;
-
-      const unit = await tx.unit.create({
-        data: {
-          buildingId,
-          floor: input.floor,
-          sequence,
-          startCol: input.startCol ?? null,
-          endCol: input.endCol ?? null,
-          unitCode: formatUnitCode(input.floor, sequence),
-          unitType: input.unitType as never,
-          unitTypeId: typed.unitTypeId,
-          postedNumber: input.postedNumber?.trim() || null,
-          side: input.side?.trim() || null,
-          unitArea: input.unitArea ?? null,
-          unitStatus: (input.unitStatus ?? null) as never,
-          surveyStatus: (input.surveyStatus ?? 'NOT_SURVEYED') as never,
-          notes: input.notes?.trim() || null,
-        },
-      });
-
-      /*
-        A floor discovered one unit at a time raises عدد الطوابق to cover it.
-
-        The opposite of `generateUnits`, deliberately. There the officer states
-        the floor range and the floor count in one form, so a range above the
-        count is a contradiction and is refused. Here there is no second number
-        to contradict: an officer standing on a fourth floor of a building the
-        register calls three-storey is *correcting* the register, and refusing
-        them would mean going to a different form to raise a number before they
-        can record what they are looking at.
-
-        Only ever upward — recording a ground-floor محل in a six-storey block is
-        not evidence the block got shorter.
-      */
-      if (input.floor + 1 > building.floorsCount) {
-        await tx.building.update({
-          where: { id: buildingId },
-          data: { floorsCount: input.floor + 1 },
-        });
-      }
-
-      /*
-        The same correction downward, since basements now have a column of
-        their own to be wrong in.
-
-        A unit filed on floor −2 in a building declaring one basement is an
-        officer standing in a second basement the register does not know about,
-        and it is the same event as finding a fourth floor on a three-storey
-        block. Only ever deeper, for the same reason the other only rises: a
-        محل on B1 is not evidence that B2 was filled in.
-      */
-      if (input.floor < 0 && -input.floor > building.basementsCount) {
-        await tx.building.update({
-          where: { id: buildingId },
-          data: { basementsCount: -input.floor },
-        });
-      }
-
-      // After the unit exists: each card's row names the house's unit, never the new one.
-      const promoted = growing ? await promoteHouseCards(tx, growing) : [];
-      return { unit, promoted };
+    throw new ValidationError({
+      code: 'HOUSE_WITH_SEVERAL_UNITS',
+      message: `Building ${building.code} is an independent house with ${total} units`,
+      params: { buildingCode: building.code, count: total },
     });
-    const created = added.unit;
-
-    this.record({
-      action: 'UNIT_UPDATED',
-      buildingId,
-      after: { unitCode: created.unitCode, created: true },
-      actor,
-    });
-    this.announcePromotions(buildingId, added.promoted, created.unitCode, actor);
-
-    return toUnitRow(created);
   }
 
-  /**
-   * «طابق إضافي من المسكن نفسه» — the house's one unit rises a level instead of
-   * a unit being added (decision D28). Only directly above its top level: a
-   * home is one column of levels, not a scatter. Written by `updateUnit`, so
-   * the floor count, the dwelling rule and the trail are the ones every level
-   * change goes through.
-   */
-  private async growHouseByLevel(
-    house: HouseOnFile,
-    floor: number,
-    actor: { id: string; role: string },
-  ): Promise<UnitRow> {
-    const above = house.unit.floor + house.unit.levels;
-    if (floor !== above) {
-      throw new ValidationError({
-        code: 'HOUSE_GROWTH_NOT_ABOVE',
-        message: 'A level of the same home is added directly above it.',
-        params: { unitCode: house.unit.unitCode, floor: above },
-        details: { unitCode: house.unit.unitCode, floor: above, asked: floor },
-      });
-    }
-    if (house.unit.levels >= MAX_UNIT_LEVELS) {
-      throw new ValidationError({
-        code: 'UNIT_LEVELS_MAX',
-        message: 'A home spans at most the maximum number of levels.',
-        params: { unitCode: house.unit.unitCode, max: MAX_UNIT_LEVELS },
-      });
-    }
-    return this.updateUnit(house.unit.id, { levels: house.unit.levels + 1 }, actor);
-  }
-
-  /**
-   * The trail of a house growing into a building: one row on the building, and
-   * on each holder's own file the card that changed shape — what it said of the
-   * house moved onto its row, nothing about it rewritten.
-   */
-  private announcePromotions(
-    buildingId: string,
-    promoted: readonly PromotedCard[],
-    /** The unit that made it a building — null when a blueprint added several. */
-    addedUnitCode: string | null,
-    actor: { id: string; role: string },
-  ): void {
-    if (promoted.length === 0) return;
-    this.record({
-      action: 'HOUSE_CARDS_PROMOTED',
-      buildingId,
-      after: {
-        unitCode: promoted[0]!.unitCode,
-        addedUnitCode,
-        cards: promoted.map((card) => ({ propertyEntryId: card.propertyEntryId, citizenId: card.citizenId })),
+  /** See `updateUnit`: an owner-side status over a registered tenant is a double charge. */
+  async assertNoOccupantBesidesOwner(
+    unit: { id: string; unitCode: string },
+    status: string,
+    exceptCitizenId?: string,
+  ): Promise<void> {
+    const live = await this.db.unitOccupancy.count({
+      where: {
+        unitId: unit.id,
+        toDate: null,
+        role: { in: ['TENANT', 'FREE_OCCUPANT'] },
+        ...(exceptCitizenId ? { citizenId: { not: exceptCitizenId } } : {}),
       },
-      actor,
     });
-    for (const card of promoted) {
-      this.events.emit('citizen.changed', {
-        tenantSlug: this.tenantContext.tenantSlug,
-        citizenId: card.citizenId,
-        action: 'CITIZEN_UPDATED',
-        before: { propertyType: 'HOUSE', ...card.moved },
-        after: {
-          cards: [{ kind: 'changed', propertyEntryId: card.propertyEntryId, fields: ['propertyType', 'units'] }],
-          propertyType: 'BUILDING',
-          unitCode: card.unitCode,
-          addedUnitCode,
-          ...(card.flagsMoved ? { flagsMoved: true } : {}),
-          via: 'HOUSE_GREW',
-        },
-        actorId: actor.id,
-        actorRole: actor.role,
-      });
-    }
-  }
-
-  /**
-   * A unit placed on the columns another home's upper level occupies on this
-   * floor (0095) — refused, naming the home, since the officer is looking at
-   * the floor that home rises through, not at an empty space.
-   */
-  private async assertNotOnUpperLevel(
-    buildingId: string,
-    floor: number,
-    span: { startCol: number; endCol: number },
-    unitId?: string,
-  ): Promise<void> {
-    const units = await this.db.unit.findMany({ where: { buildingId } });
-    if (!units.some((unit) => unit.levels > 1)) return;
-    const layout = layoutBuildingFloors(units).get(floor);
-    const clash = layout?.blocks.find(
-      (block) =>
-        block.continuation &&
-        block.unit.id !== unitId &&
-        block.startCol <= span.endCol &&
-        span.startCol <= block.endCol,
-    );
-    if (clash) {
-      throw new ConflictError({
-        code: 'UNIT_ON_UPPER_LEVEL',
-        message: 'These columns are the upper level of a home on the floor below.',
-        params: { unitCode: clash.unit.unitCode, floor },
-        details: { unitCode: clash.unit.unitCode, floor },
-      });
-    }
-  }
-
-  /**
-   * A unit about to span the floors `next` describes — refused where another
-   * unit is drawn on its columns there (0095).
-   *
-   * On the unit's own entrance floor only the upper levels of other homes are
-   * asked about: neighbours on the same floor were never refused by an edit
-   * here (a matrix save moves several at once and may pass through an overlap),
-   * and this does not start now. Above it, anything drawn in those columns is
-   * in the way — a flat there is either another household, or the upper half
-   * of this one recorded as a second flat, which «دمج كدوبلكس» corrects.
-   */
-  private async assertLevelsFree(
-    unit: { id: string; buildingId: string; unitCode: string; floor: number },
-    next: { floor: number; levels: number; startCol: number | null; endCol: number | null },
-  ): Promise<void> {
-    const units = await this.db.unit.findMany({ where: { buildingId: unit.buildingId } });
-    if (next.levels === 1 && !units.some((other) => other.levels > 1)) return;
-    const layouts = layoutBuildingFloors(units);
-    const self = units.find((other) => other.id === unit.id);
-    if (!self) return;
-
-    let span = next.startCol != null && next.endCol != null ? { startCol: next.startCol, endCol: next.endCol } : null;
-    if (!span) {
-      // Unpositioned and staying on its floor: where the drawing puts it now.
-      // Unpositioned and moved: it is appended after whatever is there.
-      if (next.floor !== unit.floor) return;
-      const block = layouts.get(self.floor)?.blocks.find((candidate) => candidate.unit === self && !candidate.continuation);
-      if (!block) return;
-      span = { startCol: block.startCol, endCol: block.endCol };
-    }
-
-    for (let level = 0; level < next.levels; level += 1) {
-      const floor = next.floor + level;
-      const clash = layouts.get(floor)?.blocks.find(
-        (block) =>
-          block.unit !== self &&
-          (level > 0 || block.continuation) &&
-          block.startCol <= span!.endCol &&
-          span!.startCol <= block.endCol,
-      );
-      if (!clash) continue;
-      if (level === 0) {
+    if (live > 0) {
+      if (feeBearerClass(status) === 'NOBODY') {
         throw new ConflictError({
-          code: 'UNIT_ON_UPPER_LEVEL',
-          message: 'These columns are the upper level of a home on the floor below.',
-          params: { unitCode: clash.unit.unitCode, floor },
-          details: { unitCode: clash.unit.unitCode, floor },
+          code: 'UNIT_STATUS_EMPTY_HAS_OCCUPANTS',
+          message: `Unit ${unit.unitCode} has ${live} tenants or occupants`,
+          params: { unitCode: unit.unitCode, status, count: live },
         });
       }
       throw new ConflictError({
-        code: 'UNIT_LEVELS_BLOCKED',
-        message: 'Another unit is drawn on the floor this home would rise into.',
-        params: { unitCode: unit.unitCode, blockedBy: clash.unit.unitCode, floor },
-        details: { unitCode: unit.unitCode, blockedBy: clash.unit.unitCode, floor },
+        code: 'UNIT_STATUS_OWNER_SIDE_HAS_OCCUPANTS',
+        message: `Unit ${unit.unitCode} has ${live} tenants or occupants`,
+        params: { unitCode: unit.unitCode, status, count: live },
       });
     }
   }
-
-  async updateUnit(
-    unitId: string,
-    asked: UpdateUnitInput,
-    actor: { id: string; role: string },
-  ): Promise<UnitRow> {
-    const before = await this.db.unit.findUnique({ where: { id: unitId } });
-    if (!before) throw new NotFoundError('الوحدة غير موجودة');
-
-    /*
-      «نوع الوحدة» (0109): when a type or a base is sent it decides `unitType`,
-      and every guard below reads that base. A unit that has no type yet is
-      given its base's system type the first time it is saved, whatever else
-      changed — the fill the migration promised. A custom type survives a save
-      that re-sends its own base (`resolve` keeps it).
-    */
-    const typeChosen = asked.unitType !== undefined || asked.unitTypeId !== undefined;
-    const typed =
-      typeChosen || before.unitTypeId === null
-        ? (await loadUnitTypes(this.db)).resolve(asked, { unitTypeId: before.unitTypeId, unitType: before.unitType })
-        : null;
-    const input: UpdateUnitInput =
-      typed && typeChosen ? { ...asked, unitType: typed.unitType as UpdateUnitInput['unitType'] } : asked;
-
-    /*
-      Confirming a vacancy is not a field edit, and this is no longer the door
-      onto it.
-
-      `{ unitStatus: 'VACANT', surveyStatus: 'VACANT_CONFIRMED' }` is exactly
-      what «تأكيد الشغور» used to send, and it wrote a finding that exempts the
-      owner from the occupancy fee with nothing recorded about who decided it or
-      what it rested on — and nothing to undo. `confirmVacancy` asks for both.
-      Refused here rather than quietly redirected: a PATCH that silently created
-      a confirmation record would be a second door onto the same fact, which is
-      how the two drift.
-    */
-    if (input.surveyStatus === 'VACANT_CONFIRMED') {
-      throw new ValidationError(
-        `لتأكيد شغور الوحدة ${before.unitCode} استخدم «تأكيد الشغور» — يُسجَّل مستنده ويمكن إلغاؤه لاحقاً`,
-        { surveyStatus: input.surveyStatus },
-      );
-    }
-
-    /*
-      …and while one is standing, the two columns it wrote are its to hold.
-
-      Editing حالة الوحدة or حالة المسح out from under an open confirmation
-      leaves the register saying two things at once: a row asserting the flat is
-      empty, and a unit saying it is «مؤجرة». The remedy is the undo, which
-      exists precisely so this never has to be done by hand — and which records
-      why the vacancy no longer holds.
-    */
-    const standing = await activeVacancy(this.db, unitId);
-    if (
-      standing &&
-      ((input.unitStatus !== undefined && input.unitStatus !== before.unitStatus) ||
-        (input.surveyStatus !== undefined && input.surveyStatus !== before.surveyStatus))
-    ) {
-      throw new ConflictError(
-        `الوحدة ${before.unitCode} مؤكَّد شغورها. ألغِ تأكيد الشغور أولاً ثم عدّل حالتها`,
-      );
-    }
-
-    /*
-      Moving a unit re-derives its code, because the code *is* its position —
-      `floor × 100 + sequence`. A unit corrected from floor 2 to floor 3 whose
-      code still read `0201` would be the one thing D9 forbids: a code that
-      contradicts the row it names.
-    */
-    const floor = input.floor ?? before.floor;
-    const sequence = input.sequence ?? before.sequence;
-    const moved = floor !== before.floor || sequence !== before.sequence;
-
-    if (moved) {
-      const clash = await this.db.unit.findFirst({
-        where: { buildingId: before.buildingId, floor, sequence, NOT: { id: unitId } },
-      });
-      if (clash) {
-        throw new ConflictError(`الموقع ${formatUnitCode(floor, sequence)} مشغول بوحدة أخرى`);
-      }
-    }
-
-    /*
-      Calling a flat empty is refused the same way wherever it is done — see
-      `assertMayBeCalledEmpty`. Reached from here for a status edit that sets
-      «شاغرة» or «قيد الإنجاز» directly, and from `confirmVacancy` for the
-      finding itself.
-    */
-    if (input.unitStatus !== undefined && isUnoccupied(input.unitStatus)) {
-      await this.assertMayBeCalledEmpty(before);
-    }
-
-    /*
-      …and calling it the owner's is refused over the same people.
-
-      «مشغولة من المالك» or «مسكن موسمي» on a flat a مستأجر or شاغل بتسامح is
-      registered in says the owner bears the occupancy fee there — and the tenant
-      bears it too, on their own card. Nothing refused this, and the matrix tile
-      went on showing «مؤجرة» from the spell, so nobody saw the double charge.
-      The tenant is ended first, with the day they left, or the flat is left as
-      it is.
-    */
-    if (input.unitStatus != null && feeBearerClass(input.unitStatus) === 'OWNER') {
-      await this.assertNoOccupantBesidesOwner(before, input.unitStatus);
-    }
-
-    /*
-      Retyping a real unit into «طابق أعمدة».
-
-      The correction this exists to allow is the common one: a block painted
-      مستودع before this type existed, which is what the grid offered for a
-      column floor. The correction it must refuse is the same edit made on a
-      flat somebody is recorded in — that would leave `unit_occupancies` rows
-      hanging off a unit the two occupancy doors would now refuse to create,
-      and nothing would ever revisit them. Billing would go on reading the
-      cards those rows produced.
-
-      Refused rather than cascaded into ending the spells, for the reason
-      `assertMayBeCalledEmpty` gives about the same choice: «this level is
-      columns» and «these people live here» are opposite statements about
-      people, and only the officer knows which is true.
-
-      Historical spells are left alone and counted as no obstacle — a flat that
-      was let until it was demolished into a car park is exactly the history D2
-      keeps, and refusing on it would make the correction impossible rather than
-      careful.
-    */
-    const becomingStructural =
-      input.unitType !== undefined &&
-      isStructuralUnitType(input.unitType) &&
-      !isStructuralUnitType(before.unitType);
-
-    if (becomingStructural) {
-      /*
-        Two tables, not one.
-
-        `unit_occupancies` is the obvious one, and counting it alone was the
-        original guard. But a citizen's property card links to this same unit
-        through `building_units.unitId`, and that link is what *billing* reads:
-        `billableUnits` flattens the card's rows and `preferLinked` takes the
-        census unit's type over the card's. So the row this guard is meant to
-        protect against can exist with no occupancy at all.
-
-        The census sync creates exactly that state on purpose — it skips a
-        structural unit with a warning and deliberately leaves the card link in
-        place — so the state the old guard was blind to is one the system
-        produces itself.
-
-        An ended link (`endedAt`) is history and no obstacle, for the same
-        reason a closed occupancy spell is not: a flat that was let until it was
-        demolished into a car park is exactly what migration 0046 keeps.
-      */
-      const [liveOccupancies, liveCardLinks] = await Promise.all([
-        this.db.unitOccupancy.count({ where: { unitId, toDate: null } }),
-        this.db.buildingUnit.count({ where: { unitId, endedAt: null } }),
-      ]);
-
-      if (liveOccupancies > 0 || liveCardLinks > 0) {
-        // Named separately because they are undone differently: one is ended
-        // from the occupancy panel, the other unlinked from the citizen's card.
-        const reasons = [
-          liveOccupancies > 0 ? `مسجَّل عليها ${liveOccupancies} شاغل حالي` : null,
-          liveCardLinks > 0 ? `مرتبطة بـ ${liveCardLinks} بطاقة عقارية` : null,
-        ].filter(Boolean);
-
-        throw new ConflictError(
-          `لا يمكن تحويل الوحدة ${before.unitCode} إلى ${structuralLabel(input.unitType!)}: ` +
-            `${reasons.join(' و')}. ` +
-            `${liveOccupancies > 0 ? 'أنهِ الإشغال' : 'أزل الربط'} أولاً`,
-        );
-      }
-    }
-
-    /*
-      حالة الوحدة on a structural row has no meaning — «مشغولة» and «شاغرة» are
-      both answers to a question about a space that can be occupied. Cleared on
-      the way in rather than left to the form, so a unit retyped from مستودع
-      carries none of «مؤجرة» forward, and refused rather than ignored when one
-      is sent alongside the type: silently dropping a value the officer chose is
-      how a form comes to disagree with the row it just wrote.
-    */
-    const structuralAfter = isStructuralUnitType(input.unitType ?? before.unitType);
-    if (structuralAfter && input.unitStatus) {
-      throw new ValidationError(
-        `${structuralLabel(input.unitType ?? before.unitType)} ليس مسكناً ولا محلاً — لا تُسجَّل له حالة إشغال`,
-        { unitStatus: input.unitStatus, unitType: input.unitType ?? before.unitType },
-      );
-    }
-
-    /*
-      A محل retyped into a شقة under somebody who lives elsewhere.
-
-      The non-resident record may rent or occupy only what nobody lives in, and
-      an owner who lives elsewhere cannot be «مشغولة من المالك» on a dwelling
-      (`assertNonResidentOccupancy`). Both doors that record a person on a unit
-      refuse those states; this is the third door, which reaches them by
-      changing the unit under a person already recorded. Nothing refused it, so
-      the linked card copied the new type and the next save of that person's
-      file failed on a unit the officer had not touched.
-
-      Checked only when the edit makes the unit a dwelling or says the owner
-      lives in it. Refused rather than cascaded: whether the shop really became
-      a flat, or the person really moved into town, is for the officer to say.
-    */
-    const typeAfter = input.unitType ?? before.unitType;
-
-    /*
-      «عدد طوابق المسكن» (0095, decision D28): one home on several levels is one
-      unit, drawn across them. Only a dwelling spans levels — the database says
-      so too (CHECK units_levels_dwelling_only), and is told here first so the
-      officer reads why. A retype to a shop on a «دوبلكس» is the same refusal:
-      bring it back to one level first.
-    */
-    const levelsAfter = input.levels ?? before.levels;
-    if (levelsAfter > 1 && !canSpanLevels(typeAfter)) {
-      throw new ValidationError({
-        code: 'UNIT_LEVELS_NOT_DWELLING',
-        message: 'Only a flat or a house may span more than one level.',
-        params: { unitCode: before.unitCode },
-        details: { unitCode: before.unitCode, unitType: typeAfter, levels: levelsAfter },
-      });
-    }
-    const spanChanged = input.startCol !== undefined || input.endCol !== undefined;
-    if (levelsAfter !== before.levels || moved || spanChanged) {
-      await this.assertLevelsFree(before, {
-        floor,
-        levels: levelsAfter,
-        startCol: input.startCol !== undefined ? input.startCol : before.startCol,
-        endCol: input.endCol !== undefined ? input.endCol : before.endCol,
-      });
-    }
-
-    const statusAfter = becomingStructural
-      ? null
-      : input.unitStatus !== undefined
-        ? input.unitStatus
-        : before.unitStatus;
-    const becomingDwelling = isDwellingUnitType(typeAfter) && !isDwellingUnitType(before.unitType);
-    const sayingOwnerLivesThere =
-      isDwellingUnitType(typeAfter) &&
-      statusAfter === 'OWNER_OCCUPIED' &&
-      (becomingDwelling || before.unitStatus !== 'OWNER_OCCUPIED');
-    /*
-      «مسكن موسمي» is the owner's own seasonal absence, billed to the owner: on
-      a home of an estate or an institution it would bill the heirs or the body
-      the occupancy fee. Refused as the card schema and the matrix refuse it
-      (`ownerSaidToLiveThere`).
-    */
-    const sayingSeasonal =
-      isDwellingUnitType(typeAfter) &&
-      statusAfter === 'SEASONAL' &&
-      (becomingDwelling || before.unitStatus !== 'SEASONAL');
-
-    if (becomingDwelling || sayingOwnerLivesThere || sayingSeasonal) {
-      const names = { select: { firstName: true, middleName: true, lastName: true, residence: true } } as const;
-      const nonOwner = { in: ['TENANT', 'FREE_OCCUPANT'] as never };
-      const [spells, rows, owners] = await Promise.all([
-        becomingDwelling
-          ? this.db.unitOccupancy.findMany({
-              where: {
-                unitId,
-                toDate: null,
-                role: nonOwner,
-                citizen: { residence: { in: [...OWNER_RECORD_RESIDENCE] as never } },
-              },
-              select: { citizen: names },
-            })
-          : Promise.resolve([]),
-        becomingDwelling
-          ? this.db.buildingUnit.findMany({
-              where: {
-                unitId,
-                endedAt: null,
-                propertyEntry: {
-                  endedAt: null,
-                  occupancyType: nonOwner,
-                  registration: { citizen: { residence: { in: [...OWNER_RECORD_RESIDENCE] as never } } },
-                },
-              },
-              select: { propertyEntry: { select: { registration: { select: { citizen: names } } } } },
-            })
-          : Promise.resolve([]),
-        sayingOwnerLivesThere || sayingSeasonal
-          ? this.db.unitOccupancy.findMany({
-              where: { unitId, toDate: null, role: 'OWNER' as never },
-              select: { citizen: { select: { residence: true } } },
-            })
-          : Promise.resolve([]),
-      ]);
-
-      const conflict = nonResidentUnitConflict({
-        unitCode: before.unitCode,
-        nonResidentOccupants: [
-          ...spells.map((spell) => personName(spell.citizen)),
-          ...rows.map((row) => personName(row.propertyEntry.registration.citizen)),
-        ],
-        ownerOccupiedByNonResident:
-          sayingOwnerLivesThere &&
-          owners.length > 0 &&
-          owners.every((owner) => isOwnerRecord(owner.citizen.residence)),
-        seasonalOwner:
-          sayingSeasonal && owners.length > 0 && owners.every((owner) => isNonPersonRecord(owner.citizen.residence))
-            ? owners[0]!.citizen.residence
-            : null,
-      });
-      if (conflict) {
-        throw new ConflictError(conflict, { unitCode: before.unitCode, unitType: typeAfter });
-      }
-    }
-
-    /*
-      Moving a unit past the building's floors grows the building, as adding a
-      unit there does (`addUnit`): an officer placing a flat on a fourth floor
-      of a building the register calls three storeys is correcting the
-      register. Without this the unit would sit on no row of the matrix.
-    */
-    const building = moved || levelsAfter !== before.levels
-      ? await this.db.building.findUnique({
-          where: { id: before.buildingId },
-          select: { floorsCount: true, basementsCount: true },
-        })
-      : null;
-    // A home's top level is a floor the building has too (0095).
-    const topFloor = floor + levelsAfter - 1;
-    const growFloors = building && topFloor + 1 > building.floorsCount ? topFloor + 1 : null;
-    const growBasements = building && floor < 0 && -floor > building.basementsCount ? -floor : null;
-
-    // One transaction: a moved unit and the floors that make room for it.
-    const updated = await this.atomic(async (tx) => {
-      const row = await tx.unit.update({
-        where: { id: unitId },
-        data: {
-          ...(moved ? { floor, sequence, unitCode: formatUnitCode(floor, sequence) } : {}),
-          ...(input.startCol !== undefined ? { startCol: input.startCol } : {}),
-          ...(input.endCol !== undefined ? { endCol: input.endCol } : {}),
-          ...(input.unitType !== undefined ? { unitType: input.unitType as never } : {}),
-          ...(typed ? { unitTypeId: typed.unitTypeId } : {}),
-          ...(input.levels !== undefined ? { levels: input.levels } : {}),
-          ...(input.postedNumber !== undefined
-            ? { postedNumber: input.postedNumber?.trim() || null }
-            : {}),
-          ...(input.side !== undefined ? { side: input.side?.trim() || null } : {}),
-          ...(input.unitArea !== undefined ? { unitArea: input.unitArea ?? null } : {}),
-          /* Becoming structural clears it — see `becomingStructural` above. The
-             refusal there covers an officer *sending* one; this covers the value
-             already sitting on the row being retyped. */
-          ...(becomingStructural
-            ? { unitStatus: null }
-            : input.unitStatus !== undefined
-              ? { unitStatus: input.unitStatus as never }
-              : {}),
-          ...(input.surveyStatus !== undefined
-            ? { surveyStatus: input.surveyStatus as never }
-            : {}),
-          ...(input.presenceMonths !== undefined ? { presenceMonths: input.presenceMonths } : {}),
-          ...(input.ownerLastStayAt !== undefined ? { ownerLastStayAt: input.ownerLastStayAt } : {}),
-          ...(input.vacancyDeclaredAt !== undefined
-            ? { vacancyDeclaredAt: input.vacancyDeclaredAt }
-            : {}),
-          ...(input.notes !== undefined ? { notes: input.notes?.trim() || null } : {}),
-        },
-      });
-
-      if (growFloors !== null || growBasements !== null) {
-        await tx.building.update({
-          where: { id: before.buildingId },
-          data: {
-            ...(growFloors !== null ? { floorsCount: growFloors } : {}),
-            ...(growBasements !== null ? { basementsCount: growBasements } : {}),
-          },
-        });
-      }
-      return row;
-    });
-
-    /*
-      Every field this save changed, and only those — the rule the building's
-      own audit row follows (`changedBuildingFields`). This used to record the
-      code and the two statuses whatever moved, so a flat retyped from محل to
-      شقة, or re-measured from 40 m² to 140 m², left no trail, though both
-      change what its occupant is billed. `unitCode` is always on both sides:
-      it is how a reader finds the unit.
-    */
-    const changes = changedUnitFields(before, updated);
-    this.record({
-      action: 'UNIT_UPDATED',
-      buildingId: before.buildingId,
-      before: { ...changes.before, unitCode: before.unitCode },
-      after: {
-        ...changes.after,
-        unitCode: updated.unitCode,
-        changedFields: Object.keys(changes.after),
-        ...(growFloors !== null || growBasements !== null
-          ? { buildingGrown: { floorsCount: growFloors, basementsCount: growBasements } }
-          : {}),
-      },
-      actor,
-    });
-
-    if (input.unitStatus !== undefined || becomingStructural) {
-      const { statusChanged } = await this.settle(unitId, actor, 'UNIT_EDITOR');
-      if (statusChanged) {
-        const settled = await this.db.unit.findUnique({ where: { id: unitId } });
-        if (settled) return toUnitRow(settled);
-      }
-    }
-
-    return toUnitRow(updated);
-  }
-
-  // ─────────────────────────  «تعديل عرض الوحدة»  ─────────────────────────
-
-  /**
-   * Moves a unit's two edges on its floor's grid — the matrix's resize.
-   *
-   * Geometry only: the code, the floor and the sequence stay, so nothing that
-   * names the unit changes. What it may not do is draw over a neighbour, and
-   * that is checked against the floor as the matrix *draws* it
-   * (`layoutFloorSpans`), not only against the spans stored on rows. A unit
-   * with no stored span is drawn after the positioned ones; once its neighbour
-   * holds a stored span it would be redrawn somewhere else. So every
-   * unpositioned unit on the floor is pinned where it was drawn, in the same
-   * transaction, and the flat the officer did not touch stays where they saw
-   * it.
-   *
-   * Under the building's row lock, as `saveMatrix` is: two officers widening
-   * the two flats either side of one gap would each pass the check alone.
-   */
-  async resizeUnitSpan(
-    unitId: string,
-    input: ResizeUnitSpanInput,
-    actor: { id: string; role: string },
-  ): Promise<UnitRow> {
-    const target = await this.db.unit.findUnique({
-      where: { id: unitId },
-      select: { id: true, buildingId: true },
-    });
-    if (!target) throw new NotFoundError('الوحدة غير موجودة');
-
-    const { updated, changes } = await runInTenantTransaction(this.tenantContext, async () => {
-      const S = tenantSchemaRef(this.tenantContext.schemaName);
-      await this.db.$queryRaw`SELECT "id" FROM ${S}"buildings" WHERE "id" = ${target.buildingId}::uuid FOR UPDATE`;
-
-      // Re-read under the lock: the unit may have moved floor since.
-      const before = await this.db.unit.findUnique({ where: { id: unitId } });
-      if (!before) throw new NotFoundError('الوحدة غير موجودة');
-
-      /*
-        The whole building, not the unit's floor: a «دوبلكس» widened on the
-        ground floor is widened on the floor above too, and may not be drawn
-        over what stands there (0095). A one-level unit asks exactly what it
-        always did — its floor's neighbours, and the upper levels of any home
-        rising through it.
-      */
-      const buildingUnits = await this.db.unit.findMany({
-        where: { buildingId: before.buildingId },
-        orderBy: [{ floor: 'asc' }, { sequence: 'asc' }],
-      });
-      const layouts = layoutBuildingFloors(buildingUnits);
-      const self = buildingUnits.find((unit) => unit.id === unitId)!;
-      const blocks = floorsOfUnit(self).flatMap((level) => layouts.get(level)?.blocks ?? []);
-
-      const clash = levelSpanOverlap(layouts, self, input);
-      if (clash) {
-        throw new ConflictError(
-          `لا يمكن توسيع الوحدة ${before.unitCode} فوق الوحدة ${clash.unit.unitCode} — الأعمدة ${input.startCol}–${input.endCol} ليست فارغة`,
-          { unitCode: before.unitCode, blockedBy: clash.unit.unitCode },
-        );
-      }
-
-      const pins = blocks.filter(
-        (block) =>
-          // Another home's upper level is placed by its own floor, not pinned here.
-          !block.continuation &&
-          block.unit.id !== unitId &&
-          (block.unit.startCol == null || block.unit.endCol == null) &&
-          // Drawn past the grid's last column, it has no column to be pinned to;
-          // it stays unpositioned rather than stored where no schema allows.
-          block.endCol <= MAX_UNIT_COLUMN,
-      );
-      const changes: Array<{ before: typeof before; after: typeof before }> = [];
-      for (const pin of pins) {
-        const after = await this.db.unit.update({
-          where: { id: pin.unit.id },
-          data: { startCol: pin.startCol, endCol: pin.endCol },
-        });
-        changes.push({ before: pin.unit, after });
-      }
-
-      const updated = await this.db.unit.update({
-        where: { id: unitId },
-        data: { startCol: input.startCol, endCol: input.endCol },
-      });
-      changes.push({ before, after: updated });
-
-      /*
-        A resize is a change to the building's drawing, so it moves the
-        building's version like every other matrix write. Without this, an
-        editor or matrix opened before the resize passes `assertFresh` and
-        writes the old spans back — or draws a flat over the one just widened.
-      */
-      await this.db.building.update({
-        where: { id: before.buildingId },
-        data: { updatedAt: new Date() },
-      });
-      return { updated, changes };
-    });
-
-    for (const change of changes) {
-      const diff = changedUnitFields(change.before, change.after);
-      if (Object.keys(diff.after).length === 0) continue;
-      this.record({
-        action: 'UNIT_UPDATED',
-        buildingId: change.before.buildingId,
-        before: { ...diff.before, unitCode: change.before.unitCode },
-        after: {
-          ...diff.after,
-          unitCode: change.after.unitCode,
-          changedFields: Object.keys(diff.after),
-          // A neighbour pinned in place, not resized — said so in its trail.
-          ...(change.after.id !== unitId ? { pinnedBy: updated.unitCode } : {}),
-        },
-        actor,
-      });
-    }
-
-    return toUnitRow(updated);
-  }
-
-  // ─────────────────────────  «تأكيد الشغور»  ─────────────────────────
 
   /**
    * The two things that make "this flat is empty" untrue, refused wherever it
@@ -3222,111 +2003,7 @@ export class BuildingsService {
    * from cancelling the summer's fees. Read the way billing reads it: the
    * unit's own حالة, or the owner's card where the unit has none.
    */
-  /**
-   * One transaction — or the caller's, when there already is one.
-   *
-   * «إنهاء الإيجار» confirms the vacancy it leaves behind inside its own
-   * transaction, so the tenancy and the vacancy commit together. The client this
-   * service reads is that transaction then, and a transaction client has no
-   * `$transaction` of its own: the work simply joins the one already open.
-   */
-  private atomic<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    const client = this.db as unknown as { $transaction?: unknown };
-    return typeof client.$transaction === 'function'
-      ? this.db.$transaction(work, { maxWait: 15_000, timeout: 30_000 })
-      : work(this.db as unknown as Prisma.TransactionClient);
-  }
-
-  /** See `endVacancy`: an owner's «شاغرة» on their own card, cleared with the vacancy. */
-  private async withdrawOwnerVacancyStatements(
-    unitId: string,
-    unitCode: string,
-    actor: { id: string; role: string },
-  ): Promise<void> {
-    const unit = await this.db.unit.findUnique({ where: { id: unitId }, select: { buildingId: true } });
-    if (!unit) return;
-    const soleUnit = (await this.db.unit.count({ where: { buildingId: unit.buildingId } })) === 1;
-    const [lines, houses] = await Promise.all([
-      this.db.buildingUnit.findMany({
-        where: {
-          unitId,
-          endedAt: null,
-          unitStatus: 'VACANT' as never,
-          propertyEntry: { occupancyType: 'OWNER' as never, endedAt: null },
-        },
-        select: { id: true, propertyEntryId: true, propertyEntry: { select: { registration: { select: { citizenId: true } } } } },
-      }),
-      soleUnit
-        ? this.db.propertyEntry.findMany({
-            where: {
-              buildingId: unit.buildingId,
-              propertyType: 'HOUSE' as never,
-              occupancyType: 'OWNER' as never,
-              endedAt: null,
-              unitStatus: 'VACANT' as never,
-              units: { none: { endedAt: null } },
-            },
-            select: { id: true, registration: { select: { citizenId: true } } },
-          })
-        : Promise.resolve([]),
-    ]);
-    if (lines.length > 0) {
-      await this.db.buildingUnit.updateMany({ where: { id: { in: lines.map((line) => line.id) } }, data: { unitStatus: null } });
-    }
-    if (houses.length > 0) {
-      await this.db.propertyEntry.updateMany({ where: { id: { in: houses.map((card) => card.id) } }, data: { unitStatus: null } });
-    }
-    const touched = [
-      ...lines.map((line) => ({ citizenId: line.propertyEntry.registration.citizenId, propertyEntryId: line.propertyEntryId })),
-      ...houses.map((card) => ({ citizenId: card.registration.citizenId, propertyEntryId: card.id })),
-    ];
-    for (const change of touched) {
-      this.events.emit('citizen.changed', {
-        tenantSlug: this.tenantContext.tenantSlug,
-        citizenId: change.citizenId,
-        action: 'CITIZEN_UPDATED',
-        before: { unitStatus: 'VACANT' },
-        after: {
-          cards: [{ kind: 'changed', propertyEntryId: change.propertyEntryId, fields: ['unitStatus'] }],
-          unitCode,
-          unitStatus: null,
-          via: 'VACANCY_ENDED',
-        },
-        actorId: actor.id,
-        actorRole: actor.role,
-      });
-    }
-  }
-
-  /** See `updateUnit`: an owner-side status over a registered tenant is a double charge. */
-  private async assertNoOccupantBesidesOwner(
-    unit: { id: string; unitCode: string },
-    status: string,
-    exceptCitizenId?: string,
-  ): Promise<void> {
-    const live = await this.db.unitOccupancy.count({
-      where: {
-        unitId: unit.id,
-        toDate: null,
-        role: { in: ['TENANT', 'FREE_OCCUPANT'] as never },
-        ...(exceptCitizenId ? { citizenId: { not: exceptCitizenId } } : {}),
-      },
-    });
-    if (live > 0) {
-      if (feeBearerClass(status) === 'NOBODY') {
-        const empty = status === 'UNDER_CONSTRUCTION' ? 'قيد الإنجاز' : 'شاغرة';
-        throw new ConflictError(
-          `لا يمكن تسجيل الوحدة ${unit.unitCode} ${empty}: يسكنها ${live} مستأجر أو شاغل مسجَّل. أنهِ إشغاله أولاً`,
-        );
-      }
-      const label = status === 'SEASONAL' ? 'مسكناً موسمياً' : 'مشغولة من المالك';
-      throw new ConflictError(
-        `لا يمكن تسجيل الوحدة ${unit.unitCode} ${label}: يسكنها ${live} مستأجر أو شاغل مسجَّل، وكلاهما يُكلَّف برسم الإشغال عندها. أنهِ إشغاله أولاً، أو اختر «مؤجرة» / «مشغولة بتسامح»`,
-      );
-    }
-  }
-
-  private async assertMayBeCalledEmpty(
+  async assertMayBeCalledEmpty(
     unit: {
       id: string;
       buildingId: string;
@@ -3336,1642 +2013,23 @@ export class BuildingsService {
     options: { seasonalAllowed?: boolean } = {},
   ): Promise<void> {
     const live = await this.db.unitOccupancy.count({
-      where: { unitId: unit.id, toDate: null, role: { in: ['TENANT', 'FREE_OCCUPANT'] as never } },
+      where: { unitId: unit.id, toDate: null, role: { in: ['TENANT', 'FREE_OCCUPANT'] } },
     });
     if (live > 0) {
-      throw new ConflictError(
-        `لا يمكن تسجيل الوحدة ${unit.unitCode} كشاغرة: يسكنها ${live} مستأجر أو شاغل مسجَّل. أنهِ إشغاله أولاً`,
-      );
+      throw new ConflictError({
+        code: 'UNIT_VACANT_HAS_OCCUPANTS',
+        message: `Unit ${unit.unitCode} has ${live} tenants or occupants`,
+        params: { unitCode: unit.unitCode, count: live },
+      });
     }
 
     if (!options.seasonalAllowed && (await this.isSeasonal(unit))) {
-      throw new ConflictError(
-        `لا يمكن تسجيل الوحدة ${unit.unitCode} كشاغرة: هي مسكن موسمي، وغياب أصحابه لا يجعلها شاغرة. سجّل تصريح الشغور في بيانات السكن الموسمي، أو أعد ربط المالك بحالة «شاغرة» إن لم يعودوا يأتون`,
-      );
-    }
-  }
-
-  /**
-   * Records that a unit was found empty — as a row that says so, not as two
-   * overwritten columns.
-   *
-   * ## Why this is not a status edit
-   *
-   * A confirmed vacancy exempts the owner from the occupancy fee (Law 60/1988
-   * Art. 11 — the fee is owed for *actual* occupancy), so it is a finding with a
-   * cost to the municipality if it is wrong and a cost to the owner if it is
-   * missing. The old button wrote «شاغرة» and «مؤكَّدة الشغور» and kept nothing
-   * else: not who decided, not what they had, not what the flat said before. A
-   * resident disputing an assessment could be told only that the register said
-   * so.
-   *
-   * So the confirmation is the record, and the unit's two columns are its
-   * *effect*. `basis` is what it rests on (the law is specific — see
-   * `VACANCY_BASIS`), `observedAt` is when the flat was seen empty, and the
-   * previous حالة and حالة مسح are snapshotted so `endVacancy` can put them
-   * back.
-   *
-   * ## What it refuses
-   *
-   * The two in `assertMayBeCalledEmpty`, plus a vacancy already standing — the
-   * partial unique index in migration 0043 is the backstop for two officers
-   * confirming the same flat at once, and this is the message for the ordinary
-   * case of one officer pressing twice.
-   *
-   * A unit already marked `DEMOLISHED` is allowed through deliberately: a
-   * demolished flat is empty, and refusing here would leave the only way to say
-   * so blocked behind a status nobody is going to change back.
-   */
-  async confirmVacancy(
-    unitId: string,
-    input: ConfirmVacancyInput,
-    actor: { id: string; role: string },
-    /**
-     * For callers inside another write. `settle: false` — the caller settles
-     * the flat once its own writes are done, so a half-written flat is never
-     * judged (and a review opened and closed in one request). `ownerStatement`
-     * — the owner's own «شاغرة»: a seasonal home's owner saying it is no longer
-     * used is exactly how one stops being seasonal, so the seasonal refusal does
-     * not apply to them.
-     */
-    options: { settle?: boolean; ownerStatement?: boolean } = {},
-  ): Promise<{ vacancy: VacancyRow; unit: UnitRow; casesResolved: number }> {
-    const unit = await this.db.unit.findUnique({ where: { id: unitId } });
-    if (!unit) throw new NotFoundError('الوحدة غير موجودة');
-
-    /*
-      A طابق أعمدة is not empty — it is not a space that can be full.
-
-      «تأكيد الشغور» exists to exempt an owner from the occupancy fee on a
-      dwelling or premises nobody is using (Law 60/1988 Art. 11). A column floor
-      was never going to be charged one, so a confirmation on it would be a
-      finding with nothing to find and an exemption from nothing — while still
-      producing the audit rows, the survey-status change and the undo path that
-      a real confirmation carries.
-    */
-    if (isStructuralUnitType(unit.unitType)) {
-      throw new ValidationError(
-        `الوحدة ${unit.unitCode} ${structuralLabel(unit.unitType)} — لا يُسجَّل لها تأكيد شغور، فهي ليست مسكناً ولا محلاً يُشغل`,
-        { unitType: unit.unitType, unitCode: unit.unitCode },
-      );
-    }
-
-    const standing = await activeVacancy(this.db, unitId);
-    if (standing) {
-      throw new ConflictError(
-        `الوحدة ${unit.unitCode} مؤكَّد شغورها مسبقاً منذ ${standing.observedAt
-          .toISOString()
-          .slice(0, 10)}`,
-      );
-    }
-
-    await this.assertMayBeCalledEmpty(unit, { seasonalAllowed: options.ownerStatement === true });
-
-    /*
-      One transaction, because the row and the effect are one fact. A
-      confirmation with the unit left unchanged would be a vacancy nothing bills
-      on; a changed unit with no confirmation is the state this whole feature
-      exists to get rid of.
-    */
-    const [vacancy, updated] = await this.atomic(async (tx) => {
-      const created = await tx.unitVacancyConfirmation.create({
-        data: {
-          unitId,
-          basis: input.basis as never,
-          ...(input.observedAt ? { observedAt: input.observedAt } : {}),
-          notes: input.notes?.trim() || null,
-          confirmedById: actor.id,
-          previousUnitStatus: unit.unitStatus,
-          previousSurveyStatus: unit.surveyStatus,
-        },
-        include: {
-          confirmedBy: { select: { firstName: true, lastName: true } },
-          endedBy: { select: { firstName: true, lastName: true } },
-        },
-      });
-
-      const unitRow = await tx.unit.update({
-        where: { id: unitId },
-        data: { unitStatus: 'VACANT', surveyStatus: 'VACANT_CONFIRMED' },
-      });
-
-      return [created, unitRow] as const;
-    });
-
-    /*
-      A «شاغرة قيد التحقق» case is a question this answers.
-
-      Only that type, and only on this exact unit: the other case types are
-      about access, ownership or a note, and closing them here would silently
-      clear somebody else's dispatch item — the specific way a case list stops
-      being believed.
-    */
-    const casesResolved = await this.cases.resolveVacancyCasesForUnit(unitId, actor);
-
-    this.record({
-      action: 'UNIT_VACANCY_CONFIRMED',
-      buildingId: unit.buildingId,
-      before: { unitStatus: unit.unitStatus, surveyStatus: unit.surveyStatus },
-      after: {
-        unitCode: unit.unitCode,
-        vacancyId: vacancy.id,
-        basis: input.basis,
-        observedAt: vacancy.observedAt,
-        casesResolved,
-      },
-      actor,
-    });
-
-    if (options.settle !== false) await this.settle(unitId, actor, 'VACANCY_CONFIRMED');
-
-    return { vacancy: toVacancyRow(vacancy), unit: toUnitRow(updated), casesResolved };
-  }
-
-  /**
-   * Lifts the vacancy standing on a unit — the undo, available at any time.
-   *
-   * ## Why it is always available
-   *
-   * The old action had no way back at all: an officer who confirmed the wrong
-   * flat could only type a status in again and hope they remembered the right
-   * one, and nothing recorded that the register had ever called it empty. A
-   * finding that changes a bill has to be reversible by the people who make it,
-   * or it gets worked around — and the workaround here was ending the owner's
-   * spell, which erases a deed.
-   *
-   * ## What it restores, and what it refuses to touch
-   *
-   * `vacancyReversal` decides, and it only ever rewrites the two values the
-   * confirmation itself wrote. A unit whose حالة has moved on since is left
-   * alone: that is a newer statement about the flat, and an undo pressed a month
-   * later has no business overruling it.
-   *
-   * The confirmation is closed, never deleted — including one «سُجِّل بالخطأ»,
-   * which is kept for the reason an occupancy recorded in error is: the row is
-   * evidence of what was entered and by whom. What it is *not* is history, so
-   * the matrix hides it from the unit's timeline while the audit keeps it.
-   */
-  async endVacancy(
-    unitId: string,
-    input: EndVacancyInput,
-    actor: { id: string; role: string },
-  ): Promise<{ vacancy: VacancyRow; unit: UnitRow }> {
-    const unit = await this.db.unit.findUnique({ where: { id: unitId } });
-    if (!unit) throw new NotFoundError('الوحدة غير موجودة');
-
-    const standing = await activeVacancy(this.db, unitId);
-    if (!standing) {
-      throw new ConflictError(`لا يوجد تأكيد شغور قائم على الوحدة ${unit.unitCode}`);
-    }
-
-    /*
-      Refused rather than clamped, unlike `closeActiveVacancy`'s own guard: here
-      a person typed the date, and a vacancy that ended before it was observed is
-      something for them to correct, not for the server to quietly round.
-    */
-    if (input.endedAt && input.endedAt < standing.observedAt) {
-      throw new ValidationError(
-        `التاريخ قبل تاريخ تأكيد الشغور (${standing.observedAt.toISOString().slice(0, 10)})`,
-        { endedAt: input.endedAt },
-      );
-    }
-
-    const [vacancy, updated] = await this.db.$transaction(async (tx) => {
-      const closed = await closeActiveVacancy(tx, {
-        unitId,
-        unit,
-        reason: input.reason,
-        endedAt: input.endedAt,
-        notes: input.notes,
-        actorId: actor.id,
-      });
-      // Nothing can have closed it in between — the read above and this write
-      // are in the same request — but the helper is the only thing that knows
-      // how, so its null is handled rather than asserted away.
-      if (!closed) throw new ConflictError(`لا يوجد تأكيد شغور قائم على الوحدة ${unit.unitCode}`);
-
-      const unitRow =
-        Object.keys(closed.restore).length > 0
-          ? await tx.unit.update({
-              where: { id: unitId },
-              data: {
-                ...(closed.restore.unitStatus !== undefined
-                  ? { unitStatus: closed.restore.unitStatus as never }
-                  : {}),
-                ...(closed.restore.surveyStatus !== undefined
-                  ? { surveyStatus: closed.restore.surveyStatus as never }
-                  : {}),
-              },
-            })
-          : unit;
-
-      const withNames = await tx.unitVacancyConfirmation.findUniqueOrThrow({
-        where: { id: closed.confirmation!.id },
-        include: {
-          confirmedBy: { select: { firstName: true, lastName: true } },
-          endedBy: { select: { firstName: true, lastName: true } },
-        },
-      });
-
-      return [withNames, unitRow] as const;
-    });
-
-    this.record({
-      action: 'UNIT_VACANCY_ENDED',
-      buildingId: unit.buildingId,
-      before: { unitStatus: unit.unitStatus, surveyStatus: unit.surveyStatus },
-      after: {
-        unitCode: unit.unitCode,
-        vacancyId: vacancy.id,
-        reason: input.reason,
-        endedAt: vacancy.endedAt,
-        unitStatus: updated.unitStatus,
-        surveyStatus: updated.surveyStatus,
-      },
-      actor,
-    });
-
-    /*
-      An owner's «شاغرة» left on their card would outlive the vacancy it stood
-      for: billing reads the card while the unit has no answer, so the owner
-      stayed exempt after an officer found the flat lived in, and the next save
-      of their file could re-open the vacancy. The officer's finding is the
-      newer one, so the card's «شاغرة» goes with it — audited on the owner's
-      file like any edit of it.
-    */
-    await this.withdrawOwnerVacancyStatements(unitId, unit.unitCode, actor);
-
-    /*
-      «سُجِّل بالخطأ» restores the status the vacancy replaced — which, after a
-      tenancy ended into it, can be the «مؤجرة» of a tenant who has gone. The
-      rule puts a let flat with nobody in it to review instead of billing nobody.
-    */
-    const { statusChanged } = await this.settle(unitId, actor, 'VACANCY_ENDED');
-    const settled = statusChanged ? await this.db.unit.findUnique({ where: { id: unitId } }) : null;
-
-    return { vacancy: toVacancyRow(vacancy), unit: toUnitRow(settled ?? updated) };
-  }
-
-  /**
-   * Removes a unit that turned out not to exist — and refuses whenever removing
-   * it would take a record of something that did.
-   *
-   * The counterpart to `addUnit`, for the mistake that one makes possible: a
-   * blueprint of four flats a floor on a floor that has three, or a محل counted
-   * twice from the street. Until now the matrix could only grow, so an officer
-   * who overshot had a permanently wrong denominator — `unitsTotal` feeds the
-   * survey-coverage figures on the dashboard, so a phantom flat is a building
-   * that can never read «مكتملة».
-   *
-   * ## Four refusals, because deleting a unit is quietly destructive
-   *
-   * `Unit` is the parent of more history than its size suggests, and Prisma
-   * cascades most of it without a word:
-   *
-   *   • `UnitOccupancy` — **Cascade**. Who has ever lived here. D2 keeps ended
-   *     spells precisely so the municipality outlives the card; a delete would
-   *     erase them with no audit row naming what went.
-   *   • `UnitVisit` — **Cascade**. The «٣ محاولات» behind a dispatch decision.
-   *   • `DamageAssessment` — **Cascade**. War-damage findings, which are the
-   *     evidentiary basis for compensation. This is the one that would hurt
-   *     most and complain least.
-   *   • `BuildingUnit.unitId` — **SetNull**. A citizen's own card silently
-   *     stops naming a canonical flat, so their file and the census quietly
-   *     disagree about a property that is still theirs.
-   *
-   * So the rule is the same one `delete` applies to a whole building: a unit
-   * may be removed only while it is still nothing but an assertion that a flat
-   * exists. The moment anybody has recorded anything against it, the correction
-   * is `updateUnit` — or «مهدوم» on the building — not deletion.
-   *
-   * Each refusal names its own remedy rather than sharing one message. The
-   * building delete used to answer a historical occupancy with «أنهِ الإشغالات
-   * أولاً», an instruction that changes nothing because ending a spell keeps
-   * the row; officers followed it, retried, and got the identical error for
-   * ever.
-   */
-  async deleteUnit(unitId: string, actor: { id: string; role: string }): Promise<void> {
-    const unit = await this.db.unit.findUnique({
-      where: { id: unitId },
-      select: { id: true, buildingId: true, unitCode: true, floor: true, sequence: true },
-    });
-    if (!unit) throw new NotFoundError('الوحدة غير موجودة');
-
-    const [current, historical, visits, damage, cards, vacancies] = await Promise.all([
-      this.db.unitOccupancy.count({ where: { unitId, toDate: null } }),
-      this.db.unitOccupancy.count({ where: { unitId } }),
-      this.db.unitVisit.count({ where: { unitId } }),
-      this.db.damageAssessment.count({ where: { unitId } }),
-      this.db.buildingUnit.count({ where: { unitId } }),
-      /*
-        Confirmations the municipality stands behind — a standing one, or one
-        closed as «لم تعد شاغرة». Both say the flat was found empty on a date,
-        which is what an exemption was granted on, and `onDelete: Cascade` would
-        take them with the unit.
-
-        Ones closed as «سُجِّل بالخطأ» are excluded on purpose: they assert
-        nothing about the flat, so they must not be the reason a phantom unit
-        can never be removed.
-      */
-      this.db.unitVacancyConfirmation.count({
-        where: { unitId, NOT: { endReason: 'RECORDED_IN_ERROR' as never } },
-      }),
-    ]);
-
-    if (current > 0) {
-      throw new ConflictError(
-        `لا يمكن حذف الوحدة ${unit.unitCode}: يوجد ${current} إشغال قائم عليها. أنهِ الإشغال أولاً`,
-      );
-    }
-
-    if (historical > 0) {
-      throw new ConflictError(
-        `لا يمكن حذف الوحدة ${unit.unitCode}: سُجِّل فيها ${historical} إشغال سابق، وحذفها يمحو سجل من سكنها. صحّح بيانات الوحدة بدلاً من حذفها`,
-      );
-    }
-
-    if (cards > 0) {
-      throw new ConflictError(
-        `لا يمكن حذف الوحدة ${unit.unitCode}: ${cards} بطاقة عقار في سجل المواطنين تشير إليها. أزل الربط من ملف المواطن أولاً`,
-      );
-    }
-
-    if (damage > 0) {
-      throw new ConflictError(
-        `لا يمكن حذف الوحدة ${unit.unitCode}: عليها ${damage} كشف ضرر. كشوف الضرر مستند تعويض ولا تُحذف مع الوحدة`,
-      );
-    }
-
-    if (visits > 0) {
-      throw new ConflictError(
-        `لا يمكن حذف الوحدة ${unit.unitCode}: سُجِّلت عليها ${visits} زيارة ميدانية. صحّح بيانات الوحدة بدلاً من حذفها`,
-      );
-    }
-
-    if (vacancies > 0) {
-      throw new ConflictError(
-        `لا يمكن حذف الوحدة ${unit.unitCode}: سُجِّل عليها ${vacancies} تأكيد شغور، وعليه تُعفى من رسوم الإشغال. ألغِ تأكيد الشغور بسبب «سُجِّل بالخطأ» إن لم تكن الوحدة موجودة أصلاً`,
-      );
-    }
-
-    // Its fee exemption history, granted or lifted, keys onto it with RESTRICT (0104).
-    await assertNoFeeExemptionHistory(this.db, { unitIds: [unitId] });
-
-    /*
-      `unitsTotal` and `unitsSurveyed` are corrected by the database, not here.
-
-      Migration 0030 puts a row trigger — `units_sync_building_counts` — on
-      INSERT, DELETE and UPDATE of `units`, which recomputes both counters for
-      the affected building. Decrementing them here as well would take the
-      denominator two below the truth on every deletion, and the drift would
-      only show up as a survey-coverage percentage that crept past 100%.
-
-      This is also why `addUnit` and `generateUnits` never touch them either.
-    */
-    await this.db.unit.delete({ where: { id: unitId } });
-
-    this.record({
-      action: 'UNIT_DELETED',
-      buildingId: unit.buildingId,
-      before: { unitCode: unit.unitCode, floor: unit.floor, sequence: unit.sequence },
-      actor,
-    });
-  }
-
-  // ────────────────────────────  Occupancy  ────────────────────────────
-
-  /**
-   * Records who is in a unit — and closes the case that was waiting to find out.
-   *
-   * The auto-resolve is P2-T5's half of this and it belongs here rather than in
-   * the cases page, because this is the moment the thing the case was waiting
-   * on actually happened. A حالة on a flat says "nobody answered"; an occupancy
-   * on that flat says who lives there. Leaving the case open would send a second
-   * officer to a door the municipality has already been through.
-   *
-   * ## And it now writes the citizen’s half of the record too
-   *
-   * `endOccupancy` has always released the census claim on the citizen’s file
-   * when a spell ends. Nothing established it when a spell *began*, so the two
-   * halves of one fact were maintained in one direction of travel only: an
-   * officer who tapped «تسجيل شاغل» got an occupancy on the matrix and a citizen
-   * file that went on saying nothing about the flat — «غير مرتبط بملفه» on the
-   * commonest correct action in the census, with nothing the officer could do
-   * about the warning but go and edit that person’s card by hand.
-   *
-   * It was a billing fault as much as a display one, and in the direction that
-   * costs the municipality: `assessCitizen` bills the cards a citizen filed, so
-   * an occupancy with no card behind it is a flat nobody is charged for.
-   *
-   * See `claimOnFile` for what is written and, more importantly, for the three
-   * things it deliberately refuses to do.
-   */
-  async recordOccupancy(
-    input: UpsertOccupancyInput,
-    actor: { id: string; role: string },
-    /**
-     * `fromMatrix`: an officer at the drawer, not another flow recording a
-     * party on the way (a sale's buyer, a landlord link's owner). Only then is
-     * an owner's answer that contradicts a registered tenant refused, and only
-     * then is the answer written onto the owner's own card.
-     */
-    options: { fromMatrix?: boolean } = {},
-  ): Promise<{ occupancy: OccupancyRow; casesResolved: number; fileLink: FileLinkResult }> {
-    const unit = await this.db.unit.findUnique({
-      where: { id: input.unitId },
-      select: {
-        id: true,
-        buildingId: true,
-        unitCode: true,
-        unitType: true,
-        unitStatus: true,
-        surveyStatus: true,
-        unitArea: true,
-      },
-    });
-    if (!unit) throw new NotFoundError('الوحدة غير موجودة');
-
-    /*
-      Ahead of the citizen lookup, because it is a fact about the unit alone.
-      Whether the person exists does not change the answer, and the officer who
-      tapped the wrong block wants to be told which block, not told about a
-      citizen they had already picked correctly.
-    */
-    assertOccupiableUnit({ unitType: unit.unitType, unitCode: unit.unitCode });
-
-    const citizen = await this.db.user.findUnique({ where: { id: input.citizenId } });
-    if (!citizen || citizen.kind !== 'CITIZEN') {
-      throw new ValidationError('المواطن غير موجود', { citizenId: input.citizenId });
-    }
-    // A file folded into another is nobody to record in a flat — see `assertNotMergedAway`.
-    await assertNotMergedAway(this.db, citizen.id);
-    /*
-      Nor is an archived one, until it is restored: an occupancy writes a card on
-      the file (the dual record), which is a new filing (`assertFileOpen`). Every
-      way a person lands in a flat comes through here — the matrix, a sale's
-      buyer, an owner link.
-    */
-    assertFileOpen(citizen);
-
-    assertNonResidentOccupancy({
-      residence: citizen.residence,
-      role: input.role,
-      unitType: unit.unitType,
-      unitStatus: input.unitStatus,
-      unitCode: unit.unitCode,
-    });
-
-    /*
-      Linking somebody to a flat the municipality has confirmed empty.
-
-      This is the other half of «تأكيد الشغور» being undoable: a unit found
-      empty in March and let in June must be re-linkable without an officer
-      first remembering to go and lift the vacancy, and without the register
-      spending the interval saying both things at once. It used to say both —
-      `recordOccupancy`'s حالة write is narrowed to `unitStatus: null`, so a
-      tenant recorded on a «شاغرة» unit left the unit empty on paper, the owner
-      exempt, and the matrix showing «تعارض».
-
-      So it is asked rather than assumed. Without `endsVacancy` the refusal
-      carries the confirmation with it, so the client can show *when* the flat
-      was confirmed empty and on what basis before anyone overrides a finding
-      somebody else recorded. With it, the vacancy is closed as «لم تعد شاغرة»
-      in the same request.
-
-      An owner is not asked: a deed is not residence (D2), and an owner on a
-      شاغرة flat is the ordinary case. What an owner *says* about the flat can
-      still contradict it — see `contradictsVacancy`.
-    */
-    const standing = await activeVacancy(this.db, input.unitId);
-    if (standing && contradictsVacancy(input.role, input.unitStatus)) {
-      if (!input.endsVacancy) {
-        throw new ConflictError(
-          `الوحدة ${unit.unitCode} مؤكَّد شغورها منذ ${standing.observedAt
-            .toISOString()
-            .slice(0, 10)}. تسجيل من يشغلها يُنهي تأكيد الشغور`,
-          {
-            vacancy: {
-              id: standing.id,
-              basis: standing.basis,
-              observedAt: standing.observedAt,
-              notes: standing.notes,
-            },
-          },
-        );
-      }
-
-      /*
-        Closed before the writes below rather than after, so they see the unit
-        the reversal leaves: the survey lift reads `PARTIAL` as still open and
-        carries it to «مكتملة», and the حالة write finds the null it needs to
-        fill with «مؤجرة» or «مشغولة بتسامح».
-      */
-      const closed = await closeActiveVacancy(this.db, {
-        unitId: input.unitId,
-        unit,
-        reason: 'NO_LONGER_VACANT',
-        actorId: actor.id,
-      });
-      if (closed) {
-        await this.db.unit.update({
-          where: { id: input.unitId },
-          data: {
-            ...(closed.restore.unitStatus !== undefined
-              ? { unitStatus: closed.restore.unitStatus as never }
-              : {}),
-            ...(closed.restore.surveyStatus !== undefined
-              ? { surveyStatus: closed.restore.surveyStatus as never }
-              : {}),
-          },
-        });
-        this.record({
-          action: 'UNIT_VACANCY_ENDED',
-          buildingId: unit.buildingId,
-          before: { unitStatus: unit.unitStatus, surveyStatus: unit.surveyStatus },
-          after: {
-            unitCode: unit.unitCode,
-            vacancyId: closed.confirmation!.id,
-            reason: 'NO_LONGER_VACANT',
-            citizenId: input.citizenId,
-            via: 'OCCUPANCY',
-          },
-          actor,
-        });
-      }
-    }
-
-    /*
-      A person is in a unit once, in one capacity, at a time.
-
-      Re-recording the same pair is a correction — the officer picked the wrong
-      role, or is re-syncing an offline entry — not a second tenancy, so the
-      current row is updated rather than duplicated. A *closed* occupancy is
-      left alone: someone who moved out and back in is two spells, which is
-      exactly the history D2 exists to keep.
-    */
-    /*
-      An owner said to live in, or to have emptied, a flat a registered tenant
-      lives in — refused at the drawer, for `updateUnit`'s reason. «شاغرة» is
-      also refused below by `confirmVacancy`; this says it first, in the words
-      that apply to an owner.
-    */
-    if (
-      options.fromMatrix &&
-      input.role === 'OWNER' &&
-      input.unitStatus &&
-      feeBearerClass(input.unitStatus) !== 'OTHERS'
-    ) {
-      await this.assertNoOccupantBesidesOwner(unit, input.unitStatus, input.citizenId);
-    }
-
-    const current = await this.db.unitOccupancy.findFirst({
-      where: { unitId: input.unitId, citizenId: input.citizenId, toDate: null },
-    });
-
-    const occupancy = current
-      ? await this.db.unitOccupancy.update({
-          where: { id: current.id },
-          data: {
-            role: input.role as never,
-            /*
-              أسهم are an owner's only, and a re-record with the box left empty
-              keeps the ones on file. The drawer sends nothing for an empty box,
-              and «تعديل» on an owner used to wipe the أسهم a «حسب الأسهم» flat
-              is billed by (migration 0075) — the flat then refused to bill.
-            */
-            shares: input.role === 'OWNER' ? (input.shares ?? current.shares ?? null) : null,
-            ...(input.fromDate ? { fromDate: input.fromDate } : {}),
-            ...(input.toDate !== undefined ? { toDate: input.toDate } : {}),
-          },
-          include: { citizen: { select: { firstName: true, lastName: true, phone: true, isActive: true, residence: true } } },
-        })
-      : await this.db.unitOccupancy.create({
-          data: {
-            unitId: input.unitId,
-            citizenId: input.citizenId,
-            role: input.role as never,
-            shares: input.shares ?? null,
-            ...(input.fromDate ? { fromDate: input.fromDate } : {}),
-            ...(input.toDate ? { toDate: input.toDate } : {}),
-          },
-          include: { citizen: { select: { firstName: true, lastName: true, phone: true, isActive: true, residence: true } } },
-        });
-
-    /*
-      A unit with somebody in it has been surveyed.
-
-      Only lifted from the states that mean "we still do not have the answer"
-      (`OCCUPANCY_LIFTS_SURVEY_STATUS`, shared with the registration path so
-      the two cannot drift). An officer who has recorded an occupant has, by
-      definition, been answered, and that includes a flat whose last visit was
-      «رفض» or «تعذّر الوصول». A unit
-      already marked `DEMOLISHED` or `VACANT_CONFIRMED` is left alone — those
-      are findings that contradict this one, and a contradiction is for a person
-      to resolve, not for a side effect to overwrite.
-    */
-    await this.db.unit.updateMany({
-      where: { id: input.unitId, surveyStatus: { in: OCCUPANCY_LIFTS_SURVEY_STATUS as never } },
-      data: { surveyStatus: 'COMPLETE' },
-    });
-
-    /*
-      A non-owner spell settles حالة الوحدة — and nothing used to write it.
-
-      Who is in a flat and what state the flat is in are one fact stored twice,
-      and this path wrote only the first. So recording a مستأجر never made the
-      unit «مؤجرة»; the owner's card went on saying «مشغولة من المالك»,
-      `bearsFee` read that and charged them the occupancy fee, and the tenant
-      was charged it too on their own card. One flat, two bills, every row
-      individually valid.
-
-      `unitStatusForRole` returns null for OWNER on purpose: a deed is not a
-      statement of residence, and an owner abroad with a tenant downstairs is
-      the case the join table exists for (D2).
-
-      Narrowed to `unitStatus: null` for the same reason the lift above is
-      narrowed — only "nobody was asked" may be answered by a side effect. An
-      officer who set «شاغرة» and an occupancy that says otherwise are a
-      contradiction for a person to look at, and the drawer now shows it rather
-      than letting this quietly win.
-    */
-    /*
-      An owner’s own answer, and it *replaces* rather than fills a gap.
-
-      This is the other half of the asymmetry above. `unitStatusForRole` is an
-      inference and is narrowed accordingly; `input.unitStatus` is a person standing
-      in the building saying what the flat is — the same kind of statement
-      `logVisit` makes, and treated the same way. It is only ever reachable for an
-      OWNER (the schema refuses it on anyone else, whose capacity already settles
-      the question), so it cannot be used to contradict a tenancy recorded in the
-      same breath.
-
-      It is what makes the four owner cases distinguishable at last. An owner
-      living there («مشغولة من المالك»), an owner who lets it («مؤجرة»), an owner
-      whose relative is in it («مشغولة بتسامح») and an owner of an empty or
-      unfinished flat («شاغرة» / «قيد الإنشاء») are four different bills, and
-      recording the owner used to state none of them — so `bearsFee` read the null
-      as «nobody was asked» and charged them the occupancy fee regardless.
-    */
-    /*
-      Since 2026-09-30 the owner's «شاغرة» is a تصريح بالشغور and becomes a
-      vacancy resting on the owner's statement — dated, attributed, undoable —
-      instead of a bare «شاغرة» nothing could tell apart from a finding (the
-      user's decision). Every other owner answer replaces the unit's status as
-      before. What a tenant or شاغل بتسامح implies is no longer written here at
-      all: `settle` below derives it from who is recorded, whatever the unit said
-      before — the empty-only fill it replaces left a seasonal home «موسمي»
-      under a registered tenant, and both were billed.
-    */
-    const impliedStatus = unitStatusForRole(input.role);
-    if (input.role === 'OWNER' && input.unitStatus === 'VACANT') {
-      if (!(await activeVacancy(this.db, input.unitId))) {
-        await this.confirmVacancy(
-          input.unitId,
-          { basis: 'OWNER_STATEMENT', notes: 'تصريح المالك عند تسجيله على الوحدة' } as never,
-          actor,
-          { settle: false, ownerStatement: true },
-        );
-      }
-    } else if (input.unitStatus) {
-      await this.db.unit.update({
-        where: { id: input.unitId },
-        data: { unitStatus: input.unitStatus as never },
+      throw new ConflictError({
+        code: 'UNIT_SEASONAL_NOT_VACANT',
+        message: `Unit ${unit.unitCode} is a seasonal home`,
+        params: { unitCode: unit.unitCode },
       });
     }
-
-    /*
-      مساحة الوحدة, filled in from the doorstep — and only where it is missing.
-
-      The gap this closes: `generateUnits` and the grid painter both create
-      flats with no area, because they assert that a flat exists rather than
-      that anyone has measured it. Recording an occupant was the first moment
-      somebody had actually been inside, and the form had nowhere to put the
-      number — so `claimOnFile` below minted the citizen's property card from a
-      unit with `unitArea` null, billing could not price a PER_AREA notice
-      against it, and the edit form rendered the absence as «0».
-
-      Narrowed to `unitArea: null` for the same reason the survey-status lift
-      and the implied حالة are narrowed: only "nobody established this" may be
-      answered by a side effect of recording who lives here. A flat the census
-      has already measured keeps its measurement — correcting a surveyed area is
-      the unit editor's job, and silently overwriting it while filing a tenant
-      would be a change nobody asked for and nobody would see.
-
-      Written before `claimOnFile` so the card it mints copies the new area
-      rather than the null it replaced.
-    */
-    if (input.unitArea !== undefined) {
-      await this.db.unit.updateMany({
-        where: { id: input.unitId, unitArea: null },
-        data: { unitArea: input.unitArea },
-      });
-    }
-
-    const casesResolved = await this.cases.resolveForUnit(input.unitId, input.citizenId, actor);
-
-    const landlord: LandlordSpec | null =
-      input.role === 'OWNER'
-        ? null
-        : {
-            citizenId: input.landlordCitizenId ?? null,
-            name: input.landlordName ?? null,
-            phone: input.landlordPhone ?? null,
-          };
-
-    const fileLink = await this.claimOnFile({
-      unitId: input.unitId,
-      buildingId: unit.buildingId,
-      citizenId: input.citizenId,
-      role: input.role,
-      shares: input.shares ?? null,
-      unitStatus: input.unitStatus ?? impliedStatus ?? null,
-      landlord,
-      filedById: actor.id,
-    });
-
-    /*
-      The owner's answer, on the owner's own card too.
-
-      A flat already on the owner's file came back `ALREADY_CLAIMED` and nothing
-      was written to it, so an owner re-recorded on the matrix as «مسكن موسمي»
-      kept «مشغولة من المالك» on their card — and the next save of their file
-      put that back on the unit. The two now say the same thing.
-    */
-    if (
-      options.fromMatrix &&
-      input.role === 'OWNER' &&
-      input.unitStatus &&
-      fileLink.outcome === 'ALREADY_CLAIMED' &&
-      fileLink.propertyEntryId
-    ) {
-      await this.stateOnOwnerCard(fileLink.propertyEntryId, input.unitId, input.unitStatus, {
-        citizenId: input.citizenId,
-        unitCode: unit.unitCode,
-        actor,
-      });
-    }
-
-    this.record({
-      action: 'OCCUPANCY_RECORDED',
-      buildingId: unit.buildingId,
-      after: {
-        unitCode: unit.unitCode,
-        citizenId: input.citizenId,
-        role: input.role,
-        unitStatus: input.unitStatus ?? null,
-        ...(input.landlordCitizenId ? { landlordCitizenId: input.landlordCitizenId } : {}),
-        /*
-          Logged only where it was actually written — i.e. where the unit had
-          no area and this request supplied one. An audit row saying an area
-          was recorded when the update matched nothing would be a lie about the
-          one field on this form that decides a PER_AREA bill.
-        */
-        ...(input.unitArea !== undefined && unit.unitArea == null
-          ? { unitArea: input.unitArea }
-          : {}),
-        // «لم تُقَس» with its reason — only where the unit really has no area.
-        ...(input.unitArea === undefined && unit.unitArea == null && input.unitAreaMissingReason
-          ? { unitAreaNotMeasured: input.unitAreaMissingReason }
-          : {}),
-        // «لم يُعرف من يشغلها» with its reason — an owner with no answer given.
-        ...(input.role === 'OWNER' && !input.unitStatus && input.unitStatusMissingReason
-          ? { unitStatusNotEstablished: input.unitStatusMissingReason }
-          : {}),
-        casesResolved,
-        /*
-          Named in the audit row for the reason `endOccupancy` names its release:
-          this is the part that edits somebody’s own file rather than the census,
-          and a resident disputing a bill is entitled to see when their card
-          started claiming the flat and who made it do so.
-        */
-        fileLink: fileLink.outcome,
-      },
-      actor,
-    });
-
-    await this.settle(input.unitId, actor, 'OCCUPANCY_RECORDED');
-
-    return { occupancy: toOccupancyRow(occupancy, fileLink.backed), casesResolved, fileLink };
-  }
-
-  /**
-   * Writes an owner's «حالة الوحدة» onto the card that already claims the flat:
-   * the line naming it, or — for a منزل on a one-unit structure — the card.
-   * Audited as an edit of the owner's file, which is what it is.
-   */
-  private async stateOnOwnerCard(
-    propertyEntryId: string,
-    unitId: string,
-    status: string,
-    context: { citizenId: string; unitCode: string; actor: { id: string; role: string } },
-  ): Promise<void> {
-    const card = await this.db.propertyEntry.findUnique({
-      where: { id: propertyEntryId },
-      select: {
-        id: true,
-        occupancyType: true,
-        propertyType: true,
-        unitStatus: true,
-        units: { where: { endedAt: null, unitId }, select: { id: true, unitStatus: true } },
-      },
-    });
-    if (!card || card.occupancyType !== 'OWNER') return;
-
-    let before: string | null = null;
-    if (card.units.length > 0) {
-      const line = card.units[0]!;
-      if (line.unitStatus === status) return;
-      before = line.unitStatus;
-      await this.db.buildingUnit.update({ where: { id: line.id }, data: { unitStatus: status as never } });
-    } else if (card.propertyType === 'HOUSE') {
-      if (card.unitStatus === status) return;
-      before = card.unitStatus;
-      await this.db.propertyEntry.update({ where: { id: card.id }, data: { unitStatus: status as never } });
-    } else {
-      return;
-    }
-
-    this.events.emit('citizen.changed', {
-      tenantSlug: this.tenantContext.tenantSlug,
-      citizenId: context.citizenId,
-      action: 'CITIZEN_UPDATED',
-      before: { unitStatus: before },
-      after: {
-        cards: [{ kind: 'changed', propertyEntryId: card.id, fields: ['unitStatus'] }],
-        unitCode: context.unitCode,
-        unitStatus: status,
-        via: 'OCCUPANCY',
-      },
-      actorId: context.actor.id,
-      actorRole: context.actor.role,
-    });
-  }
-
-  /**
-   * Puts the flat on the citizen’s own file — the mirror of
-   * `releaseCensusClaim`, and the write that was never on this side.
-   *
-   * ## What "backed" has to mean
-   *
-   * Not "a row exists somewhere" but "billing would read this". `assessCitizen`
-   * charges the property cards a citizen filed, so the claim has to land in one
-   * of the three shapes `claimsBackingOccupancies` recognises — which are the
-   * three shapes `attachOccupancies` and `bearsFee` actually consume. A row that
-   * satisfied the warning without satisfying billing would be worse than the
-   * warning: it would hide the uncollected flat instead of flagging it.
-   *
-   * ## The three things it will not do
-   *
-   * **It never rewrites a card that already claims this building.** That card is
-   * the citizen’s own account of what they hold, and topping one up changes how
-   * it is billed — an itemised مبنى card stops consuming the occupancy list
-   * (`attachOccupancies`), so adding a flat to one can *reduce* what its holder
-   * is charged. An existing card is reported as the backing it already is and
-   * left exactly as filed. The one exception is a card that itemises flats and
-   * simply has not ticked this one: adding the tick is the same act the unit
-   * picker performs, in the same shape, and withholding it would leave the
-   * occupancy unbacked beside a card listing every other flat in the block.
-   *
-   * **It never mints a card on a structure a card cannot hold.** A خيمة drops
-   * `buildingId` on the next edit (`branchFieldsOnly`), so the claim would be a
-   * holding attached to nothing — the same refusal `declareOwnership` makes, for
-   * the same reason.
-   *
-   * **It never invents a file.** A citizen with no registration gets no card;
-   * the occupancy stands on its own and the matrix goes on saying so. That is
-   * the state the warning was written for, and it is now the only state that
-   * produces it.
-   *
-   * ## One card per capacity, and one tenancy card per owner
-   *
-   * A card's rows are billed in the card's own نوع الإشغال, and a tenancy card
-   * names one owner. So a flat goes onto an existing card only when both agree:
-   * the same capacity, and — for a مستأجر or شاغل بتسامح — the same owner
-   * (`holdsFrom`). Otherwise a new card is minted.
-   *
-   * This used to take the first card on the building whatever it said: a flat
-   * rented from one owner was ticked onto the tenancy card of another, and a
-   * flat somebody owns onto their own مستأجر card. Somebody renting a shop from
-   * one owner and the flat above it from another is ordinary, and each tenancy
-   * has to be able to name its own owner and end on its own.
-   */
-  /**
-   * `claimOnFile` for a spell that already exists.
-   *
-   * The owner-link path's door onto the same rules. When the owner is already
-   * recorded on a flat — the matrix put them there, or an earlier link did —
-   * re-running `recordOccupancy` would rewrite that spell (its أسهم are reset
-   * from the input), so the link records nothing on the census and asks only
-   * that the file back what the census already says.
-   */
-  ensureOnFile(input: {
-    unitId: string;
-    buildingId: string;
-    citizenId: string;
-    role: string;
-    shares: number | null;
-    unitStatus: string | null;
-    landlord?: LandlordSpec | null;
-    /** The staff member doing this, paid for any line it writes. See `claimOnFile`. */
-    filedById: string;
-  }): Promise<FileLinkResult> {
-    return this.claimOnFile(input);
-  }
-
-  private async claimOnFile(input: {
-    unitId: string;
-    buildingId: string;
-    citizenId: string;
-    role: string;
-    shares: number | null;
-    unitStatus: string | null;
-    /** Non-owner capacities only: who the flat is held from. */
-    landlord?: LandlordSpec | null;
-    /**
-     * The staff member recording this. A line written here goes onto a file
-     * somebody else may have registered, and is his work, not theirs: he is the
-     * one paid for it (`building_units.filedById`, 0096; `creditBillableUnits`).
-     */
-    filedById: string;
-  }): Promise<FileLinkResult> {
-    /*
-      Five reads with nothing to say to each other, issued together.
-
-      They used to be five round-trips in a row on a path that runs once per tap
-      on the matrix and once per flat on an owner link — a link over a
-      twelve-flat block paid for sixty. Two of them can still end the call and
-      the other three are reads, so nothing is wasted by having asked.
-    */
-    const [building, registration, unitsInBuilding, cards, spellsHere] = await Promise.all([
-      this.db.building.findUnique({
-        where: { id: input.buildingId },
-        select: { id: true, parcelNumber: true, name: true, structureType: true },
-      }),
-      /*
-        The citizen’s current file *is* their latest registration — the convention
-        `CitizensService.update` and `declareOwnership` both follow. A citizen with
-        none cannot receive a card, which is barely reachable through the register
-        (a citizen exists because a registration created them) but is refused
-        rather than assumed.
-      */
-      this.db.registration.findFirst({
-        where: { citizenId: input.citizenId },
-        orderBy: { submittedAt: 'desc' },
-        select: { id: true },
-      }),
-      this.db.unit.count({ where: { buildingId: input.buildingId } }),
-      /*
-        Current cards only. An ended tenancy is the citizen's history on this
-        structure, not a card to tick a new flat onto — somebody who rented here,
-        left, and now owns a flat gets a card saying so, not a row on the old lease.
-      */
-      this.db.propertyEntry.findMany({
-        where: {
-          buildingId: input.buildingId,
-          endedAt: null,
-          registration: { citizenId: input.citizenId },
-        },
-        select: {
-          id: true,
-          propertyType: true,
-          occupancyType: true,
-          landlordCitizenId: true,
-          landlordPhone: true,
-          landlordLinkDismissedIds: true,
-          units: { where: { endedAt: null }, select: { id: true, unitId: true } },
-        },
-        orderBy: { createdAt: 'asc' },
-      }),
-      /*
-        What the census says this citizen holds in this structure — the only
-        thing a card that names no flat can be read against. See `claimsFlat`.
-      */
-      this.db.unitOccupancy.findMany({
-        where: { citizenId: input.citizenId, toDate: null, unit: { buildingId: input.buildingId } },
-        select: { unitId: true, role: true },
-      }),
-    ]);
-    if (!building) return { backed: false, outcome: 'NO_BUILDING' };
-    if (!registration) return { backed: false, outcome: 'NO_FILE' };
-
-    /*
-      Already ticked, or already backed by one of the shapes that claim a flat
-      without naming it. Nothing to write, and nothing to warn about either.
-
-      `claimsFlat` is shared with every other reader of the same question — the
-      matrix's owner-link column, the tenancy card an owner link attaches to,
-      the card «إنهاء الإيجار» ends a row on — because a claim this path makes
-      and those paths cannot see is a card that bills a flat nothing can end,
-      correct or unlink.
-    */
-    const holder = cardClaiming(cards, spellsHere, input.unitId, input.role);
-    if (holder) {
-      return { backed: true, outcome: 'ALREADY_CLAIMED', propertyEntryId: holder.id };
-    }
-
-    const nonOwner = input.role !== 'OWNER';
-    const owner =
-      nonOwner && input.landlord?.citizenId
-        ? await this.db.user.findUnique({
-            where: { id: input.landlord.citizenId },
-            select: {
-              id: true,
-              firstName: true,
-              middleName: true,
-              lastName: true,
-              residence: true,
-              phone: true,
-              whatsapp: true,
-            },
-          })
-        : null;
-
-    /*
-      The card this flat may join: same capacity — rows bill in the card's نوع
-      الإشغال — and for a non-owner, the same owner. See the docblock.
-
-      And one that can take a row without losing what it already bills:
-      `takesAnotherFlat` passes over a card that bills from its own columns, for
-      the reason it gives. The flat gets a card of its own below, and both are
-      billed.
-    */
-    const sameCapacity = cards.filter(
-      (card) => card.occupancyType === input.role && takesAnotherFlat(card),
-    );
-    const existing = nonOwner
-      ? await this.cardHeldFrom(sameCapacity, input.landlord ?? null, owner)
-      : sameCapacity[0];
-
-    if (existing) {
-      /*
-        An itemised card that has not ticked this flat.
-
-        The tick is added rather than withheld — see the docblock. A card
-        already listing flats 1, 2 and 4 does not stop consuming the occupancy
-        list by gaining flat 3; it stopped the moment it listed anything, so a
-        row here is the only way this occupancy can be backed at all.
-
-        Only a card that already itemises reaches here — `takesAnotherFlat`
-        above — so the tick can never be the row that stops a card billing its
-        own columns.
-      */
-      const described = await this.unitDescription(input.unitId);
-      await this.db.buildingUnit.create({
-        data: {
-          propertyEntryId: existing.id,
-          unitId: input.unitId,
-          // Copied from the canonical unit, which is the register’s own answer
-          // and the only one available — the officer was not asked to describe a
-          // flat the matrix already describes.
-          unitType: described.unitType as never,
-          floor: described.floor,
-          side: described.side,
-          unitArea: described.unitArea,
-          unitStatus: (input.unitStatus ?? null) as never,
-          filedById: input.filedById,
-        },
-      });
-
-      return { backed: true, outcome: 'UNIT_ADDED', propertyEntryId: existing.id };
-    }
-
-    const mapped = STRUCTURE_TYPE_MAP[building.structureType as StructureType];
-
-    /*
-      A خيمة cannot carry the link and must not be minted as a holding.
-
-      `branchFieldsOnly` drops `buildingId` from anything but مبنى and منزل, so the
-      card would silently lose its link the first time anyone edited it — a
-      holding attached to nothing. The occupancy still records who is there;
-      only the card is withheld. An unmapped structure type takes the same exit
-      rather than throwing, because the occupancy above is already written and
-      losing it to a card that could not be minted would be the worse failure.
-    */
-    if (mapped?.propertyType !== 'BUILDING' && mapped?.propertyType !== 'HOUSE') {
-      return { backed: false, outcome: 'UNLINKABLE_STRUCTURE' };
-    }
-
-    const described = await this.unitDescription(input.unitId);
-
-    /*
-      نوع العقار is decided by the census, not by the structure type alone.
-
-      `STRUCTURE_TYPE_MAP` calls a منزل مستقل a HOUSE, and that is right for a
-      structure holding one flat: the card bills that flat from its own columns
-      and needs no units array. Where the matrix holds several — an officer who
-      found the منزل had been built up, Z-5-201-A — such a card cannot say
-      *which* of them it is about, and there is no honest way to make it say so:
-      a HOUSE card is forbidden a units array by `PropertyEntry` («a house
-      cannot be divided into units»), the منزل branch of `propertyEntrySchema`
-      has no such field for a form to round-trip, and a row written past both is
-      deleted by the first save of the citizen's file. So the flat is filed as a
-      مبنى card naming it — the shape every reader of a claim already
-      understands, and the honest one: several units are standing there.
-    */
-    const cardType = mapped.propertyType === 'HOUSE' && unitsInBuilding === 1 ? 'HOUSE' : 'BUILDING';
-
-    /*
-      نوع الإشغال is the officer’s answer, carried straight across.
-
-      `OccupancyRole` and `OccupancyType` are the same three values by design —
-      مالك, مستأجر, شاغل بتسامح — because they are one question asked of the unit
-      and of the card. This is the half that decides whether the register tells
-      the truth about what it just recorded: a مستأجر named on the matrix now
-      files a tenant’s card, not an owner’s, and a شاغل بتسامح files neither a
-      tenancy that does not exist nor an ownership they do not have.
-    */
-    const minted = await this.db.propertyEntry.create({
-      select: { id: true },
-      data: {
-        registrationId: registration.id,
-        occupancyType: input.role as never,
-        propertyType: cardType as never,
-        buildingId: building.id,
-        // The parcel is the building’s own. الحي is left null rather than
-        // guessed: the cadastre has no neighbourhood layer to ask, and this
-        // path has no second card to copy one from the way `declareOwnership`
-        // does.
-        propertyNumber: building.parcelNumber || null,
-        buildingName: building.name,
-        /*
-          Who the flat is held from, on the tenancy card that exists for it.
-
-          A registered owner's own name and number: a tenancy card needs both to
-          pass the form it is edited in, and the number is what an owner link is
-          kept against. The link itself (`landlordCitizenId`) is written by the
-          owner-link service with the rest of what it records, not here.
-        */
-        ...(nonOwner && owner
-          ? {
-              // The row's own name: «ورثة المرحوم» is added where it is shown, never stored.
-              landlordName: citizenStoredName(owner),
-              landlordPhone: owner.phone ?? owner.whatsapp ?? null,
-            }
-          : nonOwner && (input.landlord?.name || input.landlord?.phone)
-            ? {
-                // Never «ورثة المرحوم …» — see `storedLandlordName`.
-                landlordName: storedLandlordName(input.landlord.name),
-                landlordPhone: input.landlord.phone ?? null,
-              }
-            : {}),
-        /*
-          A منزل bills its single unit from its own columns and has no units
-          array to tick, so the description and the حالة go on the card itself.
-
-          A مبنى carries a unit row instead — and carries one rather than none
-          deliberately. An empty مبنى card claims *every* flat this citizen
-          occupies in the block through `heldThroughOccupancy`, which is the right
-          claim for a landlord whose holding nobody has enumerated and the wrong
-          one for an officer who has just named a single flat.
-        */
-        ...(cardType === 'HOUSE'
-          ? {
-              unitType: mapped.defaultUnitType as never,
-              unitStatus: (input.unitStatus ?? null) as never,
-              unitArea: described.unitArea,
-            }
-          : {
-              units: {
-                create: {
-                  unitId: input.unitId,
-                  unitType: described.unitType as never,
-                  floor: described.floor,
-                  side: described.side,
-                  unitArea: described.unitArea,
-                  unitStatus: (input.unitStatus ?? null) as never,
-                  filedById: input.filedById,
-                },
-              },
-            }),
-      },
-    });
-
-    return { backed: true, outcome: 'ENTRY_CREATED', propertyEntryId: minted.id };
-  }
-
-  /**
-   * The tenant's card, among `cards` (one capacity, oldest first), that holds
-   * its flats from this landlord — or none, and a new card is minted.
-   *
-   *  - **A registered owner**: the card already linked to them, or a card not
-   *    linked to anyone whose typed number is theirs (a number somebody said
-   *    «لا أحد منهم» to on this card does not count). A card whose flats are
-   *    recorded as owned by somebody else is never theirs, whatever it says.
-   *  - **A typed number**: an unlinked card naming that same number.
-   *  - **Nothing known**: no card. Two flats whose owners nobody has named are
-   *    not known to share one, and filing them together would give both the
-   *    first owner anyone identifies.
-   */
-  private async cardHeldFrom<
-    T extends {
-      id: string;
-      landlordCitizenId: string | null;
-      landlordPhone: string | null;
-      landlordLinkDismissedIds: string[];
-      units: Array<{ unitId: string | null }>;
-    },
-  >(
-    cards: readonly T[],
-    landlord: LandlordSpec | null,
-    owner: { id: string; phone: string | null; whatsapp: string | null } | null,
-  ): Promise<T | undefined> {
-    if (owner) {
-      const linked = cards.find((card) => card.landlordCitizenId === owner.id);
-      if (linked) return linked;
-
-      const numbers = [owner.phone, owner.whatsapp].filter(Boolean);
-      const typed = cards.filter(
-        (card) =>
-          !card.landlordCitizenId &&
-          card.landlordPhone !== null &&
-          numbers.includes(card.landlordPhone) &&
-          !card.landlordLinkDismissedIds.includes(owner.id),
-      );
-      if (typed.length === 0) return undefined;
-
-      const unitIds = [
-        ...new Set(
-          typed.flatMap((card) =>
-            card.units.map((row) => row.unitId).filter((id): id is string => Boolean(id)),
-          ),
-        ),
-      ];
-      const otherOwners = unitIds.length
-        ? await this.db.unitOccupancy.findMany({
-            where: {
-              unitId: { in: unitIds },
-              toDate: null,
-              role: 'OWNER' as never,
-              citizenId: { not: owner.id },
-            },
-            select: { unitId: true },
-          })
-        : [];
-      const ownedElsewhere = new Set(otherOwners.map((row) => row.unitId));
-      return typed.find((card) =>
-        card.units.every((row) => !row.unitId || !ownedElsewhere.has(row.unitId)),
-      );
-    }
-
-    const phone = landlord?.phone ?? null;
-    if (phone) {
-      return cards.find((card) => !card.landlordCitizenId && card.landlordPhone === phone);
-    }
-    return undefined;
-  }
-
-  /**
-   * The canonical unit’s own description, in the shape a property card stores.
-   *
-   * The one conversion worth naming is the floor. `Unit.floor` is a signed
-   * integer — the durable half of the unit code, basements negative — while
-   * `BuildingUnit.floor` is the free text a citizen wrote on a form, which is why
-   * `parseFloorLabel` exists to read «الطابق ٤» back out of it. The plain decimal
-   * string is the one label that survives that round trip exactly, so it is what
-   * a card minted from the register carries.
-   */
-  private async unitDescription(unitId: string) {
-    const unit = await this.db.unit.findUnique({
-      where: { id: unitId },
-      select: { unitType: true, floor: true, side: true, unitArea: true },
-    });
-    return {
-      unitType: unit?.unitType ?? null,
-      floor: unit == null ? null : String(unit.floor),
-      side: unit?.side ?? null,
-      unitArea: unit?.unitArea ?? null,
-    };
-  }
-
-  /**
-   * Ends a spell without deleting it — the history is the point (D2) — and
-   * releases the citizen's own claim on the flat at the same time.
-   *
-   * ## Why the second half exists
-   *
-   * Who is in a flat is recorded in two places: `UnitOccupancy`, which the
-   * matrix shows, and the citizen's `PropertyEntry`/`BuildingUnit` link, which
-   * billing reads and which their file displays. `CensusSyncService` writes
-   * both together because a registration establishes both at once. This method
-   * used to write only the first, and that asymmetry was the bug:
-   *
-   *   • an officer ended a spell from the matrix, saw the occupant disappear,
-   *     and the citizen's file went on claiming the property — so the register
-   *     still answered «من يملك هذه الوحدة؟» with someone the census had
-   *     already moved out;
-   *   • `heldThroughOccupancy` bills from the occupancy, the file shows the
-   *     property, and the two now disagreed about the same flat;
-   *   • worst, it came back. `CensusSyncService` re-reads the card on the next
-   *     save and re-creates the occupancy from the link nobody cleared, so
-   *     correcting a phone number six weeks later silently re-housed a
-   *     household the municipality had evicted on paper.
-   *
-   * Ending a spell is the officer stating the household is not there. That is
-   * one fact, so it is now written to both records or to neither.
-   */
-  async endOccupancy(
-    occupancyId: string,
-    input: { toDate?: Date; reason: string },
-    actor: { id: string; role: string },
-  ): Promise<OccupancyRow> {
-    const existing = await this.db.unitOccupancy.findUnique({
-      where: { id: occupancyId },
-      include: { unit: { select: { buildingId: true, unitCode: true } } },
-    });
-    if (!existing) throw new NotFoundError('سجل الإشغال غير موجود');
-
-    /*
-      Ending an ended spell is refused rather than re-dated.
-
-      A double tap, or two officers on one drawer, used to move `toDate` again
-      and release the file claim a second time — harmless to the claim, but it
-      rewrote *when* somebody left. The first answer stands.
-    */
-    if (existing.toDate) {
-      throw new ConflictError('هذا الإشغال منتهٍ مسبقاً');
-    }
-
-    /*
-      The reason has to fit the capacity.
-
-      An owner does not «move out» — a deed is not a residence (D2), and an
-      owner who left the flat but still holds it has not ended anything the
-      matrix records; their unit is «شاغرة» or «مسكن موسمي». A tenant does not
-      sell. Accepting either would store a history that reads as a fact and is
-      not one. «سُجِّل بالخطأ» fits everyone.
-    */
-    const fits =
-      input.reason === 'RECORDED_IN_ERROR' ||
-      (existing.role === 'OWNER'
-        ? input.reason === 'OWNERSHIP_TRANSFERRED'
-        : input.reason === 'MOVED_OUT');
-    if (!fits) {
-      throw new ValidationError(
-        existing.role === 'OWNER'
-          ? 'إنهاء ملكية يكون ببيع أو نقل ملكية، أو لأنها سُجِّلت بالخطأ'
-          : 'إنهاء إشغال مستأجر أو شاغل يكون بخروجه من الوحدة، أو لأنه سُجِّل بالخطأ',
-        { reason: input.reason },
-      );
-    }
-
-    const toDate = input.toDate ?? new Date();
-    if (toDate < existing.fromDate) {
-      throw new ValidationError('تاريخ الانتهاء قبل تاريخ بدء الإشغال', { toDate });
-    }
-
-    const updated = await this.db.unitOccupancy.update({
-      where: { id: occupancyId },
-      data: { toDate, endReason: input.reason as never },
-      include: { citizen: { select: { firstName: true, lastName: true, phone: true, isActive: true, residence: true } } },
-    });
-
-    const released = await this.releaseCensusClaim({
-      unitId: existing.unitId,
-      buildingId: existing.unit.buildingId,
-      citizenId: existing.citizenId,
-    });
-
-    this.record({
-      action: 'OCCUPANCY_ENDED',
-      buildingId: existing.unit.buildingId,
-      after: {
-        unitCode: existing.unit.unitCode,
-        toDate: updated.toDate,
-        role: existing.role,
-        reason: input.reason,
-        citizenId: existing.citizenId,
-        /*
-          Named in the audit row because this is the part that edits somebody's
-          file rather than the census, and a resident disputing a bill is
-          entitled to see when their card stopped claiming the flat and who
-          did it.
-        */
-        unitLinksCleared: released.unitLinksCleared,
-        buildingLinksCleared: released.buildingLinksCleared,
-      },
-      actor,
-    });
-
-    // A tenant ended here leaves «مؤجرة» on a flat nobody is in — see `settle`.
-    await this.settle(existing.unitId, actor, 'OCCUPANCY_ENDED');
-
-    return toOccupancyRow(updated);
-  }
-
-  /**
-   * Drops this citizen's census link to one unit, so their file stops claiming
-   * a flat they are no longer recorded in.
-   *
-   * Two shapes of claim, because there are two ways a card reaches a unit and
-   * clearing only the explicit one leaves the inferred one to resurrect it.
-   *
-   *   1. **An itemised unit.** A مبنى card ticks flats, and each tick is a
-   *      `BuildingUnit` row carrying `unitId`. Only the link is dropped — the
-   *      row itself is the citizen's own statement about a flat they filed
-   *      (floor, area, أسهم), and deleting it would throw away what they said
-   *      rather than what the census concluded.
-   *
-   *   2. **A منزل standing on a one-unit structure.** Such a card has no units
-   *      to tick, so `CensusSyncService` infers the unit from the building —
-   *      which means the claim lives in `PropertyEntry.buildingId` and
-   *      clearing unit links alone would leave the next sync free to re-create
-   *      exactly the occupancy just ended.
-   *
-   * Narrowed to buildings with exactly one unit, mirroring the inference it is
-   * undoing. A منزل linked to a six-flat block claims nothing by inference, so
-   * severing its `buildingId` would discard a link an officer made deliberately
-   * and answer "this person left flat 3" by forgetting which building it was.
-   *
-   * A مبنى card keeps its `buildingId` for the same reason even when its last
-   * tick is gone: the card is still about that structure, and it claims no unit
-   * now that nothing points at one.
-   */
-  private async releaseCensusClaim(input: {
-    unitId: string;
-    buildingId: string;
-    citizenId: string;
-  }): Promise<{ unitLinksCleared: number; buildingLinksCleared: number }> {
-    const unitLinks = await this.db.buildingUnit.updateMany({
-      where: {
-        unitId: input.unitId,
-        // An ended row keeps naming its flat on purpose — it is the record of
-        // which flat the tenancy was. Only a current claim is released.
-        endedAt: null,
-        propertyEntry: { endedAt: null, registration: { citizenId: input.citizenId } },
-      },
-      data: { unitId: null },
-    });
-
-    const unitsInBuilding = await this.db.unit.count({
-      where: { buildingId: input.buildingId },
-    });
-
-    if (unitsInBuilding !== 1) {
-      return { unitLinksCleared: unitLinks.count, buildingLinksCleared: 0 };
-    }
-
-    const buildingLinks = await this.db.propertyEntry.updateMany({
-      where: {
-        buildingId: input.buildingId,
-        propertyType: 'HOUSE' as never,
-        endedAt: null,
-        registration: { citizenId: input.citizenId },
-        // Nothing itemised; the `buildingId` is the whole of the claim. A card
-        // that still ticks a flat elsewhere in this structure is not what the
-        // single-unit inference acts on, and is left alone.
-        units: { none: { unitId: { not: null } } },
-      },
-      data: { buildingId: null },
-    });
-
-    return { unitLinksCleared: unitLinks.count, buildingLinksCleared: buildingLinks.count };
-  }
-
-  // ──────────────────────────────  Visits  ──────────────────────────────
-
-  /**
-   * Logs one attempt, and moves the unit to what the attempt found.
-   *
-   * Two facts recorded by one action, deliberately. An officer who has just
-   * stood at a door knows both — that they went, and what happened — and asking
-   * them to say it twice is how the two drift apart: a unit reading «مكتملة»
-   * with no visit behind it, or three visits under a status nobody updated.
-   *
-   * The status is *set*, not merged, and that is the difference from
-   * `recordOccupancy`'s narrow lift. This is not a side effect of some other
-   * action — it is an officer stating a finding directly, and a finding
-   * replaces the previous one. `NOT_SURVEYED` is refused by the schema, so the
-   * one thing this cannot do is walk a unit backwards to "nobody has been".
-   */
-  async logVisit(
-    input: LogVisitInput,
-    actor: { id: string; role: string },
-  ): Promise<{ visit: VisitRow; visitCount: number; vacancyStands: boolean }> {
-    const unit = await this.db.unit.findUnique({
-      where: { id: input.unitId },
-      select: { id: true, buildingId: true, unitCode: true, surveyStatus: true },
-    });
-    if (!unit) throw new NotFoundError('الوحدة غير موجودة');
-
-    /*
-      The same officer, the same door, the same day, the same finding: asked,
-      not refused.
-
-      Each part rules out an ordinary sequence. Logged by this officer in the
-      last twelve hours, so a colleague's knock is not it. Dated within a day
-      of this one, so three back-dated paper visits a week apart are not it.
-      The same outcome, so «لا يوجد رد» in the morning and «مكتملة» in the
-      evening — a real second finding — is not it. What is left is the double
-      submit of one knock: 2026-09-15, one closed shop, «مغلق» twice, a case
-      each time.
-    */
-    if (!input.acknowledgedRepeat) {
-      const claimedAt = (input.visitedAt ?? new Date()).getTime();
-      const recent = (
-        await this.db.unitVisit.findMany({
-          where: {
-            unitId: input.unitId,
-            officerId: actor.id,
-            outcome: input.outcome as never,
-            createdAt: { gte: new Date(Date.now() - REPEAT_VISIT_WINDOW_MS) },
-          },
-          orderBy: { createdAt: 'desc' },
-          select: { createdAt: true, visitedAt: true, outcome: true },
-        })
-      ).find((visit) => Math.abs(visit.visitedAt.getTime() - claimedAt) < SAME_VISIT_DAY_MS);
-      if (recent) {
-        const minutesAgo = Math.max(0, Math.round((Date.now() - recent.createdAt.getTime()) / 60_000));
-        throw new ConflictError(
-          `سجَّلتَ زيارة بالنتيجة نفسها لهذه الوحدة قبل ${
-            minutesAgo === 1
-              ? 'دقيقة واحدة'
-              : minutesAgo === 2
-                ? 'دقيقتين'
-                : minutesAgo >= 3 && minutesAgo <= 10
-                  ? `${minutesAgo} دقائق`
-                  : `${minutesAgo} دقيقة`
-          }. إن كانت هذه محاولة جديدة فأكِّد ذلك قبل التسجيل.`,
-          {
-            repeatVisit: {
-              unitId: input.unitId,
-              loggedAt: recent.createdAt.toISOString(),
-              outcome: recent.outcome,
-              minutesAgo,
-            },
-          },
-        );
-      }
-    }
-
-    /*
-      A visit to a flat whose vacancy is standing is logged, and leaves the
-      finding alone.
-
-      The status is otherwise *set* by the outcome, which is right for a finding
-      an officer states directly — but a confirmed vacancy is a finding too, and
-      one with a record behind it and an exemption resting on it. Letting an
-      ordinary «زيارة بلا رد» walk the unit out of `VACANT_CONFIRMED` would
-      leave the confirmation standing with the unit no longer reading as empty:
-      the register saying two things, which is what the confirmation table was
-      added to stop. A locked door on an empty flat is also not news.
-
-      The visit itself is always recorded — it happened, and D10's count is what
-      dispatch reads — and the caller is told the vacancy still stands so the
-      officer can lift it if what they found says otherwise.
-    */
-    const standing = await activeVacancy(this.db, input.unitId);
-
-    const [visit, visitCount] = await this.db.$transaction(async (tx) => {
-      const created = await tx.unitVisit.create({
-        data: {
-          unitId: input.unitId,
-          officerId: actor.id,
-          outcome: input.outcome as never,
-          ...(input.visitedAt ? { visitedAt: input.visitedAt } : {}),
-          notes: input.notes?.trim() || null,
-        },
-        include: { officer: { select: { firstName: true, lastName: true } } },
-      });
-
-      if (!standing) {
-        await tx.unit.update({
-          where: { id: input.unitId },
-          data: { surveyStatus: input.outcome as never },
-        });
-      }
-
-      return [created, await tx.unitVisit.count({ where: { unitId: input.unitId } })] as const;
-    });
-
-    this.record({
-      action: 'UNIT_VISIT_LOGGED',
-      buildingId: unit.buildingId,
-      before: { surveyStatus: unit.surveyStatus },
-      after: {
-        unitCode: unit.unitCode,
-        outcome: input.outcome,
-        attempts: visitCount,
-        // Named in the audit row because the outcome and the unit's status
-        // disagree in this case, and the reason has to be readable later.
-        ...(standing ? { vacancyStands: true } : {}),
-        ...(input.acknowledgedRepeat ? { acknowledgedRepeat: true } : {}),
-      },
-      actor,
-    });
-
-    return { visit: toVisitRow(visit), visitCount, vacancyStands: standing !== null };
-  }
-
-  /** Every attempt on one unit, newest first. The panel behind «٣ محاولات». */
-  async visits(unitId: string): Promise<VisitRow[]> {
-    const rows = await withConnectionRetry(() =>
-      this.db.unitVisit.findMany({
-        where: { unitId },
-        orderBy: [{ visitedAt: 'desc' }, { createdAt: 'desc' }],
-        include: { officer: { select: { firstName: true, lastName: true } } },
-      }),
-    );
-    return rows.map(toVisitRow);
   }
 
   // ─────────────────────────────  Codes  ─────────────────────────────
@@ -4994,7 +2052,7 @@ export class BuildingsService {
    */
   async recomputeCodesForParcels(
     parcelNumbers: readonly string[],
-    actor?: { id: string; role: string },
+    actor?: StaffActor,
   ): Promise<number> {
     const wanted = [...new Set(parcelNumbers.map((n) => n.trim()).filter(Boolean))];
     if (wanted.length === 0) return 0;
@@ -5023,7 +2081,8 @@ export class BuildingsService {
 
     if (changed.length === 0) return 0;
 
-    await this.db.$transaction(async (tx) => {
+    await runInTenantTransaction(this.tenantContext, async () => {
+      const tx = this.db as Prisma.TransactionClient;
       for (const building of changed) {
         await tx.building.update({
           where: { id: building.id },
@@ -5356,28 +2415,6 @@ export function rollupOf(unitStatuses: readonly string[]): string {
   }, unitStatuses[0]!);
 }
 
-/**
- * Metres between two pins, on a sphere.
- *
- * Haversine and not an ellipsoidal formula, deliberately. The only consumer is
- * the duplicate-building prompt, where the question is "are these two entrances
- * eight metres apart or eighty" — and at the hundred-metre scale of one parcel
- * the two formulas differ by centimetres. What matters is that the number is
- * never confidently wrong, and Haversine at this range is not.
- */
-/**
- * How recently this officer's own visit to a unit makes another one worth a
- * question. Twelve hours covers one working day's morning-and-evening retry,
- * which is still allowed — it is only asked.
- */
-const REPEAT_VISIT_WINDOW_MS = 12 * 60 * 60 * 1000;
-
-/**
- * How close two visits' own dates must be to read as one knock. A day, because
- * the form sends a date without a time, so a visit dated "today" is midnight.
- */
-const SAME_VISIT_DAY_MS = 24 * 60 * 60 * 1000;
-
 /** The building columns `update` can write — what its audit row compares. */
 const AUDITED_BUILDING_FIELDS = [
   'name',
@@ -5414,28 +2451,6 @@ export function changedBuildingFields(
     changed.after[field] = after[field] ?? null;
   }
   return changed;
-}
-
-/**
- * «هذا المنزل مسجَّل على ملف…» — the question the matrix asks before a house
- * on somebody's file gets a second unit (D28). The holders are named so the
- * officer knows whose file the answer changes.
- */
-function houseGrowthUnanswered(house: HouseOnFile): ConflictError {
-  return new ConflictError({
-    code: 'HOUSE_GROWTH_UNANSWERED',
-    message: 'Say whether the new floor is another level of this house or a separate unit.',
-    params: { unitCode: house.unit.unitCode },
-    details: {
-      unitId: house.unit.id,
-      unitCode: house.unit.unitCode,
-      unitType: house.unit.unitType,
-      levels: house.unit.levels,
-      // Where «طابق إضافي» would put the new level.
-      nextLevelFloor: house.unit.floor + house.unit.levels,
-      holders: house.cards.map((card) => ({ name: card.citizenName, capacity: card.occupancyType })),
-    },
-  });
 }
 
 /** The unit fields `UNIT_UPDATED` records when they change. */
@@ -5496,13 +2511,6 @@ export function unitsOutsideFloors<T extends { floor: number; levels?: number | 
   return units.filter((unit) => unitTopFloor(unit) > floorsCount - 1 || unit.floor < -basementsCount);
 }
 
-/** «0401، 0402، 0403 و5 غيرها» — enough codes to find them, never a wall of them. */
-function listCodes(units: ReadonlyArray<{ unitCode: string }>, shown = 6): string {
-  const codes = units.map((unit) => unit.unitCode);
-  const head = codes.slice(0, shown).join('، ');
-  return codes.length > shown ? `${head} و${codes.length - shown} غيرها` : head;
-}
-
 /**
  * Why a unit edit would put a non-resident somewhere the record cannot hold
  * them, or null when it would not — the unit-edit face of
@@ -5520,22 +2528,18 @@ export function nonResidentUnitConflict(input: {
    * institution: that kind (the first owner's), for the refusal's wording.
    */
   seasonalOwner?: string | null;
-}): string | null {
+}): BlockRefusal | null {
   const occupants = [...new Set(input.nonResidentOccupants.filter(Boolean))];
 
   if (occupants.length > 0) {
-    return (
-      `لا يمكن جعل الوحدة ${input.unitCode} مسكناً: ${occupants.join('، ')} ` +
-      `${occupants.length === 1 ? 'مسجَّل عليها مستأجراً أو شاغلاً وملفه ليس' : 'مسجَّلون عليها مستأجرين أو شاغلين وملفاتهم ليست'} ملف أسرة مقيمة ` +
-      '(غير مقيم في البلدة، أو تركة، أو جهة)، وهذا لا يستأجر مسكناً. إن كان يسكنها فعلاً فصحّح نوع ملفه إلى «أسرة مقيمة»، وإن كان قد تركها فأنهِ إيجاره أولاً'
-    );
+    return {
+      code: 'NON_RESIDENT_TENANT_ON_DWELLING',
+      params: { unitCode: input.unitCode, names: occupants.join('، '), count: occupants.length },
+    };
   }
 
   if (input.ownerOccupiedByNonResident) {
-    return (
-      `لا يمكن تسجيل الوحدة ${input.unitCode} «مشغولة من المالك»: مالكها ليس أسرة مقيمة في البلدة (غير مقيم، أو تركة، أو جهة). ` +
-      'اختر «مسكن موسمي» (لغير المقيم) أو «مشغولة بتسامح» أو «شاغرة»، أو صحّح نوع ملف المالك إن كان يسكنها'
-    );
+    return { code: 'OWNER_OCCUPIED_BY_NON_RESIDENT', params: { unitCode: input.unitCode } };
   }
 
   if (input.seasonalOwner) return ownerLivesThereRefusal(input.seasonalOwner, input.unitCode);
@@ -5678,16 +2682,22 @@ export function assertNonResidentOccupancy(input: {
   if (!isDwellingUnitType(input.unitType)) return;
 
   if (input.role !== 'OWNER') {
-    throw new ValidationError(
-      `الوحدة ${input.unitCode} مسكن، وغير المقيم لا يُسجَّل مستأجراً أو شاغلاً لمسكن. من يستأجر مسكناً ويسكنه يُسجَّل بملف أسرة، وإن كانت الوحدة تُستعمل لغير السكن فصحّح نوعها`,
-      { role: input.role, unitType: input.unitType },
-    );
+    throw new ValidationError({
+      code: 'NON_RESIDENT_DWELLING_OCCUPANT',
+      message: `A non-resident cannot rent or occupy dwelling ${input.unitCode}`,
+      params: { unitCode: input.unitCode },
+      details: { role: input.role, unitType: input.unitType },
+    });
   }
 
   // An estate or an institution comes back for no season either (see `nonResidentCardIssues`).
   if (ownerSaidToLiveThere(input.residence, input.unitStatus)) {
-    throw new ValidationError(ownerLivesThereRefusal(input.residence, input.unitCode), {
-      unitStatus: input.unitStatus,
+    const refusal = ownerLivesThereRefusal(input.residence, input.unitCode);
+    throw new ValidationError({
+      code: refusal.code,
+      message: `An owner record (${input.residence}) does not live in ${input.unitCode}`,
+      params: refusal.params,
+      details: { unitStatus: input.unitStatus },
     });
   }
 }
@@ -5704,12 +2714,9 @@ function ownerSaidToLiveThere(residence: string | null | undefined, unitStatus: 
 }
 
 /** The refusal of `ownerSaidToLiveThere`, in the words of the record kind. */
-function ownerLivesThereRefusal(residence: string | null | undefined, unitCode: string): string {
-  return residence === 'ESTATE'
-    ? `المرحوم لا يسكن الوحدة ${unitCode} — إن كانت عائلته تسكنها فاختر «مشغولة بتسامح» وسجّل أحدهم بملف أسرة، وإلا فـ«مؤجرة» أو «شاغرة»`
-    : residence === 'INSTITUTION'
-      ? `الجهة لا تسكن المسكن ${unitCode} — اختر حالة من يشغله («مؤجرة»، «مشغولة بتسامح») أو «شاغرة»`
-      : `غير المقيم لا يسكن الوحدة ${unitCode} — اختر «مسكن موسمي» إن كان يحضر في مواسم، أو «شاغرة»`;
+function ownerLivesThereRefusal(residence: string | null | undefined, unitCode: string): BlockRefusal {
+  // `residence` picks the wording: the deceased, a body, or a non-resident (anything else).
+  return { code: 'OWNER_DOES_NOT_LIVE_THERE', params: { unitCode, residence: residence ?? 'NON_RESIDENT_OWNER' } };
 }
 
 /**
@@ -5734,28 +2741,15 @@ function ownerLivesThereRefusal(residence: string | null | undefined, unitCode: 
 export function assertOccupiableUnit(input: { unitType: string; unitCode: string }): void {
   if (!isStructuralUnitType(input.unitType)) return;
 
-  throw new ValidationError(
-    `الوحدة ${input.unitCode} ${structuralLabel(input.unitType)} — لا يُسجَّل عليها شاغل. اختر وحدة في أحد الطوابق الأخرى، أو صحّح نوع الوحدة إن كانت مقسَّمة ومستعملة`,
-    { unitType: input.unitType, unitCode: input.unitCode },
-  );
+  throw new ValidationError({
+    code: 'STRUCTURAL_UNIT_NO_OCCUPANT',
+    message: `Unit ${input.unitCode} is structural (${input.unitType})`,
+    params: { unitCode: input.unitCode, unitType: input.unitType },
+    details: { unitType: input.unitType, unitCode: input.unitCode },
+  });
 }
 
-/**
- * «طابق أعمدة» or «طابق فارغ (بلا وحدات)», as the case may be.
- *
- * Read from the shared labels rather than written into each message, because
- * there are two structural types now and telling an officer their block is a
- * طابق أعمدة when they marked it فارغ is the kind of wrongness that makes
- * people distrust the rest of the sentence. The Arabic label is the only one
- * used: these messages go to `ValidationError`, which this API returns in
- * Arabic throughout.
- */
-function structuralLabel(unitType: string): string {
-  const labels = getLabels('ar').unitType as Record<string, string | undefined>;
-  return labels[unitType] ?? 'وحدة إنشائية';
-}
-
-function toUnitRow(row: {
+export function toUnitRow(row: {
   id: string;
   buildingId: string;
   floor: number;
@@ -5819,7 +2813,7 @@ function toUnitRow(row: {
   };
 }
 
-function toVisitRow(row: {
+export function toVisitRow(row: {
   id: string;
   unitId: string;
   officerId: string | null;
@@ -5841,7 +2835,7 @@ function toVisitRow(row: {
   };
 }
 
-function toOccupancyRow(
+export function toOccupancyRow(
   row: {
     id: string;
     unitId: string;
@@ -5891,6 +2885,6 @@ function toOccupancyRow(
 }
 
 /** A citizen's name as shown — «ورثة المرحوم …» for an estate (0076). */
-function personName(person: { firstName: string; middleName?: string | null; lastName: string; residence?: string | null }): string {
+export function personName(person: { firstName: string; middleName?: string | null; lastName: string; residence?: string | null }): string {
   return citizenDisplayName(person);
 }

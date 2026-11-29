@@ -211,6 +211,13 @@ Sizes today (the docs' numbers are stale): `fees.service.ts` 6,167 (doc 3,979), 
 `components/` (doc 44). Tracked: CQ Backend god-files row, CQ Frontend api-client and 44-files rows (CODE-6).
 Each extraction below is a move with no behaviour change, its own spec where the moved code holds decisions (rule 8).
 
+After GOD-01 to GOD-05 (2026-11-27, with ARCH-03): `fees.service.ts` 3,677, `buildings.service.ts` 4,755; the four fee
+services and `occupancy-writes.service.ts` 1,128. After GOD-06 to GOD-10 (2026-11-27): `buildings.service.ts` 2,877
+(`units.service.ts` 1,466, `unit-visits.service.ts` 550), `landlord-link.service.ts` 2,874 (`landlord-unlink.service.ts`
+549, `landlord-link-queue.service.ts` 294), `citizens.service.ts` 3,298 (`citizen-duplicates.service.ts` 297). After GOD-11 to
+GOD-13 (2026-11-28): `citizens.service.ts` 3,123 (`citizen-import.service.ts` 199), `reporting.service.ts` 1,141
+(`citizen-profile.service.ts` 1,182), `citizen.controller.ts` 630 (`citizen-landlord-links.controller.ts` 206).
+
 ## [GOD-01] Extract the Whish checkout and callback out of FeesService
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** L · **Category:** God-files
 - **Files:** `fees/fees.service.ts` `startWhishCheckout` (4763), `parseWhishCallback` (4934), `settleFromWhishCallback` (4951), `markWhishCheckoutMismatched` → new `fees/whish-checkout.service.ts`; `FeesController`, `fees.module`.
@@ -290,6 +297,9 @@ Each extraction below is a move with no behaviour change, its own spec where the
 - **Files:** `citizens.service.ts` `importMany` (1815–1941) → `citizens/citizen-import.service.ts`.
 - **Depends on:** none
 - **Acceptance criteria / Verification:** moved intact; import specs; `wc -l`.
+- **Done 2026-11-28:** `CitizenImportService` (`citizens/citizen-import.service.ts`, 199 lines) holds `importMany` with
+  `columnHeaderFor` and `importFailure`, moved by script and unchanged but for `this.citizens.create` and two comments
+  re-indented; `CitizenController.import` and `citizen-filing.integration.spec.ts` call it. `citizens.service.ts` 3,298 → 3,123.
 
 ## [GOD-12] Extract the citizen profile read out of ReportingService
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** God-files
@@ -298,6 +308,13 @@ Each extraction below is a move with no behaviour change, its own spec where the
 - **Acceptance criteria:** moved intact; profile specs and `mySummary` tests pass.
 - **Depends on:** none
 - **Verification:** backend tests.
+- **Done 2026-11-28:** `CitizenProfileService` (`reporting/citizen-profile.service.ts`) holds `getCitizenProfile`,
+  `computeCitizenProfile`, `profileHeldUnits`, the `CitizenProfile*` types, `billedBareCards`, `exemptionToday`, `personName`
+  and `profileOwnerBilling`. Its cache key stays `dashboard:<slug>:citizen:<id>` through `dashboardCacheKey`, which
+  `ReportingService` now builds its own keys and its invalidation prefix with, so the events that cleared the profile still do.
+  `CitizenController` takes it in place of `ReportingService`, which it used for nothing else; seven integration specs and
+  `citizen-portal.spec.ts` read the profile through it. `reporting.service.ts` 2,278 → 1,141. The `profileOwnerBilling` row
+  (code-quality.md) is not fixed here, as the task said: it moved with the function.
 
 ## [GOD-13] Move the owner-link routes out of CitizenController
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** God-files
@@ -306,6 +323,14 @@ Each extraction below is a move with no behaviour change, its own spec where the
 - **Acceptance criteria:** 1. Same paths, same `@Roles`. 2. `route-inventory.spec.ts` and `cross-tenant-routes.spec.ts` pass.
 - **Depends on:** SEC-03 (convert the raw bodies first)
 - **Verification:** backend tests; apps/backend/CLAUDE.md and security.md updated (presentation row of the docs table).
+- **Done 2026-11-28 (with SEC-03, pulled in for it):** `CitizenLandlordLinksController` holds the nine owner-link routes.
+  The citizens route table (method, path, roles, self-service, handler) was dumped before and after the move: identical,
+  32 routes. Registered before `CitizenController` in `PresentationModule`, since Nest matches controller by controller;
+  `citizen-routes-order.spec.ts` checks every pair of controllers sharing a path for a `:param` route that would answer a
+  later literal one (it fails, naming `CitizenController.getById answers CitizenLandlordLinksController.landlordLinks`, when
+  the two are swapped). The route inventory's "no route deletes a citizen" filters by path now, not by class. The three prose
+  throws of the two controllers coded (`CITIZEN_NOT_FOUND` twice, the new `LANDLORD_LINK_NOT_OPEN`; the claim page reads the
+  404 by status, unchanged), the ratchet 181 → 178. `citizen.controller.ts` 810 → 630.
 
 ## [GOD-14] Move apiFetch, the session and token renewal out of api-client.ts
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** God-files
@@ -403,6 +428,11 @@ income, transfers, treasury movements and `ExpensesService`. Arrears controller:
 - **Acceptance criteria:** 1. `limit`/`offset` via the helpers, a max, `{ items, total }`. 2. `standingCase` keeps its unpaged internal read.
 - **Depends on:** none (ship with PAG-03 — the contract changes)
 - **Verification:** cases specs; a spec for the cap.
+- **Done 2026-11-25:** `limit` (`CASES_PAGE_DEFAULT` 50, `CASES_PAGE_MAX` 500, both in shared `case.schema.ts`) and
+  `offset`, answered `{ items, total }` (was `{ cases }`); `CaseRepository.findPage` (`id` breaks a `createdAt` tie),
+  `findAll` kept unpaged for the service's own reads. Until PAG-03, `getCases` asks for `CASES_PAGE_MAX` and the page
+  says «تُعرض أحدث N حالة من أصل M» when that was not all. The eight prose throws of `cases.service.ts` were converted
+  on the way (`CASE_*` codes).
 
 ## [PAG-03] Use server paging on the cases page
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** S · **Category:** Pagination
@@ -410,6 +440,9 @@ income, transfers, treasury movements and `ExpensesService`. Arrears controller:
 - **Acceptance criteria:** `DataTable` with `manualPagination`, `useUrlPagination`; PRIM-3.
 - **Depends on:** PAG-02
 - **Verification:** frontend tests; harness.
+- **Found during PAG-02:** the queue tabs and the zone filter work on the loaded rows, so past `CASES_PAGE_MAX` cases
+  their counts are of the newest 500. Server paging needs the tab (`caseType`) and status as query filters, which the
+  route already takes; the zone filter (parcel → sector, client-side today) has no server filter.
 
 ## [PAG-04] Page GET fees/notices on the server
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Pagination
@@ -418,12 +451,18 @@ income, transfers, treasury movements and `ExpensesService`. Arrears controller:
 - **Acceptance criteria:** helpers, a max, `{ items, total }`.
 - **Depends on:** none (ship with PAG-05)
 - **Verification:** fees specs.
+- **Done 2026-11-25:** `limit` (`FEE_NOTICES_PAGE_DEFAULT` 50, `FEE_NOTICES_PAGE_MAX` 200, in shared `fee.schema.ts`) and
+  `offset`, answered `{ items, total }`; `id` breaks a `createdAt` tie. Until PAG-05, `getFeeNotices` asks for
+  `FEE_NOTICES_PAGE_MAX` and the page says when that was not all.
 
 ## [PAG-05] Use server paging on «إشعارات الرسوم»
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** S · **Category:** Pagination
 - **Files:** `app/…/(protected)/fees/notices/page.tsx`, `lib/api-client.ts` `getFeeNotices`.
 - **Depends on:** PAG-04
 - **Acceptance criteria / Verification:** as PAG-03.
+- **Found during PAG-04:** `components/admin/settings/backup-section.tsx` also reads `getFeeNotices` for its export, and
+  since PAG-04 gets `FEE_NOTICES_PAGE_MAX` (200) notices at most where its other tables ask for `EXPORT_LIMIT` (1,000):
+  page through, or keep it with the backup decision (U-11, DEAD-10).
 
 ## [PAG-06] Say when an old-debts list was cut, instead of truncating silently
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** S · **Category:** Pagination
@@ -432,6 +471,13 @@ income, transfers, treasury movements and `ExpensesService`. Arrears controller:
 - **Acceptance criteria:** 1. Each response carries `total` (or `more`), or the routes page with `queryLimit`/`queryOffset`. 2. The frontend says «عرض N من M» (Abed, same PR or a follow-up).
 - **Depends on:** none
 - **Verification:** arrears integration specs; a spec seeding > cap.
+- **Done 2026-11-28 (both halves):** the two routes take `limit` / `offset` and answer `{ items, total }`
+  (`ArrearsBatchPage`, `ArrearsUnmatchedPage`), their defaults the old cuts (`ARREARS_BATCHES_PAGE_DEFAULT` 200, max 500;
+  `ARREARS_UNMATCHED_PAGE_DEFAULT` and max 1,000), so nothing a screen saw before is lost; `id` breaks the batches'
+  `createdAt` tie. `ArrearsReport.approvedBatchCount` counts the approved batches beside the latest
+  `ARREARS_REPORT_BATCHES_MAX`. «المتأخرات», «أسطر للمطابقة» and «تقرير المتأخرات» say «معروض N من أصل M» when there are
+  more. `review` stays unbounded per batch, as the task says, held by `ARREARS_IMPORT_MAX_ROWS`. The integration suite
+  pages through with `limit: 1` / `limit: 2` and checks `total` and that no row repeats.
 
 ## [PAG-07] Put the page caps in one place
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Pagination
@@ -440,6 +486,14 @@ income, transfers, treasury movements and `ExpensesService`. Arrears controller:
 - **Acceptance criteria:** `APP_CONFIG.pagination.{default,max,…}` named per register.
 - **Depends on:** ARCH-07
 - **Verification:** grep for the literals → 0.
+- **Done 2026-11-28:** `APP_CONFIG.pagination` (`citizens`, `history`, `audit`, `ownerLinks`, `correctionBills`,
+  `recordReviews`, `qualityChecks`, `collectorCollections`, and `duplicateLookupRows`, a scan bound) for the pages only the
+  backend decides, read by the controller's `queryLimit` and by the service's clamp; `BUILDINGS_PAGE_*`, `WORKLIST_PAGE_*`
+  and `TRANSFERS_PAGE_*` beside the shared schemas that bound them, which the services' clamps now read. The string defaults
+  (`limit = '50'`, `'30'`, `'200'`, `offset = '0'`) on the audit, history and citizens routes went too. The grep
+  (`MAX_LIST_ROWS`, `MAX_DUPLICATE_LOOKUP_ROWS`, `MAX_PAGE`, `queryLimit(…, N, N)`, the clamps' literals) → 0. What moves:
+  «مراجعة السجلات» took 200 at the door and served 100, now 100 on both; `CitizensService.reviewQueue` clamped to 500 where
+  its schema allows 100, now 100.
 
 ---
 
@@ -526,10 +580,16 @@ have one unguarded handler.
 ## [SUBMIT-07] Add retry-key columns for census records that are created (migration PR)
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** Double-submit
 - **Files:** new tenant migration (next free number — check every unmerged branch first): nullable `clientRequestId` + unique partial index on `cases`, `unit_visits`, `damage_assessments`, `unit_occupancies`; `schema.prisma`. Own `chore/migration-NNNN` PR (non-negotiable 5).
-- **Problem:** **NEW**. `createCaseSchema` (`case.schema.ts:79`), `logVisitSchema` (`building.schema.ts:1281`), `createDamageAssessmentSchema` (803), `upsertOccupancySchema` (912) take no key; a lost answer retried creates a second row. Whether a duplicate visit is paid to the officer is **unverified** — check before ranking higher.
+- **Problem:** **NEW**. `createCaseSchema` (`case.schema.ts:79`), `logVisitSchema` (`building.schema.ts:1281`), `createDamageAssessmentSchema` (803), `upsertOccupancySchema` (912) take no key; a lost answer retried creates a second row. Whether a duplicate visit is paid to the officer is **unverified** — check before ranking higher. **Checked 2026-11-29 (U-20):** it is not — pay is $1 per distinct unit on the officer's credited registrations and reads no visit ([open-decisions §26](../open-decisions.md#26-dead-code-the-cleanup-sprint-was-waiting-on-decided-2026-11-29)); the priority stays P2.
 - **Acceptance criteria:** additive only; applied with `pnpm db:deploy:local`; integration suites on PG17.
 - **Depends on:** none
 - **Verification:** `pnpm db:status:local`; docs/database.md updated.
+- **Done 2026-11-29**: `0117_census_retry_keys`, PR #262 stacked on #227. `clientRequestId` on `cases`, `unit_visits` and
+  `damage_assessments`, a **plain** unique index (not partial: every `clientRequestId` since 0066 is one, NULLs are distinct,
+  and Prisma's `@unique` declares exactly it, so the drift spec reads nothing). **Not on `unit_occupancies`** (the user's
+  decision of 2026-11-29): recording an occupancy is an upsert on the open spell of (unit, citizen), so a retry already lands
+  on the first row, and a key overwritten by each correction would let a late retry undo a newer one. U-20 was answered from
+  the code the same day: a duplicate visit is counted, not paid.
 
 ## [SUBMIT-08] Accept and replay a retry key on case, visit, damage and occupancy creation
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** L · **Category:** Double-submit
@@ -537,6 +597,15 @@ have one unguarded handler.
 - **Acceptance criteria:** replay answers the first row with `replayed: true`; a key reused for another act → coded `CONFLICT`.
 - **Depends on:** SUBMIT-07 merged and released
 - **Verification:** integration specs per route.
+- **Done 2026-11-29** (backend; stacked on #262 and #263, so released after them): `clientRequestId` optional on
+  `createCaseSchema`, `logVisitSchema` and `createDamageAssessmentSchema`; `CasesService.create` (through
+  `CaseRepository.findByClientRequestId`), `UnitVisitsService.logVisit` and `DamageService.record` answer a retry with the
+  first row and `replayed: true` before anything is judged (so a retried visit is never asked the 12-hour repeat question,
+  and a retried «تعذّر الوصول» is never `CASE_ALREADY_OPEN_ON_UNIT`), refuse the key for another act
+  (`CASE_REQUEST_KEY_REUSED`, `VISIT_REQUEST_KEY_REUSED`, `DAMAGE_REQUEST_KEY_REUSED`, each naming the first row in
+  `details`), and answer two racing presses from the unique index. Nine cases in `buildings.integration.spec.ts`. Occupancy
+  takes no key (SUBMIT-07). **Optional, and the frontend does not send it yet**: the four forms are in Abed's open
+  api-client and building-editor splits, so wiring them is his follow-up ticket; the key becomes required once they send it.
 
 ---
 
@@ -569,6 +638,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `ZodValidationPipe` with shared schemas; `grep -rnE "@Body\((\)|'[a-zA-Z]+'\))" apps/backend/src/presentation/controllers | grep -v spec` → 0.
 - **Depends on:** none
 - **Verification:** the grep; specs for a malformed body → 400.
+- **Done 2026-11-28:** `confirmLandlordLinkSchema` and `landlordLinkCandidatesSchema` (shared `landlord-link.schema.ts`, at
+  most `LANDLORD_LINK_CANDIDATES_MAX` ids; an empty list is still refused by the service with `DISMISS_CANDIDATES_REQUIRED`),
+  and `sendResetPasswordEmailSchema` (`auth.schema.ts`). The grep → 0. `citizen-landlord-links-bodies.spec.ts` runs each
+  handler's own pipe on malformed bodies (22 cases, each a `ValidationError`, a 400), and `route-inventory.spec.ts` gained
+  «the bodies of every route»: a raw `@Body()` or `@Body('field')` anywhere fails it (checked by putting one back). The gap
+  row is removed from security.md.
 
 ## [SEC-04] Set trust proxy to the nginx hop and move the throttler to Redis
 - **Priority:** P1 · **Assignee:** Hashem · **Estimate:** M · **Category:** Security
@@ -577,6 +652,18 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** per the decision: exact hop count, Redis storage, per-account limits beside per-IP.
 - **Depends on:** decision U-6 (rate-limit topology) and reading the nginx config (Unverified)
 - **Verification:** throttle specs; a login from two IPs counted apart.
+- **Done 2026-11-28** (decision U-6, taken that day): `trust proxy` is `loopback` (`APP_CONFIG.http.trustProxy`, set in
+  `createApiApp`), not a hop count: nginx is on the box, so a forwarded address is believed only from loopback.
+  `RedisThrottlerStorage` (`infrastructure/cache`) counts in Redis through `RedisCacheService.connectedClient` with one
+  Lua script per hit, and in the library's in-memory store while `REDIS_URL` is unset, Redis is offline or a command fails
+  (one warning per outage). `THROTTLERS` (`presentation/http/throttlers.ts`) adds `staffAccount`, per municipality and
+  email, `APP_CONFIG.throttle.staffLoginAccount` (10 a quarter hour), skipped on every route without
+  `@CountPerStaffAccount()` (staff sign-in only). The three comments rewritten. Verified: `metrics.spec.ts` over HTTP
+  through the real `createApiApp` (two forwarded addresses counted apart; a spoofed first entry does not escape its
+  bucket; only loopback trusted), `throttlers.spec.ts`, `redis-throttler-storage.spec.ts`, and the script against a
+  throwaway Redis 7 (two stores share one count, block, reopen, window expiry, fallback on a dropped connection; outside the
+  repo). **Unverified:** that nginx sends `X-Forwarded-For` and that `REDIS_URL` is set on Lightsail: the gap row now says
+  so.
 
 ## [SEC-05] Redact PII from 5xx details, mail and dev SMS logs
 - **Priority:** P1 · **Assignee:** Hashem · **Estimate:** S · **Category:** Security
@@ -593,6 +680,17 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `UuidPipe({ optional: true })` on `entityId`; `optionalOneOf` on `entityType`; a property-number schema pipe on both params.
 - **Depends on:** none
 - **Verification:** audit controller spec (`entityId=abc` → 400).
+- **Done 2026-11-28, differently in two places, because the code disagreed with the ticket.** `entityId` is a text
+  column, so a non-uuid was never a 500; and real ids are not all UUIDs (a treasury day is filed under its date, the
+  old-debts settings under `singleton`, a News article under Day3ati's id), so `UuidPipe` would refuse real filters. It
+  takes a UUID, folded to lower case (an upper-cased one matched nothing), or a key of letters, digits, `-` and `_` up to
+  64; `abc` is such a key and passes. No list of audit entity types exists (each writer names its own) and the screen offers
+  the types the log holds (`facets`), so `entityType` is checked by shape (`^[A-Z][A-Za-z]{1,63}$`), on `GET audit` and
+  `GET audit/daily`; refused with `INVALID_QUERY_VALUE`. Both property-number params take
+  `propertyNumberParamSchema` (shared: the field's bounds without its digit fold, because the roster compares as stored
+  and the form opens it with older Arabic-digit numbers). `isUuid` added to `application/common/ids.ts`. Verified:
+  `audit.controller.spec.ts` (12 new cases), `route-inventory.spec.ts` (every `propertyNumber` path param behind a
+  `ZodValidationPipe`; checked by taking one off).
 
 ## [SEC-07] Give every public route an explicit throttle decision
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Security
@@ -601,6 +699,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `@Throttle` or `@SkipThrottle()` with a reason comment on each; `route-inventory.spec.ts` asserts it for every `@Public()` route.
 - **Depends on:** none
 - **Verification:** spec.
+- **Done 2026-11-28:** `health` skips (no work; the deploy polls it every two seconds and reads a 429 as a dead process),
+  `health/ready` and `getPublicConfig` and `checkPropertyNumber` state `DEFAULT_THROTTLE`
+  (`presentation/http/throttlers.ts`), `whishCallback` skips (a callback turned away is money taken and not shown; the HMAC
+  is checked before any work). `route-inventory.spec.ts` «the throttle decision of every public route» fails on a
+  `@Public()` route with neither, on the handler or its class (checked by taking `health/ready`'s off). The gap row is
+  removed.
 
 ## [SEC-08] Exclude nested .env files and backups from the Docker build context
 - **Priority:** P1 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Security
@@ -617,6 +721,18 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** actions pinned by SHA, `permissions: contents: read`, SSH secrets in a protected environment, host fingerprint from `SSH_KNOWN_HOSTS`, deploy gated on CI and the audit job; `id-token: write` gone from all three.
 - **Depends on:** decision U-12 (deploy gating) for the approval part only
 - **Verification:** a run on a branch; docs/database-environments.md and CLAUDE.md updated (workflow row).
+- **Done 2026-11-28** (decision U-12, taken that day: no approval on the deploy beyond the release PR's review):
+  `deploy-backend.yml` runs `ci.yml` (now also `workflow_call`) as its first job, so CI and the audit gate the migration
+  and the deploy; every `uses:` pinned by SHA (checkout v4.4.0, pnpm/action-setup v4.3.0, setup-node v4.4.0) in ci,
+  migrate-database and deploy-backend; `appleboy/scp-action` and `ssh-action` replaced in the deploy and the rollback by
+  OpenSSH against `SSH_KNOWN_HOSTS` (`StrictHostKeyChecking yes`, the tunnel's own pattern); the deploy and rollback jobs
+  in `db-production`; `permissions: contents: read` on every workflow that holds a secret or deploys; `id-token: write` gone
+  from all three callers. **Not run:** a branch run would deploy production. Verified instead: actionlint 1.7.7 (no errors;
+  four shellcheck infos, one pre-existing), and the deploy's and rollback's own `run:` scripts, extracted from the YAML
+  and executed in a container with `ssh deploy-box` standing in for the box (17 checks: the copy byte-identical, the
+  candidate on 4001, the cut-over, `previous` / a short SHA / `list`, a release name or a target with shell in it
+  refused). **Left for the user:** move the four `SSH_*` secrets into `db-production` and `db-staging` and delete the
+  repository copies (settings, not code; the gap row says so).
 
 ## [SEC-10] Make RolesGuard refuse routes with no role metadata
 - **Priority:** P1 · **Assignee:** Hashem · **Estimate:** M · **Category:** Security
@@ -641,6 +757,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** only `isSchedulerEnabled`, `initSentry` and scripts read `process.env`.
 - **Depends on:** ARCH-07
 - **Verification:** `grep -rn "process\.env\." apps/backend/src --include=*.ts | grep -v "spec\|scripts/\|sentry.ts\|env.schema"` → 0.
+- **Done 2026-11-28:** the grep → 0. `OtpService` reads `NODE_ENV` through its `ConfigService`; `APP_CONFIG.publicApiUrl` /
+  `publicPortalUrl` removed, `FeesController.whishCheckout` reads `PUBLIC_API_URL` / `PUBLIC_PORTAL_URL` with
+  `getOrThrow` (the portal's default in `envSchema`; the API's, from `PORT` and `APP_CONFIG.apiPrefix`, in a `transform`
+  after the object parses); `main.ts` warns about `TZ` and `NODE_APP_INSTANCE` (now declared) after the app is built,
+  through `ConfigService`. `WhishGatewayService` already read `ConfigService` (task S18): nothing to do there. The
+  `app.module.ts` comment that named `process.env.VERCEL` reworded so the grep can reach 0.
 
 ---
 
@@ -675,6 +797,11 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked.
 - **Acceptance criteria / Verification:** grep → 0; citizens suites.
 - **Depends on:** none
+- **Done 2026-11-28:** `update` on `runInTenantTransaction` (`const tx = this.db`, as ARCH-03 did), so the
+  services it calls inside (`LandlordUnlinkService.revertLink`, the audit's `recordChangeInTransaction`) write through it
+  and a caller's transaction is joined. `list` and `reviewQueue` were array-form `$transaction([...])` *reads*, whose
+  comments claimed one snapshot; at Read Committed each statement takes its own, so they moved to ARCH-06's
+  `readInTenantSnapshot` and the comment now says why. `grep -n ".$transaction(" citizens.service.ts` → 0.
 
 ## [ARCH-05] Move the repositories' and BackupService's bare transactions
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Architecture
@@ -682,14 +809,30 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** converted, or each kept with a one-line reason (the refresh-token rotation may need its own isolation).
 - **Depends on:** DEAD-10 for `BackupService`
 - **Verification:** grep; specs.
+- **Done 2026-11-28:** `PrismaDocumentRepository.saveMany` and `PrismaParcelRepository.replaceAll` on
+  `runInTenantTransaction` (sequential creates, then delete-and-insert). Kept, each with a one-line reason at the call:
+  `PrismaRegistrationRepository.submit` (its `clientSubmissionId` race recovery reads the winning row after its own
+  transaction rolled back; inside a caller's, that read would hit an aborted transaction) and
+  `PrismaStaffRefreshTokenRepository.rotate` / `retry` (the class comment's reason). `BackupService` waits on DEAD-10, its
+  comment says so. The two converted calls now run under `TENANT_TRANSACTION_DEFAULTS` (15 s / 60 s); the array form had
+  no interactive timeout, so a parcel import over 60 s would now roll back (none has come near).
 
 ## [ARCH-06] Add a snapshot-read helper for the treasury's Repeatable Read reads
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Architecture
-- **Files:** `treasury/treasury.service.ts:156`, `treasury-movements.service.ts:125`, `daily-cash-report.service.ts:63` (bare `$transaction` with `isolationLevel: RepeatableRead`).
+- **Files:** `treasury/treasury.service.ts:156`, `treasury-movements.service.ts:125`, `daily-cash-report.service.ts:63` (bare `$transaction` with `isolationLevel: RepeatableRead`). Found during ARCH-01 (2026-11-24): `FeesService.listAllPayments` reads its page, count and totals in one transaction at Read Committed (now `runInTenantTransaction`; before, an array `$transaction`), whose comment claimed one snapshot — it is a fourth reader for the helper (CQ Backend row).
 - **Problem:** **NEW**. Legitimate reads, but they are the shape the rule forbids and are not in the debt table.
 - **Acceptance criteria:** `readInTenantSnapshot(tenantContext, fn)` in `infrastructure/context`; the three use it; the rule in apps/backend/CLAUDE.md names it.
 - **Depends on:** none
 - **Verification:** grep `\.\$transaction(` in `application/` → only the helper; treasury suites.
+- **Done 2026-11-28:** `readInTenantSnapshot(context, work)` in `infrastructure/context/tenant-transaction.ts`:
+  Repeatable Read, then `SET TRANSACTION READ ONLY`, the same scope swap as `runInTenantTransaction` (one private
+  `openTenantTransaction` now does both), joining an enclosing transaction unchanged. Used by the three treasury reads,
+  and by `FeesService.listAllPayments` (its comment named this task) and `CitizensService.list` / `reviewQueue`
+  (ARCH-04). They now run under 15 s / 60 s instead of Prisma's 2 s / 5 s. Verified on PG17,
+  `tenant-transaction.integration.spec.ts`: the isolation and read-only settings, a row committed by another connection
+  between two reads unseen inside and seen by the Read Committed control, a write through `runInTenantTransaction` inside
+  refused with nothing committed, and inside a writer it joins and leaves it writable. `grep ".$transaction("` in
+  `application/` → `PaymentLedgerService` (ARCH-02, #201) and `BackupService` (DEAD-10) only.
 
 ## [ARCH-07] Move APP_CONFIG out of presentation
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** S · **Category:** Architecture
@@ -706,6 +849,10 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `grep -rn "application/" apps/backend/src/infrastructure | grep -v spec` → 0.
 - **Depends on:** none
 - **Verification:** the grep.
+- **Done 2026-11-28:** `application/common/search-terms.ts` and its spec moved to
+  `domain/value-objects/search-terms.ts` (pure, no imports; beside `tenant-schema-name.ts` for the same reason), eight
+  importers repointed. The ticket's grep also matches MIME strings (`'application/json'`); the import form,
+  `grep -rn "from '.*application/" apps/backend/src/infrastructure`, → 0, and `src/layer-imports.spec.ts` now holds it.
 
 ## [ARCH-09] Remove application imports of infrastructure outside the allowed entry points
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** M · **Category:** Architecture
@@ -713,6 +860,14 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** each moved into application/domain, or added to the allowed list in apps/backend/CLAUDE.md with a reason.
 - **Depends on:** none
 - **Verification:** the grep in the appendix lists only allowed modules.
+- **Done 2026-11-28:** `CadastreAssetsService` (it only wraps the `CADASTRE_STORAGE_SERVICE` port) moved to
+  `application/features/cadastre` and from `InfrastructureModule` to `ApplicationModule`; `kmz-parser.ts` and
+  `parcel-geometry.ts` with their specs beside it (`import-parcels.ts` and the knip baseline repointed).
+  `house-card-guard` and `earnings-registrations` stay in infrastructure and join the allowed list with their reasons
+  (apps/backend/CLAUDE.md): each is a Prisma query shape a repository and a service must share, which domain cannot hold.
+  `src/layer-imports.spec.ts` holds the whole rule (domain → elsewhere, application → presentation or a non-listed
+  infrastructure module, infrastructure → application or presentation), and checks it reads real files and that each
+  listed module exists; each case was seen to fail on a probe file importing across that line.
 
 ## [ARCH-10] Type actorRole and drop its 85 casts
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** Architecture
@@ -721,6 +876,10 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `grep -rn "role as never" apps/backend/src | grep -v spec` → 0.
 - **Depends on:** DRY-01
 - **Verification:** grep; typecheck.
+- **Done 2026-11-28:** every service parameter spelt `{ id: string; role: string }` (146 in 43 files, specs included) is `StaffActor`, so
+  `actor.role` is the `StaffRole` enum and the 60 `role as never` left after DRY-01 went (0, specs included). The two that were
+  not an actor's role became a typed parameter (`OccupancyRole` on `ensureOnFile` / `claimOnFile`) and a parse
+  (`occupancyRoleSchema.parse` on a shared bill's debtor rows, ARCH-27). Spec actors typed with `as const` or `StaffActor`.
 
 ## [ARCH-11] Remove the enum casts in BuildingsService
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** L · **Category:** Architecture
@@ -728,6 +887,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** values typed against `$Enums`; count in the file 0 (or each remaining one commented with why).
 - **Depends on:** ARCH-10, ideally after GOD-05..07
 - **Verification:** `grep -c "as never\|as unknown as" buildings.service.ts`.
+- **Done 2026-11-28:** after GOD-05 to GOD-07 the 72 lived in four files: `buildings.service.ts` 24, `units.service.ts` 13, `unit-visits.service.ts` 12,
+  `occupancy-writes.service.ts` 18; all 0, and `census-sync.service.ts` (16), `unit-vacancy.ts` (5) and `building-types.ts` (1) with them.
+  Most needed nothing; the rest were string-typed inputs, now the shared types (`BuildingListFilter`, `CreateBuildingRow`,
+  `CreateUnitRow`, `TypedStructure`, `TypedUnit`, `UnitTypeRow`, `vacancyReversal`'s unit and confirmation, the census sync's unit
+  and declared status, `endOccupancy`'s reason); `unitStatusForRole` (shared) returns `UnitStatus | null`. Backend total 416 → 268.
+  `fees.service.ts` (13 today) stays the second PR the ticket names.
 
 ## [ARCH-12] Convert BuildingsService's 59 prose throws to error codes
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** L · **Category:** Architecture
@@ -736,12 +901,14 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `LEGACY_PROSE_THROWS` lowered to the new count (≤ 140); `api-errors.test.ts` passes.
 - **Depends on:** none
 - **Verification:** `error-codes.ratchet.spec.ts`; frontend `api-errors.test.ts`.
+- **Done 2026-11-28:** with ARCH-13 and ARCH-14 in one PR (below).
 
 ## [ARCH-13] Convert the identity, staff and OTP prose throws to error codes
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** Architecture
-- **Files:** `identity.service.ts` (19), `staff.service.ts` (19), `otp.service.ts` (6).
+- **Files:** `identity.service.ts` (19), `staff.service.ts` (19), `otp.service.ts` (6). Done during SEC-02 (2026-11-24): the three in `beginTotpEnrolment`, `confirmTotpEnrolment` and `disableTotp` (now `SESSION_INVALID` and `TOTP_ENROLMENT_NOT_STARTED`), so `identity.service.ts` has 16 left and the ratchet is 196.
 - **Acceptance criteria / Verification:** as ARCH-12; ratchet lowered by 44.
 - **Depends on:** none
+- **Done 2026-11-28:** with ARCH-12 and ARCH-14 in one PR (below).
 
 ## [ARCH-14] Convert the remaining 96 prose throws to error codes
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** M · **Category:** Architecture
@@ -749,6 +916,13 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** ratchet at 0, the spec turned into a plain "no prose throws" test.
 - **Depends on:** ARCH-12, ARCH-13 (skip the backup and supabase files if DEAD-08/10 deletes them)
 - **Verification:** ratchet spec.
+- **Done 2026-11-28:** ARCH-12, ARCH-13 and ARCH-14 together: the last 178 sites in 37 files (the backup and Supabase files included: DEAD-08/10
+  have not deleted them), 134 new codes in groups at the end of `ERROR_CODES` with `errors.<CODE>` in both message files (Abed
+  reviews the copy), the existing ones reused where they fit. The helpers that built Arabic sentences return a `BlockRefusal`
+  (`nonResidentUnitConflict`, `ownerLivesThereRefusal`; `listCodes`, `structuralLabel` and the zones' `describe` deleted, their
+  lists and labels now ICU params and selects). The property card's domain invariants, English prose shown as is, took 14
+  `PROPERTY_*` codes. The ratchet is `no-prose-throws.spec.ts` (0, with a test of its own detector). 45 spec assertions on
+  the Arabic sentences now assert the code. Logged ARCH-27, ERR-10.
 
 ## [ARCH-15] Declare event names and payloads in one typed module
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** Architecture
@@ -757,13 +931,28 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `emit` and `@OnEvent` take constants; payload types shared; `grep -rnE "\.emit\(\s*'" apps/backend/src | grep -v spec` → 0.
 - **Depends on:** none
 - **Verification:** grep; backend tests.
+- **Done 2026-11-28:** `application/common/events.ts`: the 21 names in `EVENTS` (the two an aggregate records, `registration.submitted`
+  and `user.logged-in`, from `domain/entities/domain-events.ts`, typed on `AggregateRoot<K>`), one payload type each in
+  `EventPayloads` (`CitizenChange`, `BuildingChange` and `DamageRecorded` moved out of `audit.service.ts`, the listeners' inline
+  types replaced), `publish` / `publishAll` / `markedAudited` for the emitters and `@OnAppEvent`, which refuses to compile on a
+  listener whose parameter does not take its payload. 81 emits and 40 listeners converted; `events.spec.ts` fails on any `.emit(`
+  or `@OnEvent(` outside the module, a name with no listener and a name nothing emits. The typing found three emits whose id could be
+  undefined (`caseId` in `unit-status.ts`, `buildingId` in the ownership and tenancy end) — each read in the same transaction, so
+  narrowed with a guard — and the CSV export's audit row reading a `filter` no emitter has ever sent (removed: `exportCsv` takes
+  none). Logged DRY-24.
 
 ## [ARCH-16] Rewrite the backend comments that contradict the code
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Architecture
-- **Files:** tracked (CQ Backend CODE-7 row and CQ Data comments row): `InfrastructureModule` docblock, `AppModule` scheduler comment, `envSchema` SMTP message, `IdentityService.challengeTotp`, `createApiApp` docblock, `User.requiresTotp`; `tenant-schema-ref.ts`, `TenantPrismaFactory.connectionUrlFor`, `tenant-test-client.ts`, `envSchema` `DATABASE_URL`, both `binaryTargets` comments, `TenantSlug`; `ci.yml` comments.
+- **Files:** tracked (CQ Backend CODE-7 row and CQ Data comments row): `InfrastructureModule` docblock, `AppModule` scheduler comment, `envSchema` SMTP message, `IdentityService.challengeTotp`, `createApiApp` docblock, `User.requiresTotp`; `tenant-schema-ref.ts`, `TenantPrismaFactory.connectionUrlFor`, `tenant-test-client.ts`, `envSchema` `DATABASE_URL`, both `binaryTargets` comments, `TenantSlug`; `ci.yml` comments. Found during SEC-05 (2026-11-24): the `SmtpEmailSender` class docblock and `smtp-email.sender.spec.ts`'s header ("falls back to Supabase's reset mail", removed since). Found during ARCH-01: the `declare` docblock («The citizen's claim that they have paid») left above `FeesService.transition`. Both in the CQ Backend CODE-7 row.
 - **Acceptance criteria:** each matches the code; rows removed.
 - **Depends on:** none
 - **Verification:** review.
+- **Done 2026-11-28:** every listed comment rewritten to the code, and the same contradiction where the sweep found it again: the
+  email port's `isConfigured` docblock, `TenantService`'s «registry hosted on Supabase», `raw-sql-is-schema-qualified.spec.ts`'s
+  pooler paragraph, and `ci.yml`'s «Database target guard», which runs every `scripts/db/*.test.mjs`, not only `targets.mjs`.
+  `User.requiresTotp` and `challengeTotp` now say that nothing enforces SUPER_ADMIN 2FA and point to the open decision
+  (security.md); «one-step window» had already been put right by the 2FA replay fix (N-1); `ci.yml`'s other comments by SEC-09.
+  The stray `declare` docblock sits on `declare` again. Both debt rows removed.
 
 ## [ARCH-17] Refresh the counts in the debt docs
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Architecture
@@ -802,6 +991,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `.nvmrc` (or `.node-version`) read by CI `setup-node`, engines and the Dockerfiles' `ARG`.
 - **Depends on:** none
 - **Verification:** CI green; `grep -rn "node-version: 2" .github` → 0.
+- **Done 2026-11-28:** `.nvmrc` = 24 (the user's choice: the version the production bundle was already built on). `ci.yml` (both
+  jobs), `migrate-database.yml` and `deploy-backend.yml` read it with `node-version-file`; `engines` is `>=24`; both Dockerfiles
+  take `ARG NODE_VERSION=24` and `FROM node:${NODE_VERSION}-alpine`. A file cannot feed `engines` or a Dockerfile, so
+  `pnpm check:parity` (`scripts/check-parity.mjs`, with its tests) holds them to `.nvmrc` and refuses a `node-version:` in any
+  workflow; CI runs it as «Config parity». `grep -rn "node-version: 2" .github` → 0. The box's Node and Vercel's stay outside the
+  repo, **Unverified** as 24 (gotchas.md).
 
 ## [ARCH-22] Give shared-schemas a test script and specs for its logic
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** Architecture
@@ -810,6 +1005,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `pnpm --filter @mechanization/shared-schemas test` exists and runs in CI.
 - **Depends on:** none
 - **Verification:** CI.
+- **Done 2026-11-28:** vitest (the frontend's 5.0.1, no new package in the lockfile), `vitest.config.mts`, `test` script, the tests
+  out of `dist/` by `tsconfig.json`, «Test (shared-schemas)» in CI and first in the root `pnpm test`. Moved in from the backend:
+  `payout-policy`, `arrears.schema`, `treasury-money`, `treasury-dates`, `arrears-settlement-order` and the shared half of
+  `payment-settlement.plan.spec.ts` (`planBulkSettlement`, `bulkSettlementOrder`, `bulkSettlePaymentsSchema`; `propertiesOf` stays
+  in the backend). New: `cash-policy.test.ts` (the Beirut day and instant in winter and summer, `daysBetween`, the override, the
+  rate) and `money-amount.test.ts`. 8 files, 81 tests. The 19 other backend specs of shared code are ARCH-29.
 
 ## [ARCH-23] Stamp the service worker VERSION at build time
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** Architecture
@@ -826,6 +1027,14 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** a CI step fails on either drift.
 - **Depends on:** none
 - **Verification:** a deliberately drifted branch fails the step.
+- **Done 2026-11-28:** the overrides in `pnpm check:parity` (strict reading of the YAML block, every pin compared both ways).
+  The schema in `apps/backend/src/infrastructure/prisma/tenant-schema-drift.integration.spec.ts`, inside «Test (backend)», which
+  has the Postgres service: `migrateTenantSchema` builds a schema, then `prisma migrate diff --from-url … --to-schema-datamodel …
+  --script` (Prisma 5.22.0, read from its `--help`), split one change per line. Two differences are by design (the `id` defaults
+  SQL keeps, the `_tenant_migrations` ledger); the 19 others found today are `KNOWN_DRIFT` (ARCH-28), which may only shrink.
+  Verified: `multer` changed in one copy and `node-version: 22` put back in `ci.yml` each fail «Config parity»; a column added to
+  `model Zone` fails the spec, naming `ALTER TABLE "zones" ADD COLUMN …`. Registry drift is not checked (it uses Prisma's own
+  migrations).
 
 ---
 
@@ -1029,6 +1238,9 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** a code from `ERROR_CODES`, `errors.<CODE>` in both files (Abed adds copy).
 - **Depends on:** none
 - **Verification:** `api-errors.test.ts`; `commission-payout.test.ts`.
+- **Done 2026-11-28:** `payoutRefusal` returns a `BlockRefusal`: `INSPECTOR_PAYOUT_NOTHING_OWED`, `INSPECTOR_PAYOUT_EXCEEDS_OWED`
+  (`params.owed`, two decimals) and `INSPECTOR_PAYOUT_OVER_OWED` (no figure, `showOwed: false`). The server throws it coded;
+  the dialog words it through `localizeApiError` in the page's language. UI §17.6's entry removed.
 
 ## [ERR-04] Code the block-driven refusals and their preview reasons
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** L · **Category:** Error-handling
@@ -1037,12 +1249,23 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** each block carries `{ code, params }`; the preview returns codes; message files hold the words.
 - **Depends on:** none
 - **Verification:** specs for each block; frontend in ERR-05.
+- **Done 2026-11-25:** every block carries `refusal: { code, params }` (`BlockRefusal`, shared `error-codes.ts`): a
+  `LinkBlock` (`LANDLORD_LINK_*`), a `CitizenMergeBlock` (`MERGE_*`, one code per variant of a block code) and an undo's
+  `CitizenUnmergeBlock` (`UNMERGE_*`); «حذف تصحيحي» and «دمج كدوبلكس» blockers through the shared
+  `unitCorrectionBlockerRefusal` / `duplexMergeBlockerRefusal`, sent as each preview blocker's `refusal`. The act pressed anyway throws
+  the same code (`refusedBy`, `domain-error.ts`); 37 codes in both message files (`lib/block-refusals.test.ts`).
+  `DUPLEX_MERGE_BLOCKED` is retired (its `reason` param was an Arabic sentence). `message` is still sent beside
+  `refusal` for the frontend that reads it today.
 
 ## [ERR-05] Render the preview blocks from their codes
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** Error-handling
 - **Files:** `landlord-proposal-card.tsx`, `unit-correction-delete-dialog.tsx`, `merge-citizens-dialog.tsx`, `landlord-unlink-dialog.tsx`.
 - **Depends on:** ERR-04
 - **Acceptance criteria / Verification:** no server text rendered; harness in `/en/`.
+- **Found during ERR-04:** render `localizeApiError(block.refusal)` (it takes `{ code, params }`); then remove `message`
+  from `LinkBlock`, `CitizenMergeBlock`, `CitizenUnmergeBlock` and the API's builders in the same release, a backend
+  change. Also `citizen-editor.tsx` (`changes.reconciled.blocked[].block.message`, a save's toast) and
+  `citizen-merges.tsx` (the undo's blocks), neither in the file list above.
 
 ## [ERR-06] Detect offline by status in ErrorState and give it a bilingual title
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** S · **Category:** Error-handling
@@ -1071,6 +1294,11 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** schema-qualified paged raw query (or a generated `isExchange` column + index — that one is a migration PR first).
 - **Depends on:** none
 - **Verification:** transfers suites; `raw-sql-is-schema-qualified.spec.ts`.
+- **Done 2026-11-29**: the raw query, no migration (the user's choice). `TransfersService.list` for `SAME_CURRENCY` /
+  `EXCHANGE` is `listBetweenWallets`: one schema-qualified page and one count over `treasury_transfers` joined to the source
+  wallet, under the same review, void and Beirut-day filters, ordered `occurredAt`, `createdAt`, `id` (the Prisma path took the
+  same `id` tie-break, `TRANSFER_LIST_ORDER`), then the page's rows through `TRANSFER_SELECT`. A new case pins that the pages
+  tile the total.
 
 ## [PERF-02] Drop the unused totals and days from GET treasury/movements
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Performance
@@ -1078,6 +1306,10 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend). Summed on every read; no screen shows them.
 - **Depends on:** none
 - **Acceptance criteria / Verification:** removed from the contract; movements specs.
+- **Done 2026-11-29**: `totals`, `days`, `TreasuryMovementTotal` and `TreasuryMovementDay` removed from the contract and the
+  frontend's re-export; the service reads the page, one `count(*)` and the lines in its snapshot, and its subselect carries
+  no amount. The movements suite now checks the filters through the lines and `total`, and pins the answer's keys
+  (`movements`, `total`). No screen on any branch read either field (checked 2026-11-29).
 
 ## [PERF-03] Measure the top list queries against a seeded database before adding indexes
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** M · **Category:** Performance
@@ -1086,6 +1318,21 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** EXPLAIN ANALYZE on the local seed (`pnpm db:seed`, `db:seed:census`) — never staging/prod data on a laptop (non-negotiable 4); a migration PR per index that earns it.
 - **Depends on:** none
 - **Verification:** a short note in docs/database.md with the plans.
+- **Done 2026-11-29**: docs/database.md «Measured plans of the list reads». One index earned its migration:
+  `property_entries."registrationId"` had none since 0001, and the register's per-row card count scanned the table for each
+  listed citizen (27.7 → 10.1 ms a page with it; `0118_property_entries_registration_index`, PR #263). The census worklists
+  are index-backed and grow with the units; logged as **PERF-04**. Measured through the services themselves from a scratch
+  harness outside the repo, on the local seed only.
+
+## [PERF-04] Start the re-inspection worklist from the readings, not from every unit
+- **Priority:** P3 · **Assignee:** unassigned · **Estimate:** M · **Category:** Performance
+- **Files:** `buildings/census-worklists.ts` (`reinspections`, and `unsurveyedUnits`'s current-reading probe).
+- **Problem:** **NEW** (found by PERF-03, 2026-11-29). Both read each candidate unit's current damage reading through a
+  correlated `LIMIT 1`, one index probe per unit: 130.7 ms over the two statements of `reinspections` on 5,320 units with
+  617 readings, 53.5 ms for `unsurveyedUnits`. No index shortens it; it grows with the units, not the readings.
+- **Acceptance criteria:** `reinspections` drives from the readings that call for a visit, with the same answers
+  (`buildings.integration.spec.ts`), re-measured with PERF-03's method.
+- **Depends on:** none
 
 ---
 
@@ -1098,6 +1345,8 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** removed; `pnpm install --frozen-lockfile` and build pass.
 - **Depends on:** none
 - **Verification:** `grep -rn "qrcode" apps/backend --include=*.ts` → 0; CLAUDE.md/README package-script rows checked.
+- **Done 2026-11-29:** `qrcode` and `@types/qrcode` out of `apps/backend/package.json` and the lockfile (the frontend's
+  `qrcode.react` stays); the grep → 0, `pnpm install --frozen-lockfile` and the build pass.
 
 ## [DEAD-02] Delete APP_CONFIG.tenantRoutePattern and OtpService.pruneExpired
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Dead-code
@@ -1105,6 +1354,8 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend "no readers"), but the row also lists `APP_CONFIG.throttle.submission`, which **is** read (`citizen-requests.controller.ts:45-46`) — keep it and fix the row.
 - **Depends on:** none
 - **Acceptance criteria / Verification:** greps → 0 readers before deleting; row corrected.
+- **Done 2026-11-29:** both deleted, and `OtpRepository.deleteExpired` with them (its only caller was `pruneExpired`;
+  `OtpCleanupJob` deletes through its own scope). `APP_CONFIG.throttle.submission` stays; the code-quality row is gone.
 
 ## [DEAD-03] Delete the test:e2e script and the @shared path alias
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Dead-code
@@ -1112,6 +1363,8 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend).
 - **Depends on:** none
 - **Acceptance criteria / Verification:** removed; `grep -rn "@shared/" apps/backend/src` → 0; docs table row for `package.json`.
+- **Done 2026-11-29:** both removed (the grep was 0 already; `baseUrl` stays, the scripts' `tsconfig-paths` reads it), and
+  apps/backend/CLAUDE.md's "`test:e2e` is broken" with them.
 
 ## [DEAD-04] Delete dummyfile.txt and the root copy of bazoreyye.kmz
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Dead-code
@@ -1119,6 +1372,8 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ CI).
 - **Depends on:** none
 - **Acceptance criteria / Verification:** `git ls-files dummyfile.txt bazoreyye.kmz` → empty; `pnpm db:seed:census` still works locally.
+- **Done 2026-11-29:** both deleted; `git ls-files` → empty. The seed and `import-parcels.ts` name `data/bazoreyye.kmz` (run
+  from `apps/backend`), so the root copy was read by nothing; `db:seed:census` was not run (it reads no kmz).
 
 ## [DEAD-05] Turn on deleteOutDir for the backend build
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** XS · **Category:** Dead-code
@@ -1126,6 +1381,8 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ CI).
 - **Depends on:** none
 - **Acceptance criteria / Verification:** `deleteOutDir: true`; deploy job's build unaffected (check the pm2 path).
+- **Done 2026-11-29:** `deleteOutDir: true`. The deploy builds on a fresh runner and copies `apps/backend/dist` whole, and pm2
+  starts `dist/presentation/main.js` from the release folder; no tsconfig is `incremental`, so no build-info file can skip the emit.
 
 ## [DEAD-06] Delete the frontend modules nothing imports
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** Dead-code
@@ -1148,6 +1405,13 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend), **Undecided: when** (U-9).
 - **Depends on:** decision U-9
 - **Acceptance criteria / Verification:** `grep -rn supabase apps/backend/src -il` → 0; boot with no `SUPABASE_*` set.
+- **Done 2026-11-29** (U-9: now): the four files, `SUPABASE_AUTH_SERVICE`, the three `SUPABASE_*` in `envSchema` (and in its
+  spec's fixtures), `seed.ts`'s scrub of them and `@supabase/supabase-js` (and its six transitive packages in the lockfile)
+  deleted. **The grep is not 0, on purpose:** 21 files still say "Supabase" in comments that explain why the S3 adapters
+  and the identity service are shaped as they are (byte-for-byte keys, the retired reset flow), and two specs hold a
+  pooler URL as an error string; the two comments that described the deleted adapters as present
+  (`infrastructure.module.ts`) were rewritten. Nothing imports, binds or reads Supabase; boot needs no `SUPABASE_*`, and
+  a value left on the box is stripped by `envSchema` (a plain `z.object`).
 
 ## [DEAD-09] Retire the Vercel runtime files (after the decision)
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Dead-code
@@ -1155,6 +1419,12 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend), **Undecided** (U-10).
 - **Depends on:** decision U-10
 - **Acceptance criteria / Verification:** files gone; docs/deploy-vercel.md row; scheduler default explicit.
+- **Done 2026-11-29** (U-10: retire, and the controller with it): the four files, `InternalCronController` (its three
+  `GET internal/cron/*` routes and its spec block in `staff-refresh-token-cleanup.job.spec.ts`) and `CRON_SECRET` deleted;
+  `isSchedulerEnabled` reads no platform variable, unset is on (pinned in `env.schema.spec.ts`, `VERCEL: '1'` included);
+  deploy-vercel.md §3 and §4 rewritten. The Prisma generators' `rhel-openssl-3.0.x` target, whose comment said "kept until
+  its files go", stays: nothing in the repository says which OS the box runs, and if it is Amazon Linux that is the
+  engine it loads (ARCH-31). Logged ARCH-30 (Sentry's release read from `VERCEL_GIT_COMMIT_SHA`, never set on the box).
 
 ## [DEAD-10] Rebuild or delete BackupController and BackupService (after the decision)
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** M · **Category:** Dead-code
@@ -1162,6 +1432,13 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend), **Undecided**; restore aborts once a tenant has ledger rows (memory: backup snapshot gaps).
 - **Depends on:** decision U-11
 - **Acceptance criteria / Verification:** per decision.
+- **Done 2026-11-29** (U-11: delete): `BackupController`, `BackupService` and its two specs, `settings/backup-section.tsx`
+  with the two modules only it imported (`lib/zip.ts`, `lib/settings-store.ts`), `exportSnapshot` / `restoreSnapshot`,
+  the `backup.restored` event and its audit listener, `APP_CONFIG.transactions.backupRestore`, the eleven `BACKUP_*`
+  codes (added by ARCH-12…14, never released) with their messages, `settingsCopy.backup`, and `backupSchedule` from the
+  settings contract (no scheduler ever read it). `cross-tenant-routes.spec.ts` now expects every controller on disk
+  mounted. The `REGISTER_RESTORED` audit label stays, for any row written before. Logged DEAD-21 (the two settings
+  columns) and DEAD-22 (`LocalOnlyNotice`).
 
 ## [DEAD-11] Delete or rebuild dump-tenant.js and reset-2fa.ts (after the decision)
 - **Priority:** P1 · **Assignee:** Hashem · **Estimate:** S · **Category:** Dead-code
@@ -1170,6 +1447,10 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Depends on:** decision U-13
 - **Acceptance criteria:** deleted, or rebuilt on `resolveTarget` with dry run, confirmation and an audit row.
 - **Verification:** `git ls-files` / script tests.
+- **Done 2026-11-29** (U-13: delete both): `git ls-files apps/backend/backups apps/backend/src/scripts/reset-2fa.ts` →
+  empty. Neither had a package script. One account's lost authenticator is `pnpm staff:create --reset-totp`; the
+  `.gitignore` rule for `apps/backend/backups/*.json` stays for any dump left on a laptop. security.md's Medium row and
+  its Undecided question removed.
 
 ## [DEAD-12] Retire or wire the numbering sequences (after the decision)
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** S · **Category:** Dead-code
@@ -1177,6 +1458,10 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Problem:** Tracked (CQ Backend; SEC gap Low). The screen says it sets the next number; nothing reads it since `0079`.
 - **Depends on:** decision U-14
 - **Acceptance criteria / Verification:** per decision; if retired, the column drop is a later contract release (non-negotiable 3).
+- **Done 2026-11-29** (U-14: retire): `numberingSequences`, `SEQUENCE_KEYS`, `SequenceKey`, `NumberingSequence` out of
+  `fee.schema.ts`; `FeesService` neither returns nor writes it; `numbering-section.tsx`, its tab and `settingsCopy.numbering`
+  deleted (an old `?tab=numbering` opens the profile, `param.oneOf`'s fallback). An older portal that still sends the
+  field has it stripped by the schema. The column stays (DEAD-21); security.md's Low row removed.
 
 ## [DEAD-13] Remove the accent system (after the decision)
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** Dead-code
@@ -1216,9 +1501,30 @@ False positives checked and excluded: `src/types/express.d.ts` (ambient), `lib/s
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Dead-code
 - **Files:** backend: `buildings/building.types.ts` `CreateBuildingRow`, `CreateUnitRow`; `domain/interfaces/base-repository.interface.ts` `BaseRepository`. Shared (37), among them `AdminCreateCitizen`, `AdminUpdateCitizen`, `IdentifiedPropertyEntry`, `ApproveArrearsBatchInput`, `arrearsDecisionOf`, `ChangeEmail`, `ChangePassword`, `ConfirmPasswordReset`, `isOpenRequestStatus`, `ContactDetails`, `PersonalDetails` (+ partials), `ApiErrorBody`, `FeeMatrix`, `FeeTargetType`, `ReferenceLogin`, `ReferenceOnlyLogin`, `ReviewPayment`, `paymentStatusSchema`, `unverifiedPaths`, `newsLanguageQuerySchema`, `BulkTender`, `SUGGESTED_PROPERTY_TYPE`, `PropertyNumberCheckResponse`, `TREASURY_DAY_STORED_STATUSES`, `unitCoversFloor` (full list in the txt).
 - **Problem:** **NEW**. Some unused shared *types* should rather be **used**: a controller or client that re-declares the shape inline (CODE-3) is the bug, not the type. Decide per symbol: delete, or replace the inline copy with it.
+- **Found during DEAD-18:** knip does not check these. It takes `main` (`src/index.ts`) as public API and does not follow its `export *`, `includeEntryExports` or not (knip 6.48), so this task stays a check by hand and `pnpm lint:unused` reports shared-schemas' files and dependencies only.
 - **Acceptance criteria:** each symbol deleted or adopted; the 9 used only by specs (`isEmptyChange`, `isStructuralBillableType`, `arrearsCellsFromHeaders`, `isDocumentNumber`, `shareWeight`, `propertyNumberCheckSchema`, `levelSpanLimits`, …) are reviewed: production code that should call them, or test-only code that goes.
 - **Depends on:** none
 - **Verification:** shared build; both apps' typecheck and tests.
+- **Done 2026-11-29**, symbol by symbol (a TypeScript scan of every shared export against every file of the three packages and
+  `scripts`, the knip report for the backend):
+  - **Adopted where a file restated the shape** (CODE-3): `StaffLogin`, `ChangePassword`, `ChangeEmail`, `ConfirmPasswordReset`,
+    `ReferenceLogin`, `ReferenceOnlyLogin` on `AuthController`'s bodies; `ReviewPayment`, `ReverseTransaction` on `FeesController`'s;
+    `ApproveArrearsBatchInput` on `ArrearsController.approve`; `ApiErrorBody` as the body `DomainExceptionFilter` builds;
+    `PropertyNumberCheckResponse` in place of the `PropertyNumberCheck` interface the backend and the frontend each declared;
+    `shareWeight` in `ownerWeight` (`fees.service.ts`) and `parcelShareOf` (`parcel-dues.ts`), which computed it inline (its
+    parameter now takes the two figures only); `isStructuralBillableType` in `billableUnitsOf`, which spelled it out.
+  - **Deleted** (no reader, no copy): `AdminCreateCitizen`, `AdminUpdateCitizen`, `IdentifiedPropertyEntry`, `PersonalDetails`,
+    `PartialPersonalDetails`, `ContactDetails`, `PartialContactDetails`, `FieldFlagInput`, `unverifiedPaths`, `arrearsDecisionOf`,
+    `isOpenRequestStatus`, `FeeExemptionListStatus`, `FeeTargetType`, `paymentStatusSchema`, `FeeMatrix`, `NewsArticleTextInput`,
+    `newsLanguageQuerySchema`, `BulkTender`, `SUGGESTED_PROPERTY_TYPE`, `InspectorRegistrationLogItem`,
+    `TREASURY_DAY_STORED_STATUSES`, `DailyCountLineInput`, `unitCoversFloor`; backend `CreateBuildingRow`, `CreateUnitRow`,
+    `BaseRepository` (its comment kept on the DI symbols).
+  - **The spec-only ones:** `arrearsCellsFromHeaders` and `ARREARS_HEADER_TO_KEY` deleted (`parseArrearsCsv` matches headers
+    through `normalizeArabic`, which they did not); `propertyNumberCheckSchema` deleted (the route takes
+    `propertyNumberParamSchema` since SEC-06); `isDocumentNumber` deleted with its four cases (nothing recognises a typed number);
+    `isEmptyChange` deleted, its spec asserting the two lists. `levelSpanLimits` stays: the building editor computes the same
+    limits in `building-unit-forms.tsx` (DRY-26, Abed's, after GOD-21). `isStructuralBillableType` adopted, above.
+  - Swept: the inline bodies with no shared type to take are DRY-25.
 
 ## [DEAD-16] Drop `export` from the 493 symbols used only inside their own file
 - **Priority:** P3 · **Assignee:** Hashem (backend + shared, 319) and Abed (frontend, 174) — one PR per package · **Estimate:** M · **Category:** Dead-code
@@ -1227,6 +1533,13 @@ False positives checked and excluded: `src/types/express.d.ts` (ambient), `lib/s
 - **Acceptance criteria:** `export` removed where nothing imports it; anything that then becomes unused inside its file is deleted too.
 - **Depends on:** DEAD-18 (let the tool produce the authoritative list, then work from it)
 - **Verification:** typecheck; the tool's report shows zero unused exports for the package.
+- **Done 2026-11-29 (backend and shared-schemas; the frontend's 174 are Abed's PR):** backend, from knip's report: `export`
+  dropped from 68 symbols, of which 3 were then unused in their file too and deleted (DEAD-15). `QueuePage` keeps its `export`:
+  `QualityController`'s return type names it, and with `declaration: true` an unexported one fails the build (TS4053) though knip
+  calls it unused. `SUPABASE_AUTH_SERVICE` waits on DEAD-08. Knip's backend report: 32 exports and 37 types → 1 and 1. Shared, from
+  the scan (knip does not follow `export *`): 115 of the 137 used only in their own file lost `export`; the 20 a spec also imports
+  keep it, and so do `EffectiveOwnerBilling` (the backend's declaration emit names it) and the 25 `as const` lists and schemas
+  whose only reader is an exported `typeof` type (eslint's `no-unused-vars` refuses them unexported). Baseline: 72 entries gone.
 
 ## [DEAD-17] Retire the four client functions nobody calls, and decide on their routes
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Dead-code
@@ -1235,6 +1548,12 @@ False positives checked and excluded: `src/types/express.d.ts` (ambient), `lib/s
 - **Acceptance criteria:** per route: delete the route and its client function (route inventory updated), or wire the screen that should call it and say which in the PR.
 - **Depends on:** none
 - **Verification:** `route-inventory.spec.ts`; `grep -n "getFeeTitles\|getUnitVisits\|updateBuilding\b\|updateExpenseCategory" apps/frontend` → 0, or a caller.
+- **Done 2026-11-29, per route:** `GET fees/titles` deleted with `getFeeTitles` (`GET fees/filter-options` carries the same
+  `titles`; `listDistinctTitles` stays for it). `GET buildings/units/:unitId/visits` deleted with `getUnitVisits` and
+  `UnitVisitsService.visits` (the building read carries each unit's `visits`, which the panel draws; the integration spec reads the
+  rows). `PATCH buildings/:id` deleted with `updateBuilding` (the editor saves through `POST buildings/:id/matrix-save`, which calls
+  `BuildingsService.update`; docs/building-census-plan.md's route table follows). `PATCH treasury/expenses/categories/:id` **kept**
+  (the user's decision, 2026-11-29): an expense band cannot be renamed or switched off from any screen, so the screen is PAGE-17.
 
 ## [DEAD-18] Fail CI on unused files, exports and dependencies
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** Dead-code
@@ -1314,6 +1633,8 @@ a row to that row's roles (longest match, CODE-4). So:
   2. The approved map is written into the `NAV_GROUPS` comment.
 - **Depends on:** none
 - **Verification:** this file updated; the decision recorded in docs/open-decisions.md.
+- **Done 2026-11-25** (Hashem's interactive answers): every task below carries its decision; the approved map is in the
+  `NAV_GROUPS` comment ("The approved map"); PAGE-03, PAGE-05 and PAGE-06 were decided the day before (#231, §24).
 
 ## [NAV-02] Move «تسجيل مواطن جديد» out of the sidebar, with the page turning away roles that cannot write
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** XS · **Category:** UI/UX
@@ -1322,6 +1643,7 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** 1. The page sends a role outside `CITIZEN_RECORD_EDIT_ROLES` back to `/citizens`, saying why. 2. The row is gone; the command palette still offers the action. 3. `lib/nav.test.ts` updated.
 - **Depends on:** NAV-01
 - **Verification:** `lib/nav.test.ts`; harness as «مشاهد فقط» on `/citizens/new`.
+- **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved** as written.
 
 ## [NAV-03] Merge the four quality rows into one «الجودة» page with tabs
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
@@ -1330,6 +1652,7 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** 1. One row, `path: '/quality'`, `also` holding the four old paths so links and gating still work. 2. `?tab=reviews|findings|checks|officers`, `useUrlState`. 3. A `SegmentedControl` driving the panels, or `Tabs` once UX-08 lands (CTL-9).
 - **Depends on:** NAV-01; UX-08 optional
 - **Verification:** `lib/nav.test.ts`; old URLs open the right tab.
+- **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved**; the first tab is «اعتماد السجلات» (NAV-11). NAV-12 is superseded.
 
 ## [NAV-04] Merge the two census worklists into «قوائم العمل الميداني»
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** S · **Category:** UI/UX
@@ -1337,6 +1660,7 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** one row with `also` for both paths; `?tab=`; each tab keeps its own paging and filters in the URL.
 - **Depends on:** NAV-01
 - **Verification:** `lib/nav.test.ts`; harness.
+- **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved** as written.
 
 ## [NAV-05] Reach the news categories and publishers from the articles page
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** S · **Category:** UI/UX
@@ -1345,6 +1669,9 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** one row with `also: ['/news/categories', '/news/publishers']`; two header links on the articles page; each page keeps `HeaderBackLink` to articles.
 - **Depends on:** NAV-01
 - **Verification:** `lib/nav.test.ts`.
+- **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **changed**: the header links as written, but «الأخبار» is **not** folded into another group. It stays in the
+  sidebar as one row under its own name, with no group heading above it. `NavGroup.label` is documented for the landing
+  group only and `lib/nav.test.ts` pins that group unlabelled and first: widen both.
 
 ## [NAV-06] Keep «أمان الحساب» in the user menu only
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** UI/UX
@@ -1352,6 +1679,7 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** the row is removed; `/account` still opens for every staff role (it has no row, so `canAccessPath` admits it); the header breadcrumb still names the page.
 - **Depends on:** NAV-01
 - **Verification:** `lib/nav.test.ts` (`activeNavItem` for `/account`).
+- **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved** as written.
 
 ## [NAV-07] Reach «فواتير تأثّرت بتصحيحات» from the fees page only
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** UI/UX
@@ -1360,6 +1688,7 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** the page turns away roles outside `PAYMENT_REVIEW_READ_ROLES` itself (it has `canReview` today; check that it also covers *reading*), then the row goes.
 - **Depends on:** NAV-01
 - **Verification:** harness as a role in `FEE_READ_ROLES` but not in the review set.
+- **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved** as written.
 
 ## [NAV-08] Decide where «المستحق على عقار» lives
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** S · **Category:** UI/UX
@@ -1367,6 +1696,8 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Problem:** A one-question lookup (what is owed on a رقم عقار) with a row of its own. Options: keep the row; a header action or search mode on `/fees`; or a panel on the building's matrix. Product choice.
 - **Depends on:** NAV-01
 - **Acceptance criteria / Verification:** per the decision; gating kept (`FEE_READ_ROLES`).
+- **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **keep the row.** Done 2026-11-25 with NAV-01: the row's comment records it and
+  `lib/nav.test.ts` pins the row and its gate (every role in `FEE_READ_ROLES`, and no other, opens `/fees/parcel`).
 
 ## [NAV-09] Show «أرباح المسح الميداني» in the user menu only to the roles its row admits
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** XS · **Category:** UI/UX
@@ -1391,6 +1722,8 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** names chosen by the product owner that say the job (for example «ملفات ناقصة» / «اعتماد السجلات» — proposals only).
 - **Depends on:** NAV-01
 - **Verification:** both locales updated.
+- **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** «ملفات ناقصة» / "Incomplete files" for `/citizens/review`, «اعتماد السجلات» / "Record approval" for
+  `/quality/reviews`.
 
 ## [NAV-12] Redirect /quality on the server
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** UI/UX
@@ -1407,6 +1740,7 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** the tab is gone or replaced by a link to `/staff`; no import of `users-section.tsx` remains; the file is deleted.
 - **Depends on:** NAV-01 (confirm nobody relies on it)
 - **Verification:** `grep -rn "UsersSection" apps/frontend` → 0.
+- **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved** as written.
 
 ## [PAGE-02] Send a signed-out citizen on «حسابي» to the front door, not the phone-code page
 - **Priority:** P1 · **Assignee:** Abed · **Estimate:** XS · **Category:** UI/UX
@@ -1542,6 +1876,66 @@ Filled in by whoever executes a task (section 0, step 4). One row per finding; t
 |---|---|---|---|---|---|
 | SUBMIT-09 | SUBMIT-02 | `building-unit-matrix-view.tsx`'s own `run()` | The full-page matrix has its own copy of the drawer's `run()`, with the same state-only `busy` guard SUBMIT-02 fixed in the drawer (a double-click could pass the stale read before React re-renders). A different file from SUBMIT-02's three, so left for its own PR per step 4 of section 0. | No | No (new, not yet in code-quality.md) |
 | SEC-13 | DRY-12 | `property-card.tsx`'s «إلغاء الربط» `Button` (gated on `token && draft.id` alone, not a role) | Any role that reaches `CitizenEditor` sees the unlink button, though the server refuses a collector (`LANDLORD_LINK_ANSWER_ROLES`). Mitigated: `CitizenEditor`'s own gate keeps a collector out of the editor entirely, so the button is never reached by a role it would fail for — which is also why `CITIZEN_EDITOR_ROLES` stays narrower than `CITIZEN_RECORD_EDIT_ROLES` and could not simply be widened as part of DRY-12. | No | Yes (docs/security.md Known gaps, Low) |
+| DRY-19 | DRY-01 | `apps/backend/src/application/**`: `actor: { id: string; role: string }` on 139 service parameters in 29 files; 51 `actorRole: actor.role as never` (fixed by ARCH-10, 2026-11-28) | `StaffActor` exists and every controller passes one, but most services still take the untyped shape. Typing them makes about 1,000 lines of service integration specs build their actor constants as `StaffActor` (DRY-01 did that for the 8 services it moved, 12 specs) | No: kept out of DRY-01 for its size | docs/code-quality.md, the actor row (rewritten) |
+| DRY-20 | DRY-01 | `fee-exemptions.controller.ts` `list`, `fees.controller.ts` (`{ role: user.role ?? '' }`), the `NewsActor` builders in `news.controller.ts`, `news-articles.controller.ts`, `news-media.controller.ts` | A role passed alone, or inside a News actor, still spelled from the claims with `?? ''`; not the `{ id, role }` actor DRY-01 covers | No | No |
+| — | DRY-01 | `buildings.controller.ts` `private actor(user)` (21 calls), `citizen-requests.controller.ts` `staff(user)` (9), `quality.controller.ts` `actorOf` (8), `citizen.controller.ts` `role: user.role ?? 'STAFF'` (6, not a role at all) | Actor builds the audit's count missed, behind helpers | Yes: all are `@CurrentActor()` now | — |
+| — | DRY-01 | `record-review.service.ts`, the RECORD_CORRECTED auto-close | When the saver's account has no role, the change carried `actorRole: ''`, which is no `StaffRole`: the Tier 2 row was refused, silently | Yes: the role is left out instead | — |
+| DEAD-19 | DEAD-18 | `apps/backend`: `express` imported for types in 13 files and not declared; root `scripts/db/*.mjs`: `pg` (8 files), `ts-node`, `tsconfig-paths` not declared; `@types/express-serve-static-core` declared and unused | Dependencies resolved by luck of hoisting, or kept for nothing (knip, held in its baseline) | No | No |
+| — | DRY-02 | `registration.repository.ts` `translate`, the `P2003` branch | Matched `P2003` inline with `instanceof` the tenant client's class, beside the `P2002` branch the task moved | Yes: `foreignKeyViolated` in `prisma-errors.ts` | — |
+| DRY-21 | DRY-02 | `corrections/unit-correction.service.ts` `busyOr` | Lock conflicts matched on their own: SQLSTATE `55P03` / `40P01` read off `meta.code` behind `instanceof Prisma.PrismaClientKnownRequestError`, then a message regex. Its `P2034` now asks `isSerializationFailure` | No | docs/code-quality.md, Backend |
+| ARCH-25 | DRY-02 | `staff/staff.service.ts` `getInspectorProfile` (`role: inspector.role as any`) | The backend's one `no-explicit-any` lint warning: a cast past the role's type, the `as never` pattern under another name | No | docs/code-quality.md, the `as never` row |
+| — | DRY-03 | `buildings/buildings.service.ts` `addUnit`, the `<schema>:unit-sequence:<building>` lock | `$executeRawUnsafe` for a lock that needs no dynamic SQL, beside the two the task named | Yes: tagged `$executeRaw` | — |
+| ERR-08 | ERR-04 | `apps/backend/src/application/features/citizens/landlord-link.service.ts` `reconcile` (a failed reconcile's block) | A coded `ConflictError`'s `message` is English for the log, and was put in the block's `message`, which the tenant's save shows as a toast | Yes: `reconcileFailedBlock` gives the error's own code as the refusal and the Arabic fallback as `message` | — (fixed) |
+| ERR-09 | ERR-04 | `apps/backend/src/application/features/citizens/citizen-merge.plan.ts` `labelOf` | A duplicate flat's `label` in the merge preview falls back to the Arabic words «وحدة» / «منزل» when no code or رقم العقار is known, shown as is on /en/ (the blocks now carry `hasLabel` instead) | No: a preview field, not a refusal; ERR-05's dialog | [code-quality.md](../code-quality.md) Backend |
+| ARCH-26 | PAG-02 | `apps/backend/src/infrastructure/repositories/case.repository.ts` `caseWhere` | `status` and `caseType` reach Prisma `as never`: `CaseListFilter` types them as `string`, though the controller narrows both with `optionalOneOf` | No: the repository's create and update cast the same way; one change for the file | [code-quality.md](../code-quality.md) Backend |
+| DRY-22 | DRY-07 | `createApiApp`, `TrustedOriginGuard` (`CORS_ORIGINS ?? [...]`); `IdentityService` `get('PASSWORD_RESET_TTL', '30m')`, `get('JWT_CITIZEN_TTL', '7d')`, `get('JWT_STAFF_IDLE_TTL', '15m')`, `staffSessionCap`; `SupabaseStorageService` `'documents'` | Schema defaults repeated at the call site in forms DRY-07's grep does not match (a `<string[]>` type, a second argument). The CORS fallback is pinned by `trusted-origin.guard.spec.ts` as behaviour, and the TTLs sit in token minting, so neither was folded in | No | code-quality.md, Backend |
+| — | DRY-08 | `FeesService.issue` and the recurring run's period write | `{ maxWait: 15_000, timeout: 60_000 }` on a bare `$transaction`, the same bounds as `TENANT_TRANSACTION_DEFAULTS`; left to ARCH-01 (#228), which moves both to `runInTenantTransaction` | No (ARCH-01) | code-quality.md, the transaction-timeouts row narrowed to these two |
+| — | DRY-08 | `FeeExemptionService.set`, `OwnerBillingService.set`, `UnitCorrectionService.applyMergeLocked` | The same `SET LOCAL lock_timeout = '5s'` as `applyLocked`, through `$executeRawUnsafe` | Yes: `setLocalLockTimeout`, a bound `set_config`, `APP_CONFIG.locks.rowLockTimeout` | — |
+| — | DRY-08 | `fees.service.ts` | The settings cache's "Five minutes" comment sat above the `UUID` regex, not its constant (CODE-7) | Yes: moved to `APP_CONFIG.cache.feeSettingsTtlSeconds` | — |
+| — | DRY-08 | `AuditController` `DEFAULT_TIME_ZONE` | A second copy of `MUNICIPAL_TIME_ZONE` (`cash-policy.ts`) | Yes: reads the shared one | — |
+| — | DRY-10 | `migrate-database.yml`, `tenant-migrator.ts` | The production migration runs the migrator under ts-node without building shared-schemas, so the rule could not live there | Yes: the rule is in the domain, with no imports | gotchas.md |
+| — | DRY-10 | `TenantSlug` comment naming `schemaNameFor()`; `seed-fee-testing-citizens.mjs` building `tenant_<slug>` by hand | A comment citing a renamed method (code-quality's comments row); a fifth schema-name builder | Yes | code-quality.md, the comments row narrowed |
+| — | DRY-11 | `C` in six tools, `fail` in five, `require('pg')` in eight, `createRequire` for `ts-node` in `provision.mjs` | The copies went beyond the four files the CQ row named | Yes: all in `lib.mjs` (`backendRequire`) | — |
+| GOD-25 | GOD-02 | `fees/fees.service.ts` `resolveTargets`, `categoryHolderWhere`, `assessTargets`, `holdingsOf`, `ownerClaims`, `categoryHolders` | Who a notice reaches and what each owes, about 1,000 of the 3,677 lines left: `FeeNoticesService`, `RecurringBillingService` and `CorrectionBillsService` reach it through `FeesService` | No: not the task's methods | docs/code-quality.md, the god-files row |
+| — | GOD-03 | `FeesService.categoryHolders` | The task named it for `RecurringBillingService`, but the recurring run never calls it: `CorrectionBillsService` does, and it wraps `resolveTargets` | Yes: it stays in `FeesService`, with the targeting | — |
+| — | GOD-02 | `replayNotice` | Its doc comment sat above `duplicateNotices`, stacked on that method's own (CODE-7) | Yes: moved onto `replayNotice` | — |
+| — | ARCH-03 | `BuildingsService` `assertMayBeCalledEmpty` | Its doc comment (the «شاغرة» rule) sat above `atomic`, stacked on that method's own (CODE-7) | Yes: moved onto `assertMayBeCalledEmpty` | — |
+| DEAD-20 | GOD-05 | `buildings/occupancy-writes.service.ts` `endOccupancy`, `releaseCensusClaim` | No production caller: «إنهاء الإشغال» goes through `TenancyService.endOccupancy` / `OwnershipService.endOccupancy`; only specs reach them | No: deleting them takes their specs, which is not a move | docs/code-quality.md, Backend |
+| — | GOD-01 to GOD-04 | docs/code-quality.md, the `FeesService.issue` timeout row | Logged by DRY-08 (#252) as left to ARCH-01 (#228); with both in one base, `issue` and the recurring run take `TENANT_TRANSACTION_DEFAULTS` | Yes: row removed | — |
+| — | GOD-07 | `BuildingsService.saveMatrix` | The task left it in `BuildingsService`, but it runs `addUnit`, `updateUnit` and `deleteUnit` in one transaction: left behind, `BuildingsService` and `UnitsService` would depend on each other | Yes: it moved to `UnitsService` | — |
+| — | GOD-07 | `wc -l buildings.service.ts` after GOD-05 to GOD-07 | The task's check is under 2,500; it is 2,877 (the ledger and map reads, `create` and `update` remain) | No: GOD-07's methods are all out | — |
+| — | GOD-08 | `LandlordLinkService.revertUnits`, `ownerFileClaims`, `removeMintedCard` | The footprint revert the unlink uses is also the reconcile's on a save; moved, the two services would depend on each other | Yes: kept in `LandlordLinkService`, which the unlink service calls | — |
+| — | GOD-09 | `LandlordLinkService.matchPairs` | The task named it for the queue, but `confirm` asks it too (`ownsClaimedProperty`) | Yes: kept in `LandlordLinkService`; `hydrate`, used only by the queue reads, moved instead | — |
+| — | GOD-10 | `CitizensService.screenForDuplicates` | The check `create` and `importMany` run, and the only other caller of `reviewDuplicates` | Yes: moved with it; `CitizensService` takes the duplicates service | — |
+| PAG-08 | PAG-07 | `apps/backend/src/application/features/quality/record-review.service.ts` `listChecks` (`GET quality/checks`) | Reads `APP_CONFIG.pagination.qualityChecks.default` (200) checks and says nothing of the rest: no caller passes a limit and the answer has no total, the silent cut PAG-06 fixed for the old debts | No: a contract change on a screen of its own | [code-quality.md](../code-quality.md) Backend |
+| — | PAG-07 | `quality.controller.ts` `reviewQueue` and `RecordReviewService.queue` | The controller admitted `limit` up to 200 and the service clamped to 100, so a page of 200 asked came back with 100 and the pager's arithmetic was off | Yes: both read `APP_CONFIG.pagination.recordReviews` (100) | — (fixed) |
+| — | GOD-12 | `reporting.service.ts`: the doc comments of `CitizenProfile` and `personName` | Each sat above the wrong declaration (`CitizenProfileLandlordOf`, `exemptionToday`), stacked on its own (CODE-7) | Yes: each moved onto its own in `citizen-profile.service.ts` | — (fixed) |
+| — | SEC-03 | `packages/shared-schemas/src/auth.schema.ts` `confirmPasswordResetSchema` | Its comment described a Supabase recovery token; since task S14 the token is the one the API signs into the link's fragment (CODE-7) | Yes: rewritten | — (fixed) |
+| — | GOD-13 | `CitizenLandlordLinksController.landlordLink` | A uuid regex behind `UuidPipe`, which already refuses a non-uuid with a 400, and a comment saying a non-uuid was answered «not found» | Yes: the regex removed and the comment corrected | — (fixed) |
+| — | GOD-05 (#253) | `scripts/seed-census.ts` | Built the census services over an object-literal tenant context; after ARCH-03, `pnpm db:seed:census` would throw at the first building | Yes: fixed on #253 (runs inside a real scope) | — |
+| DRY-23 | SEC-06 | `audit/audit-view.ts`, `citizens/landlord-link.service.ts`, `fees/fees.service.ts`, `quality.controller.ts` (`UUID`), `infrastructure/repositories/audit.repository.ts` (`UUID_PATTERN`) | The same UUID regex in five files | No: `isUuid` (`application/common/ids.ts`) added and used by `AuditController` only | [code-quality.md](../code-quality.md) Backend |
+| SEC-14 | SEC-06 | `apps/backend/src/presentation/controllers/cases.controller.ts` `list` (`@Query('propertyNumber')`) | The case list's رقم العقار filter is read raw and unbounded, and compared as stored, so «١٥٥٣» does not find a case saved «1553» (docs/gotchas.md, `parcelNumberKey`) | No: not the ticket's two params, and folding it is a behaviour change | [security.md](../security.md) Known gaps |
+| — | SEC-09 | `.github/workflows/rollback-production.yml` (`concurrency: production-deploy`) | Its comment said the deploy shares the group; the deploy used `deploy-backend`, so a rollback could run during a deploy, both moving `current` and reloading pm2 | Yes: both use `production-deploy` | — (fixed) |
+| — | SEC-09 | `.github/workflows/ci.yml` comments («Nothing in CI connects to a database», «which Supabase project») | Contradicted by the Postgres service in the same file (CODE-7; the CQ CI row) | Yes: rewritten | — (fixed, row removed) |
+| — | SEC-12 | `WhishGatewayService` | Named by the ticket as reading `process.env`; it reads `ConfigService` since task S18 (2026-11-16) | Nothing to do | — |
+| ARCH-27 | ARCH-11 | `apps/backend/src/domain/entities/billable-unit.ts` `occupancyType: string`; `fees/tiered-area.ts` `TieredUnit.role`, `SharedUnitBill.debtors[].role` | The census capacity travels as a string from the row to the shared bill's debtor write; ARCH-10 replaced that write's `as never` with `occupancyRoleSchema.parse` | No: typing the domain moves every billing spec's fixtures | docs/code-quality.md |
+| ERR-10 | ARCH-12 | `buildings/occupancy-writes.service.ts`, `buildings/unit-visits.service.ts`: the `since` of `UNIT_VACANCY_STANDING`, `UNIT_VACANCY_ALREADY_CONFIRMED`, `VACANCY_END_BEFORE_CONFIRMATION` | The day is `observedAt.toISOString().slice(0, 10)`, the UTC date, as the prose had it; unverified whether `observedAt` is a stored calendar day or an instant | No: kept as it was; read the column first | docs/code-quality.md |
+| — | ARCH-12 | `buildings.service.ts` `assertNoOccupantBesidesOwner`, `units.service.ts` the structural conversion | Arabic labels chosen in code (`empty`, `label`, `reasons`) for the sentence | Yes: ICU selects and plurals on `status`, `occupancies`, `cardLinks` | — |
+| — | SEC-07 | `HealthController.ready` | `GET health/ready` runs a query on the registry and nginx serves it to the internet like every path; it had no throttle decision of its own | Yes: `DEFAULT_THROTTLE` | — (fixed) |
+| ARCH-28 | ARCH-24 | tenant `schema.prisma` against the migrations: the four `payment_transactions` foreign keys, `citizen_payments_collectedById_idx`, `citizen_payments_paymentStatus_isSeen_idx`, `zones_parcelNumbers_idx`, the `updatedAt` defaults of five tables and the `searchText` defaults of two, `payment_transactions.createdAt` | The models disagree with what the migrations build (other `ON DELETE` / `ON UPDATE`, indexes and defaults the models lack, `timestamptz` against `timestamp(3)`) | No: a `schema.prisma` change belongs in a `chore/migration` PR; listed in `KNOWN_DRIFT` | docs/code-quality.md |
+| ARCH-29 | ARCH-22 | 19 backend specs of shared-schemas code only (`csv-cell`, `document-number`, `shared-schemas-optional-defaults`, `damage-habitability`, `date-caps`, `numbering`, `unit-layout`, `unit-status`, `blanket-reason`, `census-link`, `citizen-import`, `edit-null-fields`, `field-flags`, `landlord-phone`, `phone`, `news-article-schemas`, `news-schemas`, `inspector-earnings`, `sentry-redaction`) | Written in the backend while the package had no runner; a change to the package does not run them | No: six moved, these left to keep the PR to its task | docs/code-quality.md |
+| DRY-24 | ARCH-15 | `DocumentService.createViewUrl`, `ReportingService.exportCsv` (`actor: { id: string; role: string; email?: string }`) | The two inline actors ARCH-10 left, because they carry an email; `role` a string | No | docs/code-quality.md |
+| — | ARCH-15 | `AuditService.onExport` `after.filter` | Read a `filter` the export never sends (`exportCsv` takes none), since the first scaffold | Yes: removed from the payload and the row (the row's content is unchanged) | — |
+| — | ARCH-16 | `EmailSender.isConfigured`, `TenantService.resolve`, `raw-sql-is-schema-qualified.spec.ts`, `ci.yml` «Database target guard» | The same contradictions as the ticket's list (Supabase's mail fallback, the registry and pooler on Supabase), and a step comment naming one of the seven files it runs | Yes: rewritten | — |
+| DRY-25 | DEAD-15 | `auth.controller.ts` (`totpEnrolmentSchema`, `requestOtpSchema`, `verifyOtpSchema`), `fees.controller.ts` (`noticeActiveSchema`), `staff.controller.ts` (`createStaffUserSchema`, `updateStaffUserSchema`, `staffActiveSchema`) | Bodies typed inline beside their schema, which exports no `z.infer` type (CODE-3) | No: each needs a new shared type; the nine that had one were adopted | docs/code-quality.md |
+| DRY-26 | DEAD-15 | `apps/frontend/components/admin/building-unit-forms.tsx` (the span-limit function at `:545`) | The same limits as the shared `levelSpanLimits`, computed again in the editor | No: the file is in Abed's GOD-21 stack (#235–#238) | — (`levelSpanLimits` kept for it) |
+| PAGE-17 | DEAD-17 | `ExpensesController.updateCategory`, `updateExpenseCategory` | No screen renames, re-codes or switches off an expense band; «بنود الإيرادات» has its editor | No: the route stays (the user's decision, 2026-11-29), the screen is Abed's | docs/code-quality.md |
+| — | DEAD-17 | `lib/api-client.ts` `getFeeTitles` | Carried `getAllPayments`' doc comment (CODE-7) | Yes: the comment moved to `getAllPayments` | — |
+| — | DEAD-16 | `packages/shared-schemas/src/owner-share.ts` `shareWeight` | Typed to take the full `OwnerShare`, so the domain's `BillableOwnerShare` (`mode: string`) could not pass it | Yes: `Pick<OwnerShare, 'numerator' \| 'denominator'>` | — |
+| DEAD-21 | DEAD-12, DEAD-10 | tenant `schema.prisma` `SystemSettings.numberingSequences`, `backupSchedule` (0015) | No reader or writer once the settings contract dropped both; the columns still hold what a municipality saved | No: a drop is destructive DDL, a later contract release in its own migration PR (non-negotiable 3) | docs/code-quality.md, docs/database.md |
+| ARCH-30 | DEAD-09 | `presentation/config/sentry.ts` `initSentry` (`release: process.env.VERCEL_GIT_COMMIT_SHA`) | Vercel set that variable and pm2 on the box does not, so the API's Sentry events carry no release | No: it needs a variable the deploy writes, a workflow change | docs/code-quality.md |
+| ARCH-31 | DEAD-09 | registry and tenant `schema.prisma` `binaryTargets = ["native", "rhel-openssl-3.0.x"]` | The comment kept the Amazon Linux engine "until its files go" (the Vercel runtime). The release's client is generated on an ubuntu runner, and nothing in the repository says what OS the Lightsail box runs, so whether the box loads the native or the rhel engine is **Unverified** | No: dropping it on an unchecked OS could fail the first query in production; the comment says why it stays | docs/code-quality.md |
+| DEAD-22 | DEAD-10 | `settings/settings-ui.tsx` `LocalOnlyNotice`, `settingsCopy.common.notConnected` / `notConnectedHint` | Written for the backup history; nothing renders it (already in the knip baseline) | No: `settings-ui.tsx` is outside this change and in Abed's DEAD-06 sweep | docs/code-quality.md, the frontend dead-modules row |
 
 ---
 
@@ -1629,25 +2023,25 @@ an open treasury or fees PR touches it — check `gh pr list` first; GOD splits 
 | U-3 | Retire `request-cache.ts`, or keep it for non-React callers? | CACHE-02 | code-quality CQ Frontend; frontend CLAUDE.md |
 | U-4 | `tailwind-merge` 3 on Tailwind 3.4: pin 2.6 or extend the config? | (no task written) | code-quality CQ Frontend |
 | U-5 | One `--overlay` token and its value; solid warning fills vs COL-2; the status-token contrast failures (§17.3) | UX colour work beyond UX-03 | ui-ux §17.2, §17.3 |
-| U-6 | Rate-limit topology: the `trust proxy` hop, Redis throttler store, per-account limits | SEC-04 | security.md Undecided; open-decisions §5 |
+| U-6 | Rate-limit topology: the `trust proxy` hop, Redis throttler store, per-account limits | SEC-04 | **Decided 2026-11-28**: loopback, Redis when `REDIS_URL` is set, a loose per-account bucket on staff sign-in; [open-decisions §5](../open-decisions.md#5-horizontal-scaling--rate-limiting-and-the-job-schedule) |
 | U-7 | Offline PII on field devices: encrypt, clear on sign-out, or accept | (no task written) | security.md Undecided |
 | U-8 | A time primitive (CTL-2): build one or extend `DatePicker` | UX-02's time inputs | ui-ux §3.1 CTL-2 |
-| U-9 | When to delete the Supabase adapters | DEAD-08 | code-quality CQ Backend |
-| U-10 | Retire the Vercel runtime; does `InternalCronController` stay? | DEAD-09 | code-quality CQ Backend |
-| U-11 | Rebuild or delete `BackupController`/`BackupService` | DEAD-10, DEAD-06 (`backup-section.tsx`) | code-quality CQ Backend |
-| U-12 | Require CI + audit before a production deploy, and an approval on the deploy job | SEC-09 (gating part) | security.md Undecided |
-| U-13 | Delete `dump-tenant.js` and `reset-2fa.ts`, or rebuild behind the target guard | DEAD-11 | security.md Undecided; memory: Abed PR review 2026-11-20 |
-| U-14 | Retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | security.md gaps; code-quality |
+| U-9 | When to delete the Supabase adapters | DEAD-08 | **Decided 2026-11-29**: now; [open-decisions §26](../open-decisions.md#26-dead-code-the-cleanup-sprint-was-waiting-on-decided-2026-11-29) |
+| U-10 | Retire the Vercel runtime; does `InternalCronController` stay? | DEAD-09 | **Decided 2026-11-29**: retire, the controller too; open-decisions §26 |
+| U-11 | Rebuild or delete `BackupController`/`BackupService` | DEAD-10, DEAD-06 (`backup-section.tsx`) | **Decided 2026-11-29**: delete, `backup-section.tsx` with them (in DEAD-10); open-decisions §26 |
+| U-12 | Require CI + audit before a production deploy, and an approval on the deploy job | SEC-09 (gating part) | **Decided 2026-11-28**: CI and the audit gate the deploy; no approval beyond the release PR's review; [database-environments.md §6](../database-environments.md#6-secrets) |
+| U-13 | Delete `dump-tenant.js` and `reset-2fa.ts`, or rebuild behind the target guard | DEAD-11 | **Decided 2026-11-29**: delete both; open-decisions §26 |
+| U-14 | Retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | **Decided 2026-11-29**: retire; open-decisions §26 |
 | U-15 | Keep or remove the accent system | DEAD-13 | code-quality CQ Frontend |
 | U-16 | SUPER_ADMIN TOTP mandatory or officially optional | the High SEC gap (no task written) | security.md Undecided |
 | U-17 | `exportCsv` carrying `reference_number`; `reissue-references` printing credentials | the High/Medium SEC gaps | security.md Undecided |
 | U-18 | A collector's Whish entry: finance confirmation or reconcile with the provider | the Medium SEC gap | open-decisions §22.1 |
 | U-19 | Old debts: fee types on the template, prescription start, maker ≠ checker, entering the books' totals per year (no route takes them), bulk write-off | arrears follow-ups (none written: product first) | open-decisions §23.1–23.5 |
-| U-20 | Whether a duplicate unit visit is paid to the officer (decides SUBMIT-07/08's priority) | SUBMIT-07, SUBMIT-08 | not tracked — **NEW question** |
+| U-20 | Whether a duplicate unit visit is paid to the officer (decides SUBMIT-07/08's priority) | SUBMIT-07, SUBMIT-08 | **Answered from the code 2026-11-29**: no, pay reads no visit; SUBMIT-07/08 stay P2; open-decisions §26 |
 | U-21 | Retire the portal's phone-code sign-in and «حسابي», now that «ملفّي» and the reference sign-in cover them | PAGE-03 | open-decisions §2 (OTP not used), §21 |
 | U-22 | Is «سجل العمليات» a view of «الرسوم والمدفوعات» or its own row (its roles are wider) | PAGE-05 | **NEW question** |
 | U-23 | Keep «مدفوعاتي» and its own sign-in beside «ملفّي» and the front door | PAGE-06 | open-decisions §21 |
-| U-24 | The target sidebar: 35 → 26 rows (section 12), the two review-queue names, where «المستحق على عقار» lives | NAV-01…08, NAV-11, PAGE-01 | **NEW question**; PRODUCT.md after |
+| U-24 | The target sidebar: 35 → 26 rows (section 12), the two review-queue names, where «المستحق على عقار» lives | NAV-01…08, NAV-11, PAGE-01 | **Decided 2026-11-25**: [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25); PRODUCT.md as each move lands |
 | U-25 | The dashboard redesign `KpiCard` waits on | PAGE-07 (part) | ui-ux §17.1 |
 | U-26 | Delete the four routes no screen calls, or build the screens (an expense category cannot be edited anywhere today) | DEAD-17 | **NEW question** |
 

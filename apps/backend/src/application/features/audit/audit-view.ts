@@ -23,7 +23,7 @@ import type { PrismaClient } from '../../../generated/tenant-client';
  * table and carry phone numbers inside their snapshots. Applying the same
  * redaction on read is what lets those rows be shown at all.
  */
-export interface AuditActorView {
+interface AuditActorView {
   kind: 'STAFF' | 'CITIZEN' | 'SYSTEM';
   /** A person's full name, or null where the account no longer exists. */
   name: string | null;
@@ -31,7 +31,7 @@ export interface AuditActorView {
   email: string | null;
 }
 
-export interface AuditTargetView {
+interface AuditTargetView {
   type: string;
   id: string | null;
   /** «علي حسين بسام · BZR-2609-NCS3T6», «Z-3-56-C — بناية …» — null when unknown. */

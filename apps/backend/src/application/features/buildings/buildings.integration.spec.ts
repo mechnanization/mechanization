@@ -13,11 +13,16 @@ import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-cli
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { uninhabitableUnitIds } from './habitability';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
+import { inTenantScope } from '../../../infrastructure/context/in-tenant-scope.testing';
 import { CasesService } from '../cases/cases.service';
 import { ConflictError } from '../../common/exceptions';
 import { PrismaCaseRepository } from '../../../infrastructure/repositories/case.repository';
 import { BuildingsService } from './buildings.service';
 import { DamageService } from './damage.service';
+import { OccupancyWritesService } from './occupancy-writes.service';
+import { UnitsService } from './units.service';
+import { UnitVisitsService } from './unit-visits.service';
+import { StaffActor } from '../../common/actor';
 
 /**
  * The census, against a real Postgres.
@@ -74,12 +79,15 @@ describeIfDb('BuildingsService', () => {
   let ddl: Client;
   let db: TenantPrismaClient;
   let buildings: BuildingsService;
+  let unitsService: UnitsService;
+  let unitVisits: UnitVisitsService;
+  let occupancyWrites: OccupancyWritesService;
   let damage: DamageService;
   /** Held at suite scope so the vacancy tests can open a حالة and read it back. */
   let cases: CasesService;
   let officerId: string;
 
-  const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' });
+  const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' as const });
 
   beforeAll(async () => {
     ddl = new Client({ connectionString: TEST_DATABASE_URL });
@@ -110,7 +118,32 @@ describeIfDb('BuildingsService', () => {
       events,
     );
 
-    buildings = new BuildingsService(context, cases, events);
+    // A real scope for the census writes, which run in `runInTenantTransaction` since audit ARCH-03.
+    const scoped = new TenantContextService();
+    buildings = inTenantScope(new BuildingsService(scoped, events), scoped, {
+      tenantId: 'tenant-census',
+      tenantSlug: 'census',
+      schemaName: SCHEMA,
+      prisma: db,
+    });
+    unitsService = inTenantScope(new UnitsService(scoped, events, buildings), scoped, {
+      tenantId: 'tenant-census',
+      tenantSlug: 'census',
+      schemaName: SCHEMA,
+      prisma: db,
+    });
+    unitVisits = inTenantScope(new UnitVisitsService(scoped, cases, events, buildings), scoped, {
+      tenantId: 'tenant-census',
+      tenantSlug: 'census',
+      schemaName: SCHEMA,
+      prisma: db,
+    });
+    occupancyWrites = inTenantScope(new OccupancyWritesService(scoped, cases, events, buildings, unitVisits), scoped, {
+      tenantId: 'tenant-census',
+      tenantSlug: 'census',
+      schemaName: SCHEMA,
+      prisma: db,
+    });
     damage = new DamageService(context, events);
   }, SETUP_TIMEOUT_MS);
 
@@ -150,7 +183,7 @@ describeIfDb('BuildingsService', () => {
         email: `officer-${officerId}@census.gov.lb`,
         firstName: 'مفتش',
         lastName: 'ميداني',
-        role: 'FIELD_INSPECTOR',
+        role: 'FIELD_INSPECTOR' as const,
       },
     });
   });
@@ -182,7 +215,7 @@ describeIfDb('BuildingsService', () => {
   const createBuilding = (
     input: Omit<CreateBuildingInput, 'lifecycleStatus' | 'acknowledgedDuplicates'> &
       Partial<Pick<CreateBuildingInput, 'lifecycleStatus' | 'acknowledgedDuplicates'>>,
-    by: { id: string; role: string },
+    by: StaffActor,
   ) => buildings.create({ lifecycleStatus: 'IN_USE', acknowledgedDuplicates: true, ...input }, by);
 
   /**
@@ -550,7 +583,7 @@ describeIfDb('BuildingsService', () => {
     );
 
     await expect(
-      buildings.generateUnits(
+      unitsService.generateUnits(
         building.id,
         { kind: 'uniform', fromFloor: 0, toFloor: 5, unitsPerFloor: 1, unitType: 'APARTMENT' },
         actor(),
@@ -570,7 +603,7 @@ describeIfDb('BuildingsService', () => {
       actor(),
     );
 
-    const result = await buildings.generateUnits(
+    const result = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: -1, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
@@ -593,12 +626,12 @@ describeIfDb('BuildingsService', () => {
       actor(),
     );
 
-    await buildings.addUnit(building.id, { floor: 4, unitType: 'APARTMENT' }, actor());
+    await unitsService.addUnit(building.id, { floor: 4, unitType: 'APARTMENT' }, actor());
 
     expect((await db.building.findUnique({ where: { id: building.id } }))?.floorsCount).toBe(5);
 
     // Only ever upward: a ground-floor محل is not evidence the block got shorter.
-    await buildings.addUnit(building.id, { floor: 0, unitType: 'SHOP' }, actor());
+    await unitsService.addUnit(building.id, { floor: 0, unitType: 'SHOP' }, actor());
     expect((await db.building.findUnique({ where: { id: building.id } }))?.floorsCount).toBe(5);
   });
 
@@ -608,7 +641,7 @@ describeIfDb('BuildingsService', () => {
       actor(),
     );
 
-    const result = await buildings.generateUnits(
+    const result = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 2, unitsPerFloor: 4, unitType: 'APARTMENT' },
       actor(),
@@ -646,8 +679,8 @@ describeIfDb('BuildingsService', () => {
       unitType: 'APARTMENT' as const,
     };
 
-    await buildings.generateUnits(building.id, blueprint, actor());
-    const second = await buildings.generateUnits(building.id, blueprint, actor());
+    await unitsService.generateUnits(building.id, blueprint, actor());
+    const second = await unitsService.generateUnits(building.id, blueprint, actor());
 
     expect(second.created).toBe(0);
     expect(second.skipped).toBe(6);
@@ -659,18 +692,18 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '5200', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),
     );
 
-    await buildings.updateUnit(units[0]!.id, { surveyStatus: 'COMPLETE' }, actor());
+    await unitsService.updateUnit(units[0]!.id, { surveyStatus: 'COMPLETE' }, actor());
     expect((await db.building.findUnique({ where: { id: building.id } }))?.unitsSurveyed).toBe(1);
 
     // REFUSED ends a visit without producing any of the data the census
     // collects, so it does not count as surveyed — see SURVEYED_STATUS.
-    await buildings.updateUnit(units[1]!.id, { surveyStatus: 'REFUSED' }, actor());
+    await unitsService.updateUnit(units[1]!.id, { surveyStatus: 'REFUSED' }, actor());
     expect((await db.building.findUnique({ where: { id: building.id } }))?.unitsSurveyed).toBe(1);
   });
 
@@ -681,7 +714,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '6000', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 2 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 1, toFloor: 1, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),
@@ -702,7 +735,7 @@ describeIfDb('BuildingsService', () => {
     });
 
     const citizenId = await citizen('علي');
-    const result = await buildings.recordOccupancy(
+    const result = await occupancyWrites.recordOccupancy(
       { unitId: target.id, citizenId, role: 'TENANT' },
       actor(),
     );
@@ -724,7 +757,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '6150', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
@@ -732,7 +765,7 @@ describeIfDb('BuildingsService', () => {
     const citizenId = await citizen('مؤرشف');
     await db.user.update({ where: { id: citizenId }, data: { isActive: false } });
 
-    const refusal = await buildings
+    const refusal = await occupancyWrites
       .recordOccupancy({ unitId: units[0]!.id, citizenId, role: 'OWNER' }, actor())
       .then(() => null, (caught: unknown) => caught);
 
@@ -746,13 +779,13 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '6100', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),
     );
 
-    await buildings.recordOccupancy(
+    await occupancyWrites.recordOccupancy(
       { unitId: units[0]!.id, citizenId: await citizen('حسن'), role: 'OWNER' },
       actor(),
     );
@@ -762,8 +795,8 @@ describeIfDb('BuildingsService', () => {
 
     // A demolished flat with an occupancy on it is a contradiction for a person
     // to resolve, not for a side effect to paper over.
-    await buildings.updateUnit(units[1]!.id, { surveyStatus: 'DEMOLISHED' }, actor());
-    await buildings.recordOccupancy(
+    await unitsService.updateUnit(units[1]!.id, { surveyStatus: 'DEMOLISHED' }, actor());
+    await occupancyWrites.recordOccupancy(
       { unitId: units[1]!.id, citizenId: await citizen('زينب'), role: 'OWNER' },
       actor(),
     );
@@ -788,14 +821,14 @@ describeIfDb('BuildingsService', () => {
         { parcelNumber, structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
         actor(),
       );
-      const { units } = await buildings.generateUnits(
+      const { units } = await unitsService.generateUnits(
         building.id,
         { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
         actor(),
       );
-      await buildings.logVisit({ unitId: units[0]!.id, outcome }, actor());
+      await unitVisits.logVisit({ unitId: units[0]!.id, outcome }, actor());
 
-      await buildings.recordOccupancy(
+      await occupancyWrites.recordOccupancy(
         { unitId: units[0]!.id, citizenId: await citizen('ليلى'), role: 'OWNER' },
         actor(),
       );
@@ -816,19 +849,19 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '6200', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
     );
     const unitId = units[0]!.id;
 
-    const first = await buildings.recordOccupancy(
+    const first = await occupancyWrites.recordOccupancy(
       { unitId, citizenId: await citizen('سمير'), role: 'TENANT' },
       actor(),
     );
-    await buildings.endOccupancy(first.occupancy.id, { reason: 'MOVED_OUT' }, actor());
-    await buildings.recordOccupancy(
+    await occupancyWrites.endOccupancy(first.occupancy.id, { reason: 'MOVED_OUT' }, actor());
+    await occupancyWrites.recordOccupancy(
       { unitId, citizenId: await citizen('مريم'), role: 'TENANT' },
       actor(),
     );
@@ -843,7 +876,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '6300', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
@@ -851,8 +884,8 @@ describeIfDb('BuildingsService', () => {
     const unitId = units[0]!.id;
     const citizenId = await citizen('كريم');
 
-    await buildings.recordOccupancy({ unitId, citizenId, role: 'TENANT' }, actor());
-    await buildings.recordOccupancy({ unitId, citizenId, role: 'OWNER' }, actor());
+    await occupancyWrites.recordOccupancy({ unitId, citizenId, role: 'TENANT' }, actor());
+    await occupancyWrites.recordOccupancy({ unitId, citizenId, role: 'OWNER' }, actor());
 
     const rows = await db.unitOccupancy.findMany({ where: { unitId } });
     expect(rows).toHaveLength(1);
@@ -873,7 +906,7 @@ describeIfDb('BuildingsService', () => {
         { parcelNumber, structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
         actor(),
       );
-      const { units } = await buildings.generateUnits(
+      const { units } = await unitsService.generateUnits(
         building.id,
         { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
         actor(),
@@ -886,12 +919,12 @@ describeIfDb('BuildingsService', () => {
 
     it('records the finding, its basis, and what the unit said before', async () => {
       const { buildingId, unitId } = await flat('9610');
-      await buildings.recordOccupancy(
+      await occupancyWrites.recordOccupancy(
         { unitId, citizenId: await citizen('رامي'), role: 'OWNER', unitStatus: 'RENTED' },
         actor(),
       );
 
-      await buildings.confirmVacancy(
+      await unitVisits.confirmVacancy(
         unitId,
         { basis: 'DECLARATION_FILED', notes: 'تصريح مقدَّم بتاريخ ١ أيلول' },
         actor(),
@@ -916,10 +949,10 @@ describeIfDb('BuildingsService', () => {
     */
     it('refuses a second standing confirmation', async () => {
       const { unitId } = await flat('9615');
-      await buildings.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
 
       await expect(
-        buildings.confirmVacancy(unitId, { basis: 'OWNER_STATEMENT' }, actor()),
+        unitVisits.confirmVacancy(unitId, { basis: 'OWNER_STATEMENT' }, actor()),
       ).rejects.toThrow(ConflictError);
 
       expect(await db.unitVacancyConfirmation.count({ where: { unitId, endedAt: null } })).toBe(1);
@@ -927,13 +960,13 @@ describeIfDb('BuildingsService', () => {
 
     it('puts the unit back when the confirmation was recorded in error', async () => {
       const { buildingId, unitId } = await flat('9620');
-      await buildings.recordOccupancy(
+      await occupancyWrites.recordOccupancy(
         { unitId, citizenId: await citizen('هدى'), role: 'OWNER', unitStatus: 'RENTED' },
         actor(),
       );
-      await buildings.confirmVacancy(unitId, { basis: 'NEIGHBOUR_OR_CARETAKER' }, actor());
+      await unitVisits.confirmVacancy(unitId, { basis: 'NEIGHBOUR_OR_CARETAKER' }, actor());
 
-      await buildings.endVacancy(unitId, { reason: 'RECORDED_IN_ERROR' }, actor());
+      await unitVisits.endVacancy(unitId, { reason: 'RECORDED_IN_ERROR' }, actor());
 
       const unit = await unitOf(buildingId, unitId);
       expect(unit?.unitStatus).toBe('RENTED');
@@ -953,23 +986,23 @@ describeIfDb('BuildingsService', () => {
     */
     it('refuses to record an occupant over a standing vacancy, and says what stands', async () => {
       const { unitId } = await flat('9630');
-      await buildings.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
 
       await expect(
-        buildings.recordOccupancy(
+        occupancyWrites.recordOccupancy(
           { unitId, citizenId: await citizen('سلمى'), role: 'TENANT' },
           actor(),
         ),
-      ).rejects.toThrow('مؤكَّد شغورها');
+      ).rejects.toThrow(expect.objectContaining({ code: 'UNIT_VACANCY_STANDING' }));
 
       expect(await db.unitOccupancy.count({ where: { unitId } })).toBe(0);
     });
 
     it('lifts the vacancy and lets the flat when the officer confirms it', async () => {
       const { buildingId, unitId } = await flat('9640');
-      await buildings.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
 
-      await buildings.recordOccupancy(
+      await occupancyWrites.recordOccupancy(
         { unitId, citizenId: await citizen('جاد'), role: 'TENANT', endsVacancy: true },
         actor(),
       );
@@ -988,9 +1021,9 @@ describeIfDb('BuildingsService', () => {
     */
     it('records an owner on an empty flat without touching the vacancy', async () => {
       const { buildingId, unitId } = await flat('9650');
-      await buildings.confirmVacancy(unitId, { basis: 'OWNER_STATEMENT' }, actor());
+      await unitVisits.confirmVacancy(unitId, { basis: 'OWNER_STATEMENT' }, actor());
 
-      await buildings.recordOccupancy(
+      await occupancyWrites.recordOccupancy(
         { unitId, citizenId: await citizen('فادي'), role: 'OWNER' },
         actor(),
       );
@@ -1002,11 +1035,11 @@ describeIfDb('BuildingsService', () => {
 
     it('refuses to edit the unit’s status out from under a standing confirmation', async () => {
       const { unitId } = await flat('9660');
-      await buildings.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
 
       await expect(
-        buildings.updateUnit(unitId, { unitStatus: 'OWNER_OCCUPIED' }, actor()),
-      ).rejects.toThrow('ألغِ تأكيد الشغور');
+        unitsService.updateUnit(unitId, { unitStatus: 'OWNER_OCCUPIED' }, actor()),
+      ).rejects.toThrow(expect.objectContaining({ code: 'UNIT_VACANCY_CONFIRMED_EDIT' }));
     });
 
     it('closes the «شاغرة قيد التحقق» case the confirmation answers, and only that one', async () => {
@@ -1020,7 +1053,7 @@ describeIfDb('BuildingsService', () => {
         actor(),
       );
 
-      const result = await buildings.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+      const result = await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
 
       expect(result.casesResolved).toBe(1);
       expect((await cases.get(open.id)).status).toBe('RESOLVED');
@@ -1033,12 +1066,12 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '6400', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
     );
-    await buildings.recordOccupancy(
+    await occupancyWrites.recordOccupancy(
       { unitId: units[0]!.id, citizenId: await citizen('ندى'), role: 'OWNER' },
       actor(),
     );
@@ -1135,7 +1168,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9005', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
@@ -1172,30 +1205,30 @@ describeIfDb('BuildingsService', () => {
         email: `other-${otherId}@census.gov.lb`,
         firstName: 'مفتش',
         lastName: 'آخر',
-        role: 'FIELD_INSPECTOR',
+        role: 'FIELD_INSPECTOR' as const,
       },
     });
-    const other = { id: otherId, role: 'FIELD_INSPECTOR' };
+    const other = { id: otherId, role: 'FIELD_INSPECTOR' as const };
 
     const { building: mine } = await createBuilding(
       { parcelNumber: '9100', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       mine.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 3, unitType: 'APARTMENT' },
       actor(),
     );
     // Surveyed; linked to a citizen; still waiting.
-    await buildings.updateUnit(units[0]!.id, { surveyStatus: 'COMPLETE' }, actor());
-    await buildings.recordOccupancy({ unitId: units[1]!.id, citizenId: await citizen('سكن'), role: 'TENANT' }, actor());
+    await unitsService.updateUnit(units[0]!.id, { surveyStatus: 'COMPLETE' }, actor());
+    await occupancyWrites.recordOccupancy({ unitId: units[1]!.id, citizenId: await citizen('سكن'), role: 'TENANT' }, actor());
     const waiting = units[2]!;
 
     const { building: theirs } = await createBuilding(
       { parcelNumber: '9101', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       other,
     );
-    const { units: theirUnits } = await buildings.generateUnits(
+    const { units: theirUnits } = await unitsService.generateUnits(
       theirs.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       other,
@@ -1208,7 +1241,7 @@ describeIfDb('BuildingsService', () => {
     const theirsOnly = await buildings.unsurveyedUnits({ search: '910', limit: 100, offset: 0 }, other);
     expect(theirsOnly.items.map((row) => row.unitId)).toEqual([theirUnits[0]!.id]);
 
-    const admin = await buildings.unsurveyedUnits({ search: '910', limit: 100, offset: 0 }, { id: otherId, role: 'SUPER_ADMIN' });
+    const admin = await buildings.unsurveyedUnits({ search: '910', limit: 100, offset: 0 }, { id: otherId, role: 'SUPER_ADMIN' as const });
     expect(admin.items.map((row) => row.unitId).sort()).toEqual([waiting.id, theirUnits[0]!.id].sort());
     expect(admin.total).toBe(2);
   });
@@ -1218,12 +1251,12 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9300', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 3 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 5, unitType: 'APARTMENT' },
       actor(),
     );
-    await buildings.generateUnits(
+    await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 2, toFloor: 2, unitsPerFloor: 1, unitType: 'PILOTIS' },
       actor(),
@@ -1250,14 +1283,14 @@ describeIfDb('BuildingsService', () => {
     await damage.record({ unitId: unlivable, level: 'RESTRICTED_USE', habitable: false, source: 'FIELD_VISIT' }, actor());
 
     // A tenant recorded and gone: the survey answered when they were recorded.
-    const { occupancy } = await buildings.recordOccupancy(
+    const { occupancy } = await occupancyWrites.recordOccupancy(
       { unitId: vacated, citizenId: await citizen('مستأجر'), role: 'TENANT' },
       actor(),
     );
-    await buildings.endOccupancy(occupancy.id, { reason: 'MOVED_OUT' }, actor());
+    await occupancyWrites.endOccupancy(occupancy.id, { reason: 'MOVED_OUT' }, actor());
 
     // A refused door, already booked for a revisit.
-    await buildings.updateUnit(refused, { surveyStatus: 'REFUSED' }, actor());
+    await unitsService.updateUnit(refused, { surveyStatus: 'REFUSED' }, actor());
     const revisit = new Date(Date.UTC(2026, 10, 20));
     await db.case.create({
       data: {
@@ -1298,15 +1331,15 @@ describeIfDb('BuildingsService', () => {
         email: `leaver-${leaverId}@census.gov.lb`,
         firstName: 'مفتش',
         lastName: 'غادر',
-        role: 'FIELD_INSPECTOR',
+        role: 'FIELD_INSPECTOR' as const,
       },
     });
-    const leaver = { id: leaverId, role: 'FIELD_INSPECTOR' };
+    const leaver = { id: leaverId, role: 'FIELD_INSPECTOR' as const };
     const { building: left } = await createBuilding(
       { parcelNumber: '9310', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       leaver,
     );
-    const { units: leftUnits } = await buildings.generateUnits(
+    const { units: leftUnits } = await unitsService.generateUnits(
       left.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       leaver,
@@ -1315,7 +1348,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9311', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    await buildings.generateUnits(
+    await unitsService.generateUnits(
       kept.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
@@ -1323,7 +1356,7 @@ describeIfDb('BuildingsService', () => {
     // Archived — «الأرشيف»: the account stays, its work has nobody to do it.
     await db.user.update({ where: { id: leaverId }, data: { isActive: false } });
 
-    const admin = { id: officerId, role: 'ADMINISTRATIVE_OFFICER' };
+    const admin = { id: officerId, role: 'ADMINISTRATIVE_OFFICER' as const };
     const orphaned = await buildings.unsurveyedUnits(
       { search: '931', owner: 'UNASSIGNED', limit: 100, offset: 0 },
       admin,
@@ -1350,7 +1383,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9400', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),
@@ -1407,12 +1440,12 @@ describeIfDb('BuildingsService', () => {
     // Another officer's list does not show readings they did not record; an admin's does.
     const elsewhere = await buildings.reinspections(
       { search: '940', limit: 100, offset: 0 },
-      { id: randomUUID(), role: 'FIELD_INSPECTOR' },
+      { id: randomUUID(), role: 'FIELD_INSPECTOR' as const },
     );
     expect(elsewhere.total).toBe(0);
     const admin = await buildings.reinspections(
       { search: '940', limit: 100, offset: 0 },
-      { id: officerId, role: 'SUPER_ADMIN' },
+      { id: officerId, role: 'SUPER_ADMIN' as const },
     );
     expect(admin.total).toBe(2);
     expect(admin.seesAll).toBe(true);
@@ -1474,7 +1507,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9003', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),
@@ -1518,7 +1551,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9417', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
@@ -1554,7 +1587,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9004', structureType: 'RESIDENTIAL_BUILDING', floorsCount: combos.length },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: combos.length - 1, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
@@ -1586,7 +1619,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9100', structureType: 'MIXED_USE', floorsCount: 4 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 3, toFloor: 3, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
@@ -1617,14 +1650,14 @@ describeIfDb('BuildingsService', () => {
       },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 3, unitType: 'APARTMENT' },
       actor(),
     );
 
-    await buildings.updateUnit(units[0]!.id, { surveyStatus: 'COMPLETE' }, actor());
-    await buildings.updateUnit(units[1]!.id, { surveyStatus: 'COMPLETE' }, actor());
+    await unitsService.updateUnit(units[0]!.id, { surveyStatus: 'COMPLETE' }, actor());
+    await unitsService.updateUnit(units[1]!.id, { surveyStatus: 'COMPLETE' }, actor());
     await damage.record(
       { buildingId: building.id, level: 'RESTRICTED_USE', source: 'SATELLITE' },
       actor(),
@@ -1798,15 +1831,15 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9440', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 3 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 2, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),
     );
-    await buildings.updateUnit(units[0]!.id, { surveyStatus: 'COMPLETE' }, actor());
+    await unitsService.updateUnit(units[0]!.id, { surveyStatus: 'COMPLETE' }, actor());
     // «شاغرة مؤكَّدة» counts as surveyed, and is now reached through the
     // confirmation rather than through a status edit — see `confirmVacancy`.
-    await buildings.confirmVacancy(units[1]!.id, { basis: 'FIELD_INSPECTION' }, actor());
+    await unitVisits.confirmVacancy(units[1]!.id, { basis: 'FIELD_INSPECTION' }, actor());
     await damage.record(
       { buildingId: building.id, level: 'TOTAL_COLLAPSE', source: 'SATELLITE' },
       actor(),
@@ -1854,7 +1887,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9460', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),
@@ -1884,7 +1917,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9500', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
@@ -1892,7 +1925,7 @@ describeIfDb('BuildingsService', () => {
     const unitId = units[0]!.id;
 
     for (const day of ['2026-08-01', '2026-08-08', '2026-08-15']) {
-      await buildings.logVisit(
+      await unitVisits.logVisit(
         { unitId, outcome: 'VISITED_NO_ANSWER', visitedAt: new Date(day) },
         actor(),
       );
@@ -1917,14 +1950,14 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9515', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
     );
     const unitId = units[0]!.id;
 
-    await buildings.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+    await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
 
     /*
       A visit that finds a locked door on a flat already confirmed empty is not
@@ -1932,7 +1965,7 @@ describeIfDb('BuildingsService', () => {
       confirmation standing with the unit no longer reading as vacant, which is
       the register saying two things at once. The attempt is still counted.
     */
-    const result = await buildings.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER' }, actor());
+    const result = await unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER' }, actor());
     expect(result.visitCount).toBe(1);
     expect(result.vacancyStands).toBe(true);
 
@@ -1941,8 +1974,8 @@ describeIfDb('BuildingsService', () => {
     expect(unit?.unitStatus).toBe('VACANT');
 
     // Lifting it is what lets an ordinary visit move the unit again.
-    await buildings.endVacancy(unitId, { reason: 'RECORDED_IN_ERROR' }, actor());
-    await buildings.logVisit({ unitId, outcome: 'COMPLETE' }, actor());
+    await unitVisits.endVacancy(unitId, { reason: 'RECORDED_IN_ERROR' }, actor());
+    await unitVisits.logVisit({ unitId, outcome: 'COMPLETE' }, actor());
     expect((await buildings.get(building.id)).units[0]?.surveyStatus).toBe('COMPLETE');
   });
 
@@ -1951,14 +1984,14 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9510', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
     );
     const unitId = units[0]!.id;
 
-    await buildings.logVisit({ unitId, outcome: 'REFUSED' }, actor());
+    await unitVisits.logVisit({ unitId, outcome: 'REFUSED' }, actor());
     expect((await buildings.get(building.id)).units[0]?.surveyStatus).toBe('REFUSED');
 
     /*
@@ -1971,7 +2004,7 @@ describeIfDb('BuildingsService', () => {
       one carries an exemption and goes through `confirmVacancy`, which asks
       what it rests on. The test above covers it.
     */
-    const result = await buildings.logVisit({ unitId, outcome: 'COMPLETE' }, actor());
+    const result = await unitVisits.logVisit({ unitId, outcome: 'COMPLETE' }, actor());
     expect(result.visitCount).toBe(2);
     expect((await buildings.get(building.id)).units[0]?.surveyStatus).toBe('COMPLETE');
   });
@@ -1981,7 +2014,7 @@ describeIfDb('BuildingsService', () => {
       { parcelNumber: '9520', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
       actor(),
@@ -1996,18 +2029,26 @@ describeIfDb('BuildingsService', () => {
         email: `leaver-${leaverId}@census.gov.lb`,
         firstName: 'موظف',
         lastName: 'سابق',
-        role: 'FIELD_INSPECTOR',
+        role: 'FIELD_INSPECTOR' as const,
       },
     });
 
-    await buildings.logVisit(
+    await unitVisits.logVisit(
       { unitId: units[0]!.id, outcome: 'REFUSED', notes: 'رفض صاحب العلاقة' },
-      { id: leaverId, role: 'FIELD_INSPECTOR' },
+      { id: leaverId, role: 'FIELD_INSPECTOR' as const },
     );
 
-    const before = await buildings.visits(units[0]!.id);
+    const visitsOf = (unitId: string) =>
+      db.unitVisit.findMany({
+        where: { unitId },
+        include: { officer: { select: { firstName: true, lastName: true } } },
+      });
+    const before = await visitsOf(units[0]!.id);
     expect(before[0]).toEqual(
-      expect.objectContaining({ officerName: 'موظف سابق', notes: 'رفض صاحب العلاقة' }),
+      expect.objectContaining({
+        notes: 'رفض صاحب العلاقة',
+        officer: { firstName: 'موظف', lastName: 'سابق' },
+      }),
     );
 
     /*
@@ -2018,7 +2059,7 @@ describeIfDb('BuildingsService', () => {
     */
     await db.user.delete({ where: { id: leaverId } });
 
-    const after = await buildings.visits(units[0]!.id);
+    const after = await visitsOf(units[0]!.id);
     expect(after).toHaveLength(1);
     expect(after[0]?.officerId).toBeNull();
     expect(after[0]?.outcome).toBe('REFUSED');
@@ -2245,12 +2286,12 @@ describeIfDb('BuildingsService', () => {
       actor(),
     );
 
-    await buildings.generateUnits(
+    await unitsService.generateUnits(
       standing.building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 1, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),
     );
-    await buildings.generateUnits(
+    await unitsService.generateUnits(
       shell.building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 1, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),
@@ -2284,7 +2325,7 @@ describeIfDb('BuildingsService', () => {
       },
       actor(),
     );
-    await buildings.generateUnits(
+    await unitsService.generateUnits(
       shell.building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),
@@ -2356,27 +2397,27 @@ describeIfDb('BuildingsService', () => {
         { parcelNumber: 'DQ-VISIT', structureType: 'COMMERCIAL_CENTER', floorsCount: 1 },
         actor(),
       );
-      const { units } = await buildings.generateUnits(
+      const { units } = await unitsService.generateUnits(
         building.id,
         { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'SHOP' },
         actor(),
       );
       const unitId = units[0]!.id;
 
-      await buildings.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', notes: 'المحل مغلق' }, actor());
+      await unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', notes: 'المحل مغلق' }, actor());
 
       const refusal = await refusalFrom(() =>
-        buildings.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', notes: 'مغلق في وقت الزيارة' }, actor()),
+        unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', notes: 'مغلق في وقت الزيارة' }, actor()),
       );
       expect(refusal.details).toMatchObject({ repeatVisit: { unitId, outcome: 'VISITED_NO_ANSWER' } });
 
       // An evening retry the officer confirms, and a different finding, both land.
-      await buildings.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', acknowledgedRepeat: true }, actor());
-      const done = await buildings.logVisit({ unitId, outcome: 'COMPLETE' }, actor());
+      await unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', acknowledgedRepeat: true }, actor());
+      const done = await unitVisits.logVisit({ unitId, outcome: 'COMPLETE' }, actor());
       expect(done.visitCount).toBe(3);
 
       // Somebody else's knock the same day is dispatch information, not a duplicate.
-      const colleague = { id: randomUUID(), role: 'FIELD_INSPECTOR' };
+      const colleague = { id: randomUUID(), role: 'FIELD_INSPECTOR' as const };
       await db.user.create({
         data: {
           id: colleague.id,
@@ -2385,10 +2426,10 @@ describeIfDb('BuildingsService', () => {
           email: `colleague-${colleague.id}@census.gov.lb`,
           firstName: 'زميل',
           lastName: 'ميداني',
-          role: 'FIELD_INSPECTOR',
+          role: 'FIELD_INSPECTOR' as const,
         },
       });
-      await expect(buildings.logVisit({ unitId, outcome: 'COMPLETE' }, colleague)).resolves.toBeDefined();
+      await expect(unitVisits.logVisit({ unitId, outcome: 'COMPLETE' }, colleague)).resolves.toBeDefined();
     });
 
     it('opens one follow-up case per door, and any number of notes', async () => {
@@ -2397,7 +2438,7 @@ describeIfDb('BuildingsService', () => {
           { parcelNumber: 'DQ-CASE', structureType: 'COMMERCIAL_CENTER', floorsCount: 1 },
           actor(),
         );
-        const { units } = await buildings.generateUnits(
+        const { units } = await unitsService.generateUnits(
           building.id,
           { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'SHOP' },
           actor(),
@@ -2441,6 +2482,143 @@ describeIfDb('BuildingsService', () => {
           actor(),
         ),
       ).resolves.toMatchObject({ lifecycleStatus: 'IN_USE' });
+    });
+  });
+  // ─────────────────  Retry keys (0117, audit SUBMIT-08)  ─────────────────
+
+  describe('a retry key on a visit, a damage reading and a case', () => {
+    /** One flat on its own parcel, for one test. */
+    const oneFlat = async (parcelNumber: string) => {
+      const { building } = await createBuilding(
+        { parcelNumber, structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
+        actor(),
+      );
+      const { units } = await unitsService.generateUnits(
+        building.id,
+        { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'APARTMENT' },
+        actor(),
+      );
+      return { buildingId: building.id, unitId: units[0]!.id };
+    };
+
+    const refusal = async (run: () => Promise<unknown>): Promise<ConflictError> => {
+      try {
+        await run();
+      } catch (error) {
+        if (error instanceof ConflictError) return error;
+        throw error;
+      }
+      throw new Error('expected a refusal, and nothing was thrown');
+    };
+
+    it('answers a retried visit with the first one, before the repeat question is asked', async () => {
+      const { unitId } = await oneFlat('9710');
+      const key = randomUUID();
+      const first = await unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', clientRequestId: key }, actor());
+      // No acknowledgedRepeat: without the key this press is VISIT_REPEATED.
+      const again = await unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', clientRequestId: key }, actor());
+
+      expect(first.replayed).toBe(false);
+      expect(again).toMatchObject({ replayed: true, visitCount: 1, visit: { id: first.visit.id } });
+      await expect(db.unitVisit.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('refuses a visit key sent with another outcome', async () => {
+      const { unitId } = await oneFlat('9711');
+      const key = randomUUID();
+      await unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', clientRequestId: key }, actor());
+      const refused = await refusal(() =>
+        unitVisits.logVisit({ unitId, outcome: 'INACCESSIBLE', acknowledgedRepeat: true, clientRequestId: key }, actor()),
+      );
+      expect(refused.code).toBe('VISIT_REQUEST_KEY_REUSED');
+      await expect(db.unitVisit.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('logs one visit when two presses with one key arrive together', async () => {
+      const { unitId } = await oneFlat('9712');
+      const key = randomUUID();
+      const results = await Promise.all(
+        [0, 1].map(() =>
+          unitVisits.logVisit({ unitId, outcome: 'VISITED_NO_ANSWER', acknowledgedRepeat: true, clientRequestId: key }, actor()),
+        ),
+      );
+      expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+      expect(new Set(results.map((r) => r.visit.id)).size).toBe(1);
+      await expect(db.unitVisit.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('answers a retried damage reading with the first one and appends nothing', async () => {
+      const { unitId } = await oneFlat('9713');
+      const key = randomUUID();
+      const reading = {
+        unitId,
+        level: 'SAFE_MINOR_DAMAGE' as const,
+        source: 'FIELD_VISIT' as const,
+        observations: 'شقوق في الجدار',
+        clientRequestId: key,
+      };
+      const first = await damage.record(reading, actor());
+      const again = await damage.record(reading, actor());
+
+      expect(first.replayed).toBe(false);
+      expect(again).toMatchObject({ replayed: true, id: first.id });
+      await expect(db.damageAssessment.count({ where: { unitId } })).resolves.toBe(1);
+
+      const refused = await refusal(() => damage.record({ ...reading, level: 'NOT_AFFECTED' }, actor()));
+      expect(refused.code).toBe('DAMAGE_REQUEST_KEY_REUSED');
+      await expect(db.damageAssessment.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('records one damage reading when two presses with one key arrive together', async () => {
+      const { buildingId } = await oneFlat('9714');
+      const key = randomUUID();
+      const reading = { buildingId, level: 'UNSAFE_EVACUATE' as const, source: 'FIELD_VISIT' as const, habitable: false, clientRequestId: key };
+      const results = await Promise.all([damage.record(reading, actor()), damage.record(reading, actor())]);
+      expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+      await expect(db.damageAssessment.count({ where: { buildingId } })).resolves.toBe(1);
+    });
+
+    it('answers a retried one-per-door case with the first, not as a second open one', async () => {
+      const { unitId } = await oneFlat('9715');
+      const key = randomUUID();
+      const opened = { notes: 'الباب مقفل', caseType: 'UNIT_UNREACHABLE' as const, unitId, clientRequestId: key };
+      const first = await cases.create(opened, actor());
+      // Without the key this press is CASE_ALREADY_OPEN_ON_UNIT.
+      const again = await cases.create(opened, actor());
+
+      expect(first.replayed).toBe(false);
+      expect(again).toMatchObject({ replayed: true, id: first.id });
+      await expect(db.case.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('refuses a case key sent with other notes, or by another officer', async () => {
+      const { unitId } = await oneFlat('9716');
+      const key = randomUUID();
+      await cases.create({ notes: 'لا يوجد أحد', unitId, clientRequestId: key }, actor());
+
+      const otherNotes = await refusal(() => cases.create({ notes: 'رفض الدخول', unitId, clientRequestId: key }, actor()));
+      expect(otherNotes.code).toBe('CASE_REQUEST_KEY_REUSED');
+      const otherOfficer = await refusal(() =>
+        cases.create({ notes: 'لا يوجد أحد', unitId, clientRequestId: key }, { id: randomUUID(), role: 'FIELD_INSPECTOR' }),
+      );
+      expect(otherOfficer.code).toBe('CASE_REQUEST_KEY_REUSED');
+      await expect(db.case.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('opens one case when two presses with one key arrive together', async () => {
+      const { unitId } = await oneFlat('9717');
+      const key = randomUUID();
+      const opened = { notes: 'مغلق', unitId, clientRequestId: key };
+      const results = await Promise.all([cases.create(opened, actor()), cases.create(opened, actor())]);
+      expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+      await expect(db.case.count({ where: { unitId } })).resolves.toBe(1);
+    });
+
+    it('still writes a row each time when no key is sent', async () => {
+      const { unitId } = await oneFlat('9718');
+      await damage.record({ unitId, level: 'SAFE_MINOR_DAMAGE', source: 'FIELD_VISIT' }, actor());
+      await damage.record({ unitId, level: 'SAFE_MINOR_DAMAGE', source: 'FIELD_VISIT' }, actor());
+      await expect(db.damageAssessment.count({ where: { unitId } })).resolves.toBe(2);
     });
   });
 });

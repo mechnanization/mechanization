@@ -20,7 +20,7 @@ import {
 import { isDay3atiTenantSlug, isDay3atiUserId } from './day3ati-token.service';
 
 /** `allPages` stops here unless the caller says otherwise. */
-export const DAY3ATI_DEFAULT_MAX_PAGES = 50;
+const DAY3ATI_DEFAULT_MAX_PAGES = 50;
 
 /** Each segment of a path: what an id or a word is made of, and never empty or a `..`. */
 const PATH = /^(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._~-]+)+$/;

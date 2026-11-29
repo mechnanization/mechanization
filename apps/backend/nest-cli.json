@@ -4,7 +4,7 @@
   "sourceRoot": "src",
   "entryFile": "presentation/main",
   "compilerOptions": {
-    "deleteOutDir": false,
+    "deleteOutDir": true,
     "assets": [
       {
         "include": "infrastructure/prisma/tenant/migrations/**/*.sql",

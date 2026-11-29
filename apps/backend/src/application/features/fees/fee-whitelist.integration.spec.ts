@@ -17,6 +17,9 @@ import { BuildingsService } from '../buildings/buildings.service';
 import { FeeExemptionService } from '../buildings/fee-exemption.service';
 import { DataQualityService } from '../quality/data-quality.service';
 import { assessCitizen, FeesService } from './fees.service';
+import { feeServices } from './fee-services.testing';
+import type { FeeNoticesService } from './fee-notices.service';
+import { UnitsService } from '../buildings/units.service';
 
 /**
  * «قائمة الإعفاء من الرسوم» against a real tenant schema (migrations 0077 and
@@ -50,11 +53,13 @@ describeIfDb('the fee whitelist', () => {
   let other: TenantPrismaClient;
   let context: TenantContextService;
   let fees: FeesService;
+  let feeNotices: FeeNoticesService;
   let exemptions: FeeExemptionService;
   let buildings: BuildingsService;
+  let unitsService: UnitsService;
   let quality: DataQualityService;
   const adminId = randomUUID();
-  const admin = { id: adminId, role: 'SUPER_ADMIN' };
+  const admin = { id: adminId, role: 'SUPER_ADMIN' as const };
 
   const within = <T>(work: () => Promise<T>, schemaName = SCHEMA, prisma = db): Promise<T> =>
     context.run({ tenantId: schemaName, tenantSlug: 'fw', schemaName, prisma }, work);
@@ -127,8 +132,8 @@ describeIfDb('the fee whitelist', () => {
 
   /** Previews, then issues, the same notice; answers both, and the issued bill's amount. */
   async function previewThenIssue(notice: FeeNoticePreviewInput) {
-    const preview = await within(() => fees.previewNotice(notice));
-    const issued = await within(() => fees.issue({ ...notice, clientRequestId: randomUUID() } as CreateFeeNotice, admin));
+    const preview = await within(() => feeNotices.previewNotice(notice));
+    const issued = await within(() => feeNotices.issue({ ...notice, clientRequestId: randomUUID() } as CreateFeeNotice, admin));
     const bills = await db.citizenPayment.findMany({ where: { feeNoticeId: issued.noticeId }, select: { amount: true } });
     return { preview, billed: bills.reduce((sum, bill) => sum + Number(bill.amount), 0) };
   }
@@ -157,27 +162,28 @@ describeIfDb('the fee whitelist', () => {
     context = new TenantContextService();
     const emitter = new EventEmitter2();
     const audit = new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never);
-    fees = new FeesService(
+    ({ fees, feeNotices } = feeServices(
       context,
       emitter,
       {} as never,
       { get: jest.fn().mockResolvedValue(null), set: jest.fn(), invalidatePrefix: jest.fn() } as never,
       {} as never,
       {} as never,
-    );
+    ));
     exemptions = new FeeExemptionService(context, audit, emitter);
-    buildings = new BuildingsService(context, {} as never, emitter);
+    buildings = new BuildingsService(context, emitter);
+    unitsService = new UnitsService(context, emitter, buildings);
     quality = new DataQualityService(
       context,
       { proposals: jest.fn().mockResolvedValue({ total: 0, items: [] }) } as never,
       emitter,
       { get: jest.fn().mockResolvedValue(null), set: jest.fn(), invalidatePrefix: jest.fn() } as never,
-      { get: () => 0 } as never,
+      { getOrThrow: () => 0 } as never,
       fees,
     );
     for (const prisma of [db, other]) {
       await prisma.user.create({
-        data: { id: adminId, kind: 'STAFF', tenantSlug: 'fw', email: `${adminId}@fw.gov.lb`, firstName: 'مدير', lastName: 'البلدية', role: 'SUPER_ADMIN' as never },
+        data: { id: adminId, kind: 'STAFF', tenantSlug: 'fw', email: `${adminId}@fw.gov.lb`, firstName: 'مدير', lastName: 'البلدية', role: 'SUPER_ADMIN' as const as never },
       });
     }
   }, SETUP_TIMEOUT_MS);
@@ -215,8 +221,8 @@ describeIfDb('the fee whitelist', () => {
 
     it('still pays a FLAT category notice once while any of the three is billed, and not once all are exempt', async () => {
       const flat = forOne(citizenId, { basis: 'FLAT', amount: 7_000, targetType: 'BUILDING_CATEGORY', targetCategory: 'APARTMENT', targetCitizenId: undefined });
-      const preview = await within(() => fees.previewNotice(flat));
-      const issued = await within(() => fees.issue({ ...flat, clientRequestId: randomUUID() } as CreateFeeNotice, admin));
+      const preview = await within(() => feeNotices.previewNotice(flat));
+      const issued = await within(() => feeNotices.issue({ ...flat, clientRequestId: randomUUID() } as CreateFeeNotice, admin));
       const bill = await db.citizenPayment.findFirst({ where: { feeNoticeId: issued.noticeId, citizenId } });
       expect(Number(bill?.amount)).toBe(7_000);
       expect(preview.billedCitizens).toBe(issued.issued);
@@ -292,7 +298,7 @@ describeIfDb('the fee whitelist', () => {
       await db.unitFeeExemption.updateMany({ where: { unitId: units[1]!.id, liftedAt: null }, data: { validUntil: yesterday() } });
 
       expect(await billToday(citizenId)).toMatchObject({ amount: 1_000, assessment: { exemptUnitCount: 1 } });
-      const preview = await within(() => fees.previewNotice(forOne(citizenId, {})));
+      const preview = await within(() => feeNotices.previewNotice(forOne(citizenId, {})));
       expect(preview).toMatchObject({ expectedRevenue: 1_000, notCharged: { feeExemptUnits: 1 } });
 
       const findings = (await within(() => quality.findings())).items.filter((finding) => finding.kind === 'FEE_EXEMPTION_ENDED');
@@ -373,7 +379,7 @@ describeIfDb('the fee whitelist', () => {
     const { building, units } = await block(1);
     await within(() => exemptions.set(units[0]!.id, { reason: 'PUBLIC_FACILITY' }, admin));
     await within(() => exemptions.set(units[0]!.id, { reason: null, liftReason: 'رُفع' }, admin));
-    await expect(within(() => buildings.deleteUnit(units[0]!.id, admin))).rejects.toMatchObject({
+    await expect(within(() => unitsService.deleteUnit(units[0]!.id, admin))).rejects.toMatchObject({
       code: 'UNIT_HAS_FEE_EXEMPTION_HISTORY',
     });
     await expect(within(() => buildings.remove(building.id, admin))).rejects.toMatchObject({

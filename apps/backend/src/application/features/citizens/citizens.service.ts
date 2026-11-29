@@ -1,18 +1,15 @@
-import { citizenDisplayName, citizenStoredName } from '@mechanization/shared-schemas';
+import { citizenDisplayName, citizenStoredName, WORKLIST_PAGE_DEFAULT, WORKLIST_PAGE_MAX } from '@mechanization/shared-schemas';
+import { APP_CONFIG } from '../../common/app.config';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
-  adminCreateCitizenSchema,
-  buildCitizenPayload,
   cadastreFlags,
   FIELD_FLAG_KINDS,
   flaggedPaths,
   formatUnitCode,
-  IMPORT_COLUMNS,
   internationalPhone,
   isNonPersonRecord,
   isOwnerRecord,
-  isSpecificErrorCode,
   POSSIBLE_DUPLICATE_FLAG_PATH,
   splitInstitutionName,
   statusForFlags,
@@ -20,19 +17,15 @@ import {
 import type {
   AdminCitizenSubmission,
   AdminCitizenUpdateSubmission,
-  CitizenImportResult,
-  CitizenImportRowResult,
   CitizenRecordStatus,
   FieldFlag,
-  ImportRow,
-  PossibleDuplicatesQuery,
 } from '@mechanization/shared-schemas';
 import { worklistOwner, worklistOwnerFilter, type WorklistViewer } from '../../common/worklist-viewer';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { houseCardOnMultiUnitBuilding } from '../../../infrastructure/prisma/house-card-guard';
-import { likePattern, searchTokens } from '../../common/search-terms';
+import { likePattern, searchTokens } from '../../../domain/value-objects/search-terms';
 import { Prisma } from '../../../generated/tenant-client';
 import { citizenSearchText } from '../../common/citizen-search';
 import { citizenPhoneRuleError } from '../../../infrastructure/prisma/check-violation';
@@ -44,7 +37,7 @@ import {
   type ParcelLocation,
   type ParcelRepository,
 } from '../../../domain/interfaces/parcel-repository.interface';
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '../../common/exceptions';
+import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { fileChanges, highImpactChanges, type EditableFileView, type FileChanges } from './file-changes';
 import { CensusSyncService, type CardEnding } from '../buildings/census-sync.service';
 import {
@@ -54,8 +47,8 @@ import {
   type ReconcileResult,
   type RevertReport,
 } from './landlord-link.service';
-import { AuditService, type CitizenChange } from '../audit/audit.service';
-import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
+import { AuditService } from '../audit/audit.service';
+import { readInTenantSnapshot, runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
 import {
   identityDocumentOf,
   RegistrationService,
@@ -63,65 +56,15 @@ import {
 } from '../registration/registration.service';
 import { TenantService } from '../tenant/tenant.service';
 import { REVIEW_AUDIT_ACTIONS } from '../quality/record-review.service';
-import {
-  assessFindings,
-  hasFindings,
-  NO_FINDINGS,
-  outstandingFindings,
-  possibleDuplicateFlag,
-  type DuplicateCandidate,
-  type DuplicateReviewFindings,
-} from './possible-duplicates';
-import { normalizeSearchText } from '../../common/search-terms';
 import { landlordNamesToStore } from '../../common/landlord-name';
 import { assertNotMergedAway } from './merged-away';
-import { isUniqueViolationOn } from '../treasury/retry-key';
+import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 import { billsOwedBy } from '../fees/shared-bill-view';
-
-/**
- * The most register rows one duplicate lookup compares.
- *
- * The lookup is blocked on the phone and on the name parts, so this is only
- * reached by a very common first name in a very large municipality. Comparing
- * in the application is cheap; this bounds the read.
- */
-const MAX_DUPLICATE_LOOKUP_ROWS = 1000;
-
-/** A page of the registry beyond this is a report, not a screen. */
-const MAX_LIST_ROWS = 500;
-
-/**
- * Turns a Zod issue path into the Arabic column header the clerk sees.
- *
- * The message alone ("الطابق مطلوب") is not enough to act on when the file has
- * twenty-nine columns: the clerk needs to know which one to look at. Paths are
- * nested (`properties.0.units.0.floor`) while the spreadsheet is flat, so the
- * leaf name is what identifies the column — except inside `units`, where the
- * flat template prefixes the header to keep it distinct from the property's own
- * `side`/`unitArea`.
- */
-function columnHeaderFor(path: ReadonlyArray<PropertyKey> | undefined): string | undefined {
-  if (!path || path.length === 0) return undefined;
-
-  const leaf = path.filter((segment): segment is string => typeof segment === 'string').at(-1);
-  if (!leaf) return undefined;
-
-  const key = path.includes('units') && leaf === 'floor' ? 'unitFloor' : leaf;
-  return IMPORT_COLUMNS.find((column) => column.key === key)?.header;
-}
-
-/**
- * A row the import could not file, as the dialog reads it: a coded refusal by
- * its code and params, whose words are the screen's (its `message` is an
- * English log line), and anything else by the text it carried — Arabic prose
- * from a throw site not converted yet.
- */
-function importFailure(caught: unknown): Pick<CitizenImportRowResult, 'error' | 'code' | 'params'> {
-  if (caught instanceof DomainError && isSpecificErrorCode(caught.code)) {
-    return { code: caught.code, ...(caught.params ? { params: caught.params } : {}) };
-  }
-  return { error: caught instanceof Error ? caught.message : 'تعذّر إنشاء السجل' };
-}
+import { LandlordLinkQueueService } from './landlord-link-queue.service';
+import { LandlordUnlinkService } from './landlord-unlink.service';
+import { CitizenDuplicatesService } from './citizen-duplicates.service';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, type CitizenChange } from '../../common/events';
 
 /**
  * The stored «غير مؤكَّد» flags, read back defensively.
@@ -356,6 +299,9 @@ export class CitizensService {
     private readonly landlordLinks: LandlordLinkService,
     private readonly events: EventEmitter2,
     private readonly auditTrail: AuditService,
+    private readonly linkQueue: LandlordLinkQueueService,
+    private readonly unlinks: LandlordUnlinkService,
+    private readonly duplicates: CitizenDuplicatesService,
   ) {}
 
   private get db() {
@@ -411,7 +357,8 @@ export class CitizensService {
       families: number;
     };
   }> {
-    const limit = Math.min(filter.limit ?? 100, MAX_LIST_ROWS);
+    // A page of the registry beyond `APP_CONFIG.pagination.citizens.max` is a report, not a screen.
+    const limit = Math.min(filter.limit ?? APP_CONFIG.pagination.citizens.default, APP_CONFIG.pagination.citizens.max);
     const offset = Math.max(filter.offset ?? 0, 0);
     /*
       Every token has to appear somewhere in the row's folded text.
@@ -518,13 +465,15 @@ export class CitizensService {
       ticked «المتأخرات» saw a municipality that owed nothing.
 
       An aggregate query with no GROUP BY always returns exactly one row, so
-      the totals no longer depend on the page having content. `$transaction`
-      rather than two awaits, for the same reason `listAllPayments` uses it:
-      both statements read the same snapshot, so the count above the table
-      cannot disagree with the rows in it.
+      the totals no longer depend on the page having content. One
+      `readInTenantSnapshot` rather than three awaits: Repeatable Read gives
+      the three statements the same snapshot, so the count above the table
+      cannot disagree with the rows in it. (The array-form `$transaction` this
+      was ran at Read Committed, where each statement takes its own snapshot,
+      and did not give that; audit ARCH-04, ARCH-06.)
     */
     const [rows, [aggregate], [household]] = await withConnectionRetry(() =>
-      this.db.$transaction([
+      readInTenantSnapshot(this.tenantContext, () => Promise.all([
         this.db.$queryRaw<CitizenListRow[]>`
         SELECT
           u.id,
@@ -684,7 +633,7 @@ export class CitizensService {
         FROM ${this.S}users u
         WHERE u.kind = 'CITIZEN' AND u.residence::text = 'RESIDENT' AND u."isActive"
       `,
-      ]),
+      ])),
     );
 
     return {
@@ -763,7 +712,7 @@ export class CitizensService {
      */
     viewer?: WorklistViewer,
   ): Promise<{ items: ReviewQueueItem[]; total: number }> {
-    const limit = Math.min(Math.max(filter.limit ?? 25, 1), MAX_LIST_ROWS);
+    const limit = Math.min(Math.max(filter.limit ?? WORKLIST_PAGE_DEFAULT, 1), WORKLIST_PAGE_MAX);
     const offset = Math.max(filter.offset ?? 0, 0);
     const tokens = searchTokens(filter.search);
     const searchable = citizenSearchText(this.S, viewer?.role);
@@ -795,7 +744,7 @@ export class CitizensService {
 
     // One snapshot for the page and its count, for the reason `list` gives.
     const [rows, [count]] = await withConnectionRetry(() =>
-      this.db.$transaction([
+      readInTenantSnapshot(this.tenantContext, () => Promise.all([
         this.db.$queryRaw<ReviewQueueRow[]>`
           SELECT u.id, u."firstName", u."middleName", u."lastName", u."motherName",
                  u."referenceNumber", u.phone, u."hasNoPhone",
@@ -809,7 +758,7 @@ export class CitizensService {
           LIMIT ${limit} OFFSET ${offset}
         `,
         this.db.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total ${queued}`,
-      ]),
+      ])),
     );
 
     return {
@@ -1280,267 +1229,10 @@ export class CitizensService {
     };
   }
 
-  // ──────────────────────────────  Write  ──────────────────────────────
-
-  /**
-   * A clerk filing a citizen and their first registration.
-   *
-   * The claim lands as PENDING, exactly as a citizen-filed one did: a clerk
-   * typing what someone handed over the counter has not thereby verified it,
-   * and skipping the review queue would hide staff-entered claims from the
-   * only screen that checks them.
-   */
-  /**
-   * «هل هو مسجَّل مسبقاً؟» for one filing — read-only.
-   *
-   * The form asks this before it writes anything (it may be about to create a
-   * new structure for the household), and `create` asks it again, because a
-   * question the browser skipped is not a question the register may skip.
-   * The candidates come from `duplicateLookup`.
-   */
-  async reviewDuplicates(
-    payload: AdminCitizenSubmission,
-    actor: { id: string },
-  ): Promise<DuplicateReviewFindings> {
-    // «تركة» and «جهة أو وقف» (0076) are not checked as people — see `assessFindings`.
-    if (isNonPersonRecord(payload.residence)) return NO_FINDINGS;
-    const personal = payload.personal as Record<string, unknown>;
-    const contact = payload.contact as Record<string, unknown>;
-    const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
-
-    const incoming = {
-      firstName: text(personal.firstName) ?? '',
-      middleName: text(personal.middleName),
-      lastName: text(personal.lastName) ?? '',
-      motherName: text(personal.motherName),
-      phone: text(contact.phone),
-      whatsapp: text(contact.whatsapp) ?? text(contact.phone),
-      civilRecordNumber: text(personal.civilRecordNumber),
-      residencyNumber: text(personal.residencyNumber),
-      gender: text(personal.gender),
-      isLebanese: typeof personal.isLebanese === 'boolean' ? personal.isLebanese : null,
-      // The flats this filing's cards name: the same door, filed a second time.
-      unitIds: (payload.properties as Array<{ units?: Array<{ unitId?: string | null }> }>)
-        .flatMap((card) => card.units ?? [])
-        .map((unit) => unit.unitId)
-        .filter((unitId): unitId is string => Boolean(unitId)),
-    };
-
-    const rows = await this.duplicateLookup(incoming);
-    if (!rows) return NO_FINDINGS;
-
-    return assessFindings({
-      incoming,
-      rows,
-      cards: payload.properties as ReadonlyArray<{
-        occupancyType?: string | null;
-        landlordPhone?: string | null;
-        landlordName?: string | null;
-      }>,
-      actorId: actor.id,
-      now: new Date(),
-    });
-  }
-
-  /**
-   * «قد يكون مسجَّلاً مسبقاً» while the form is typed — the rule the save asks
-   * by, on whatever has been typed so far.
-   *
-   * The panel used to run the register's search box instead: the first name
-   * and the family name as two words, each of which had to appear *anywhere*
-   * in a row's folded text. That text holds the father's name and the
-   * mother's name too, so «حسين وطفى» offered «ابراهيم حسين برو» (حسين as his
-   * father, وطفى as his mother's family) — four warnings on one screen that the
-   * save's own check would never have raised, and a panel officers learned to
-   * read past. Now the two agree: the panel shows exactly who the save would
-   * ask about, compared part by part and never across fields.
-   *
-   * `excludeId` drops the file being edited, which is never its own duplicate.
-   */
-  async possibleDuplicates(query: PossibleDuplicatesQuery): Promise<DuplicateCandidate[]> {
-    const number = (value: string | undefined) => {
-      const parsed = value ? internationalPhone.safeParse(value) : null;
-      return parsed?.success ? parsed.data : null;
-    };
-    const phone = number(query.phone);
-    const incoming = {
-      firstName: query.firstName?.trim() ?? '',
-      middleName: query.middleName?.trim() || null,
-      lastName: query.lastName?.trim() ?? '',
-      motherName: query.motherName?.trim() || null,
-      phone,
-      whatsapp: number(query.whatsapp) ?? phone,
-      civilRecordNumber: query.civilRecordNumber?.trim() || null,
-      residencyNumber: query.residencyNumber?.trim() || null,
-      gender: query.gender ?? null,
-      isLebanese: query.isLebanese ?? null,
-      unitIds: query.unitIds ?? [],
-    };
-
-    const rows = await this.duplicateLookup(incoming, query.excludeId);
-    if (!rows) return [];
-
-    const { possibleDuplicates } = assessFindings({
-      incoming,
-      rows,
-      cards: [],
-      actorId: '',
-      now: new Date(),
-    });
-    // The strongest first: a match the save will refuse on, then a match on more facts.
-    return possibleDuplicates.sort(
-      (a, b) => Number(b.certain) - Number(a.certain) || b.matchedOn.length - a.matchedOn.length,
-    );
-  }
-
-  /**
-   * The citizens worth comparing with one person, or null when there is nothing
-   * to look up by.
-   *
-   * Blocked on what can be matched cheaply — either number, and each name part
-   * as a substring of the folded search column — and compared in the
-   * application, where the Arabic-aware edit distance lives. A typo in the
-   * family name is still found through the first name, and the other way round.
-   */
-  private async duplicateLookup(
-    incoming: {
-      firstName: string;
-      lastName: string;
-      phone: string | null;
-      whatsapp: string | null;
-      unitIds?: readonly string[];
-    },
-    excludeId?: string,
-  ) {
-    const numbers = [...new Set([incoming.phone, incoming.whatsapp].filter((v): v is string => Boolean(v)))];
-    const tokens = [
-      ...new Set(
-        [incoming.firstName, incoming.lastName]
-          .flatMap((part) => normalizeSearchText(part).split(' '))
-          .filter((token) => token.length >= 2),
-      ),
-    ];
-    if (numbers.length === 0 && tokens.length === 0) return null;
-
-    const rows = await this.db.user.findMany({
-      where: {
-        kind: 'CITIZEN',
-        isActive: true,
-        ...(excludeId ? { id: { not: excludeId } } : {}),
-        OR: [
-          ...(numbers.length ? [{ phone: { in: numbers } }, { whatsapp: { in: numbers } }] : []),
-          ...tokens.map((token) => ({ searchText: { contains: token } })),
-          ...(incoming.unitIds?.length
-            ? [{ unitOccupancies: { some: { unitId: { in: [...incoming.unitIds] }, toDate: null } } }]
-            : []),
-        ],
-      },
-      take: MAX_DUPLICATE_LOOKUP_ROWS,
-      select: {
-        id: true,
-        firstName: true,
-        middleName: true,
-        lastName: true,
-        motherName: true,
-        phone: true,
-        whatsapp: true,
-        civilRecordNumber: true,
-        residencyNumber: true,
-        gender: true,
-        isLebanese: true,
-        referenceNumber: true,
-        residence: true,
-        unitOccupancies: { where: { toDate: null }, select: { unitId: true } },
-        registrations: {
-          orderBy: { submittedAt: 'desc' },
-          select: {
-            submittedAt: true,
-            createdById: true,
-            createdBy: { select: { firstName: true, lastName: true } },
-            _count: { select: { properties: { where: { endedAt: null } } } },
-          },
-        },
-      },
-    });
-    return rows.map(({ unitOccupancies, ...row }) => ({
-      ...row,
-      unitIds: unitOccupancies.map((spell) => spell.unitId),
-    }));
-  }
-
-  /**
-   * The duplicate verdict on a new filing, before anything is written: refused
-   * when it is certainly somebody on file (`CITIZEN_DUPLICATE_BLOCKED`), asked
-   * when a person is at the screen, and otherwise filed with «سجل مشابه موجود»
-   * (`serverFlags`). `create` asks it, and so does an import's dry run, with
-   * the payload the import would file, so the preview refuses what the
-   * import would.
-   */
-  private async screenForDuplicates(
-    input: { payload: AdminCitizenSubmission; actor: { id: string; role: string } },
-    /** A re-delivery of a filing already on file: it is its own "match". */
-    replay = false,
-  ) {
-    const findings = replay ? NO_FINDINGS : await this.reviewDuplicates(input.payload, input.actor);
-    const open = outstandingFindings(findings, input.payload.duplicateReview);
-
-    /*
-      Somebody already on file beyond reasonable doubt — refused, not asked.
-
-      For every path: the form, the offline queue (the delivery parks on the
-      phone as «مرفوض» with this sentence, and nothing is lost) and the
-      spreadsheet import (the row fails with it). A question the officer can
-      answer «شخص آخر» to is what let the same household be filed twice; here
-      the answer is the file on record, and the message names it.
-
-      An administrator may still file past it by naming each blocking record as
-      a different person, with the reason `duplicateReview` already requires.
-    */
-    const blocking = findings.possibleDuplicates.filter((candidate) => candidate.certain);
-    const overridden =
-      input.actor.role === 'SUPER_ADMIN' &&
-      blocking.every((candidate) => input.payload.duplicateReview?.differentFrom.includes(candidate.id));
-    if (blocking.length > 0 && !overridden) {
-      const named = blocking
-        .slice(0, 3)
-        .map((candidate) =>
-          candidate.referenceNumber ? `${candidate.fullName} (${candidate.referenceNumber})` : candidate.fullName,
-        )
-        .join('، ');
-      throw new ConflictError({
-        code: 'CITIZEN_DUPLICATE_BLOCKED',
-        message: 'This person is already registered: <name>. A second file is not created. Open their file and add the property there. If it really is someone else, a system administrator decides.',
-        params: { name: named },
-        details: { code: 'DUPLICATE_BLOCKED', duplicateReview: { ...open, possibleDuplicates: findings.possibleDuplicates } },
-      });
-    }
-
-    if (input.payload.reviewDuplicates && hasFindings(open)) {
-      throw open.possibleDuplicates.length > 0
-        ? new ConflictError({
-            code: 'CITIZEN_POSSIBLE_DUPLICATE',
-            message: 'This citizen may already be registered. Review the similar files before creating a new one.',
-            details: { duplicateReview: open },
-          })
-        : new ConflictError({
-            code: 'PHONE_BELONGS_TO_OTHER',
-            message: 'This phone number is registered to someone else. Check whose number it is before saving.',
-            details: { duplicateReview: open },
-          });
-    }
-
-    const serverFlags =
-      !input.payload.reviewDuplicates && open.possibleDuplicates.length > 0
-        ? [possibleDuplicateFlag(open.possibleDuplicates)]
-        : [];
-
-    return { findings, open, serverFlags };
-  }
-
   async create(input: {
     tenantSlug: string;
     payload: AdminCitizenSubmission;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }) {
     /*
       The duplicate question, before anything is written.
@@ -1559,7 +1251,7 @@ export class CitizensService {
           select: { id: true },
         })
       : null;
-    const { findings, open, serverFlags } = await this.screenForDuplicates(input, Boolean(replay));
+    const { findings, open, serverFlags } = await this.duplicates.screenForDuplicates(input, Boolean(replay));
 
     const referenceOf = new Map(
       [...findings.possibleDuplicates, ...findings.phoneOwners].map((row) => [
@@ -1637,7 +1329,7 @@ export class CitizensService {
     // wrote, and a second one would read as the citizen having been registered
     // twice by a clerk who only did it once.
     if (!result.deduplicated) {
-      this.events.emit('citizen.changed', {
+      publish(this.events, EVENTS.CITIZEN_CHANGED, {
         tenantSlug: input.tenantSlug,
         citizenId: result.citizenId,
         action: 'CITIZEN_CREATED',
@@ -1742,7 +1434,7 @@ export class CitizensService {
     registrationId: string,
     citizenId: string,
     payload: { properties: ReadonlyArray<{ landlordPhone?: string; landlordCitizenId?: string }> },
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<{ filed: LandlordProposal[]; naming: LandlordProposal[] } | null> {
     try {
       /*
@@ -1753,8 +1445,8 @@ export class CitizensService {
       */
       const namesLandlord = payload.properties.some((card) => Boolean(card.landlordPhone));
       const [filed, naming] = await Promise.all([
-        namesLandlord ? this.landlordLinks.claimsFiledBy(registrationId) : Promise.resolve([]),
-        this.landlordLinks.claimsNaming(citizenId),
+        namesLandlord ? this.linkQueue.claimsFiledBy(registrationId) : Promise.resolve([]),
+        this.linkQueue.claimsNaming(citizenId),
       ]);
 
       /*
@@ -1791,140 +1483,6 @@ export class CitizensService {
   }
 
   /**
-   * Bulk import — a municipality's existing register, one spreadsheet row per
-   * citizen.
-   *
-   * Three decisions worth stating, because each has an obvious wrong answer:
-   *
-   * **Rows are independent.** One malformed row does not abort the batch and
-   * does not roll back the rows before it. A register of two hundred typed by
-   * hand over years will contain a handful of bad rows, and an all-or-nothing
-   * import means the clerk fixes one, re-uploads, and discovers the next — two
-   * hundred round trips to load two hundred citizens. Each row reports its own
-   * outcome and the clerk re-uploads only what failed.
-   *
-   * **Sequential, not `Promise.all`.** Every row resolves parcels and writes a
-   * registration inside a transaction; the tenant pool is five connections
-   * (`connection_limit=5`), so a parallel map over two hundred rows exhausts it
-   * and fails rows for reasons that have nothing to do with their data.
-   *
-   * **`dryRun` writes nothing.** It runs the identical shaping and validation
-   * and reports what would happen, which is what makes the preview screen
-   * trustworthy — it is not a second, weaker check written for the UI.
-   */
-  async importMany(input: {
-    tenantSlug: string;
-    rows: ReadonlyArray<ImportRow>;
-    /** Row number of `rows[0]` in the clerk's file, so batches stay addressable. */
-    startRow: number;
-    dryRun: boolean;
-    actor: { id: string; role: string };
-  }): Promise<CitizenImportResult> {
-    const results: CitizenImportRowResult[] = [];
-
-    for (const [index, raw] of input.rows.entries()) {
-      const row = input.startRow + index;
-      // Name is echoed back even on failure: "الصف ٧ فشل" is far harder to act
-      // on than "الصف ٧ — علي حسن فشل" when the clerk is scanning a spreadsheet.
-      const name = [raw['firstName'], raw['lastName']].filter(Boolean).join(' ').trim() || undefined;
-
-      const parsed = adminCreateCitizenSchema.safeParse(buildCitizenPayload(raw));
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        results.push({
-          row,
-          ok: false,
-          name,
-          error: issue?.message ?? 'صف غير صالح',
-          column: columnHeaderFor(issue?.path),
-        });
-        continue;
-      }
-
-      /*
-            A spreadsheet row carries no `UNESTABLISHED` flags, and cannot.
-
-            «غير مؤكَّد» is a statement by a named officer about one field they
-            personally could not establish, with their reason. A bulk import is
-            a municipality's existing paper register arriving in one file, with
-            nobody standing behind any individual gap — so a row is either
-            complete enough for `adminCreateCitizenSchema`, which validated it
-            above, or it is reported as a failed row for the clerk to fix.
-
-            An imported row can still end up carrying an `UNVERIFIED` one, and
-            that is the point: the submit path checks every رقم العقار against
-            the cadastre and annotates the ones it cannot find. A register typed
-            up over years is exactly where those live, and a row that used to be
-            rejected outright — losing the household's data over a parcel the
-            survey office has not exported yet — now lands as «يتطلب مراجعة»
-            with the number intact and the reason attached.
-          */
-          /*
-        A spreadsheet row carries no blanket reason either, and could not.
-        The reason is a sentence an officer says about a visit they made;
-        a row typed from a ledger years ago has no visit behind it, and
-        inventing one would put words in somebody's mouth on a record that
-        outlives them.
-      */
-      const payload: AdminCitizenSubmission = {
-        ...parsed.data,
-        // A register typed up from paper is a register of households; an
-        // owner record is a decision somebody makes at a doorstep.
-        residence: 'RESIDENT',
-        flags: [],
-        blanketFlagReason: undefined,
-        // Nor a note, and for the same reason: a note is something an
-        // officer observed at a door. A spreadsheet row has no visit
-        // behind it to have observed anything.
-        notes: undefined,
-        clientSubmissionId: undefined,
-      };
-
-      /*
-        The dry run asks the duplicate question the import will, on the payload
-        it will file: a row certainly somebody on file fails here as it would
-        there, and one that only resembles somebody is said to, since it will
-        land at «يتطلب مراجعة». Rows are not compared with each other: a
-        person listed twice in one file passes the preview, and the import
-        refuses or holds the second against the first it has just written.
-      */
-      if (input.dryRun) {
-        try {
-          const { open } = await this.screenForDuplicates({ payload, actor: input.actor });
-          results.push({
-            row,
-            ok: true,
-            name,
-            ...(open.possibleDuplicates.length > 0
-              ? { possibleDuplicateOf: open.possibleDuplicates.map((candidate) => candidate.fullName) }
-              : {}),
-          });
-        } catch (caught) {
-          results.push({ row, ok: false, name, ...importFailure(caught) });
-        }
-        continue;
-      }
-
-      try {
-        const created = await this.create({ tenantSlug: input.tenantSlug, payload, actor: input.actor });
-        results.push({ row, ok: true, name, referenceNumber: created.referenceNumber });
-      } catch (caught) {
-        // A duplicate identity document is the commonest real failure — the
-        // same person already on the register, or listed twice in the file —
-        // and it is a fact about that row, not a reason to stop the batch.
-        results.push({ row, ok: false, name, ...importFailure(caught) });
-      }
-    }
-
-    return {
-      dryRun: input.dryRun,
-      created: results.filter((result) => result.ok).length,
-      failed: results.filter((result) => !result.ok).length,
-      results,
-    };
-  }
-
-  /**
    * A clerk correcting a citizen already on file.
    *
    * Properties are reconciled against the citizen's **latest** registration
@@ -1943,7 +1501,7 @@ export class CitizensService {
     tenantSlug: string;
     citizenId: string;
     payload: AdminCitizenUpdateSubmission;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }) {
     const tenant = await this.tenants.resolve(input.tenantSlug);
 
@@ -2340,7 +1898,8 @@ export class CitizensService {
     // Returned from the transaction rather than re-derived after it: the branch
     // below creates a registration where none existed, so "this citizen's
     // newest registration" is not necessarily the row this save just wrote to.
-    const registrationId = await this.db.$transaction(async (tx) => {
+    const registrationId = await runInTenantTransaction(this.tenantContext, async () => {
+      const tx = this.db as Prisma.TransactionClient;
       await tx.user
         .update({
           where: { id: citizen.id },
@@ -2501,7 +2060,7 @@ export class CitizensService {
       const undo = async (entryId: string) => {
         const state = linkState.get(entryId);
         if (!state?.landlordCitizenId) return;
-        const reverted = await this.landlordLinks.revertLink(tx, {
+        const reverted = await this.unlinks.revertLink(tx, {
           entryId,
           ownerId: state.landlordCitizenId,
           footprint: state.landlordLinkFootprint,
@@ -2734,7 +2293,7 @@ export class CitizensService {
         ];
       });
       for (const payload of unlinkChanges) {
-        await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload }, tx);
+        await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload }, tx);
       }
 
       return registrationId;
@@ -2757,7 +2316,7 @@ export class CitizensService {
     this.landlordLinks.emitAll(revertEvents, input.actor);
     // The rows are written; the events are for the caches that listen.
     for (const payload of unlinkChanges) {
-      this.events.emit('citizen.changed', { ...payload, alreadyAudited: true });
+      publish(this.events, EVENTS.CITIZEN_CHANGED, { ...payload, alreadyAudited: true });
     }
 
     const census = await this.census.syncQuietly({
@@ -2804,7 +2363,7 @@ export class CitizensService {
     */
     const changes = fileChanges(fileBefore, await this.getEditable(citizen.id));
 
-    this.events.emit('citizen.changed', {
+    publish(this.events, EVENTS.CITIZEN_CHANGED, {
       tenantSlug: input.tenantSlug,
       citizenId: citizen.id,
       action: 'CITIZEN_UPDATED',
@@ -3124,7 +2683,7 @@ export class CitizensService {
   /** `reconcileRegistration`, with its failure kept off a save that committed. */
   private async reconcileLinksQuietly(
     registrationId: string,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<ReconcileResult | null> {
     try {
       return await this.landlordLinks.reconcileRegistration(registrationId, actor);
@@ -3159,7 +2718,7 @@ export class CitizensService {
     requestedBy?: string;
     /** An archive because they moved away: the day they left. */
     movedOn?: Date;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }) {
     const citizen = await this.db.user.findFirst({
       where: { id: input.citizenId, kind: 'CITIZEN' },
@@ -3199,10 +2758,10 @@ export class CitizensService {
         where: { id: citizen.id, kind: 'CITIZEN' },
         data: { isActive: input.isActive },
       });
-      await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload: changed });
+      await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload: changed });
     });
 
-    this.events.emit('citizen.changed', { ...changed, alreadyAudited: true });
+    publish(this.events, EVENTS.CITIZEN_CHANGED, { ...changed, alreadyAudited: true });
 
     return { isActive: input.isActive };
   }

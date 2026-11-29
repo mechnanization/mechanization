@@ -16,6 +16,10 @@ import { AuditService } from '../audit/audit.service';
 import { PrismaAuditRepository } from '../../../infrastructure/repositories/audit.repository';
 import { CitizenMergeService } from './citizen-merge.service';
 import { CitizensService } from './citizens.service';
+import { OccupancyWritesService } from '../buildings/occupancy-writes.service';
+import { UnitsService } from '../buildings/units.service';
+import { UnitVisitsService } from '../buildings/unit-visits.service';
+import { CitizenDuplicatesService } from './citizen-duplicates.service';
 
 /**
  * «دمج ملفين» against a real Postgres — every table a person reaches.
@@ -42,12 +46,15 @@ describeIfDb('CitizenMergeService', () => {
   let db: TenantPrismaClient;
   let context: TenantContextService;
   let buildings: BuildingsService;
+  let unitsService: UnitsService;
+  let unitVisits: UnitVisitsService;
+  let occupancyWrites: OccupancyWritesService;
   let census: CensusSyncService;
   let merges: CitizenMergeService;
   let users: PrismaUserRepository;
   let adminId: string;
 
-  const actor = () => ({ id: adminId, role: 'SUPER_ADMIN' });
+  const actor = () => ({ id: adminId, role: 'SUPER_ADMIN' as const });
   const within = <T>(work: () => Promise<T>): Promise<T> =>
     context.run({ tenantId: 'tenant-merge', tenantSlug: 'merge', schemaName: SCHEMA, prisma: db }, work);
 
@@ -65,7 +72,10 @@ describeIfDb('CitizenMergeService', () => {
       { findById: async () => ({ id: adminId, kind: 'CITIZEN' }) } as never,
       events,
     );
-    buildings = new BuildingsService(context, cases, events);
+    buildings = new BuildingsService(context, events);
+    unitsService = new UnitsService(context, events, buildings);
+    unitVisits = new UnitVisitsService(context, cases, events, buildings);
+    occupancyWrites = new OccupancyWritesService(context, cases, events, buildings, unitVisits);
     census = new CensusSyncService(context, cases, events);
     merges = new CitizenMergeService(
       context,
@@ -124,7 +134,7 @@ describeIfDb('CitizenMergeService', () => {
         { parcelNumber: parcel, structureType: 'RESIDENTIAL_BUILDING', lifecycleStatus: 'IN_USE', floorsCount: 1 },
         actor(),
       );
-      const { units } = await buildings.generateUnits(
+      const { units } = await unitsService.generateUnits(
         building.id,
         { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 3, unitType: 'APARTMENT' },
         actor(),
@@ -410,9 +420,10 @@ describeIfDb('CitizenMergeService', () => {
     const { into } = await within(() => merges.mergesOf(f.absorbId));
     const { blocks } = await within(() => merges.unmergePreview(into!.id));
     expect(blocks.map((block) => block.code)).toEqual(['CHANGED_SINCE']);
+    expect(blocks[0]!.refusal).toEqual({ code: 'UNMERGE_CHANGED_SINCE', params: {} });
     await expect(
       within(() => merges.unmerge({ mergeId: into!.id, reason: 'محاولة تراجع', tenantSlug: 'merge', actor: actor() })),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: 'UNMERGE_CHANGED_SINCE' });
   });
 
   it('refuses a merge whose preview has gone stale, and writes nothing', async () => {
@@ -526,7 +537,9 @@ describeIfDb('CitizenMergeService', () => {
 
     // The first merge waits for the second to be undone…
     const { into } = await within(() => merges.mergesOf(f.absorbId));
-    expect((await within(() => merges.unmergePreview(into!.id))).blocks.map((block) => block.code)).toEqual(['MERGED_AGAIN']);
+    const again = (await within(() => merges.unmergePreview(into!.id))).blocks;
+    expect(again.map((block) => block.code)).toEqual(['MERGED_AGAIN']);
+    expect(again[0]!.refusal).toMatchObject({ code: 'UNMERGE_MERGED_AGAIN', params: { name: expect.any(String) } });
     await undoOf(f.keepId);
     // …and then goes through, because an undo restores what it moved to the letter.
     expect((await within(() => merges.unmergePreview(into!.id))).blocks).toEqual([]);
@@ -672,12 +685,12 @@ describeIfDb('CitizenMergeService', () => {
       census,
       {} as never,
       new EventEmitter2(),
-      new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never),
+      new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never), {} as never, {} as never, new CitizenDuplicatesService(context),
     );
     const refusal = (work: () => Promise<unknown>) => within(work).then(() => null, (caught: unknown) => caught);
 
     const occupancy = await refusal(() =>
-      buildings.recordOccupancy({ unitId: f.u2, citizenId: f.absorbId, role: 'OWNER' } as never, actor()),
+      occupancyWrites.recordOccupancy({ unitId: f.u2, citizenId: f.absorbId, role: 'OWNER' } as never, actor()),
     );
     expect((occupancy as ConflictError).details).toMatchObject({ code: 'MERGED_AWAY', survivorId: f.keepId });
 
@@ -727,14 +740,14 @@ describeIfDb('CitizenMergeService', () => {
         census,
         {} as never,
         new EventEmitter2(),
-        new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never),
+        new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never), {} as never, {} as never, new CitizenDuplicatesService(context),
       );
 
     it('refuses an officer outright — from the form and from the offline queue alike — and writes nothing', async () => {
       const f = await filedTwice();
       await isolate(f, 'عساف', 'كاملة كنعان');
       const submit = jest.fn();
-      const officer = { id: f.officerA, role: 'FIELD_INSPECTOR' };
+      const officer = { id: f.officerA, role: 'FIELD_INSPECTOR' as const };
 
       for (const reviewDuplicates of [true, false]) {
         const refusal = await within(() =>
@@ -768,7 +781,7 @@ describeIfDb('CitizenMergeService', () => {
             reviewDuplicates: true,
             duplicateReview: { differentFrom: [f.keepId, f.absorbId], sharedPhoneWith: [], sharedPhoneWithLandlord: false, reason: 'توأم بالاسم نفسه — تحقّق المختار' },
           } as never,
-          actor: { id: adminId, role: 'SUPER_ADMIN' },
+          actor: { id: adminId, role: 'SUPER_ADMIN' as const },
         }),
       ).catch(() => undefined);
       expect(submit).toHaveBeenCalledTimes(1);
@@ -781,7 +794,7 @@ describeIfDb('CitizenMergeService', () => {
         service(jest.fn()).create({
           tenantSlug: 'merge',
           payload: { ...household({ lastName: 'زين الدين' }), reviewDuplicates: true } as never,
-          actor: { id: f.officerA, role: 'FIELD_INSPECTOR' },
+          actor: { id: f.officerA, role: 'FIELD_INSPECTOR' as const },
         }),
       ).catch((caught: unknown) => caught);
       expect(refusal).toBeInstanceOf(ConflictError);

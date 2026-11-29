@@ -5,7 +5,7 @@ import {
   type DuplicateReviewAnswer,
   type FieldFlag,
 } from '@mechanization/shared-schemas';
-import { normalizeSearchText } from '../../common/search-terms';
+import { normalizeSearchText } from '../../../domain/value-objects/search-terms';
 
 /**
  * «هل هذا الشخص مسجَّل مسبقاً؟» — the rules, without a database.
@@ -396,7 +396,7 @@ export function duplicateSignals(incoming: PersonKey, existing: PersonKey): Dupl
 const NAME_WEIGHT: Record<NameMatch, number> = { EXACT: 2, NEAR: 2, PARTIAL: 1, NONE: 0 };
 const ASK_AT = 3;
 
-export function duplicateScore(signals: DuplicateSignals): number {
+function duplicateScore(signals: DuplicateSignals): number {
   const name =
     signals.name === 'EXACT' && signals.middleCompared
       ? 3
@@ -506,7 +506,7 @@ export function matchedOn(signals: DuplicateSignals): DuplicateMatchedOn[] {
  * one building's worth of doors; past that, a shared number is far more likely
  * to be a household line than a slip from the previous screen.
  */
-export const RECENT_SAME_PHONE_MS = 2 * 60 * 60 * 1000;
+const RECENT_SAME_PHONE_MS = 2 * 60 * 60 * 1000;
 
 /** One citizen as the lookup returns them — enough to compare and to show. */
 export interface RegisterRow extends PersonKey {
@@ -548,9 +548,9 @@ export interface DuplicateCandidate {
  * WhatsApp number typed beside it is the landlord's, and «ليس رقمه» has to clear
  * the field that was wrong, not the one that was right.
  */
-export type ContactField = 'phone' | 'whatsapp';
+type ContactField = 'phone' | 'whatsapp';
 
-export interface PhoneOwner {
+interface PhoneOwner {
   id: string;
   referenceNumber: string | null;
   fullName: string;
@@ -562,7 +562,7 @@ export interface PhoneOwner {
 }
 
 /** A card of this very record whose landlord number is one of the citizen's own numbers. */
-export interface LandlordPhoneCard {
+interface LandlordPhoneCard {
   index: number;
   landlordName: string | null;
   field: ContactField;

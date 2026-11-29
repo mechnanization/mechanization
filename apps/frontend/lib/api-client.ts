@@ -1,18 +1,22 @@
 import {
   BACKGROUND_REQUEST_HEADER,
+  CASES_PAGE_MAX,
+  FEE_NOTICES_PAGE_MAX,
   IMPORT_BATCH_SIZE,
+  type BlockRefusal,
   type CitizenSettingsField,
   type ErrorParams,
+  type PropertyNumberCheckResponse,
   type HouseGrowth,
   type OwnerBillingFallback,
   type ReinspectionsPage,
   type StaffPresenceResponse,
   type StaffSelf,
+  type TotpReauth,
 } from '@mechanization/shared-schemas';
 import { localizeApiError } from './api-errors';
 import { cachedRequest, invalidateRequests, peekCachedRequest } from './request-cache';
 import type {
-  BackupSchedule,
   CancelBill,
   CitizenImportResult,
   CitizenMergePreview,
@@ -67,7 +71,6 @@ import type {
   CancelNotice,
   ImportRow,
   InspectorProfileResponse,
-  NumberingSequence,
   OccupancyEndReason,
   OccupancyRole,
   OwnerBillingMode,
@@ -81,7 +84,6 @@ import type {
   RequestStatus,
   RequestType,
   ReverseTransaction,
-  SequenceKey,
   SetOwnerBillingInput,
   SetUnitFeeExemptionInput,
   UpdateBuildingTypeInput,
@@ -977,19 +979,8 @@ export function getTenantConfig(tenant: string): Promise<PublicTenantConfig> {
   });
 }
 
-export interface PropertyNumberCheck {
-  propertyNumber: string;
-  /** In the municipality's cadastre. Null when the municipality has none. */
-  inCadastre: boolean | null;
-  location: { latitude: number; longitude: number; approximate: boolean } | null;
-  /** Nearest real parcel numbers, offered only when the typed one is unknown. */
-  suggestions: string[];
-  /**
-   * Neighbours already registered on this parcel. Informational only — a
-   * building shares one cadastral number, so this never blocks an entry.
-   */
-  registeredCount: number;
-}
+/** The availability check's answer, the shared schema's shape (`propertyNumberCheckResponseSchema`). */
+export type PropertyNumberCheck = PropertyNumberCheckResponse;
 
 /**
  * Blur-check for رقم العقار while it is being typed into the entry form.
@@ -1587,8 +1578,13 @@ export function getCases(
   if (filter.unitId) query.set('unitId', filter.unitId);
   if (filter.from) query.set('from', filter.from);
   if (filter.to) query.set('to', filter.to);
-  const qs = query.toString();
-  return apiFetch<{ cases: CaseSummary[] }>(tenant, `/cases${qs ? `?${qs}` : ''}`, {
+  /*
+    Paged on the server since PAG-02. Until the page pages (PAG-03) it asks for
+    the most one request may (`CASES_PAGE_MAX`), and `total` says when that was
+    not all of them.
+  */
+  query.set('limit', String(CASES_PAGE_MAX));
+  return apiFetch<{ items: CaseSummary[]; total: number }>(tenant, `/cases?${query.toString()}`, {
     token,
     signal,
   });
@@ -2495,22 +2491,6 @@ export async function createBuilding(
   return result;
 }
 
-/** Omitted fields are left alone. `parcelNumber` cannot be changed — see the schema. */
-export async function updateBuilding(
-  tenant: string,
-  token: string,
-  id: string,
-  input: UpdateBuildingInput,
-) {
-  const result = await apiFetch<BuildingSummary>(tenant, `/buildings/${encodeURIComponent(id)}`, {
-    token,
-    method: 'PATCH',
-    body: JSON.stringify(input),
-  });
-  invalidateCensus(tenant);
-  return result;
-}
-
 // ─────────────────────────────  «تصحيح رقم العقار»  ─────────────────────────────
 
 /** What correcting a building's parcel would do — read before anything is asked. */
@@ -3290,15 +3270,6 @@ export async function endVacancy(
   );
   invalidateCensus(tenant);
   return result;
-}
-
-/** Every attempt on one unit, newest first — the panel behind the count. */
-export function getUnitVisits(tenant: string, token: string, unitId: string) {
-  return apiFetch<{ visits: UnitVisitRow[] }>(
-    tenant,
-    `/buildings/units/${encodeURIComponent(unitId)}/visits`,
-    { token },
-  );
 }
 
 /**
@@ -4551,8 +4522,10 @@ export interface LandlordCandidate {
 export type LandlordMatch = 'PHONE' | 'CONTACT' | 'NAME' | 'PROPERTY';
 
 /**
- * Why a link cannot be made yet. Each code names the step that unblocks it,
- * and `message` is the server's Arabic sentence saying so.
+ * Why a link cannot be made yet. Each code names the step that unblocks it.
+ * `refusal` is its words (ERR-04): `localizeApiError(block.refusal)` says it in
+ * the page's language. `message` is the server's Arabic sentence, kept until
+ * ERR-05 renders `refusal`.
  */
 export type LinkBlockCode =
   | 'NOT_ON_SURVEY'
@@ -4567,6 +4540,7 @@ export type LinkBlockCode =
 
 export interface LinkBlock {
   code: LinkBlockCode;
+  refusal: BlockRefusal;
   message: string;
   unitCode: string | null;
 }
@@ -5323,8 +5297,6 @@ export interface MunicipalitySettings {
   exchangeRateTolerancePercent?: number;
   largeExchangeThreshold?: number;
 
-  numberingSequences: Record<SequenceKey, NumberingSequence> | null;
-  backupSchedule: BackupSchedule | null;
   /**
    * «معامل السقوف» (0095, D28): what a flat on N levels weighs in roofs under a
    * per-unit notice, keyed by N — `{"2": 1.8}` by default. Optional on the wire
@@ -5435,8 +5407,6 @@ export async function updateMunicipalitySettings(
     salaryUrgentCeilingLbp: number | null;
     salaryUrgentCeilingUsd: number | null;
 
-    numberingSequences: Record<SequenceKey, NumberingSequence>;
-    backupSchedule: BackupSchedule;
     /** «معامل السقوف» (0095) — replaced whole when sent. */
     levelFactors: Record<string, number>;
   }>,
@@ -5480,8 +5450,16 @@ export interface FeeNoticeSummary {
   createdAt: string;
 }
 
+/**
+ * «إشعارات الرسوم», newest first. Paged on the server since PAG-04; until the
+ * page pages (PAG-05) it asks for the most one request may
+ * (`FEE_NOTICES_PAGE_MAX`), and `total` says when that was not all of them.
+ */
 export function getFeeNotices(tenant: string, token: string, signal?: AbortSignal) {
-  return apiFetch<{ items: FeeNoticeSummary[] }>(tenant, '/fees/notices', { token, signal });
+  return apiFetch<{ items: FeeNoticeSummary[]; total: number }>(tenant, `/fees/notices?limit=${FEE_NOTICES_PAGE_MAX}`, {
+    token,
+    signal,
+  });
 }
 
 /**
@@ -5995,17 +5973,6 @@ export interface AdminPaymentItem {
 }
 
 /**
- * Every invoice, filterable by status, method and by who owes it.
- *
- * `transactionsOnly` narrows it to rows where money moved (or is claimed to
- * have) and re-orders newest-first — the سجل العمليات view, as against the
- * fees ledger's "what is owed".
- */
-export function getFeeTitles(tenant: string, token: string, signal?: AbortSignal) {
-  return apiFetch<string[]>(tenant, '/fees/titles', { token, signal });
-}
-
-/**
  * What the two money screens' filters may offer, as found in the ledger.
  *
  * The same kind of read as `getBuildingFilterOptions`: a vocabulary, not a
@@ -6035,6 +6002,13 @@ export function getFeeFilterOptions(tenant: string, token: string, signal?: Abor
   return apiFetch<FeeFilterOptions>(tenant, '/fees/filter-options', { token, signal });
 }
 
+/**
+ * Every invoice, filterable by status, method and by who owes it.
+ *
+ * `transactionsOnly` narrows it to rows where money moved (or is claimed to
+ * have) and re-orders newest-first — the سجل العمليات view, as against the
+ * fees ledger's "what is owed".
+ */
 export function getAllPayments(
   tenant: string,
   token: string,
@@ -6336,84 +6310,6 @@ export function setNoticeActive(
   );
 }
 
-// ─────────────────────────  Backup and restore  ─────────────────────────
-
-export interface SnapshotManifest {
-  version: number;
-  tenantSlug: string;
-  createdAt: string;
-  migrations: string[];
-  counts: Record<string, number>;
-}
-
-export interface RestoreReport {
-  dryRun: boolean;
-  manifest: SnapshotManifest;
-  deleted: Record<string, number>;
-  written: Record<string, number>;
-}
-
-/**
- * Downloads the restorable snapshot — real table rows, gzipped JSON.
- *
- * Not `apiFetch`, which parses every response as JSON: this one is a binary
- * file the municipality keeps on disk. SUPER_ADMIN only, server-enforced.
- */
-export async function exportSnapshot(tenant: string, token: string): Promise<Blob> {
-  const response = await fetch(`${API_URL}/t/${encodeURIComponent(tenant)}/backup/export`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => ({
-      code: 'UNKNOWN',
-      message: 'تعذّر إنشاء النسخة الاحتياطية.',
-    }))) as ApiError;
-    throw new ApiRequestError(response.status, payload);
-  }
-  return response.blob();
-}
-
-/**
- * Puts a snapshot back.
- *
- * `dryRun` defaults to true here as well as on the server. Two defaults for one
- * decision is deliberate: this is the call that replaces a municipality's
- * register, and a caller that forgets the flag should rehearse, not destroy.
- */
-export async function restoreSnapshot(
-  tenant: string,
-  token: string,
-  snapshot: Blob,
-  options: { confirmTenantSlug: string; dryRun?: boolean },
-): Promise<RestoreReport> {
-  const query = new URLSearchParams({
-    confirm: options.confirmTenantSlug,
-    dryRun: String(options.dryRun !== false),
-  });
-  const response = await fetch(
-    `${API_URL}/t/${encodeURIComponent(tenant)}/backup/restore?${query}`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        // Anything but application/json, so no body parser consumes the stream
-        // before the controller reads it.
-        'Content-Type': 'application/gzip',
-      },
-      body: snapshot,
-    },
-  );
-
-  const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new ApiRequestError(
-      response.status,
-      (payload as ApiError) ?? { code: 'UNKNOWN', message: 'تعذّرت الاستعادة.' },
-    );
-  }
-  return payload as RestoreReport;
-}
-
 /**
  * «أمان الحساب»: the signed-in staff member's own account (email, role, whether
  * a second factor is confirmed). Every staff role may read its own; `getStaff`
@@ -6480,16 +6376,24 @@ export async function confirmStaffPasswordReset(
   });
 }
 
+/**
+ * Starts an enrolment: the current password, and the current code while a
+ * factor is confirmed (`totpReauthSchema`, audit SEC-02). The factor in use
+ * keeps signing in until `confirmStaffTotpEnrolment` replaces it.
+ */
 export async function beginStaffTotpEnrolment(
   tenant: string,
   token: string,
+  input: TotpReauth,
 ): Promise<{ secret: string; keyUri: string }> {
   return apiFetch<{ secret: string; keyUri: string }>(tenant, '/auth/staff/totp/enrol', {
     method: 'POST',
     token,
+    body: JSON.stringify(input),
   });
 }
 
+/** Confirms the new factor; every session of the account ends, this one included. */
 export async function confirmStaffTotpEnrolment(
   tenant: string,
   token: string,
@@ -6502,10 +6406,14 @@ export async function confirmStaffTotpEnrolment(
   });
 }
 
+/**
+ * The current password and, while a factor is confirmed, its current code
+ * (`totpReauthSchema`). Every session of the account ends, this one included.
+ */
 export async function disableStaffTotp(
   tenant: string,
   token: string,
-  input: { currentPassword?: string },
+  input: TotpReauth,
 ): Promise<{ disabled: boolean }> {
   return apiFetch<{ disabled: boolean }>(tenant, '/auth/staff/totp/disable', {
     method: 'POST',
@@ -6684,9 +6592,7 @@ export type {
   RecordIncomeVoucherResult,
   VoidIncomeVoucherInput,
   TreasuryMovement,
-  TreasuryMovementDay,
   TreasuryMovementDirection,
-  TreasuryMovementTotal,
   TreasuryMovementsResult,
   CollectorCollectionRow,
   CollectorCollectionsResult,

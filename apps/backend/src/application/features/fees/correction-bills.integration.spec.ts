@@ -13,6 +13,8 @@ import { ConflictError } from '../../common/exceptions';
 import { CorrectionBillsService } from './correction-bills.service';
 import { FeesService } from './fees.service';
 import { PaymentLedgerService } from './payment-ledger.service';
+import { feeServices } from './fee-services.testing';
+import type { FeeNoticesService } from './fee-notices.service';
 
 /**
  * «فواتير تأثّرت بتصحيحات», end to end: the open bills, today's figure through
@@ -36,9 +38,10 @@ describeIfDb('CorrectionBillsService', () => {
   let db: TenantPrismaClient;
   let context: TenantContextService;
   let fees: FeesService;
+  let feeNotices: FeeNoticesService;
   let bills: CorrectionBillsService;
   const clerkId = randomUUID();
-  const actor = () => ({ id: clerkId, role: 'ACCOUNTANT' });
+  const actor = () => ({ id: clerkId, role: 'ACCOUNTANT' as const });
 
   const within = <T>(work: () => Promise<T>): Promise<T> =>
     context.run({ tenantId: 'tenant-corrections', tenantSlug: 'corrections', schemaName: SCHEMA, prisma: db }, work);
@@ -50,7 +53,7 @@ describeIfDb('CorrectionBillsService', () => {
     await migrateTenantSchema(ddl, SCHEMA);
     db = tenantTestClient(TEST_DATABASE_URL!, SCHEMA);
     context = new TenantContextService();
-    fees = new FeesService(
+    ({ fees, feeNotices } = feeServices(
       context,
       { emit: jest.fn() } as unknown as EventEmitter2,
       {} as WhishGateway,
@@ -62,7 +65,7 @@ describeIfDb('CorrectionBillsService', () => {
       {} as PaymentLedgerService,
       // AuditService: these tests never reach a payment.
       {} as never,
-    );
+    ));
     bills = new CorrectionBillsService(context, fees, new PrismaAuditRepository(context));
 
     await db.user.create({
@@ -73,7 +76,7 @@ describeIfDb('CorrectionBillsService', () => {
         email: `accountant-${clerkId}@corrections.gov.lb`,
         firstName: 'محاسبة',
         lastName: 'البلدية',
-        role: 'ACCOUNTANT',
+        role: 'ACCOUNTANT' as const,
       },
     });
   }, SETUP_TIMEOUT_MS);
@@ -139,7 +142,7 @@ describeIfDb('CorrectionBillsService', () => {
 
   const issue = async (citizenId: string, over: Partial<CreateFeeNotice> = {}) => {
     const issued = await within(() =>
-      fees.issue(
+      feeNotices.issue(
         {
           title: `رسم ${randomUUID().slice(0, 8)}`,
           amount: 1000,

@@ -198,6 +198,19 @@ export const ERROR_CODES = [
   'UNIT_STATUS_AFTER_EXIT_REQUIRED',
   'NON_RESIDENT_OWNER_CANNOT_OCCUPY',
   'OCCUPANCY_CHANGED_CONCURRENTLY',
+  // «فحص الرابط» on a claim that is no longer open: linked, dismissed, ended, or naming nobody registered (GOD-13).
+  'LANDLORD_LINK_NOT_OPEN',
+  // Why a landlord link cannot be made yet (ERR-04): each `LinkBlock` of the proposal carries one as its
+  // `refusal`, and making the link throws the same. `hasUnit` / `unitCode`, and `hasOwners` / `owners`
+  // (the names the building's record holds) where the message says them.
+  'LANDLORD_LINK_NOT_ON_SURVEY',
+  'LANDLORD_LINK_NO_UNITS',
+  'LANDLORD_LINK_UNIT_VACANT',
+  'LANDLORD_LINK_OWNER_NO_FILE',
+  'LANDLORD_LINK_OWNER_CARD_UNLINKED',
+  'LANDLORD_LINK_OWNER_OCCUPIES_UNIT',
+  'LANDLORD_LINK_UNIT_OWNED_BY_OTHER',
+  'LANDLORD_LINK_RECONCILE_FAILED',
   // «توزيع الرسم على المالكين» (migration 0075)
   'OWNER_BILLING_NOT_CO_OWNED',
   'OWNER_BILLING_STRUCTURAL_UNIT',
@@ -245,9 +258,32 @@ export const ERROR_CODES = [
   'UNIT_CORRECTION_UNVERIFIED',
   'UNIT_CORRECTION_BUSY',
   'UNIT_NOT_FOUND',
+  // Why «حذف تصحيحي» cannot go ahead (ERR-04): `unitCorrectionBlockerRefusal(blocker)`; `count`, or the citizen's `name`.
+  'UNIT_CORRECTION_DAMAGE_ASSESSMENT',
+  'UNIT_CORRECTION_LINK_NAMES_OTHER_UNITS',
+  'UNIT_CORRECTION_UNREADABLE_LANDLORD_LINK',
+  // Cases (حالات), converted during PAG-02 (the backend guide: fix a prose throw where you touch its file).
+  'CASE_NOT_FOUND',
+  'CASE_TYPE_SET_BY_RULE',
+  'CASE_TYPE_RULE_LOCKED',
+  'CASE_ALREADY_OPEN_ON_UNIT',
+  'CASE_CITIZEN_INACTIVE',
   // «دمج كدوبلكس» (D28)
   'DUPLEX_MERGE_NO_UPPER',
+  // Retired by ERR-04, never sent since: its `reason` param was an Arabic sentence, shown as is on /en/.
+  // The blocker's own code below replaced it. Kept because a code is never given a new meaning.
   'DUPLEX_MERGE_BLOCKED',
+  // Why two flats cannot be merged as a duplex (ERR-04): `duplexMergeBlockerRefusal(blocker)`; `max`, `count` or `name`.
+  'DUPLEX_MERGE_NOT_FLATS',
+  'DUPLEX_MERGE_TOO_MANY_LEVELS',
+  'DUPLEX_MERGE_OTHER_HOUSEHOLD',
+  'DUPLEX_MERGE_CARD_WITHOUT_LOWER',
+  'DUPLEX_MERGE_STANDING_VACANCY',
+  'DUPLEX_MERGE_BILLING_DIFFERS',
+  'DUPLEX_MERGE_AREA_UNKNOWN',
+  'DUPLEX_MERGE_DAMAGE_ASSESSMENT',
+  'DUPLEX_MERGE_LINK_NAMES_OTHER_UNITS',
+  'DUPLEX_MERGE_UNREADABLE_LANDLORD_LINK',
   'PARCEL_HAS_OTHER_BUILDINGS',
   'PARCEL_CHANGED_CONCURRENTLY',
   'BUILDING_CODE_TAKEN',
@@ -283,6 +319,26 @@ export const ERROR_CODES = [
   'MERGE_NOT_FOUND',
   'MERGE_ABSORBED_CHANGED',
   'CITIZEN_MERGED_AWAY',
+  // Why «دمج ملفين» cannot go ahead (ERR-04): each `CitizenMergeBlock` carries one as its `refusal`, and the
+  // merge throws the first. `label` is the flat's code or the card's رقم العقار (`hasLabel` no: none known);
+  // `keptRole` / `otherRole` an occupancy (OWNER, TENANT, FREE_OCCUPANT, else «شاغل»); `property` a رقم العقار.
+  'MERGE_SAME_FILE',
+  'MERGE_FILE_INACTIVE',
+  'MERGE_FILE_ALREADY_MERGED',
+  'MERGE_PERSON_AND_BODY',
+  'MERGE_ROLE_CONFLICT_ON_CARDS',
+  'MERGE_ROLE_CONFLICT_ON_UNITS',
+  'MERGE_LINK_WROTE_CARD',
+  'MERGE_LINK_WROTE_OCCUPANCY',
+  'MERGE_SELF_LINK',
+  'MERGE_TOO_MANY_CARDS',
+  'MERGE_ESTATE_HAS_TENANCY',
+  'MERGE_KEPT_FILE_NOT_RESIDENT',
+  // Why its undo cannot go ahead. `UNMERGE_MERGED_AGAIN` names the later file (`name`, `hasReference`, `reference`).
+  'UNMERGE_ALREADY_UNDONE',
+  'UNMERGE_MERGED_AGAIN',
+  'UNMERGE_UNKNOWN_FORMAT',
+  'UNMERGE_CHANGED_SINCE',
   // A passport number another file already holds (`users` is unique on the document). Names nobody.
   'CITIZEN_IDENTITY_DOC_TAKEN',
   // A new filing for a file that is archived (`isActive` false): reactivate it first. `details.citizenId`.
@@ -501,8 +557,17 @@ export const ERROR_CODES = [
   'TOTP_CODE_INVALID',
   'TOTP_CODE_REUSED',
   'TOTP_LOCKED',
+  // Changing one's own second factor (audit SEC-02): a factor is confirmed and its current code was not sent
+  // (422); a confirmation with no enrolment open (409); the enrolment was started again since this one was
+  // shown, so its code no longer applies (409).
+  'TOTP_CODE_REQUIRED',
+  'TOTP_ENROLMENT_NOT_STARTED',
+  'TOTP_ENROLMENT_CHANGED',
   // The phone-code sign-in (`citizen/otp/*`) while no SMS provider is live; the portal signs in by رقم مرجعي.
   'CITIZEN_OTP_UNAVAILABLE',
+  // A non-public route that declares neither `@Roles` nor `@SelfService`: `RolesGuard` fails closed (SEC-10).
+  // A wiring mistake, so the words are a plain refusal (403).
+  'ROUTE_ACCESS_UNDECLARED',
   // News on Day3ati, the partner API (task «Day3ati HTTP client and error handling»). The first two are the
   // user's role and account (403); the next three are the municipality's setup or the service (409); the rest
   // are the call itself: `NEWS_INVALID_INPUT` carries `details: [{ path, message }]` for the form (422), as
@@ -521,12 +586,163 @@ export const ERROR_CODES = [
   'NETWORK_ERROR',
   'UNKNOWN',
   'SESSION_REFRESH_UNAVAILABLE',
+  // Converted from prose throws (ARCH-12, ARCH-13, ARCH-14, ERR-03; 2026-11-28).
+  // Requests and query values
+  'REQUEST_BODY_INVALID',
+  // Municipalities (the registry)
+  'TENANT_NOT_FOUND',
+  'TENANT_NOT_ACCEPTING',
+  'TENANT_REGISTRY_INCONSISTENT',
+  'TENANT_SLUG_LENGTH',
+  'TENANT_SLUG_CHARACTERS',
+  // Sign-in, accounts and access (identity, staff, OTP)
+  'LOGIN_CREDENTIALS_INVALID',
+  'PASSWORD_RESET_LINK_INVALID',
+  'PASSWORD_RESET_EMAIL_DISABLED',
+  'CITIZEN_SIGN_IN_INVALID',
+  'REFERENCE_NUMBER_INCORRECT',
+  'REGISTRATION_NUMBER_NOT_FOUND',
+  'CITIZEN_CHOICE_INVALID',
+  'ACCOUNT_DEACTIVATED',
+  'STAFF_ONLY_ACTION',
+  'ROLE_NOT_PERMITTED',
+  'INSPECTOR_PROFILE_FORBIDDEN',
+  'STAFF_NOT_FOUND',
+  'DELETED_STAFF_NOT_FOUND',
+  'STAFF_EMAIL_TAKEN',
+  'EMAIL_TAKEN',
+  'STAFF_EMAIL_REQUIRED',
+  'STAFF_SELF_ROLE_CHANGE',
+  'STAFF_SELF_DEACTIVATE',
+  'STAFF_SELF_DELETE',
+  'STAFF_DELETE_HAS_PENDING_EARNINGS',
+  'STAFF_ACCOUNT_DELETED',
+  'OTP_TOO_MANY_SENT',
+  'OTP_SEND_FAILED',
+  'OTP_CODE_EXPIRED',
+  'OTP_TOO_MANY_ATTEMPTS',
+  'OTP_CODE_INCORRECT',
+  'SMS_FALLBACK_NOT_CONFIGURED',
+  // Inspector commissions (ERR-03): `payoutRefusal` in payout-policy.ts
+  'INSPECTOR_PAYOUT_NOTHING_OWED',
+  'INSPECTOR_PAYOUT_EXCEEDS_OWED',
+  'INSPECTOR_PAYOUT_OVER_OWED',
+  'PAYOUT_DATE_INVALID',
+  // Buildings and units (BuildingsService, UnitsService, UnitVisitsService, OccupancyWritesService)
+  'BUILDING_ID_ON_OTHER_PARCEL',
+  'BUILDING_DUPLICATE_ON_PARCEL',
+  'BUILDING_FLOORS_EXCLUDE_UNITS',
+  'BUILDING_EDITED_SINCE_OPENED',
+  'BUILDING_DELETE_HAS_OCCUPANCIES',
+  'BUILDING_DELETE_HAS_PAST_OCCUPANCIES',
+  'HOUSE_WITH_SEVERAL_UNITS',
+  'UNIT_STATUS_EMPTY_HAS_OCCUPANTS',
+  'UNIT_STATUS_OWNER_SIDE_HAS_OCCUPANTS',
+  'UNIT_VACANT_HAS_OCCUPANTS',
+  'UNIT_SEASONAL_NOT_VACANT',
+  'NON_RESIDENT_DWELLING_OCCUPANT',
+  'OWNER_DOES_NOT_LIVE_THERE',
+  'NON_RESIDENT_TENANT_ON_DWELLING',
+  'OWNER_OCCUPIED_BY_NON_RESIDENT',
+  'STRUCTURAL_UNIT_NO_OCCUPANT',
+  'STRUCTURAL_UNIT_NO_VACANCY',
+  'STRUCTURAL_UNIT_NO_STATUS',
+  'UNIT_STRUCTURAL_CONVERSION_BLOCKED',
+  'UNIT_VACANCY_STANDING',
+  'UNIT_VACANCY_ALREADY_CONFIRMED',
+  'UNIT_NO_STANDING_VACANCY',
+  'VACANCY_END_BEFORE_CONFIRMATION',
+  'UNIT_VACANCY_USE_CONFIRMATION',
+  'UNIT_VACANCY_CONFIRMED_EDIT',
+  'VISIT_REPEATED',
+  'MATRIX_UNIT_LEFT_BUILDING',
+  'UNIT_GENERATION_TOO_MANY',
+  'UNIT_PLAN_ABOVE_TOP_FLOOR',
+  'UNIT_SAME_TYPE_ON_FLOOR',
+  'UNIT_SEQUENCE_TAKEN',
+  'UNIT_POSITION_TAKEN',
+  'UNIT_SPAN_BLOCKED',
+  'UNIT_DELETE_HAS_OCCUPANCIES',
+  'UNIT_DELETE_HAS_PAST_OCCUPANCIES',
+  'UNIT_DELETE_HAS_CARDS',
+  'UNIT_DELETE_HAS_DAMAGE',
+  'UNIT_DELETE_HAS_VISITS',
+  'UNIT_DELETE_HAS_VACANCIES',
+  // Property cards (domain invariants in property-entry.entity.ts)
+  'PROPERTY_CANNOT_HAVE_UNITS',
+  'PROPERTY_BUILDING_NEEDS_UNIT',
+  'PROPERTY_UNIT_TYPE_REQUIRED',
+  'PROPERTY_UNIT_FLOOR_REQUIRED',
+  'PROPERTY_UNIT_AREA_REQUIRED',
+  'PROPERTY_HOUSE_AREA_REQUIRED',
+  'PROPERTY_HOUSE_NO_FLOOR',
+  'PROPERTY_HOUSE_TYPE_ONLY',
+  'PROPERTY_LAND_TYPE_REQUIRED',
+  'PROPERTY_LAND_AREA_REQUIRED',
+  'PROPERTY_LAND_SHARES_REQUIRED',
+  'PROPERTY_LAND_NO_BUILDING_DETAILS',
+  'PROPERTY_TENT_LOCATION_REQUIRED',
+  'PROPERTY_TENT_NO_BUILDING_DETAILS',
+  // Registrations, review and data quality
+  'REFERENCE_NUMBER_GENERATION_FAILED',
+  'RECORD_ALREADY_EXISTS',
+  'PHONE_NUMBER_INVALID',
+  'REFERENCE_NUMBER_INVALID',
+  'REGISTRATION_NOT_FOUND',
+  'REVIEW_OWN_RECORD',
+  'RECORD_ALREADY_RETURNED',
+  'QUALITY_CHECK_NOT_FOUND',
+  'QUALITY_CHECK_DONE',
+  'QUALITY_CHECK_ASSIGN_TO_FILER',
+  'QUALITY_CHECK_STAFF_INACTIVE',
+  'QUALITY_CHECK_ROLE_CANNOT_CHECK',
+  'QUALITY_CHECK_OWN_RECORD',
+  'QUALITY_CHECK_ASSIGNED_TO_OTHER',
+  'QUALITY_ALREADY_DISMISSED',
+  'QUALITY_DISMISSAL_NOT_FOUND',
+  // Files, documents and the cadastre
+  'DOCUMENT_TOO_MANY_FILES',
+  'DOCUMENT_UNEXPECTED_FILE',
+  'DOCUMENT_PROPERTY_NOT_IN_REQUEST',
+  'DOCUMENT_NOT_FOUND',
+  'DOCUMENT_NEEDS_PROPERTY',
+  'IDENTITY_DOCUMENT_ON_PROPERTY',
+  'DOCUMENT_TYPE_UNSUPPORTED',
+  'DOCUMENT_EMPTY',
+  'DOCUMENT_TOO_LARGE',
+  'CADASTRE_FILE_MISSING',
+  'CADASTRE_FILE_NOT_JSON',
+  'CADASTRE_FILE_NOT_FEATURE_COLLECTION',
+  'CADASTRE_FILE_EMPTY',
+  // Sectors (zones)
+  'ZONE_CODE_TAKEN',
+  'ZONE_PARCELS_NOT_IN_REGISTRY',
+  'ZONE_PARCELS_OUTSIDE_BOUNDARY',
+  'ZONE_PARCELS_IN_OTHER_ZONE',
+  // Census retry keys (0117, SUBMIT-08)
+  'CASE_REQUEST_KEY_REUSED',
+  'VISIT_REQUEST_KEY_REUSED',
+  'DAMAGE_REQUEST_KEY_REUSED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
 /** Values a message interpolates. Formatting (digits, grouping) is the frontend's job. */
 export type ErrorParams = Readonly<Record<string, string | number>>;
+
+/**
+ * A refusal as data (ERR-04): the code and the values its message fills in,
+ * exactly what an error response carries as `code` and `params`. A preview
+ * that lists why an act cannot go ahead (a landlord link, «دمج ملفين», its
+ * undo, «حذف تصحيحي», «دمج كدوبلكس») gives each block one, so the screen words
+ * it from the message files like any refusal, and the act, pressed anyway,
+ * throws the same code. A block's `message`, the server's Arabic sentence, is
+ * kept beside it only until ERR-05 renders the codes.
+ */
+export interface BlockRefusal {
+  code: ErrorCode;
+  params: ErrorParams;
+}
 
 /** The JSON body of every error response. */
 export interface ApiErrorBody {

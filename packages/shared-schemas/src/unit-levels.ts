@@ -45,11 +45,6 @@ export function unitTopFloor(unit: { floor: number; levels?: number | null }): n
   return unit.floor + unitLevels(unit) - 1;
 }
 
-/** Whether a unit occupies `floor` — at its entrance or as an upper level. */
-export function unitCoversFloor(unit: { floor: number; levels?: number | null }, floor: number): boolean {
-  return floor >= unit.floor && floor <= unitTopFloor(unit);
-}
-
 export const unitLevelsField = z.coerce
   .number(typeError({ invalid: 'عدد طوابق المسكن يجب أن يكون رقماً' }))
   .int('عدد طوابق المسكن يجب أن يكون رقماً صحيحاً')

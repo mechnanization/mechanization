@@ -79,15 +79,3 @@ export function formatDocumentNumber(kind: DocumentKind, period: string, value: 
   return `${DOCUMENT_PREFIX[kind]}-${period}-${String(value).padStart(4, '0')}`;
 }
 
-/**
- * Whether a string is one of our numbers, in either shape.
- *
- * Both are accepted on purpose — the six-digit form is what every document
- * issued before migration 0079 carries, and those are the ones most likely to
- * be typed in from a piece of paper. `RV`, `BRC`, `REQ` and `ARR` never had the old
- * form (their books began after 0079), and accepting one would only accept a typo.
- */
-export function isDocumentNumber(value: string): boolean {
-  const trimmed = value.trim();
-  return /^(INV|RCP|PV|TR)-(\d{4}-\d{4,}|\d{6})$/.test(trimmed) || /^(RV|BRC|REQ|ARR)-\d{4}-\d{4,}$/.test(trimmed);
-}

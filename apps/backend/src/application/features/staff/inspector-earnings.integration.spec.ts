@@ -19,6 +19,10 @@ import { TenancyService } from '../citizens/tenancy.service';
 import { ExpensesService } from '../treasury/expenses.service';
 import { TreasuryLedgerService } from '../treasury/treasury-ledger.service';
 import { StaffService } from './staff.service';
+import { OccupancyWritesService } from '../buildings/occupancy-writes.service';
+import { UnitsService } from '../buildings/units.service';
+import { UnitVisitsService } from '../buildings/unit-visits.service';
+import { LandlordUnlinkService } from '../citizens/landlord-unlink.service';
 
 /**
  * Who is paid for a unit line, against a real Postgres (migrations 0096, 0097).
@@ -51,6 +55,9 @@ describeIfDb('Who is paid for a unit line', () => {
   let db: TenantPrismaClient;
   let context: TenantContextService;
   let buildings: BuildingsService;
+  let unitsService: UnitsService;
+  let unitVisits: UnitVisitsService;
+  let occupancyWrites: OccupancyWritesService;
   let tenancy: TenancyService;
   let users: PrismaUserRepository;
   let staff: StaffService;
@@ -68,7 +75,7 @@ describeIfDb('Who is paid for a unit line', () => {
   const officer = async (firstName: string) => {
     const id = randomUUID();
     await db.user.create({
-      data: { id, kind: 'STAFF', tenantSlug: 'earnings', email: `${id}@t.gov.lb`, firstName, lastName: 'الميداني', role: 'FIELD_INSPECTOR' },
+      data: { id, kind: 'STAFF', tenantSlug: 'earnings', email: `${id}@t.gov.lb`, firstName, lastName: 'الميداني', role: 'FIELD_INSPECTOR' as const },
     });
     return id;
   };
@@ -87,12 +94,12 @@ describeIfDb('Who is paid for a unit line', () => {
   let parcels = 0;
   const block = async (unitsPerFloor: number) =>
     within(async () => {
-      const actor = { id: registrar, role: 'FIELD_INSPECTOR' };
+      const actor = { id: registrar, role: 'FIELD_INSPECTOR' as const };
       const { building } = await buildings.create(
         { parcelNumber: `ERN-${++parcels}`, structureType: 'RESIDENTIAL_BUILDING', lifecycleStatus: 'IN_USE', floorsCount: 1 },
         actor,
       );
-      const { units } = await buildings.generateUnits(
+      const { units } = await unitsService.generateUnits(
         building.id,
         { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor, unitType: 'APARTMENT' as never },
         actor,
@@ -124,10 +131,14 @@ describeIfDb('Who is paid for a unit line', () => {
     const events = new EventEmitter2();
     const audit = new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never);
     const cases = new CasesService(new PrismaCaseRepository(context), { findById: async (id: string) => ({ id, kind: 'CITIZEN' }) } as never, events);
-    buildings = new BuildingsService(context, cases, events);
-    const links = new LandlordLinkService(context, buildings, events, audit);
-    const ownership = new OwnershipService(context, buildings, cases, links, events, audit);
-    tenancy = new TenancyService(context, buildings, cases, links, events, ownership, audit);
+    buildings = new BuildingsService(context, events);
+    unitsService = new UnitsService(context, events, buildings);
+    unitVisits = new UnitVisitsService(context, cases, events, buildings);
+    occupancyWrites = new OccupancyWritesService(context, cases, events, buildings, unitVisits);
+    const links = new LandlordLinkService(context, occupancyWrites, events, audit);
+    const unlinks = new LandlordUnlinkService(context, links);
+    const ownership = new OwnershipService(context, unitVisits, cases, links, events, audit, occupancyWrites, unlinks);
+    tenancy = new TenancyService(context, unitVisits, cases, links, events, ownership, audit, occupancyWrites, unlinks);
 
     const ledger = new TreasuryLedgerService(context);
     users = new PrismaUserRepository(context);
@@ -176,7 +187,7 @@ describeIfDb('Who is paid for a unit line', () => {
       await within(() =>
         tenancy.recordOccupancy(
           { unitId: unit.id, citizenId: doctor.id, role: 'OWNER', unitStatus: 'OWNER_OCCUPIED' } as never,
-          { id: visitor, role: 'FIELD_INSPECTOR' },
+          { id: visitor, role: 'FIELD_INSPECTOR' as const },
         ),
       );
     }

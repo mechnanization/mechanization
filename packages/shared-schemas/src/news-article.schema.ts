@@ -26,7 +26,7 @@ export const NEWS_ARTICLES_PAGE_MAX = 50;
 export const NEWS_CURSOR_MAX = 512;
 
 /** One language of an article. A language left out is a language the article does not have. */
-export const newsArticleTextSchema = z.object({
+const newsArticleTextSchema = z.object({
   language: z.enum(NEWS_LANGUAGE),
   title: z
     .string({ error: 'العنوان مطلوب' })
@@ -45,7 +45,6 @@ export const newsArticleTextSchema = z.object({
     .min(1, 'نص الخبر مطلوب')
     .max(NEWS_BODY_MAX, 'نص الخبر طويل جداً'),
 });
-export type NewsArticleTextInput = z.infer<typeof newsArticleTextSchema>;
 
 const placeLabel = z
   .string()

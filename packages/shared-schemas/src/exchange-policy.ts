@@ -43,7 +43,7 @@ function roundRate(value: number): number {
   return Math.round(value * factor) / factor;
 }
 
-export interface ExchangeLegs {
+interface ExchangeLegs {
   fromCurrency: string;
   toCurrency: string;
   /** What left the source, in its currency. */
@@ -71,7 +71,7 @@ export function exchangeRateOf(legs: ExchangeLegs): { rate: number; foreignAmoun
   return null;
 }
 
-export interface ExchangeJudgement {
+interface ExchangeJudgement {
   /** How far the rate strays from the official one, in percent; null with no official rate. */
   deviationPercent: number | null;
   /** Beyond the tolerance: a written reason is required, and the exchange is reviewed. */

@@ -105,7 +105,7 @@ function instant(value: unknown): string | null | undefined {
   return typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : undefined;
 }
 
-export function toArticleListItem(raw: unknown): NewsArticleListItem | null {
+function toArticleListItem(raw: unknown): NewsArticleListItem | null {
   if (!isObject(raw)) return null;
   const publishAt = instant(raw.publishAt);
   const publishedAt = instant(raw.publishedAt);

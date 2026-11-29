@@ -11,11 +11,12 @@ import {
 import { Prisma } from '../../../generated/tenant-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
-import { AuditService, type CitizenChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { settleUnit, type UnitStatusEvent } from '../buildings/unit-status';
 import { ConflictError, NotFoundError, ValidationError } from '../../../domain/errors/domain-error';
 import { claimsFlat } from '../../../domain/entities/census-claim';
-import { BuildingsService } from '../buildings/buildings.service';
+import { UnitVisitsService } from '../buildings/unit-visits.service';
+import { OccupancyWritesService } from '../buildings/occupancy-writes.service';
 import { CasesService } from '../cases/cases.service';
 import { withoutCardFlags, withoutRowFlags } from './card-flags';
 import { OwnershipService, type EndOwnershipResult } from './ownership.service';
@@ -25,6 +26,9 @@ import {
   type RecordedOwnerLinkResult,
   type RevertReport,
 } from './landlord-link.service';
+import { StaffActor } from '../../common/actor';
+import { LandlordUnlinkService } from './landlord-unlink.service';
+import { EVENTS, publish, publishAll, type CitizenChange } from '../../common/events';
 
 /**
  * «إنهاء الإيجار» — one operation, whichever door it is reached through.
@@ -50,7 +54,7 @@ import {
  *  3. The owner link on the card follows the reason: a tenant who **left** leaves
  *     the owner exactly as they were — what the link recorded becomes the owner's
  *     own — and a tenancy **recorded in error** reverts what it supported. See
- *     `LandlordLinkService.detachUnits`.
+ *     `LandlordUnlinkService.detachUnits`.
  *  4. The flat's status is what the officer says it is now, not «مؤجرة» by
  *     default — see `AFTER_TENANCY_STATUS` — whenever nobody else is still
  *     recorded living there.
@@ -66,12 +70,14 @@ import {
 export class TenancyService {
   constructor(
     private readonly tenantContext: TenantContextService,
-    private readonly buildings: BuildingsService,
+    private readonly unitVisits: UnitVisitsService,
     private readonly cases: CasesService,
     private readonly links: LandlordLinkService,
     private readonly events: EventEmitter2,
     private readonly ownership: OwnershipService,
     private readonly auditTrail: AuditService,
+    private readonly occupancyWrites: OccupancyWritesService,
+    private readonly unlinks: LandlordUnlinkService,
   ) {
     // A tenant can buy the flat they rent; the sale ends that tenancy through here.
     ownership.bindTenancy(this);
@@ -95,14 +101,14 @@ export class TenancyService {
    */
   async recordOccupancy(
     input: UpsertOccupancyInput,
-    actor: Actor,
+    actor: StaffActor,
   ): Promise<
-    Awaited<ReturnType<BuildingsService['recordOccupancy']>> & {
+    Awaited<ReturnType<OccupancyWritesService['recordOccupancy']>> & {
       ownerLink: RecordedOwnerLinkResult | null;
     }
   > {
     return this.inTransaction(async () => {
-      const recorded = await this.buildings.recordOccupancy(input, actor, { fromMatrix: true });
+      const recorded = await this.occupancyWrites.recordOccupancy(input, actor, { fromMatrix: true });
       const ownerLink =
         input.role !== 'OWNER' && input.landlordCitizenId
           ? await this.links.linkRecordedOwner({
@@ -122,7 +128,7 @@ export class TenancyService {
   linkOccupancyOwner(
     occupancyId: string,
     ownerId: string,
-    actor: Actor,
+    actor: StaffActor,
     confirmRecordedAfter = false,
   ): Promise<RecordedOwnerLinkResult> {
     return this.links.linkRecordedOwner({ occupancyId, ownerId, confirmRecordedAfter, actor });
@@ -132,14 +138,14 @@ export class TenancyService {
    * The matrix's «إنهاء الإشغال». An owner's spell is not a tenancy — a sale or
    * a correction of who owns the flat — and goes through `OwnershipService`,
    * the same operation «إنهاء الملكية» runs from the owner's file. It used to
-   * go to `BuildingsService.endOccupancy`, which unlinked the flat from the
+   * go to `OccupancyWritesService.endOccupancy`, which unlinked the flat from the
    * owner's card instead of ending the card's row, so the seller kept being
    * billed from the row it left behind.
    */
   async endOccupancy(
     occupancyId: string,
     input: EndInput & { reason: string; newOwnerId?: string },
-    actor: Actor,
+    actor: StaffActor,
   ): Promise<EndTenancyResult | EndOwnershipResult> {
     const occupancy = await this.db.unitOccupancy.findUnique({
       where: { id: occupancyId },
@@ -197,7 +203,7 @@ export class TenancyService {
    * «يسكنها المالك» from then — the buyer, whom the sale records as owner
    * straight after.
    */
-  async endForPurchase(occupancyId: string, endedAt: Date, actor: Actor): Promise<EndTenancyResult> {
+  async endForPurchase(occupancyId: string, endedAt: Date, actor: StaffActor): Promise<EndTenancyResult> {
     const target = await this.targetFromOccupancy(occupancyId);
     return this.end(target, { reason: 'OWNERSHIP_TRANSFERRED', endedAt, afterStatus: 'OWNER_OCCUPIED' }, actor);
   }
@@ -216,7 +222,7 @@ export class TenancyService {
       rowIds?: readonly string[];
       unitIds?: readonly string[];
     },
-    actor: Actor,
+    actor: StaffActor,
   ): Promise<EndTenancyResult> {
     const target = await this.targetFromCard(propertyEntryId, {
       rowIds: input.rowIds,
@@ -516,7 +522,7 @@ export class TenancyService {
   private async end(
     target: Target,
     input: EndInput & { reason: EndingReason },
-    actor: Actor,
+    actor: StaffActor,
   ): Promise<EndTenancyResult> {
     if (target.cards.length === 0 && target.spells.length === 0) {
       throw new ConflictError({
@@ -600,11 +606,12 @@ export class TenancyService {
         });
         result.occupanciesEnded += 1;
         const unit = target.units.find((row) => row.unitId === spell.unitId);
-        events.push({
-          name: 'building.changed',
+        // Always found: the spells and the units are read by the same unit ids, and a spell's unit is its foreign key.
+        if (unit) events.push({
+          name: EVENTS.BUILDING_CHANGED,
           payload: {
             action: 'OCCUPANCY_ENDED',
-            buildingId: unit?.buildingId,
+            buildingId: unit.buildingId,
             before: { unitCode: unit?.unitCode, citizenId: target.citizenId },
             after: { occupancyId: spell.id, reason: input.reason, toDate: endedAt, via: 'TENANCY_ENDED' },
           },
@@ -683,7 +690,7 @@ export class TenancyService {
             : card.units
                 .filter((row) => card.endingRowIds.includes(row.id) && row.unitId)
                 .map((row) => row.unitId!);
-          const detached = await this.links.detachUnits(this.db, {
+          const detached = await this.unlinks.detachUnits(this.db, {
             entryId: card.id,
             ownerId: card.landlordCitizenId,
             footprint: card.landlordLinkFootprint,
@@ -785,14 +792,14 @@ export class TenancyService {
         })),
       ];
       for (const payload of changes) {
-        await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload });
+        await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload });
       }
     });
 
-    for (const event of settleEvents) this.events.emit(event.channel, event.payload);
+    publishAll(this.events, settleEvents);
     this.links.emitAll(events, actor);
     // Already audited inside the transaction; these clear the caches that listen.
-    for (const payload of changes) this.events.emit('citizen.changed', { ...payload, alreadyAudited: true });
+    for (const payload of changes) publish(this.events, EVENTS.CITIZEN_CHANGED, { ...payload, alreadyAudited: true });
 
     return result;
   }
@@ -809,7 +816,7 @@ export class TenancyService {
     target: Target,
     input: EndInput,
     endedAt: Date,
-    actor: Actor,
+    actor: StaffActor,
     result: EndTenancyResult,
     events: PendingEvent[],
   ): Promise<void> {
@@ -884,7 +891,7 @@ export class TenancyService {
           lifted again. It runs inside this transaction, and step 5 settles the
           flat once everything here is written.
         */
-        await this.buildings.confirmVacancy(
+        await this.unitVisits.confirmVacancy(
           unit.unitId,
           {
             basis: input.vacancyBasis as never,
@@ -981,7 +988,7 @@ export class TenancyService {
     }
 
     events.push({
-      name: 'building.changed',
+      name: EVENTS.BUILDING_CHANGED,
       payload: {
         action: 'UNIT_STATUS_AFTER_TENANCY',
         buildingId: unit.buildingId,
@@ -1013,7 +1020,6 @@ const CARD_SELECT = {
   },
 } as const;
 
-type Actor = { id: string; role: string };
 /** What an officer can say ended a tenancy — the two answers the routes accept. */
 type EndReason = 'MOVED_OUT' | 'RECORDED_IN_ERROR';
 /**

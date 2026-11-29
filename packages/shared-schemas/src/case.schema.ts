@@ -4,6 +4,14 @@ import { caseTypeSchema, landTypeSchema, propertyTypeSchema } from './enums';
 import { normalizeDigits, uuid } from './primitives';
 
 /**
+ * A page of `GET /cases`: the default and the most one request may ask for
+ * (PAG-02). Ours. The cases page asks for the most until it pages on the
+ * server (PAG-03), and says «عرض N من M» when there are more.
+ */
+export const CASES_PAGE_DEFAULT = 50;
+export const CASES_PAGE_MAX = 500;
+
+/**
  * حالات — field visits that could not become a citizen registration.
  *
  * Nobody home, the gate was locked, access was refused: whatever staff could
@@ -87,6 +95,13 @@ export const createCaseSchema = z.object({
   landType: landTypeSchema.optional(),
   tentLocation: optionalText(200),
   ...censusLinks,
+  /**
+   * One id per press of «حفظ» (0117, SUBMIT-08): a retry after a lost answer is
+   * answered with the case the first press opened (`replayed`), and the key
+   * sent with any other case is refused (`CASE_REQUEST_KEY_REUSED`). Optional
+   * while the forms do not send it yet, and for a case the system opens itself.
+   */
+  clientRequestId: uuid.optional(),
 });
 
 export type CreateCaseInput = z.infer<typeof createCaseSchema>;

@@ -10,18 +10,30 @@ import {
   referenceLoginSchema,
   referenceOnlyLoginSchema,
   requestOtpSchema,
+  sendResetPasswordEmailSchema,
+  type ChangeEmail,
+  type ChangePassword,
+  type ConfirmPasswordReset,
+  type ReferenceLogin,
+  type ReferenceOnlyLogin,
+  type SendResetPasswordEmail,
+  type StaffLogin,
   staffLoginSchema,
   totpEnrolmentSchema,
+  totpReauthSchema,
+  type TotpReauth,
   verifyOtpSchema,
 } from '@mechanization/shared-schemas';
 import { IdentityService } from '../../application/features/identity/identity.service';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
+import { SelfService } from '../decorators/self-service.decorator';
+import { CountPerStaffAccount } from '../decorators/count-per-staff-account.decorator';
 import { ForbiddenError } from '../../application/common/exceptions';
 import { Public } from '../decorators/public.decorator';
 import { Roles } from '../decorators/roles.decorator';
 import type { SessionClaims } from '../../application/features/identity/identity.service';
-import { APP_CONFIG } from '../config/app.config';
+import { APP_CONFIG } from '../../application/common/app.config';
 import { TrustedOriginGuard } from '../guards/trusted-origin.guard';
 import {
   clearStaffRefreshCookie,
@@ -32,11 +44,10 @@ import {
 /**
  * The throttle on refresh and sign-out, counted per `Authorization` header.
  *
- * The API sits behind nginx without `trust proxy`, so every request arrives
- * from nginx's address and the default per-IP bucket is one bucket for
- * everyone: one tab stuck in a refresh loop — or one anonymous flood — would
- * spend every clerk's refreshes. The header is what tells tabs apart. Hashed
- * so the bucket key never holds a bearer token.
+ * Per address is not enough here even with `trust proxy` set (SEC-04): the
+ * clerks of one municipality sit behind one office address, so one tab stuck in
+ * a refresh loop would spend every colleague's refreshes. The header is what
+ * tells tabs apart. Hashed so the bucket key never holds a bearer token.
  *
  * A caller can mint new buckets by varying the header, and that is acceptable
  * for what this protects: a header that is not a token this service signed is
@@ -96,6 +107,8 @@ export class AuthController {
       ttl: APP_CONFIG.throttle.staffLogin.ttlSeconds * 1000,
     },
   })
+  // And per account, whatever the address (`APP_CONFIG.throttle.staffLoginAccount`; SEC-04).
+  @CountPerStaffAccount()
   /**
    * The pipe sits on `@Body()` specifically rather than on `@UsePipes()` at the
    * method: a method-level pipe runs against every parameter of the handler,
@@ -111,7 +124,7 @@ export class AuthController {
   async loginStaff(
     @CurrentTenant('slug') tenantSlug: string,
     @Body(new ZodValidationPipe(staffLoginSchema))
-    body: { email: string; password: string; totpToken?: string; remember?: boolean },
+    body: StaffLogin,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -211,15 +224,22 @@ export class AuthController {
    * Enrolment is authenticated: an admin who has not yet set up TOTP can still
    * sign in only if their role does not require it, and a SUPER_ADMIN's first
    * secret is issued by a colleague who already has access (see seed.ts).
+   * The session is not enough on its own (audit SEC-02): the body carries the
+   * current password, and the current code while a factor is confirmed. The
+   * own-account throttle, like the other routes that check a password.
    */
+  @SelfService("a staff member's own second factor")
   @Post('staff/totp/enrol')
+  @Throttle(OWN_ACCOUNT_THROTTLE)
   async beginTotpEnrolment(
     @CurrentTenant('slug') tenantSlug: string,
     @CurrentUser() user: SessionClaims,
+    @Body(new ZodValidationPipe(totpReauthSchema)) body: TotpReauth,
   ) {
-    return this.identity.beginTotpEnrolment(user.sub, tenantSlug);
+    return this.identity.beginTotpEnrolment(user.sub, tenantSlug, body);
   }
 
+  @SelfService("a staff member's own second factor")
   @Post('staff/totp/confirm')
   async confirmTotpEnrolment(
     @CurrentUser() user: SessionClaims,
@@ -229,14 +249,15 @@ export class AuthController {
     return { confirmed: true };
   }
 
+  @SelfService("a staff member's own second factor")
   @Post('staff/totp/disable')
   @Throttle(OWN_ACCOUNT_THROTTLE)
   async disableTotp(
     @CurrentTenant('slug') tenantSlug: string,
     @CurrentUser() user: SessionClaims,
-    @Body() body: { currentPassword?: string },
+    @Body(new ZodValidationPipe(totpReauthSchema)) body: TotpReauth,
   ) {
-    await this.identity.disableTotp(user.sub, tenantSlug, body?.currentPassword);
+    await this.identity.disableTotp(user.sub, tenantSlug, body);
     return { disabled: true };
   }
 
@@ -251,36 +272,39 @@ export class AuthController {
     return this.identity.staffSelf(user.sub);
   }
 
+  @SelfService("the caller's own password")
   @Post('staff/change-password')
   @Throttle(OWN_ACCOUNT_THROTTLE)
   async changePassword(
     @CurrentTenant('slug') tenantSlug: string,
     @CurrentUser() user: SessionClaims,
     @Body(new ZodValidationPipe(changePasswordSchema))
-    body: { currentPassword: string; newPassword: string },
+    body: ChangePassword,
   ) {
     await this.identity.changeStaffPassword(user.sub, tenantSlug, body.currentPassword, body.newPassword);
     return { changed: true };
   }
 
+  @SelfService("the caller's own email")
   @Post('staff/change-email')
   @Throttle(OWN_ACCOUNT_THROTTLE)
   async changeEmail(
     @CurrentTenant('slug') tenantSlug: string,
     @CurrentUser() user: SessionClaims,
     @Body(new ZodValidationPipe(changeEmailSchema))
-    body: { newEmail: string; currentPassword: string },
+    body: ChangeEmail,
   ) {
     const result = await this.identity.changeStaffEmail(user.sub, tenantSlug, body.newEmail, body.currentPassword);
     return result;
   }
 
+  @SelfService("the caller's own reset email")
   @Post('staff/send-reset-password-email')
   async sendResetPasswordEmail(
     @CurrentUser() user: SessionClaims,
-    @Body() body?: { redirectTo?: string },
+    @Body(new ZodValidationPipe(sendResetPasswordEmailSchema)) body: SendResetPasswordEmail,
   ) {
-    return this.identity.sendStaffPasswordResetEmail(user.sub, body?.redirectTo);
+    return this.identity.sendStaffPasswordResetEmail(user.sub, body.redirectTo);
   }
 
   /**
@@ -301,7 +325,7 @@ export class AuthController {
   })
   async confirmPasswordReset(
     @Body(new ZodValidationPipe(confirmPasswordResetSchema))
-    body: { accessToken: string; newPassword: string },
+    body: ConfirmPasswordReset,
   ) {
     await this.identity.confirmStaffPasswordReset(body.accessToken, body.newPassword);
     return { confirmed: true };
@@ -381,7 +405,7 @@ export class AuthController {
   async loginByReference(
     @CurrentTenant('slug') tenantSlug: string,
     @Body(new ZodValidationPipe(referenceLoginSchema))
-    body: { referenceNumber: string; phone: string },
+    body: ReferenceLogin,
     @Req() request: Request,
   ) {
     return this.identity.loginByReference({
@@ -413,7 +437,7 @@ export class AuthController {
   async openByReference(
     @CurrentTenant('slug') tenantSlug: string,
     @Body(new ZodValidationPipe(referenceOnlyLoginSchema))
-    body: { referenceNumber: string },
+    body: ReferenceOnlyLogin,
     @Req() request: Request,
   ) {
     return this.identity.loginByReferenceOnly({
@@ -430,6 +454,7 @@ export class AuthController {
    * reviewed self-service route (`route-inventory.spec.ts`). Answers the same
    * whatever there was to end, so the portal clears its storage either way.
    */
+  @SelfService('a citizen ending their own sessions; refuses staff')
   @Post('citizen/logout')
   @HttpCode(200)
   @Throttle(OWN_ACCOUNT_THROTTLE)
@@ -447,6 +472,7 @@ export class AuthController {
   // ────────────────────────────  Shared  ────────────────────────────
 
   /** Lets the frontend confirm a stored token is still valid on page load. */
+  @SelfService('who the caller is')
   @Get('me')
   me(@CurrentUser() user: SessionClaims) {
     return { id: user.sub, kind: user.kind, role: user.role, tenantSlug: user.tenantSlug };

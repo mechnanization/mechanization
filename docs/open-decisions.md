@@ -128,10 +128,29 @@ in a schema.
 one. Both break on the same day, and this list was missing the second until
 2026-09-21.
 
-**Rate limiting.** `@nestjs/throttler` uses in-memory storage. This is correct
-for one instance and wrong the moment there are two: per-instance counters make
-the effective limit N× what is configured, so staff login would allow 5×N
-attempts per minute.
+**Rate limiting.** **Decided 2026-11-28** (audit SEC-04, U-6 in the cleanup
+audit), and built ahead of the trigger below, because pm2 already reloads the
+API as a cluster whose instance count nobody has read:
+
+- `trust proxy` is `loopback`: a forwarded address is believed only from nginx
+  on the same box (`APP_CONFIG.http.trustProxy`). Before, every client was
+  nginx's address, so a per-address bucket was one bucket for everyone.
+- The throttle counts in Redis whenever `REDIS_URL` is set
+  (`RedisThrottlerStorage`), shared by every process and replica, and in each
+  process's memory while it is unset or Redis is down. A count never fails a
+  request.
+- Staff sign-in is limited per account as well as per address
+  (`APP_CONFIG.throttle.staffLoginAccount`, 10 a quarter hour), accepting that
+  whoever knows a staff email can lock that person out for 15 minutes.
+
+**Unverified, and the box's to answer:** that nginx sends `X-Forwarded-For`, and
+that `REDIS_URL` is set on Lightsail (docs/security.md, Known gaps). Until both
+are, the in-memory story below still describes production.
+
+What in-memory storage costs, for the record: it is correct for one instance
+and wrong the moment there are two: per-instance counters make the effective
+limit N× what is configured, so staff login would allow 5×N attempts per
+minute.
 
 **The job schedule.** `ScheduleModule` registers in-process `@Cron` timers, so
 every replica that boots with them is a *separate scheduler*. Two replicas is
@@ -162,21 +181,18 @@ set `VERCEL`.
 **Trigger to revisit — the first time a second backend replica is deployed.**
 On that day, both of these, not one:
 
-1. Move the throttler to Redis. That is the one piece Redis needs to come back
-   for; nothing else in v2 depends on it.
-2. Set `SCHEDULER_ENABLED=false` on every replica but one — or `false` on all of
-   them and drive the jobs from an external scheduler through
-   `InternalCronController`, which is what the Vercel deployment already does
-   and is the better answer once "which box is the one" stops being obvious.
+1. Set `REDIS_URL` on every replica, to one Redis they share: the throttler
+   already counts there when it is set (above, 2026-11-28).
+2. Set `SCHEDULER_ENABLED=false` on every replica but one. Driving the jobs from
+   an external scheduler instead would need an HTTP trigger built again: the one
+   there was, `InternalCronController`, went with the Vercel runtime in DEAD-09
+   (§26).
 
-**Open, and not an engineering call:** which runtime owns the schedule. The
-repository contains a Vercel deployment (`apps/backend/vercel.json`, with
-`crons`) and a Docker deployment (`apps/backend/Dockerfile`,
-`docker-compose.yml`), and no artefact for any other host. If the API in fact
-runs somewhere else — a VM behind nginx, say — then nothing in this repository
-describes how it is started, `VERCEL` is unset there, and that box has been the
-scheduler by default since it was stood up. Someone has to say which it is and
-write it down here; it cannot be derived from the code.
+**Answered (2026-11-29, §26):** the runtime that owns the schedule is the API's
+pm2 process on Lightsail. The Vercel deployment and its `crons` were deleted, and
+`SCHEDULER_ENABLED` unset now means on, with no platform variable read. What the
+box's `.env` sets for it is still **Unverified** (docs/gotchas.md, "Every process
+owns the schedule unless told otherwise").
 
 ---
 
@@ -873,7 +889,7 @@ What the code does now ([finance.md](finance.md) §3.7):
   a bill for review between the tick and the press. The **single** counter settle does not
   refuse it on the server: its screens hide the button, but the API takes the money, and the
   Whish callback then finds the bill PAID and records nothing for the transfer that arrived
-  (`FeesService.settleFromWhishCallback` returns `{ applied: false }` on a PAID bill).
+  (`WhishCheckoutService.settleFromWhishCallback` returns `{ applied: false }` on a PAID bill).
   **Decided (the owner, 2026-10-12; [finance.md](finance.md) §13.1c, D11):** no. The single
   settle and a reversal are refused too (`PAYMENT_CLAIM_UNDER_REVIEW`) until a clerk confirms or
   rejects the claim, and a Whish success for a bill settled another way meanwhile is set aside,
@@ -952,7 +968,7 @@ decided; a later answer from the municipality overrides it and is recorded here 
 
 1. **Online payment through Whish is paused** until Whish gives the municipality its API.
    Citizens pay at the municipality's cash office or to a collector.
-   - **What the code does.** `FeesService.startWhishCheckout` and a citizen's own request bill
+   - **What the code does.** `WhishCheckoutService.startWhishCheckout` and a citizen's own request bill
      (`POST requests/mine/:id/bill`) answer `ONLINE_PAYMENT_UNAVAILABLE` while the Whish gateway
      is not live, before anything is read or written. The portal shows no «ادفع عبر Whish» or
      «ادفع الآن» (`ONLINE_PAYMENT_OPEN` in `apps/frontend/lib/online-payment.ts`); it says
@@ -1092,3 +1108,56 @@ the request waiting on the bill goes on to «قيد المعالجة», as one w
 (`REQUEST_FEE_WAIVED`), and the audit row is `REQUEST_FEE_WRITTEN_OFF`. Its `paidAt` is the moment the fee
 stopped being owed, because a database CHECK wants a stamp on a billed request in review; if a screen must tell
 "paid" from "forgiven", read the audit row, or give the request its own column in a later migration.
+
+## 25. The staff sidebar and the page moves (decided 2026-11-25)
+
+Decided by Hashem, 2026-11-25, in answer to NAV-01 (D3-234) of the cleanup sprint
+([audit](cleanup-sprint-2026-11-23/audit.md) §12, decision U-24). §24 is #231's (PAGE-03, PAGE-05,
+PAGE-06, decided 2026-11-24); those three stand and are not repeated here. The sidebar goes from 35 rows
+to 26. The approved map is in the `NAV_GROUPS` comment (`apps/frontend/components/admin/nav.ts`, "The
+approved map"); each move is its own task, and a page whose row goes gates itself first, because a path
+with no row opens to every role (`canAccessPath`).
+
+| Task | Decision |
+|---|---|
+| NAV-02 «تسجيل مواطن جديد» | **Approved.** The row goes; the citizens page's header, the unsurveyed worklist and the palette open the form. `/citizens/new` first sends a role outside `CITIZEN_RECORD_EDIT_ROLES` back to `/citizens`, saying why. |
+| NAV-03 the four quality rows | **Approved.** One row, «الجودة», `?tab=reviews\|findings\|checks\|officers`, the four old paths in `also`. NAV-12 (a server redirect for `/quality`) is superseded. |
+| NAV-04 the two census worklists | **Approved.** One row, «قوائم العمل الميداني», two tabs, each keeping its own paging and filters in the URL; both old paths in `also`. |
+| NAV-05 news categories and publishers | **Changed.** They leave the sidebar for two header links on the articles page, as proposed. «الأخبار» stays in the sidebar as one row under its own name, with no group heading above it and joining no other group (Hashem: "let it be in the side bar as its name"). `NavGroup.label` is documented for the landing group only and `lib/nav.test.ts` pins that group unlabelled and first: the task widens both. |
+| NAV-06 «أمان الحساب» | **Approved.** In the user menu only. |
+| NAV-07 «فواتير تأثّرت بتصحيحات» | **Approved.** Reached from the fees page's header only; the page first gates its own reading to `PAYMENT_REVIEW_READ_ROLES`, which is narrower than the `/fees` row's `FEE_READ_ROLES` it falls under. |
+| NAV-08 «المستحق على عقار» | **Kept as its own row** (not a header action on `/fees`, not a panel on the building): a clerk asks it whenever a citizen asks for a براءة ذمّة. Pinned in `lib/nav.test.ts`. |
+| NAV-11 the two review queues | **Renamed.** `/citizens/review` «يتطلب مراجعة» → «ملفات ناقصة» / "Incomplete files"; `/quality/reviews` «السجلات» → «اعتماد السجلات» / "Record approval", the first tab of «الجودة». |
+| PAGE-01 settings «المستخدمون» | **Approved.** The tab goes (or becomes a link to `/staff`), and `users-section.tsx` is deleted. |
+
+Nobody outside the product owner was asked and no screen was rendered for this decision; the
+implementing tasks check each move in the running app (ui-ux-standards §16).
+
+---
+
+## 26. Dead code the cleanup sprint was waiting on (decided 2026-11-29)
+
+Decided by Hashem, 2026-11-29, for DEAD-08 to DEAD-12 (D3-365 to D3-369) of the cleanup sprint
+([audit](cleanup-sprint-2026-11-23/audit.md) §11 and its decisions table), each the recommended answer.
+Built in `chore/cleanup-dead-08-12`.
+
+| Decision | Task | Answer |
+|---|---|---|
+| U-9: when to delete the Supabase adapters | DEAD-08 | **Now.** The auth and storage adapters, `CadastreStorageService`, `SUPABASE_AUTH_SERVICE`, `SUPABASE_*` in `envSchema` and `@supabase/supabase-js` are deleted; S3 is the one store. Deleting the retired Supabase project and its copy of the register is a separate question (security.md, Undecided). |
+| U-10: retire the Vercel runtime; does `InternalCronController` stay? | DEAD-09 | **Retire it, and the controller with it.** `serverless.ts`, `api/index.js`, `vercel.json`, `public/index.html`, `GET internal/cron/*` and `CRON_SECRET` are deleted; `SCHEDULER_ENABLED` unset means on (§5). |
+| U-11: rebuild or delete `BackupController` / `BackupService` | DEAD-10 | **Delete.** With the orphaned `settings/backup-section.tsx` and its helpers, and `backupSchedule` out of the settings contract. Backups are the pipeline's (`migrate-database.yml` to S3); an in-app export, if one is wanted, is built new. |
+| U-13: delete or rebuild `dump-tenant.js` and `reset-2fa.ts` | DEAD-11 | **Delete both.** A lost authenticator is reissued for one account with `pnpm staff:create --reset-totp`. |
+| U-14: retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | **Retire.** The field leaves the settings contract and `FeesService`, the section leaves the settings page; the column is dropped in a later contract release (non-negotiable 3). |
+| U-20: is a duplicate unit visit paid to the officer? | SUBMIT-07, SUBMIT-08 | **No — answered from the code, not decided.** `StaffService.getInspectorProfile` pays $1 per distinct unit on the officer's credited registrations (`creditBillableUnits`); a unit visit is not read, so a visit recorded twice pays nothing twice. SUBMIT-07/08 keep their P2. |
+
+## 27. Retry keys on the census and the transfers page (decided 2026-11-29)
+
+Decided by Hashem, 2026-11-29, for SUBMIT-07, SUBMIT-08 and PERF-01 (D3-297, D3-298, D3-355) of the cleanup sprint
+([audit](cleanup-sprint-2026-11-23/audit.md) §5 and §10), each the recommended answer. Built in `chore/migration-0117`
+and `fix/cleanup-submit-08-perf-01-03`.
+
+| Decision | Task | Answer |
+|---|---|---|
+| Does a recorded occupancy take a retry key? | SUBMIT-07, SUBMIT-08 | **No.** Recording an occupancy is an upsert on the open spell of (unit, citizen), so a retry already lands on the row the first press wrote; a key overwritten by each correction would let a late retry undo a newer one. `0117` keys `cases`, `unit_visits` and `damage_assessments` only. |
+| Who sends the census retry keys from the portal? | SUBMIT-08 | **Abed, as a follow-up.** The backend accepts and replays an optional key now; the case, visit and damage forms sit in his open api-client and building-editor splits. The key becomes required once they send it (docs/code-quality.md). |
+| A paged SQL query, or a generated `isExchange` column, for the transfers' kind filter? | PERF-01 | **The query.** No migration: `listBetweenWallets` pages and counts in SQL. |

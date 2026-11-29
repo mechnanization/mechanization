@@ -20,8 +20,9 @@ import {
 } from '../../domain/interfaces/registration-repository.interface';
 import { TenantContextService } from '../context/tenant-context.service';
 import { citizenPhoneRuleError } from '../prisma/check-violation';
+import { foreignKeyViolated, isUniqueViolation, isUniqueViolationOn } from '../prisma/prisma-errors';
 import { tenantSchemaRef } from '../prisma/tenant-schema-ref';
-import { normalizeSearchText } from '../../application/common/search-terms';
+import { normalizeSearchText } from '../../domain/value-objects/search-terms';
 
 /** Where an identity-document clash is recorded on the new citizen's file. */
 const IDENTITY_DOC_PATH = 'personal.identityDocNumber';
@@ -144,6 +145,8 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
     };
 
     try {
+      // Its own transaction, not `runInTenantTransaction`: the race recovery in the `catch` reads the
+      // winning row after this one rolled back, which inside a caller's transaction would fail (ARCH-05).
       return await this.db.$transaction(async (tx) => {
         /*
           No «منزل» on a structure of several units (decision D28) — see
@@ -498,11 +501,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
 
   /** A P2002 naming `clientSubmissionId` — the same submission, twice, at once. */
   private isSubmissionIdConflict(error: unknown): boolean {
-    return (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002' &&
-      ((error.meta?.target as string[] | undefined) ?? []).join(',').includes('clientSubmissionId')
-    );
+    return isUniqueViolationOn(error, 'clientSubmissionId');
   }
 
   /** Rehydrates the aggregate, properties and their units included. */
@@ -599,8 +598,8 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
       through). Named, so it is a refusal the queue shows a person: as a 500 it
       was retried on every drain, and reported to Sentry each time.
     */
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
-      const constraint = String(error.meta?.field_name ?? '');
+    const constraint = foreignKeyViolated(error);
+    if (constraint !== null) {
       if (constraint.includes('buildingId_fkey')) {
         return new NotFoundError({
           code: 'BUILDING_NOT_FOUND',
@@ -614,23 +613,27 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
         });
       }
     }
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      const target = (error.meta?.target as string[] | undefined)?.join(', ') ?? '';
-
+    if (isUniqueViolation(error)) {
       // No propertyNumber branch: that column is deliberately not unique any
       // more (see migration 0004), so a P2002 naming it would mean the index
       // came back — worth surfacing as the generic conflict rather than as a
       // reassuring message that hides a schema drift.
-      if (target.includes('identityDocNumber')) {
+      if (isUniqueViolationOn(error, 'identityDocNumber')) {
         return new ConflictError({
           code: 'CITIZEN_IDENTITY_DOC_TAKEN',
           message: 'The identity document number is already held by another file',
         });
       }
-      if (target.includes('referenceNumber')) {
-        return new ConflictError('تعذّر إنشاء رقم مرجعي فريد — يرجى المحاولة مرة أخرى');
+      if (isUniqueViolationOn(error, 'referenceNumber')) {
+        return new ConflictError({
+          code: 'REFERENCE_NUMBER_GENERATION_FAILED',
+          message: 'Reference number collision',
+        });
       }
-      return new ConflictError('هذه البيانات مسجّلة مسبقاً');
+      return new ConflictError({
+        code: 'RECORD_ALREADY_EXISTS',
+        message: 'Unique violation',
+      });
     }
     return error;
   }

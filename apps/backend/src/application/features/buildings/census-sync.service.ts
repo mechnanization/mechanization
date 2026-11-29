@@ -8,10 +8,12 @@ import {
   feeBearerClass,
   OCCUPANCY_LIFTS_SURVEY_STATUS,
 } from '@mechanization/shared-schemas';
-import type { OccupancyRole, OccupancyType } from '@mechanization/shared-schemas';
+import type { OccupancyRole, OccupancyType, SurveyStatus, UnitStatus } from '@mechanization/shared-schemas';
 import { CasesService } from '../cases/cases.service';
 import { activeVacancy, closeActiveVacancy, openVacancy } from './unit-vacancy';
 import { settleUnit } from './unit-status';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, publishAll } from '../../common/events';
 
 /**
  * The write path from a citizen's registration back into the census (P5-T1).
@@ -86,7 +88,7 @@ export class CensusSyncService {
   async syncRegistration(input: {
     registrationId: string;
     citizenId: string;
-    actor: { id: string; role: string };
+    actor: StaffActor;
     /**
      * Which of this citizen's spells a flat no longer claimed may be closed.
      *
@@ -179,7 +181,7 @@ export class CensusSyncService {
         propertyId: string;
         buildingId: string;
         /** حالة الوحدة this card states about the flat, or null where it states none. */
-        declaredStatus: string | null;
+        declaredStatus: UnitStatus | null;
         /** Whether this save changed that statement (or this is a new filing). */
         statementChanged: boolean;
       }
@@ -376,7 +378,7 @@ export class CensusSyncService {
    * One unit: the occupancy, the survey status, the visit, and the case.
    *
    * Deliberately the same four facts, in the same order and under the same
-   * rules, as `BuildingsService.recordOccupancy`. The one difference is the
+   * rules, as `OccupancyWritesService.recordOccupancy`. The one difference is the
    * `registrationId` stamped on the row, which is what makes the occupancy
    * traceable back to the file that established it — and what `endUnclaimed`
    * below uses to know which rows this path is allowed to touch.
@@ -392,10 +394,10 @@ export class CensusSyncService {
      * حالة الوحدة the card states, or null where it states none — the owner's
      * own answer, carried onto the unit by `declareUnitStatus` below.
      */
-    declaredStatus: string | null;
+    declaredStatus: UnitStatus | null;
     /** Whether this save changed that statement — see `declareUnitStatus`. */
     statementChanged: boolean;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): Promise<{
     created: boolean;
     surveyed: number;
@@ -531,15 +533,15 @@ export class CensusSyncService {
           where: { id: input.unitId },
           data: {
             ...(closed.restore.unitStatus !== undefined
-              ? { unitStatus: closed.restore.unitStatus as never }
+              ? { unitStatus: closed.restore.unitStatus }
               : {}),
             ...(closed.restore.surveyStatus !== undefined
-              ? { surveyStatus: closed.restore.surveyStatus as never }
+              ? { surveyStatus: closed.restore.surveyStatus }
               : {}),
           },
         });
         vacancyEnded = true;
-        this.events.emit('building.changed', {
+        publish(this.events, EVENTS.BUILDING_CHANGED, {
           tenantSlug: this.tenantContext.tenantSlug,
           action: 'UNIT_VACANCY_ENDED',
           buildingId: unit.buildingId,
@@ -560,14 +562,14 @@ export class CensusSyncService {
     if (current) {
       await this.db.unitOccupancy.update({
         where: { id: current.id },
-        data: { role: input.role as never, registrationId: input.registrationId },
+        data: { role: input.role, registrationId: input.registrationId },
       });
     } else {
       await this.db.unitOccupancy.create({
         data: {
           unitId: input.unitId,
           citizenId: input.citizenId,
-          role: input.role as never,
+          role: input.role,
           registrationId: input.registrationId,
         },
       });
@@ -586,7 +588,7 @@ export class CensusSyncService {
       number should overwrite.
     */
     const lifted = await this.db.unit.updateMany({
-      where: { id: input.unitId, surveyStatus: { in: OCCUPANCY_LIFTS_SURVEY_STATUS as never } },
+      where: { id: input.unitId, surveyStatus: { in: [...OCCUPANCY_LIFTS_SURVEY_STATUS] } },
       data: { surveyStatus: 'COMPLETE' },
     });
 
@@ -619,10 +621,10 @@ export class CensusSyncService {
       withdraws their own «شاغرة» leaves the survey at «بيانات ناقصة» from the
       vacancy's undo, and they are recorded here, which answers it.
     */
-    const afterLift = lifted.count > 0 ? { ...unit, surveyStatus: 'COMPLETE' } : unit;
+    const afterLift = lifted.count > 0 ? { ...unit, surveyStatus: 'COMPLETE' as const } : unit;
     await this.declareUnitStatus({ ...input, unit: afterLift });
     await this.db.unit.updateMany({
-      where: { id: input.unitId, surveyStatus: { in: OCCUPANCY_LIFTS_SURVEY_STATUS as never } },
+      where: { id: input.unitId, surveyStatus: { in: [...OCCUPANCY_LIFTS_SURVEY_STATUS] } },
       data: { surveyStatus: 'COMPLETE' },
     });
 
@@ -678,7 +680,7 @@ export class CensusSyncService {
     */
     await this.settle(input.unitId, input.actor);
 
-    this.events.emit('building.changed', {
+    publish(this.events, EVENTS.BUILDING_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'OCCUPANCY_RECORDED',
       buildingId: unit.buildingId,
@@ -734,10 +736,10 @@ export class CensusSyncService {
     unitId: string;
     citizenId: string;
     role: OccupancyRole;
-    declaredStatus: string | null;
+    declaredStatus: UnitStatus | null;
     statementChanged: boolean;
-    unit: { buildingId: string; unitCode: string; unitStatus: string | null; surveyStatus: string };
-    actor: { id: string; role: string };
+    unit: { buildingId: string; unitCode: string; unitStatus: UnitStatus | null; surveyStatus: SurveyStatus };
+    actor: StaffActor;
   }): Promise<void> {
     const declared = input.declaredStatus;
     if (input.role !== 'OWNER') return;
@@ -795,11 +797,11 @@ export class CensusSyncService {
           await this.db.unit.update({
             where: { id: input.unitId },
             data: {
-              ...(closed.restore.unitStatus !== undefined ? { unitStatus: closed.restore.unitStatus as never } : {}),
-              ...(closed.restore.surveyStatus !== undefined ? { surveyStatus: closed.restore.surveyStatus as never } : {}),
+              ...(closed.restore.unitStatus !== undefined ? { unitStatus: closed.restore.unitStatus } : {}),
+              ...(closed.restore.surveyStatus !== undefined ? { surveyStatus: closed.restore.surveyStatus } : {}),
             },
           });
-          this.events.emit('building.changed', {
+          publish(this.events, EVENTS.BUILDING_CHANGED, {
             tenantSlug: this.tenantContext.tenantSlug,
             action: 'UNIT_VACANCY_ENDED',
             buildingId: input.unit.buildingId,
@@ -843,7 +845,7 @@ export class CensusSyncService {
       where: {
         unitId: input.unitId,
         toDate: null,
-        role: { in: ['TENANT', 'FREE_OCCUPANT'] as never },
+        role: { in: ['TENANT', 'FREE_OCCUPANT'] },
       },
       select: { role: true },
     });
@@ -893,7 +895,7 @@ export class CensusSyncService {
         actorId: input.actor.id,
       });
       const casesResolved = await this.cases.resolveVacancyCasesForUnit(input.unitId, input.actor);
-      this.events.emit('building.changed', {
+      publish(this.events, EVENTS.BUILDING_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
         action: 'UNIT_VACANCY_CONFIRMED',
         buildingId: input.unit.buildingId,
@@ -915,10 +917,10 @@ export class CensusSyncService {
 
     await this.db.unit.update({
       where: { id: input.unitId },
-      data: { unitStatus: declared as never },
+      data: { unitStatus: declared },
     });
 
-    this.events.emit('building.changed', {
+    publish(this.events, EVENTS.BUILDING_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'UNIT_UPDATED',
       buildingId: input.unit.buildingId,
@@ -957,8 +959,8 @@ export class CensusSyncService {
       where: {
         unitId,
         endedAt: null,
-        unitStatus: 'SEASONAL' as never,
-        propertyEntry: { occupancyType: 'OWNER' as never, endedAt: null },
+        unitStatus: 'SEASONAL',
+        propertyEntry: { occupancyType: 'OWNER', endedAt: null },
       },
     });
     return declaredSeasonal > 0;
@@ -1011,7 +1013,7 @@ export class CensusSyncService {
     registrationId: string;
     citizenId: string;
     keep: readonly string[];
-    actor: { id: string; role: string };
+    actor: StaffActor;
     scope: 'CITIZEN' | 'REGISTRATION';
     endings?: ReadonlyMap<string, CardEnding>;
   }): Promise<number> {
@@ -1040,7 +1042,7 @@ export class CensusSyncService {
       saved the edit or when the household stopped being recorded in the flat —
       which is precisely what a resident disputing a bill asks to see — and no
       `building.changed`, so the map and the dashboard kept serving the old
-      occupancy for the whole cache TTL. `BuildingsService.endOccupancy`, the
+      occupancy for the whole cache TTL. `OccupancyWritesService.endOccupancy`, the
       matrix's door onto the same fact, has always emitted `OCCUPANCY_ENDED`.
       Two doors, one fact, and only one of them was telling anyone.
     */
@@ -1084,13 +1086,13 @@ export class CensusSyncService {
       if (end.reason === null) continue;
       const ended = await this.db.unitOccupancy.updateMany({
         where: { ...where, id: row.id },
-        data: { toDate: end.toDate, endReason: end.reason as never },
+        data: { toDate: end.toDate, endReason: end.reason },
       });
       endedCount += ended.count;
     }
 
     for (const { row, end } of stamped) {
-      this.events.emit('building.changed', {
+      publish(this.events, EVENTS.BUILDING_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
         action: 'OCCUPANCY_ENDED',
         buildingId: row.unit.buildingId,
@@ -1137,9 +1139,9 @@ export class CensusSyncService {
       where: {
         unitId,
         endedAt: null,
-        unitStatus: { in: ['VACANT', 'UNDER_CONSTRUCTION'] as never },
+        unitStatus: { in: ['VACANT', 'UNDER_CONSTRUCTION'] },
         propertyEntry: {
-          occupancyType: 'OWNER' as never,
+          occupancyType: 'OWNER',
           endedAt: null,
           registration: { citizenId: { not: citizenId } },
         },
@@ -1151,10 +1153,10 @@ export class CensusSyncService {
     const houses = await this.db.propertyEntry.count({
       where: {
         buildingId: unit.buildingId,
-        propertyType: 'HOUSE' as never,
-        occupancyType: 'OWNER' as never,
+        propertyType: 'HOUSE',
+        occupancyType: 'OWNER',
         endedAt: null,
-        unitStatus: { in: ['VACANT', 'UNDER_CONSTRUCTION'] as never },
+        unitStatus: { in: ['VACANT', 'UNDER_CONSTRUCTION'] },
         units: { none: { endedAt: null } },
         registration: { citizenId: { not: citizenId } },
       },
@@ -1166,8 +1168,8 @@ export class CensusSyncService {
   private async withdrawOwnerVacancy(input: {
     unitId: string;
     citizenId: string;
-    unit: { buildingId: string; unitCode: string; unitStatus: string | null; surveyStatus: string };
-    actor: { id: string; role: string };
+    unit: { buildingId: string; unitCode: string; unitStatus: UnitStatus | null; surveyStatus: SurveyStatus };
+    actor: StaffActor;
   }): Promise<void> {
     const standing = await activeVacancy(this.db, input.unitId);
     if (standing?.basis !== 'OWNER_STATEMENT') return;
@@ -1184,11 +1186,11 @@ export class CensusSyncService {
     await this.db.unit.update({
       where: { id: input.unitId },
       data: {
-        ...(closed.restore.unitStatus !== undefined ? { unitStatus: closed.restore.unitStatus as never } : {}),
-        ...(closed.restore.surveyStatus !== undefined ? { surveyStatus: closed.restore.surveyStatus as never } : {}),
+        ...(closed.restore.unitStatus !== undefined ? { unitStatus: closed.restore.unitStatus } : {}),
+        ...(closed.restore.surveyStatus !== undefined ? { surveyStatus: closed.restore.surveyStatus } : {}),
       },
     });
-    this.events.emit('building.changed', {
+    publish(this.events, EVENTS.BUILDING_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'UNIT_VACANCY_ENDED',
       buildingId: input.unit.buildingId,
@@ -1206,20 +1208,20 @@ export class CensusSyncService {
   }
 
   /** `settleUnit`, with its audit rows emitted. This service runs outside any transaction. */
-  private async settle(unitId: string, actor: { id: string; role: string }): Promise<void> {
+  private async settle(unitId: string, actor: StaffActor): Promise<void> {
     const outcome = await settleUnit(this.db, {
       unitId,
       tenantSlug: this.tenantContext.tenantSlug,
       actor,
       via: 'REGISTRATION',
     });
-    for (const event of outcome?.events ?? []) this.events.emit(event.channel, event.payload);
+    publishAll(this.events, outcome?.events ?? []);
   }
 
   async syncQuietly(input: {
     registrationId: string;
     citizenId: string;
-    actor: { id: string; role: string };
+    actor: StaffActor;
     scope?: 'CITIZEN' | 'REGISTRATION';
     endings?: ReadonlyMap<string, CardEnding>;
     unchangedStatements?: ReadonlySet<string>;
@@ -1318,7 +1320,7 @@ export interface CardEnding {
  *
  * `OWNERSHIP_TRANSFERRED` fits an owner's spell only — a tenant does not sell —
  * so on any other spell the answer is ignored and the spell closes plainly, as
- * `BuildingsService.endOccupancy` would refuse it. Its date is the sale's,
+ * `OccupancyWritesService.endOccupancy` would refuse it. Its date is the sale's,
  * never before the spell began (the register cannot have someone sell a flat
  * before it recorded them owning it) and never in the future. An error closes
  * as of now, as `TenancyService` closes one: it has no real end date.

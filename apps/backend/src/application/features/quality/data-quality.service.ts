@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   ar,
   calendarDayOf,
@@ -25,7 +25,6 @@ import { TenantContextService } from '../../../infrastructure/context/tenant-con
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { ConflictError, NotFoundError } from '../../common/exceptions';
 import { metresBetween } from '../buildings/buildings.service';
-import { LandlordLinkService } from '../citizens/landlord-link.service';
 import { unitsUnderReview } from '../buildings/unit-status';
 import { currentReadingForUnit, uninhabitableSql } from '../buildings/habitability';
 import { feeExemptSql } from '../buildings/fee-exemption';
@@ -43,6 +42,9 @@ import {
   isLikelySamePerson,
   matchedOn,
 } from '../citizens/possible-duplicates';
+import { LandlordLinkQueueService } from '../citizens/landlord-link-queue.service';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, OnAppEvent, publish } from '../../common/events';
 
 /**
  * Two buildings on one parcel closer than this are shown as a possible single
@@ -58,7 +60,7 @@ const MAX_BLOCK = 2000;
 /** How «شخص مسجَّل مرتين» names what the two records agree on. */
 const MATCHED_ON_AR = duplicateMatchedOnLabels('ar');
 
-export type FindingSeverity = 'HIGH' | 'MEDIUM' | 'LOW';
+type FindingSeverity = 'HIGH' | 'MEDIUM' | 'LOW';
 
 export interface FindingSubject {
   kind: 'citizen' | 'building';
@@ -107,7 +109,7 @@ export class DataQualityService {
 
   constructor(
     private readonly tenantContext: TenantContextService,
-    private readonly landlordLinks: LandlordLinkService,
+    private readonly linkQueue: LandlordLinkQueueService,
     private readonly events: EventEmitter2,
     private readonly cache: RedisCacheService,
     private readonly config: ConfigService,
@@ -134,7 +136,7 @@ export class DataQualityService {
    * to be a branch here rather than a TTL of nothing.
    */
   private ttl(): number {
-    return this.config.get<number>('QUALITY_CACHE_TTL_SECONDS') ?? 180;
+    return this.config.getOrThrow<number>('QUALITY_CACHE_TTL_SECONDS');
   }
 
   /**
@@ -229,12 +231,12 @@ export class DataQualityService {
     clear must never fail the write that triggered it: the worst case is a
     finding that lingers until the TTL expires.
   */
-  @OnEvent('citizen.changed')
-  @OnEvent('building.changed')
-  @OnEvent('registration.submitted')
-  @OnEvent('quality.changed')
+  @OnAppEvent(EVENTS.CITIZEN_CHANGED)
+  @OnAppEvent(EVENTS.BUILDING_CHANGED)
+  @OnAppEvent(EVENTS.REGISTRATION_SUBMITTED)
+  @OnAppEvent(EVENTS.QUALITY_CHANGED)
   // A «غير صالحة للسكن» reading clears UNINHABITED_WITHOUT_READING.
-  @OnEvent('damage.recorded')
+  @OnAppEvent(EVENTS.DAMAGE_RECORDED)
   async onRegisterChanged(): Promise<void> {
     try {
       await this.invalidate();
@@ -297,17 +299,20 @@ export class DataQualityService {
     return { items: visible, counts };
   }
 
-  async dismiss(input: DismissFindingInput, actor: { id: string; role: string }) {
+  async dismiss(input: DismissFindingInput, actor: StaffActor) {
     const existing = await this.db.dataQualityDismissal.findUnique({
       where: { kind_subjectKey: { kind: input.kind, subjectKey: input.subjectKey } },
       select: { id: true },
     });
-    if (existing) throw new ConflictError('هذه الملاحظة مُعلَّمة «ليست مشكلة» بالفعل.');
+    if (existing) throw new ConflictError({
+      code: 'QUALITY_ALREADY_DISMISSED',
+      message: 'The finding is already dismissed',
+    });
 
     await this.db.dataQualityDismissal.create({
       data: { kind: input.kind, subjectKey: input.subjectKey, reason: input.reason, dismissedById: actor.id },
     });
-    this.events.emit('quality.changed', {
+    publish(this.events, EVENTS.QUALITY_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'QUALITY_FINDING_DISMISSED',
       actorId: actor.id,
@@ -317,14 +322,17 @@ export class DataQualityService {
     return { dismissed: true };
   }
 
-  async restore(kind: string, subjectKey: string, actor: { id: string; role: string }) {
+  async restore(kind: string, subjectKey: string, actor: StaffActor) {
     const existing = await this.db.dataQualityDismissal.findUnique({
       where: { kind_subjectKey: { kind, subjectKey } },
       select: { id: true, reason: true },
     });
-    if (!existing) throw new NotFoundError('لا يوجد تعليم «ليست مشكلة» على هذه الملاحظة.');
+    if (!existing) throw new NotFoundError({
+      code: 'QUALITY_DISMISSAL_NOT_FOUND',
+      message: 'The finding is not dismissed',
+    });
     await this.db.dataQualityDismissal.delete({ where: { id: existing.id } });
-    this.events.emit('quality.changed', {
+    publish(this.events, EVENTS.QUALITY_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'QUALITY_FINDING_RESTORED',
       actorId: actor.id,
@@ -1325,7 +1333,7 @@ export class DataQualityService {
 
   /** The owner-link queue's size, as one finding pointing at it. */
   private async unlinkedLandlords(): Promise<RawFinding[]> {
-    const { total } = await this.landlordLinks.proposals({ limit: 1, offset: 0 });
+    const { total } = await this.linkQueue.proposals({ limit: 1, offset: 0 });
     if (total === 0) return [];
     return [
       {

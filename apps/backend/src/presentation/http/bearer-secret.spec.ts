@@ -1,8 +1,8 @@
 import { bearerMatches } from './bearer-secret';
 
 /**
- * The shared-secret check of `/metrics` and the cron routes (task S18: the cron
- * secret was compared with `!==`). What it must refuse matters as much as what
+ * The shared-secret check of `/metrics` (task S18: the cron secret, since
+ * deleted with its routes in DEAD-09, was compared with `!==`). What it must refuse matters as much as what
  * it admits, and a header of another length must not throw.
  */
 describe('bearerMatches', () => {

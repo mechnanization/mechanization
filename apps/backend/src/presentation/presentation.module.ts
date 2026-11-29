@@ -22,10 +22,10 @@ import { TransfersController } from './controllers/transfers.controller';
 import { TreasuryClosingController } from './controllers/treasury-closing.controller';
 import { CasesController } from './controllers/cases.controller';
 import { CitizenController } from './controllers/citizen.controller';
+import { CitizenLandlordLinksController } from './controllers/citizen-landlord-links.controller';
 import { DashboardController } from './controllers/dashboard.controller';
 import { DocumentController } from './controllers/document.controller';
 import { HealthController } from './controllers/health.controller';
-import { InternalCronController } from './controllers/internal-cron.controller';
 import { RegistrationController } from './controllers/registration.controller';
 import { TenantController } from './controllers/tenant.controller';
 import { FeesController } from './controllers/fees.controller';
@@ -45,13 +45,14 @@ import { SingleQueryValuePipe } from './pipes/single-query-value.pipe';
   imports: [ApplicationModule, MetricsModule],
   controllers: [
     HealthController,
-    InternalCronController,
     TenantController,
     AuthController,
     RegistrationController,
     DocumentController,
     AuditController,
     DashboardController,
+    // Before `CitizenController`: both are mounted on `citizens`, and its `GET :id` would read `landlord-links` as an id.
+    CitizenLandlordLinksController,
     CitizenController,
     CadastreController,
     FeesController,
@@ -74,14 +75,6 @@ import { SingleQueryValuePipe } from './pipes/single-query-value.pipe';
     CitizenRequestsController,
     TransfersController,
     TreasuryClosingController,
-    /*
-     * BackupController (`t/:tenantSlug/backup/export` and `/restore`) is not
-     * registered. Backups are taken on the AWS side now, and the in-app page
-     * that downloaded a municipality's snapshot and wrote one back over the
-     * live register is withdrawn until it is rebuilt on top of them. The
-     * controller and BackupService are kept for that rebuild; adding the
-     * controller back to this list is what re-opens both routes.
-     */
   ],
   providers: [
     { provide: APP_FILTER, useClass: DomainExceptionFilter },

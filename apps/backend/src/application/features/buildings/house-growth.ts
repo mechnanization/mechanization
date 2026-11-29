@@ -28,7 +28,7 @@ import { withHouseFieldsOnRow } from '../citizens/card-flags';
 type Db = Prisma.TransactionClient;
 
 /** The one unit of a structure somebody holds as a «منزل». */
-export interface HouseUnit {
+interface HouseUnit {
   id: string;
   buildingId: string;
   floor: number;
@@ -40,7 +40,7 @@ export interface HouseUnit {
 }
 
 /** A current «منزل» card that claims that unit by inference. */
-export interface HouseCard {
+interface HouseCard {
   id: string;
   registrationId: string;
   citizenId: string;
