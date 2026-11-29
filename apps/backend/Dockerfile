@@ -7,8 +7,13 @@
 # whole monorepo, while the runner needs only the compiled output and production
 # dependencies.
 
+# The Node major, the one in the root .nvmrc (CI, the workflows and `engines`
+# read that file; a Dockerfile cannot, so `pnpm check:parity` holds this default
+# to it). Pass --build-arg NODE_VERSION=… to try another.
+ARG NODE_VERSION=24
+
 # ── deps ──────────────────────────────────────────────────────────────
-FROM node:20-alpine AS deps
+FROM node:${NODE_VERSION}-alpine AS deps
 RUN corepack enable
 WORKDIR /repo
 
@@ -21,7 +26,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile
 
 # ── build ─────────────────────────────────────────────────────────────
-FROM node:20-alpine AS build
+FROM node:${NODE_VERSION}-alpine AS build
 RUN corepack enable
 WORKDIR /repo
 
@@ -41,7 +46,7 @@ RUN pnpm --filter @mechanization/shared-schemas build \
 RUN pnpm --filter @mechanization/backend --prod deploy /app-out
 
 # ── runner ────────────────────────────────────────────────────────────
-FROM node:20-alpine AS runner
+FROM node:${NODE_VERSION}-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

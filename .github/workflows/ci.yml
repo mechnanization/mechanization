@@ -71,13 +71,22 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install
         # Frozen: CI must fail on a lockfile that does not match the manifests
         # rather than quietly resolving something else and testing that.
         run: pnpm install --frozen-lockfile
+
+      - name: Config parity
+        # The two copies of the security overrides (package.json for pnpm 9,
+        # pnpm-workspace.yaml for pnpm 10) and the Node major (.nvmrc, which the
+        # workflows read, against `engines` and the Dockerfiles' ARG). No build
+        # needed, so it fails in seconds (ARCH-21, ARCH-24). The schema against
+        # the migrations is checked in "Test (backend)", which has the database:
+        # tenant-schema-drift.integration.spec.ts.
+        run: pnpm check:parity
 
       - name: Build shared schemas
         # The backend and the frontend both import it as a workspace package;
@@ -88,9 +97,11 @@ jobs:
         run: pnpm --filter @mechanization/backend prisma:generate
 
       - name: Database target guard
-        # `scripts/db/targets.mjs` is what decides which database a migration
-        # lands in. It has no runtime dependency to break, so the only
-        # way it regresses is an edit — which is exactly what CI is for. Runs
+        # Every `scripts/db/*.test.mjs`: above all `targets.mjs`, which decides
+        # which database a migration lands in, and beside it the destructive-SQL
+        # and truncate guards, the migration state, the schema-name rule and the
+        # shared helpers. They have no runtime dependency to break, so the only
+        # way they regress is an edit — which is exactly what CI is for. Runs
         # before lint because a broken guard invalidates every deploy below it.
         run: pnpm db:test
 
@@ -106,6 +117,12 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
+
+      - name: Test (shared-schemas)
+        # The package's own specs (vitest, src/**/*.test.ts): the money and date
+        # rules, the settlement plan, the payout policy, the arrears refinements
+        # (ARCH-22). Pure logic, no database.
+        run: pnpm --filter @mechanization/shared-schemas test
 
       - name: Test (backend)
         env:
@@ -139,7 +156,7 @@ jobs:
           run_install: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install
