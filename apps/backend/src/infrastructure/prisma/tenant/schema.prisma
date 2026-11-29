@@ -1758,6 +1758,11 @@ model UnitVisit {
 
   notes String?
 
+  /// One id per press of the visit log (0117, audit SUBMIT-07): a retry after a lost
+  /// answer finds this row instead of creating a second one. NULL on every row
+  /// written without one; NULLs are distinct, so they never collide.
+  clientRequestId String? @unique @db.Uuid
+
   createdAt DateTime @default(now())
 
   @@index([unitId, visitedAt])
@@ -1864,6 +1869,11 @@ model DamageAssessment {
   assessedById String? @db.Uuid
   assessedBy   User?   @relation("DamageAssessedBy", fields: [assessedById], references: [id])
 
+  /// One id per press of the damage form (0117, audit SUBMIT-07): a retry after a lost
+  /// answer finds this row instead of creating a second one. NULL on every row
+  /// written without one; NULLs are distinct, so they never collide.
+  clientRequestId String? @unique @db.Uuid
+
   createdAt DateTime @default(now())
 
   cases Case[]
@@ -1965,6 +1975,11 @@ model Case {
 
   createdById String? @db.Uuid
   createdBy   User?   @relation("CaseCreatedBy", fields: [createdById], references: [id])
+
+  /// One id per press of the case form (0117, audit SUBMIT-07): a retry after a lost
+  /// answer finds this row instead of creating a second one. NULL on every row
+  /// written without one; NULLs are distinct, so they never collide.
+  clientRequestId String? @unique @db.Uuid
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
