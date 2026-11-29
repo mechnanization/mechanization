@@ -41,11 +41,11 @@ export const CITIZEN_MERGE_BLOCKS = [
   'RESIDENCE_CONFLICT',
   'TOO_MANY_CARDS',
 ] as const;
-export type CitizenMergeBlockCode = (typeof CITIZEN_MERGE_BLOCKS)[number];
+type CitizenMergeBlockCode = (typeof CITIZEN_MERGE_BLOCKS)[number];
 
 /** Why an undo cannot go ahead. */
 export const CITIZEN_UNMERGE_BLOCKS = ['ALREADY_UNDONE', 'CHANGED_SINCE', 'MERGED_AGAIN'] as const;
-export type CitizenUnmergeBlockCode = (typeof CITIZEN_UNMERGE_BLOCKS)[number];
+type CitizenUnmergeBlockCode = (typeof CITIZEN_UNMERGE_BLOCKS)[number];
 
 const reason = z
   .string()
@@ -227,7 +227,7 @@ export interface CitizenMergeCardLine {
 }
 
 /** A flat both files record: the absorbed copy ends «سُجِّل خطأً». */
-export interface CitizenMergeDuplicateLine {
+interface CitizenMergeDuplicateLine {
   label: string;
   unitCode: string | null;
   /** The officer who filed the copy that ends. */

@@ -41,7 +41,7 @@ import { withoutCardFlags, withoutRowFlags } from '../citizens/card-flags';
 
 export const RECORDED_IN_ERROR = 'RECORDED_IN_ERROR';
 
-export interface CorrectionUnit {
+interface CorrectionUnit {
   id: string;
   buildingId: string;
   unitCode: string;
@@ -53,7 +53,7 @@ export interface CorrectionUnit {
   updatedAt: Date;
 }
 
-export interface CorrectionBuilding {
+interface CorrectionBuilding {
   id: string;
   code: string;
   /** Live counts of the building's units under the trigger's rule, not the stored counters. */
@@ -61,7 +61,7 @@ export interface CorrectionBuilding {
   surveyedUnits: number;
 }
 
-export interface CorrectionOccupancy {
+interface CorrectionOccupancy {
   id: string;
   citizenId: string;
   citizenName: string;
@@ -72,14 +72,14 @@ export interface CorrectionOccupancy {
   updatedAt: Date;
 }
 
-export interface CorrectionVisit {
+interface CorrectionVisit {
   id: string;
   visitedAt: Date;
   outcome: string;
   officerName: string | null;
 }
 
-export interface CorrectionVacancy {
+interface CorrectionVacancy {
   id: string;
   observedAt: Date;
   basis: string | null;
@@ -87,7 +87,7 @@ export interface CorrectionVacancy {
   updatedAt: Date;
 }
 
-export interface CorrectionCase {
+interface CorrectionCase {
   id: string;
   caseType: string | null;
   status: string;
@@ -138,7 +138,7 @@ export interface CorrectionCard {
   rows: CorrectionLine[];
 }
 
-export interface CorrectionRegistration {
+interface CorrectionRegistration {
   id: string;
   citizenId: string;
   updatedAt: Date;
@@ -151,7 +151,7 @@ export interface CorrectionRegistration {
  * A «دمج ملفين» that has not been undone, with a file this correction may
  * change. The undo is refused once either file changes, so the delete ends it.
  */
-export interface CorrectionMerge {
+interface CorrectionMerge {
   id: string;
   survivorId: string;
   survivorName: string;
@@ -176,21 +176,21 @@ export interface UnitCorrectionState {
   merges: CorrectionMerge[];
 }
 
-export interface LineChange {
+interface LineChange {
   id: string;
   cardId: string;
   mode: 'END' | 'RECLASSIFY';
   previousEndReason: string | null;
 }
 
-export interface LandlordLinkChange {
+interface LandlordLinkChange {
   cardId: string;
   mode: 'CLEAR' | 'PRUNE';
   /** The footprint to write: null clears it. */
   footprint: Record<string, unknown> | null;
 }
 
-export interface RegistrationFlagChange {
+interface RegistrationFlagChange {
   registrationId: string;
   flags: Array<Record<string, unknown>>;
   status: string;

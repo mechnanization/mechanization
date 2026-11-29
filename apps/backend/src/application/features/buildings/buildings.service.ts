@@ -168,7 +168,7 @@ function cleanList(values: readonly string[] | undefined): string[] {
  * tenant's `buildings` table ever reaches the tens of thousands — in a migration
  * of its own, and see AGENTS.md §3 on `CONCURRENTLY` under the tenant migrator.
  */
-export function standsOnParcels(parcelNumbers: readonly string[]): Prisma.BuildingWhereInput {
+function standsOnParcels(parcelNumbers: readonly string[]): Prisma.BuildingWhereInput {
   const wanted = cleanList(parcelNumbers);
   return {
     OR: [{ parcelNumber: { in: wanted } }, { sharedParcelNumbers: { hasSome: wanted } }],

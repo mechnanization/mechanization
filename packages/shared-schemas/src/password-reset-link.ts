@@ -11,7 +11,7 @@
  * could ever succeed. One key, one pair of functions, and a test on each
  * side that goes through them.
  */
-export const RESET_TOKEN_FRAGMENT_KEY = 'reset_token';
+const RESET_TOKEN_FRAGMENT_KEY = 'reset_token';
 
 /*
   Plain ECMAScript (`encodeURIComponent`), not `URLSearchParams`: this package

@@ -185,7 +185,7 @@ export interface ScrubbableEvent {
 }
 
 /** What a caller keeps of `request`, the one place the two apps differ. */
-export interface ScrubOptions {
+interface ScrubOptions {
   /**
    * `'url-only'` (the portal): `request` keeps its redacted URL and nothing
    * else. A browser's request carries the bearer token's neighbours and a form

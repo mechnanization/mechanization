@@ -171,7 +171,7 @@ export type RejectExpenseRequestInput = z.infer<typeof rejectExpenseRequestSchem
  * payment order itself.
  */
 /** `YYYY-MM`, a real month. The CHECK on `expense_vouchers.salaryPeriod` (0091) is the same pattern. */
-export const SALARY_PERIOD_PATTERN = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/;
+const SALARY_PERIOD_PATTERN = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/;
 
 /** The municipality's current month, `YYYY-MM`, on its own clock. */
 export function currentSalaryPeriod(now: Date = new Date()): string {

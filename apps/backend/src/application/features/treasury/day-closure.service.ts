@@ -527,7 +527,7 @@ function openDay(businessDate: string): TreasuryDayState {
 }
 
 /** The refusal for a closure the plan turned down, with the figures the message names. */
-export function closureRefusal(
+function closureRefusal(
   verdict: Extract<DayClosureVerdict, { ok: false }>,
   businessDate: string,
 ): DomainError {

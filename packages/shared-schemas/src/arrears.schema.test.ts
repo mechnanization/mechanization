@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ARREARS_HEADER_TO_KEY,
-  ARREARS_TEMPLATE_COLUMNS,
   ARREARS_TEMPLATE_COLUMN_KEYS,
-  arrearsCellsFromHeaders,
   arrearsSingleLineSchema,
   exportArrearsTemplateSchema,
   importArrearsSchema,
-  isDocumentNumber,
   parseArrearsAmount,
   parseArrearsDueDate,
   parseArrearsFeeType,
@@ -44,11 +40,6 @@ describe('the template', () => {
     expect([...ARREARS_TEMPLATE_COLUMN_KEYS].sort()).toEqual(
       ['dueDate', 'feeType', 'feeTypeNote', 'fullName', 'note', 'oldReference', 'penalty', 'principal', 'propertyNumber', 'rowKey', 'unitCode', 'year'],
     );
-  });
-
-  it('maps every header back to its key, and drops a header it does not know', () => {
-    for (const column of ARREARS_TEMPLATE_COLUMNS) expect(ARREARS_HEADER_TO_KEY[column.header]).toBe(column.key);
-    expect(arrearsCellsFromHeaders({ ' السنة ': '2023', 'رقم الهاتف': '70123456' })).toEqual({ year: '2023' });
   });
 });
 
@@ -171,6 +162,4 @@ describe('the request schemas', () => {
 it('numbers an old-debt bill in its own «ARR-» book', () => {
   const number = formatDocumentNumber('ARREARS', '2611', 7);
   expect(number).toBe('ARR-2611-0007');
-  expect(isDocumentNumber(number)).toBe(true);
-  expect(isDocumentNumber('ARR-000007')).toBe(false);
 });

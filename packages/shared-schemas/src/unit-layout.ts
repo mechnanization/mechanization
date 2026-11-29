@@ -71,7 +71,7 @@ export function layoutFloorSpans<T extends { startCol?: number | null; endCol?: 
 }
 
 /** A unit as the building-wide layout reads it. */
-export interface LevelledUnit {
+interface LevelledUnit {
   floor: number;
   levels?: number | null;
   startCol?: number | null;
@@ -79,7 +79,7 @@ export interface LevelledUnit {
 }
 
 /** One floor of a building as drawn: its own units and the upper levels of units below. */
-export interface FloorLayout<T> {
+interface FloorLayout<T> {
   floor: number;
   blocks: Array<UnitSpan<T>>;
   width: number;

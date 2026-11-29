@@ -9,6 +9,7 @@ import {
   isFeeExemptOn,
   judgeExchange,
   NON_PERSON_RESIDENCE,
+  shareWeight,
 } from '@mechanization/shared-schemas';
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, type $Enums } from '../../../generated/tenant-client';
@@ -296,9 +297,7 @@ function inScope(unit: BillableUnit, states: readonly string[]): boolean {
  * another co-owner — the responsible one under «مالك مسؤول» — pays for it.
  */
 function ownerWeight(unit: BillableUnit): number {
-  return unit.occupancyType === 'OWNER' && unit.ownerShare
-    ? unit.ownerShare.numerator / unit.ownerShare.denominator
-    : 1;
+  return unit.occupancyType === 'OWNER' ? shareWeight(unit.ownerShare) : 1;
 }
 
 /**

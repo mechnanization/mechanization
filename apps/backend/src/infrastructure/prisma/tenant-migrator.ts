@@ -6,7 +6,7 @@ import { isTenantSchemaName } from '../../domain/value-objects/tenant-schema-nam
 const MIGRATIONS_DIR = join(__dirname, 'tenant', 'migrations');
 
 /** Mirrors the shape of a Prisma migration folder: `0001_init/migration.sql`. */
-export interface TenantMigration {
+interface TenantMigration {
   name: string;
   sql: string;
 }
@@ -17,7 +17,7 @@ export interface TenantMigration {
  * this loop; the point to reconsider the whole approach is the hundreds, not
  * before.
  */
-export function loadTenantMigrations(): TenantMigration[] {
+function loadTenantMigrations(): TenantMigration[] {
   return readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     // Lexicographic order is chronological because names are zero-padded.

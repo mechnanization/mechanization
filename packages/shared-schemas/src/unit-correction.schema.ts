@@ -38,7 +38,7 @@ export type UnitCorrectionBlocker =
   | { kind: 'UNREADABLE_LANDLORD_LINK'; citizenName: string };
 
 /** A blocker as a preview sends it: what it is, and its refusal to word it by (ERR-04). */
-export type WithRefusal<T> = T & { refusal: BlockRefusal };
+type WithRefusal<T> = T & { refusal: BlockRefusal };
 
 /** The refusal «حذف تصحيحي» answers a blocker with, and the preview words it by. */
 export function unitCorrectionBlockerRefusal(blocker: UnitCorrectionBlocker): BlockRefusal {

@@ -18,6 +18,7 @@ import {
   linkArrearsLineSchema,
   returnArrearsBatchSchema,
   submitArrearsBatchSchema,
+  type ApproveArrearsBatchInput,
   type ArrearsCutoffInput,
   type ArrearsSingleLineInput,
   type DiscardArrearsBatchInput,
@@ -149,7 +150,7 @@ export class ArrearsController {
   @Post('batches/:batchId/approve')
   approve(
     @Param('batchId', new UuidPipe()) batchId: string,
-    @Body(new ZodValidationPipe(approveArrearsBatchSchema)) _body: Record<string, never>,
+    @Body(new ZodValidationPipe(approveArrearsBatchSchema)) _body: ApproveArrearsBatchInput,
     @CurrentActor() actor: StaffActor,
   ) {
     return this.batches.approve(batchId, actor);

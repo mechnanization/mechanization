@@ -249,8 +249,8 @@ const floorField = z.coerce
  *
  * Asked by the server (`HOUSE_GROWTH_UNANSWERED`), never assumed.
  */
-export const HOUSE_GROWTH = ['EXTRA_LEVEL', 'SEPARATE_UNIT'] as const;
-export const houseGrowthSchema = z.enum(HOUSE_GROWTH);
+const HOUSE_GROWTH = ['EXTRA_LEVEL', 'SEPARATE_UNIT'] as const;
+const houseGrowthSchema = z.enum(HOUSE_GROWTH);
 export type HouseGrowth = z.infer<typeof houseGrowthSchema>;
 
 /**
@@ -1122,7 +1122,7 @@ export type UpsertOccupancyInput = z.infer<typeof upsertOccupancySchema>;
  *    a visit.
  */
 export const AFTER_TENANCY_STATUS = ['OWNER_OCCUPIED', 'VACANT', 'RENTED_TO_OTHER', 'UNKNOWN'] as const;
-export const afterTenancyStatusSchema = z.enum(AFTER_TENANCY_STATUS, {
+const afterTenancyStatusSchema = z.enum(AFTER_TENANCY_STATUS, {
   error: 'حدِّد حالة الوحدة بعد خروج الشاغل',
 });
 export type AfterTenancyStatus = z.infer<typeof afterTenancyStatusSchema>;

@@ -37,7 +37,7 @@ import { EVENTS, OnAppEvent, publish, type CitizenChange } from '../../common/ev
  * Derived from the newest `record_reviews` row and the registration's own
  * `updatedAt` on every read, so a state can never disagree with the record.
  */
-export const REVIEW_STATES = ['NEW', 'CORRECTED', 'CHANGED', 'RETURNED', 'APPROVED'] as const;
+const REVIEW_STATES = ['NEW', 'CORRECTED', 'CHANGED', 'RETURNED', 'APPROVED'] as const;
 export type ReviewState = (typeof REVIEW_STATES)[number];
 
 /** The tab a supervisor works from: everything that needs their eyes. */

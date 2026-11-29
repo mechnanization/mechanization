@@ -11,6 +11,8 @@ import {
   cancelBillSchema,
   cancelNoticeSchema,
   type BulkSettlePayments,
+  type ReverseTransaction,
+  type ReviewPayment,
   FEE_ADMIN_ROLES,
   FEE_ISSUE_ROLES,
   FEE_NOTICES_PAGE_DEFAULT,
@@ -290,15 +292,6 @@ export class FeesController {
    * a field was added.
    */
   /**
-   * Returns distinct fee titles registered across the municipality.
-   */
-  @Roles(...FEE_READ_ROLES)
-  @Get('titles')
-  async listTitles() {
-    return this.fees.listDistinctTitles();
-  }
-
-  /**
    * What the two money screens' filters may offer — read off the ledger.
    *
    * Same roles as the ledger itself: an option the reader cannot then apply
@@ -471,7 +464,7 @@ export class FeesController {
   @Post('transactions/:transactionId/reverse')
   async reverseTransaction(
     @Param('transactionId', new UuidPipe()) transactionId: string,
-    @Body(new ZodValidationPipe(reverseTransactionSchema)) body: { note: string },
+    @Body(new ZodValidationPipe(reverseTransactionSchema)) body: ReverseTransaction,
     @CurrentActor() actor: StaffActor,
   ) {
     return this.billLifecycle.reverseTransaction({
@@ -509,7 +502,7 @@ export class FeesController {
   async review(
     @Param('id', new UuidPipe()) id: string,
     @Body(new ZodValidationPipe(reviewPaymentSchema))
-    body: { confirmed: boolean; note?: string },
+    body: ReviewPayment,
     @CurrentActor() actor: StaffActor,
   ) {
     return this.fees.review({

@@ -58,7 +58,7 @@ const LET = new Set(['RENTED', 'FREE_OCCUPIED']);
 /** «شاغرة» and «قيد الإنجاز» — nobody lives there. */
 const EMPTY = new Set(['VACANT', 'UNDER_CONSTRUCTION']);
 
-export type UnitStatusConflict =
+type UnitStatusConflict =
   | { kind: 'LET_WITHOUT_OCCUPANT'; status: string }
   | { kind: 'OWNER_STATEMENT_DIFFERS'; stated: string; status: string }
   | { kind: 'VACANCY_WITH_OCCUPANT' };
@@ -95,7 +95,7 @@ export function feeBearerClass(status: string | null | undefined): 'OWNER' | 'OT
 }
 
 /** The status a live occupant implies, or null when only owners are recorded. */
-export function occupantImpliedStatus(liveRoles: readonly string[]): string | null {
+function occupantImpliedStatus(liveRoles: readonly string[]): string | null {
   if (liveRoles.includes('TENANT')) return 'RENTED';
   if (liveRoles.includes('FREE_OCCUPANT')) return 'FREE_OCCUPIED';
   return null;

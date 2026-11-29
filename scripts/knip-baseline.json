@@ -3,144 +3,15 @@
   "findings": {
     "apps/backend/package.json": {
       "dependencies": [
-        "@supabase/supabase-js",
-        "qrcode"
+        "@supabase/supabase-js"
       ],
       "devDependencies": [
-        "@types/express-serve-static-core",
-        "@types/qrcode"
-      ]
-    },
-    "apps/backend/src/application/features/arrears/arrears-batch.service.ts": {
-      "exports": [
-        "ARREARS_BATCH_APPROVED",
-        "ARREARS_BATCH_DISCARDED",
-        "ARREARS_BATCH_RETURNED",
-        "ARREARS_BATCH_SUBMITTED",
-        "ARREARS_BILL_RAISED",
-        "ARREARS_CUTOFF_CHANGED",
-        "ARREARS_LINE_ADDED",
-        "ARREARS_LINE_LINKED"
-      ]
-    },
-    "apps/backend/src/application/features/audit/audit-view.ts": {
-      "types": [
-        "AuditActorView",
-        "AuditTargetView"
-      ]
-    },
-    "apps/backend/src/application/features/buildings/building.types.ts": {
-      "types": [
-        "CreateBuildingRow",
-        "CreateUnitRow"
-      ]
-    },
-    "apps/backend/src/application/features/buildings/buildings.service.ts": {
-      "exports": [
-        "standsOnParcels"
-      ]
-    },
-    "apps/backend/src/application/features/buildings/fee-exemption.service.ts": {
-      "exports": [
-        "RECONCILED_LIFT_REASON",
-        "UNIT_FEE_EXEMPTION_LIFTED",
-        "UNIT_FEE_EXEMPTION_SET"
-      ]
-    },
-    "apps/backend/src/application/features/buildings/house-growth.ts": {
-      "types": [
-        "HouseCard",
-        "HouseUnit"
-      ]
-    },
-    "apps/backend/src/application/features/buildings/owner-billing.service.ts": {
-      "exports": [
-        "UNIT_OWNER_BILLING_SET"
-      ]
-    },
-    "apps/backend/src/application/features/buildings/unit-types.ts": {
-      "types": [
-        "TypedUnit"
-      ]
-    },
-    "apps/backend/src/application/features/cadastre/parcel-geometry.ts": {
-      "types": [
-        "ParcelBoundary"
-      ]
-    },
-    "apps/backend/src/application/features/citizens/citizen-merge.plan.ts": {
-      "exports": [
-        "MAX_MERGED_CARDS"
-      ],
-      "types": [
-        "CardMove",
-        "DuplicateClaim",
-        "FillableField",
-        "PlanRow"
-      ]
-    },
-    "apps/backend/src/application/features/citizens/file-changes.ts": {
-      "types": [
-        "CardChange"
-      ]
-    },
-    "apps/backend/src/application/features/citizens/landlord-link.service.ts": {
-      "types": [
-        "LandlordMatch",
-        "LinkBlockCode",
-        "LinkMint"
-      ]
-    },
-    "apps/backend/src/application/features/citizens/possible-duplicates.ts": {
-      "exports": [
-        "RECENT_SAME_PHONE_MS",
-        "duplicateScore"
-      ],
-      "types": [
-        "ContactField",
-        "LandlordPhoneCard",
-        "PhoneOwner"
-      ]
-    },
-    "apps/backend/src/application/features/corrections/duplex-merge.plan.ts": {
-      "exports": [
-        "fingerprintOf"
-      ]
-    },
-    "apps/backend/src/application/features/corrections/unit-correction.plan.ts": {
-      "types": [
-        "CorrectionBuilding",
-        "CorrectionCase",
-        "CorrectionMerge",
-        "CorrectionOccupancy",
-        "CorrectionRegistration",
-        "CorrectionUnit",
-        "CorrectionVacancy",
-        "CorrectionVisit",
-        "LandlordLinkChange",
-        "LineChange",
-        "RegistrationFlagChange"
+        "@types/express-serve-static-core"
       ]
     },
     "apps/backend/src/application/features/corrections/unit-correction.service.ts": {
       "exports": [
-        "UNITS_MERGED_AS_DUPLEX",
-        "UNIT_CORRECTION_DELETED",
-        "UNIT_CORRECTION_FILE_ENDED",
         "blockerMessage"
-      ]
-    },
-    "apps/backend/src/application/features/day3ati/staff-sync.ts": {
-      "exports": [
-        "DAY3ATI_STAFF_LANGUAGE"
-      ]
-    },
-    "apps/backend/src/application/features/fees/correction-bills.service.ts": {
-      "exports": [
-        "BILL_BASIS_REVIEWED"
-      ],
-      "types": [
-        "CorrectionAffectedBill"
       ]
     },
     "apps/backend/src/application/features/fees/fees.service.ts": {
@@ -149,45 +20,14 @@
         "periodYearOf"
       ]
     },
-    "apps/backend/src/application/features/news/news-views.ts": {
-      "exports": [
-        "toArticleListItem"
-      ]
-    },
-    "apps/backend/src/application/features/quality/data-quality.service.ts": {
-      "types": [
-        "FindingSeverity"
-      ]
-    },
     "apps/backend/src/application/features/quality/record-review.service.ts": {
-      "exports": [
-        "REVIEW_STATES"
-      ],
       "types": [
         "QueuePage"
-      ]
-    },
-    "apps/backend/src/application/features/treasury/day-closure.service.ts": {
-      "exports": [
-        "closureRefusal"
-      ]
-    },
-    "apps/backend/src/domain/entities/billable-unit.ts": {
-      "types": [
-        "BillableOwnerShare"
       ]
     },
     "apps/backend/src/domain/interfaces/base-repository.interface.ts": {
       "exports": [
         "SUPABASE_AUTH_SERVICE"
-      ],
-      "types": [
-        "BaseRepository"
-      ]
-    },
-    "apps/backend/src/domain/interfaces/day3ati-integration.interface.ts": {
-      "types": [
-        "Day3atiStaffRole"
       ]
     },
     "apps/backend/src/domain/interfaces/supabase-auth.interface.ts": {
@@ -200,25 +40,6 @@
         "apps/backend/src/infrastructure/cadastre/cadastre-storage.service.ts"
       ]
     },
-    "apps/backend/src/infrastructure/day3ati/day3ati-news.client.ts": {
-      "exports": [
-        "DAY3ATI_DEFAULT_MAX_PAGES"
-      ]
-    },
-    "apps/backend/src/infrastructure/day3ati/day3ati-token.service.ts": {
-      "exports": [
-        "DAY3ATI_TOKEN_REQUEST_TIMEOUT_MS",
-        "DAY3ATI_TOKEN_SAFETY_MARGIN_SECONDS"
-      ]
-    },
-    "apps/backend/src/infrastructure/prisma/tenant-migrator.ts": {
-      "exports": [
-        "loadTenantMigrations"
-      ],
-      "types": [
-        "TenantMigration"
-      ]
-    },
     "apps/backend/src/infrastructure/supabase/auth/supabase-auth.service.ts": {
       "files": [
         "apps/backend/src/infrastructure/supabase/auth/supabase-auth.service.ts"
@@ -227,12 +48,6 @@
     "apps/backend/src/infrastructure/supabase/storage/supabase-storage.service.ts": {
       "files": [
         "apps/backend/src/infrastructure/supabase/storage/supabase-storage.service.ts"
-      ]
-    },
-    "apps/backend/src/presentation/config/env.schema.ts": {
-      "exports": [
-        "DAY3ATI_VARIABLES",
-        "envSchema"
       ]
     },
     "apps/backend/src/presentation/controllers/auth.controller.ts": {
@@ -575,11 +390,8 @@
       "exports": [
         "exportSnapshot",
         "getDashboardCounters",
-        "getFeeTitles",
-        "getUnitVisits",
         "restoreSnapshot",
         "runRecurringBilling",
-        "updateBuilding",
         "updateExpenseCategory"
       ],
       "types": [

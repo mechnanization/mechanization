@@ -117,7 +117,7 @@ export function planDuplexMerge(state: DuplexMergeState, totalArea?: number): Du
  * merge writes to or reasons from. The whole home's area is not in it: it is
  * what the admin types on confirming, not something that can go stale.
  */
-export function fingerprintOf(state: DuplexMergeState): string {
+function fingerprintOf(state: DuplexMergeState): string {
   const canonical = {
     upper: state.upperPlan.fingerprint,
     upperRow: {

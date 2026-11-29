@@ -6,6 +6,7 @@ import {
   type BlockRefusal,
   type CitizenSettingsField,
   type ErrorParams,
+  type PropertyNumberCheckResponse,
   type HouseGrowth,
   type OwnerBillingFallback,
   type ReinspectionsPage,
@@ -981,19 +982,8 @@ export function getTenantConfig(tenant: string): Promise<PublicTenantConfig> {
   });
 }
 
-export interface PropertyNumberCheck {
-  propertyNumber: string;
-  /** In the municipality's cadastre. Null when the municipality has none. */
-  inCadastre: boolean | null;
-  location: { latitude: number; longitude: number; approximate: boolean } | null;
-  /** Nearest real parcel numbers, offered only when the typed one is unknown. */
-  suggestions: string[];
-  /**
-   * Neighbours already registered on this parcel. Informational only — a
-   * building shares one cadastral number, so this never blocks an entry.
-   */
-  registeredCount: number;
-}
+/** The availability check's answer, the shared schema's shape (`propertyNumberCheckResponseSchema`). */
+export type PropertyNumberCheck = PropertyNumberCheckResponse;
 
 /**
  * Blur-check for رقم العقار while it is being typed into the entry form.
@@ -2504,22 +2494,6 @@ export async function createBuilding(
   return result;
 }
 
-/** Omitted fields are left alone. `parcelNumber` cannot be changed — see the schema. */
-export async function updateBuilding(
-  tenant: string,
-  token: string,
-  id: string,
-  input: UpdateBuildingInput,
-) {
-  const result = await apiFetch<BuildingSummary>(tenant, `/buildings/${encodeURIComponent(id)}`, {
-    token,
-    method: 'PATCH',
-    body: JSON.stringify(input),
-  });
-  invalidateCensus(tenant);
-  return result;
-}
-
 // ─────────────────────────────  «تصحيح رقم العقار»  ─────────────────────────────
 
 /** What correcting a building's parcel would do — read before anything is asked. */
@@ -3299,15 +3273,6 @@ export async function endVacancy(
   );
   invalidateCensus(tenant);
   return result;
-}
-
-/** Every attempt on one unit, newest first — the panel behind the count. */
-export function getUnitVisits(tenant: string, token: string, unitId: string) {
-  return apiFetch<{ visits: UnitVisitRow[] }>(
-    tenant,
-    `/buildings/units/${encodeURIComponent(unitId)}/visits`,
-    { token },
-  );
 }
 
 /**
@@ -6015,17 +5980,6 @@ export interface AdminPaymentItem {
 }
 
 /**
- * Every invoice, filterable by status, method and by who owes it.
- *
- * `transactionsOnly` narrows it to rows where money moved (or is claimed to
- * have) and re-orders newest-first — the سجل العمليات view, as against the
- * fees ledger's "what is owed".
- */
-export function getFeeTitles(tenant: string, token: string, signal?: AbortSignal) {
-  return apiFetch<string[]>(tenant, '/fees/titles', { token, signal });
-}
-
-/**
  * What the two money screens' filters may offer, as found in the ledger.
  *
  * The same kind of read as `getBuildingFilterOptions`: a vocabulary, not a
@@ -6055,6 +6009,13 @@ export function getFeeFilterOptions(tenant: string, token: string, signal?: Abor
   return apiFetch<FeeFilterOptions>(tenant, '/fees/filter-options', { token, signal });
 }
 
+/**
+ * Every invoice, filterable by status, method and by who owes it.
+ *
+ * `transactionsOnly` narrows it to rows where money moved (or is claimed to
+ * have) and re-orders newest-first — the سجل العمليات view, as against the
+ * fees ledger's "what is owed".
+ */
 export function getAllPayments(
   tenant: string,
   token: string,

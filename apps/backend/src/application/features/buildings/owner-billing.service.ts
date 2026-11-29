@@ -19,7 +19,7 @@ import { setLocalLockTimeout } from '../../common/lock-timeout';
 import { EVENTS, publish, type BuildingChange } from '../../common/events';
 
 /** The audit action, and the name «فواتير تأثّرت بتصحيحات» traces it by. */
-export const UNIT_OWNER_BILLING_SET = 'UNIT_OWNER_BILLING_SET';
+const UNIT_OWNER_BILLING_SET = 'UNIT_OWNER_BILLING_SET';
 
 
 /** The English line each refusal logs; the screen's words come from the code. */

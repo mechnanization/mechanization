@@ -12,7 +12,7 @@ import {
   ValidationError,
 } from '../../application/common/exceptions';
 import { reportException } from '../config/sentry';
-import { redactText, redactUrl } from '@mechanization/shared-schemas';
+import { redactText, redactUrl, type ApiErrorBody } from '@mechanization/shared-schemas';
 
 const STATUS_BY_ERROR: Array<[new (...args: never[]) => DomainError, HttpStatus]> = [
   [NotFoundError, HttpStatus.NOT_FOUND],
@@ -102,7 +102,7 @@ export class DomainExceptionFilter implements ExceptionFilter {
   private describe(
     exception: unknown,
     correlationId?: string,
-  ): { status: HttpStatus; body: Record<string, unknown> } {
+  ): { status: HttpStatus; body: ApiErrorBody } {
     if (exception instanceof DomainError) {
       const match = STATUS_BY_ERROR.find(([type]) => exception instanceof type);
       const status = match?.[1] ?? HttpStatus.BAD_REQUEST;

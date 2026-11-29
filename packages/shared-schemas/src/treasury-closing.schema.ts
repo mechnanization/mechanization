@@ -14,9 +14,6 @@ import type { TreasuryAccountType, TreasuryEntrySource } from './treasury.schema
  * database keeps `DECIMAL(14,2)` and computes every difference itself.
  */
 
-/** Kept in step with the Prisma enum `TreasuryDayStatus` and migration 0082: the two stored states. */
-export const TREASURY_DAY_STORED_STATUSES = ['CLOSED', 'REOPENED'] as const;
-
 /** A day as a screen reads it. A day with no closure row is OPEN. */
 export const TREASURY_DAY_STATUSES = ['OPEN', 'CLOSED', 'REOPENED'] as const;
 export type TreasuryDayStatus = (typeof TREASURY_DAY_STATUSES)[number];
@@ -99,8 +96,6 @@ export const dailyCountLineSchema = z
       });
     }
   });
-
-export type DailyCountLineInput = z.infer<typeof dailyCountLineSchema>;
 
 /**
  * «سجّل الجرد» — one or more wallets counted for one day.
@@ -299,7 +294,7 @@ export interface TreasuryDayEvent {
 }
 
 /** What moved a wallet on the day, by where it came from. */
-export interface DailyCashSourceLine {
+interface DailyCashSourceLine {
   source: TreasuryEntrySource;
   receipts: number;
   payments: number;

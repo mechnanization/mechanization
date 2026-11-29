@@ -2038,9 +2038,17 @@ describeIfDb('BuildingsService', () => {
       { id: leaverId, role: 'FIELD_INSPECTOR' as const },
     );
 
-    const before = await unitVisits.visits(units[0]!.id);
+    const visitsOf = (unitId: string) =>
+      db.unitVisit.findMany({
+        where: { unitId },
+        include: { officer: { select: { firstName: true, lastName: true } } },
+      });
+    const before = await visitsOf(units[0]!.id);
     expect(before[0]).toEqual(
-      expect.objectContaining({ officerName: 'موظف سابق', notes: 'رفض صاحب العلاقة' }),
+      expect.objectContaining({
+        notes: 'رفض صاحب العلاقة',
+        officer: { firstName: 'موظف', lastName: 'سابق' },
+      }),
     );
 
     /*
@@ -2051,7 +2059,7 @@ describeIfDb('BuildingsService', () => {
     */
     await db.user.delete({ where: { id: leaverId } });
 
-    const after = await unitVisits.visits(units[0]!.id);
+    const after = await visitsOf(units[0]!.id);
     expect(after).toHaveLength(1);
     expect(after[0]?.officerId).toBeNull();
     expect(after[0]?.outcome).toBe('REFUSED');

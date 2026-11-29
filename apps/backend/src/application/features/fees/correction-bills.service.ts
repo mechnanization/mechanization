@@ -29,9 +29,9 @@ const OPEN_STATUSES = ['UNPAID', 'OVERDUE', 'PENDING_REVIEW'] as const;
 /** How many ids one audit read binds at a time. */
 const AUDIT_BATCH_SIZE = 500;
 
-export const BILL_BASIS_REVIEWED = 'BILL_BASIS_REVIEWED';
+const BILL_BASIS_REVIEWED = 'BILL_BASIS_REVIEWED';
 
-export interface CorrectionAffectedBill {
+interface CorrectionAffectedBill {
   paymentId: string;
   citizenId: string;
   citizenName: string;

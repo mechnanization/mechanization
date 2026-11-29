@@ -628,7 +628,7 @@ export function isOccupiableLifecycle(status: string | null | undefined): boolea
  * a guess, and a guessed floor count is worse than a recorded absence, because
  * everything downstream reads it as an observation.
  */
-export const UNSURVEYABLE_SHELL_LIFECYCLE = ['DEMOLISHED'] as const;
+const UNSURVEYABLE_SHELL_LIFECYCLE = ['DEMOLISHED'] as const;
 
 /**
  * The lifecycle states that say nobody can live in the building — «متضررة من
@@ -1212,7 +1212,7 @@ export function seesAllStaffWork(role: string | null | undefined): boolean {
   return role != null && (SEES_ALL_STAFF_WORK as readonly string[]).includes(role);
 }
 
-export const DOCUMENT_TYPE = [
+const DOCUMENT_TYPE = [
   'IDENTITY',
   'OWNERSHIP_PROOF',
   'RENTAL_CONTRACT',
@@ -1241,7 +1241,7 @@ export type BloodType = z.infer<typeof bloodTypeSchema>;
  */
 
 /** An import: DRAFT → SUBMITTED → APPROVED; SUBMITTED → DRAFT when returned; DRAFT or SUBMITTED → DISCARDED. */
-export const ARREARS_BATCH_STATUS = ['DRAFT', 'SUBMITTED', 'APPROVED', 'DISCARDED'] as const;
+const ARREARS_BATCH_STATUS = ['DRAFT', 'SUBMITTED', 'APPROVED', 'DISCARDED'] as const;
 export const arrearsBatchStatusSchema = arabicEnum(ARREARS_BATCH_STATUS, 'اختر حالة الدفعة');
 export type ArrearsBatchStatus = z.infer<typeof arrearsBatchStatusSchema>;
 
@@ -1251,6 +1251,6 @@ export const arrearsComponentSchema = arabicEnum(ARREARS_COMPONENT, 'اختر أ
 export type ArrearsComponent = z.infer<typeof arrearsComponentSchema>;
 
 /** KEEP, or DROP with a reason: prescription, war damage, the accountant's call. */
-export const ARREARS_LINE_DECISION = ['KEEP', 'DROP'] as const;
+const ARREARS_LINE_DECISION = ['KEEP', 'DROP'] as const;
 export const arrearsLineDecisionSchema = arabicEnum(ARREARS_LINE_DECISION, 'اختر الإبقاء أو الإسقاط');
 export type ArrearsLineDecision = z.infer<typeof arrearsLineDecisionSchema>;

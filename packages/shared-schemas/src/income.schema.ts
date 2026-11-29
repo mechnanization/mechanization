@@ -53,7 +53,7 @@ export type IncomeCategoryKey = (typeof INCOME_CATEGORY_KEYS)[number];
  * petty-cash fund is topped up from the safe by a transfer, not paid into from
  * outside. The server refuses the rest; the form only offers these.
  */
-export const INCOME_RECEIVING_ACCOUNT_TYPES = [
+const INCOME_RECEIVING_ACCOUNT_TYPES = [
   'CASH_SAFE',
   'WHISH_ACCOUNT',
   'BANK_ACCOUNT',

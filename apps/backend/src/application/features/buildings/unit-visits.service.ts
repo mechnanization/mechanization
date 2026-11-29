@@ -9,7 +9,6 @@ import {
 import { Prisma } from '../../../generated/tenant-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
-import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { CasesService } from '../cases/cases.service';
 import type { UnitRow, VacancyRow, VisitRow } from './building.types';
@@ -43,7 +42,7 @@ const SAME_VISIT_DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * What a visit finds at a unit: «تأكيد الشغور» and its undo (`confirmVacancy`,
- * `endVacancy`), and the visit log (`logVisit`, `visits`). Confirming a vacancy
+ * `endVacancy`), and the visit log (`logVisit`; a unit's visits are read with its building). Confirming a vacancy
  * stops the owner's occupancy fee and lifting it starts it again, so each is
  * audited as loudly as an occupancy. Out of `BuildingsService` (audit GOD-06).
  */
@@ -551,17 +550,5 @@ export class UnitVisitsService {
     });
 
     return { visit: toVisitRow(visit), visitCount, vacancyStands: standing !== null };
-  }
-
-  /** Every attempt on one unit, newest first. The panel behind «٣ محاولات». */
-  async visits(unitId: string): Promise<VisitRow[]> {
-    const rows = await withConnectionRetry(() =>
-      this.db.unitVisit.findMany({
-        where: { unitId },
-        orderBy: [{ visitedAt: 'desc' }, { createdAt: 'desc' }],
-        include: { officer: { select: { firstName: true, lastName: true } } },
-      }),
-    );
-    return rows.map(toVisitRow);
   }
 }

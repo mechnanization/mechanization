@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { normalizeDigits } from './primitives';
 
 /**
  * What is left of the old submission schema: the رقم العقار lookup.
@@ -18,16 +17,6 @@ import { normalizeDigits } from './primitives';
  * about the *cadastre*, not about a طلب: it answers "is this a real parcel in
  * this municipality", which the staff entry form asks on every keystroke.
  */
-
-/** Blur-check used by the property card while a رقم العقار is typed. */
-export const propertyNumberCheckSchema = z.object({
-  propertyNumber: z
-    .string()
-    .trim()
-    .min(1)
-    .max(40)
-    .transform((value) => normalizeDigits(value)),
-});
 
 /**
  * `inCadastre` is null for a municipality that has not imported its cadastre,

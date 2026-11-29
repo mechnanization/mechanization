@@ -60,7 +60,7 @@ const MAX_BLOCK = 2000;
 /** How «شخص مسجَّل مرتين» names what the two records agree on. */
 const MATCHED_ON_AR = duplicateMatchedOnLabels('ar');
 
-export type FindingSeverity = 'HIGH' | 'MEDIUM' | 'LOW';
+type FindingSeverity = 'HIGH' | 'MEDIUM' | 'LOW';
 
 export interface FindingSubject {
   kind: 'citizen' | 'building';

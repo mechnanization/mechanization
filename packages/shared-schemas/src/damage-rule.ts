@@ -71,13 +71,13 @@ export const NEVER_HABITABLE_DAMAGE_LEVELS = [
  * or lightly damaged unit is normally lived in; an inspector who finds it
  * stripped of its services says so.
  */
-export const HABITABLE_BY_DEFAULT_DAMAGE_LEVELS = [
+const HABITABLE_BY_DEFAULT_DAMAGE_LEVELS = [
   'NOT_AFFECTED',
   'SAFE_MINOR_DAMAGE',
 ] as const satisfies readonly DamageLevel[];
 
 /** What the habitability question starts at for a level, and whether it can be changed. */
-export interface HabitabilityDefault {
+interface HabitabilityDefault {
   /** The prefilled answer; null means nothing is assumed. */
   value: boolean | null;
   /** The level decides it, and no other answer is accepted. */

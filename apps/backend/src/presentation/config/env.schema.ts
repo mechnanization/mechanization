@@ -55,7 +55,7 @@ function optionalWhenBlank<T extends z.ZodType>(schema: T) {
 }
 
 /** The Day3ati variables, which are configured together or not at all. */
-export const DAY3ATI_VARIABLES = [
+const DAY3ATI_VARIABLES = [
   'DAY3ATI_API_BASE_URL',
   'DAY3ATI_TOKEN_URL',
   'DAY3ATI_CLIENT_ID',
@@ -67,7 +67,7 @@ export const DAY3ATI_VARIABLES = [
  * on the first request that needs it — a JWT secret that is silently `undefined`
  * produces tokens anyone can forge.
  */
-export const envSchema = z
+const envSchema = z
   .object({
     /**
      * Required, with no default (security audit N-2, 2026-11-15).

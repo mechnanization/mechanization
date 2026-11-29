@@ -49,7 +49,7 @@ export const POSSIBLE_DUPLICATE_FLAG_PATH = 'personal.possibleDuplicate';
 
 /** What kind of exception a flag records. See the note above. */
 export const FIELD_FLAG_KINDS = ['UNESTABLISHED', 'UNVERIFIED'] as const;
-export type FieldFlagKind = (typeof FIELD_FLAG_KINDS)[number];
+type FieldFlagKind = (typeof FIELD_FLAG_KINDS)[number];
 
 /**
  * The fields a flag may never cover.
@@ -121,7 +121,7 @@ export function isFlaggablePath(path: string): boolean {
  * who completes this record later can tell whether to phone the citizen, wait
  * for a document, or visit.
  */
-export const fieldFlagSchema = z.object({
+const fieldFlagSchema = z.object({
   path: z
     .string(typeError({ required: 'الحقل المعلَّم مطلوب' }))
     .trim()
@@ -143,14 +143,6 @@ export const fieldFlagSchema = z.object({
 });
 
 export type FieldFlag = z.infer<typeof fieldFlagSchema>;
-
-/**
- * The same flag as it arrives — `kind` still optional.
- *
- * What the browser puts in IndexedDB and what an older row holds in
- * `flaggedFields` are both this shape, not the parsed one above.
- */
-export type FieldFlagInput = z.input<typeof fieldFlagSchema>;
 
 /** A flag records a value that was never established, and so was blanked. */
 export function isUnestablished(flag: { kind?: FieldFlagKind }): boolean {
@@ -193,11 +185,6 @@ export const fieldFlagsSchema = z
  */
 export function flaggedPaths(flags: readonly FieldFlag[]): Set<string> {
   return new Set(flags.filter(isUnestablished).map((flag) => flag.path));
-}
-
-/** Fields carrying a recorded-but-unconfirmed value, keyed by path. */
-export function unverifiedPaths(flags: readonly FieldFlag[]): Set<string> {
-  return new Set(flags.filter((flag) => !isUnestablished(flag)).map((flag) => flag.path));
 }
 
 /**

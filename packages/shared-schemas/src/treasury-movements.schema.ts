@@ -18,7 +18,7 @@ import type { IncomeVoucherView } from './income.schema';
  */
 
 /** «قبض» (an income voucher) or «صرف» (an expense voucher). */
-export const TREASURY_MOVEMENT_DIRECTIONS = ['IN', 'OUT'] as const;
+const TREASURY_MOVEMENT_DIRECTIONS = ['IN', 'OUT'] as const;
 export type TreasuryMovementDirection = (typeof TREASURY_MOVEMENT_DIRECTIONS)[number];
 
 

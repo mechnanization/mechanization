@@ -13,7 +13,7 @@ import { uuid } from './primitives';
  * card's number matches (`candidatesFor`), every active citizen on one phone.
  * A household line holds a few; a hundred is a request that is not one.
  */
-export const LANDLORD_LINK_CANDIDATES_MAX = 100;
+const LANDLORD_LINK_CANDIDATES_MAX = 100;
 
 /** «نعم، هذا هو المالك»: the citizen the clerk says owns the card. */
 export const confirmLandlordLinkSchema = z.object({

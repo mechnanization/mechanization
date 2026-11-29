@@ -117,7 +117,7 @@ const occupancyBranch = z.discriminatedUnion(
   { error: 'نوع الإشغال مطلوب' },
 );
 
-export const sharedRightsField = z
+const sharedRightsField = z
   .array(z.string().trim().min(1, 'القيمة غير صالحة'))
   .max(20)
   .default([]);
@@ -142,7 +142,7 @@ export const areaField = z.coerce
  * multiple parties on one structure are handled instead), so shares only
  * ever describe a share of the *land itself*.
  */
-export const sharesField = z.coerce
+const sharesField = z.coerce
   .number(typeError({ required: 'عدد الأسهم مطلوب', invalid: 'عدد الأسهم يجب أن يكون رقماً' }))
   .int('يجب أن يكون رقماً صحيحاً')
   .min(1, 'يجب أن يكون سهماً واحداً على الأقل')
@@ -350,7 +350,7 @@ export const buildingUnitsSchema = z
  * The element rules are the identical field constants either way; what is
  * dropped is only the requiredness the flag has accounted for.
  */
-export const partialBuildingUnitSchema = partialKeepingAbsent(buildingUnitSchema);
+const partialBuildingUnitSchema = partialKeepingAbsent(buildingUnitSchema);
 
 /**
  * No `min(1)` here, and that is not a loosening.
@@ -360,7 +360,7 @@ export const partialBuildingUnitSchema = partialKeepingAbsent(buildingUnitSchema
  * officer flagged the whole array and said why. Re-asserting it on the
  * coercion pass could only ever fail a record that was already accepted.
  */
-export const partialBuildingUnitsSchema = z
+const partialBuildingUnitsSchema = z
   .array(partialBuildingUnitSchema)
   .max(60, 'عدد الوحدات كبير جداً — يرجى مراجعة البلدية');
 
@@ -525,7 +525,7 @@ export const partialPropertyEntrySchema = partialKeepingAbsent(
    */
   .required({ occupancyType: true, propertyType: true });
 
-export type PartialPropertyEntry = z.infer<typeof partialPropertyEntrySchema>;
+type PartialPropertyEntry = z.infer<typeof partialPropertyEntrySchema>;
 
 /** Every field name any branch of the strict card schema can require. */
 type CardField =
@@ -556,16 +556,6 @@ export const BUILDING_UNIT_FIELDS = [
   'sharedRights',
   'unitStatus',
 ] as const;
-
-/**
- * صفة الإقامة only *suggests* a property type — a refugee may still own an
- * apartment, so this is a changeable default and never a gate.
- */
-export const SUGGESTED_PROPERTY_TYPE: Record<string, 'TENT' | undefined> = {
-  REFUGEE: 'TENT',
-  DISPLACED: undefined,
-  VILLAGE_RESIDENT: undefined,
-};
 
 /**
  * خيمة is offered only to a لاجئ.

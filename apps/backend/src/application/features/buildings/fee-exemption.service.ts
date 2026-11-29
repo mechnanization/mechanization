@@ -36,15 +36,15 @@ import { StaffActor } from '../../common/actor';
 import { EVENTS, publish, type BuildingChange } from '../../common/events';
 
 /** The audit actions, and the names «فواتير تأثّرت بتصحيحات» traces them by. */
-export const UNIT_FEE_EXEMPTION_SET = 'UNIT_FEE_EXEMPTION_SET';
-export const UNIT_FEE_EXEMPTION_LIFTED = 'UNIT_FEE_EXEMPTION_LIFTED';
+const UNIT_FEE_EXEMPTION_SET = 'UNIT_FEE_EXEMPTION_SET';
+const UNIT_FEE_EXEMPTION_LIFTED = 'UNIT_FEE_EXEMPTION_LIFTED';
 
 /**
  * The lift reason written on a period the build before 0104 left open after it
  * lifted the unit's exemption, so the history says why it closed without a
  * person's reason. Stored as is; shown as is.
  */
-export const RECONCILED_LIFT_REASON = 'رُفع الإعفاء قبل أن يُحفظ سجلّه (مطابقة تلقائية)';
+const RECONCILED_LIFT_REASON = 'رُفع الإعفاء قبل أن يُحفظ سجلّه (مطابقة تلقائية)';
 
 const PERIOD_SELECT = {
   id: true,

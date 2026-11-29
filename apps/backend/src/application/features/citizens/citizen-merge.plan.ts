@@ -95,7 +95,7 @@ export interface PlanRegistration {
   flaggedFields: unknown;
 }
 
-export interface PlanRow {
+interface PlanRow {
   id: string;
   unitId: string | null;
   unitType: string | null;
@@ -174,7 +174,7 @@ export interface PlanInput {
 
 // ─────────────────────────────  Output  ─────────────────────────────
 
-export interface CardMove {
+interface CardMove {
   cardId: string;
   fromRegistrationId: string;
   toRegistrationId: string;
@@ -188,7 +188,7 @@ export interface FlagWrite {
   after: { flaggedFields: FieldFlag[]; status: string };
 }
 
-export interface DuplicateClaim {
+interface DuplicateClaim {
   key: string;
   /** The copy that ends. */
   cardId: string;
@@ -243,7 +243,7 @@ export interface MergePlan {
 // ─────────────────────────────  Fields  ─────────────────────────────
 
 /** Columns a merge may fill on the kept file, where it has none. */
-export type FillableField =
+type FillableField =
   | 'middleName'
   | 'motherName'
   | 'phone'
@@ -595,7 +595,7 @@ function newestOf(registrations: readonly PlanRegistration[]): PlanRegistration 
 }
 
 /** The most current cards a file may carry — the edit form's own ceiling. */
-export const MAX_MERGED_CARDS = 25;
+const MAX_MERGED_CARDS = 25;
 
 const ROLE_LABEL: Record<string, string> = {
   OWNER: 'مالك',

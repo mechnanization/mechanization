@@ -2459,7 +2459,7 @@ export interface PendingEvent {
 /**
  * Why a link cannot be made yet — each one names the step that unblocks it.
  */
-export type LinkBlockCode =
+type LinkBlockCode =
   | 'NOT_ON_SURVEY'
   | 'NO_UNITS'
   | 'UNIT_VACANT'
@@ -2596,7 +2596,7 @@ export interface LinkFootprint {
 }
 
 /** Stored on an owner card a link created (`landlordLinkMint`). */
-export interface LinkMint {
+interface LinkMint {
   v: 1;
   sourceEntryId: string;
   ownerId: string;
@@ -2757,7 +2757,7 @@ export interface LandlordCandidate {
  * How a candidate was found. Only `PHONE` — the number is the person's own —
  * is ever preselected; every other kind is offered for a person to choose.
  */
-export type LandlordMatch = 'PHONE' | 'CONTACT' | 'NAME' | 'PROPERTY';
+type LandlordMatch = 'PHONE' | 'CONTACT' | 'NAME' | 'PROPERTY';
 
 /** One unresolved claim, with whoever its number resolves to. */
 export interface LandlordProposal {

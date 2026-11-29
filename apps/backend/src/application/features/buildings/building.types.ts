@@ -1,4 +1,4 @@
-import type { BuildingLifecycle, StructureType, SurveyStatus, UnitStatus, UnitType } from '@mechanization/shared-schemas';
+import type { BuildingLifecycle, StructureType, SurveyStatus } from '@mechanization/shared-schemas';
 
 /**
  * The shapes the census speaks in — structures, the units inside them, who
@@ -425,34 +425,6 @@ export interface CensusSummary {
    * see.
    */
   withoutEntrance: number;
-}
-
-export interface CreateBuildingRow {
-  parcelNumber: string;
-  codeSuffix: string;
-  code: string;
-  name: string | null;
-  postedNumber: string | null;
-  structureType: StructureType;
-  latitude: number | null;
-  longitude: number | null;
-  floorsCount: number;
-  notes: string | null;
-  createdById: string | null;
-}
-
-export interface CreateUnitRow {
-  buildingId: string;
-  floor: number;
-  sequence: number;
-  unitCode: string;
-  unitType: UnitType;
-  postedNumber?: string | null;
-  side?: string | null;
-  unitArea?: number | null;
-  unitStatus?: UnitStatus | null;
-  surveyStatus?: SurveyStatus;
-  notes?: string | null;
 }
 
 /** One building pin as the map draws it — see the rollup rules in D11. */

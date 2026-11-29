@@ -1,7 +1,6 @@
 import {
   DOCUMENT_PREFIX,
   formatDocumentNumber,
-  isDocumentNumber,
   municipalPeriod,
 } from '@mechanization/shared-schemas';
 
@@ -55,36 +54,6 @@ describe('document numbering', () => {
       expect(Object.values(DOCUMENT_PREFIX).sort()).toEqual(['ARR', 'BRC', 'INV', 'PV', 'RCP', 'REQ', 'RV', 'TR']);
       // Eight distinct prefixes, so a number read aloud says which book it is from.
       expect(new Set(Object.values(DOCUMENT_PREFIX)).size).toBe(8);
-    });
-  });
-
-  describe('recognising one', () => {
-    it('accepts both shapes, because the old one is still on paper', () => {
-      expect(isDocumentNumber('INV-2610-0001')).toBe(true);
-      expect(isDocumentNumber('RCP-000014')).toBe(true);
-      expect(isDocumentNumber('  TR-2610-0001  ')).toBe(true);
-      expect(isDocumentNumber('RV-2610-0001')).toBe(true);
-      // A municipal request (0092): its book began after 0079, so only the new shape.
-      expect(isDocumentNumber('REQ-2610-0001')).toBe(true);
-      expect(isDocumentNumber('REQ-000014')).toBe(false);
-    });
-
-    it('refuses what is not one', () => {
-      expect(isDocumentNumber('2610-0001')).toBe(false);
-      expect(isDocumentNumber('XYZ-2610-0001')).toBe(false);
-      expect(isDocumentNumber('RCP-26100001')).toBe(false);
-      expect(isDocumentNumber('')).toBe(false);
-    });
-
-    // The income book began after 0079, so the six-digit shape was never printed on one.
-    it('refuses an RV number in the pre-0079 shape', () => {
-      expect(isDocumentNumber('RV-000001')).toBe(false);
-    });
-
-    // So did the consolidated receipt's (0085).
-    it('accepts a BRC number in the new shape only', () => {
-      expect(isDocumentNumber('BRC-2610-0001')).toBe(true);
-      expect(isDocumentNumber('BRC-000001')).toBe(false);
     });
   });
 });

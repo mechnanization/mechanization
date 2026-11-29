@@ -11,7 +11,13 @@ import {
   referenceOnlyLoginSchema,
   requestOtpSchema,
   sendResetPasswordEmailSchema,
+  type ChangeEmail,
+  type ChangePassword,
+  type ConfirmPasswordReset,
+  type ReferenceLogin,
+  type ReferenceOnlyLogin,
   type SendResetPasswordEmail,
+  type StaffLogin,
   staffLoginSchema,
   totpEnrolmentSchema,
   totpReauthSchema,
@@ -118,7 +124,7 @@ export class AuthController {
   async loginStaff(
     @CurrentTenant('slug') tenantSlug: string,
     @Body(new ZodValidationPipe(staffLoginSchema))
-    body: { email: string; password: string; totpToken?: string; remember?: boolean },
+    body: StaffLogin,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -273,7 +279,7 @@ export class AuthController {
     @CurrentTenant('slug') tenantSlug: string,
     @CurrentUser() user: SessionClaims,
     @Body(new ZodValidationPipe(changePasswordSchema))
-    body: { currentPassword: string; newPassword: string },
+    body: ChangePassword,
   ) {
     await this.identity.changeStaffPassword(user.sub, tenantSlug, body.currentPassword, body.newPassword);
     return { changed: true };
@@ -286,7 +292,7 @@ export class AuthController {
     @CurrentTenant('slug') tenantSlug: string,
     @CurrentUser() user: SessionClaims,
     @Body(new ZodValidationPipe(changeEmailSchema))
-    body: { newEmail: string; currentPassword: string },
+    body: ChangeEmail,
   ) {
     const result = await this.identity.changeStaffEmail(user.sub, tenantSlug, body.newEmail, body.currentPassword);
     return result;
@@ -319,7 +325,7 @@ export class AuthController {
   })
   async confirmPasswordReset(
     @Body(new ZodValidationPipe(confirmPasswordResetSchema))
-    body: { accessToken: string; newPassword: string },
+    body: ConfirmPasswordReset,
   ) {
     await this.identity.confirmStaffPasswordReset(body.accessToken, body.newPassword);
     return { confirmed: true };
@@ -399,7 +405,7 @@ export class AuthController {
   async loginByReference(
     @CurrentTenant('slug') tenantSlug: string,
     @Body(new ZodValidationPipe(referenceLoginSchema))
-    body: { referenceNumber: string; phone: string },
+    body: ReferenceLogin,
     @Req() request: Request,
   ) {
     return this.identity.loginByReference({
@@ -431,7 +437,7 @@ export class AuthController {
   async openByReference(
     @CurrentTenant('slug') tenantSlug: string,
     @Body(new ZodValidationPipe(referenceOnlyLoginSchema))
-    body: { referenceNumber: string },
+    body: ReferenceOnlyLogin,
     @Req() request: Request,
   ) {
     return this.identity.loginByReferenceOnly({

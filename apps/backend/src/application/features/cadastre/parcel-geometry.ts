@@ -62,7 +62,7 @@ export interface ParcelShape {
  * has always recorded. Keeping only the last traced piece would put a building
  * pin "outside its parcel" for every structure standing on one of the others.
  */
-export interface ParcelBoundary {
+interface ParcelBoundary {
   parcelNumber: string;
   geometry:
     | { type: 'Polygon'; coordinates: Position[][] }

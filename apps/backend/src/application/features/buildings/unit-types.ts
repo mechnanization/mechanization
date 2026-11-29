@@ -3,7 +3,7 @@ import type { PrismaClient as TenantPrismaClient } from '../../../generated/tena
 import { NotFoundError, ValidationError } from '../../common/exceptions';
 
 /** What a unit is filed as: its type, and the base `UnitType` every reader keys on. */
-export interface TypedUnit {
+interface TypedUnit {
   unitTypeId: string | null;
   unitType: UnitType;
 }

@@ -105,14 +105,14 @@ export const verifyOtpSchema = z.object({
 });
 
 /** Returned when one phone belongs to several household members. */
-export const citizenChoiceSchema = z.object({
+const citizenChoiceSchema = z.object({
   id: z.string().guid(),
   displayName: z.string(),
   identityDocLastDigits: z.string(),
 });
 
 /** Returned instead of a session when one phone belongs to several people. */
-export const disambiguationSchema = z.object({
+const disambiguationSchema = z.object({
   status: z.literal('CHOOSE_PROFILE'),
   phone: z.string(),
   choices: z.array(citizenChoiceSchema),
@@ -121,7 +121,7 @@ export const disambiguationSchema = z.object({
 // ────────────────────────────  Shared  ────────────────────────────
 
 /** The single session shape, whichever way the user signed in. */
-export const sessionSchema = z.object({
+const sessionSchema = z.object({
   accessToken: z.string(),
   supabaseAccessToken: z.string().optional(),
   expiresIn: z.string(),
@@ -135,7 +135,7 @@ export const sessionSchema = z.object({
 export type Session = z.infer<typeof sessionSchema>;
 
 /** Password was right; the second factor is still outstanding. */
-export const totpRequiredSchema = z.object({ status: z.literal('TOTP_REQUIRED') });
+const totpRequiredSchema = z.object({ status: z.literal('TOTP_REQUIRED') });
 
 /** Either a session or the TOTP challenge — `status` is the discriminant. */
 export const staffLoginResponseSchema = z.union([sessionSchema, totpRequiredSchema]);

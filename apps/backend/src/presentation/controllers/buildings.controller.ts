@@ -32,8 +32,6 @@ import {
   setUnitFeeExemptionSchema,
   type UnitBlueprint,
   unitBlueprintSchema,
-  type UpdateBuildingInput,
-  updateBuildingSchema,
   type UpdateUnitInput,
   updateUnitSchema,
   type UpsertOccupancyInput,
@@ -202,16 +200,6 @@ export class BuildingsController {
     @CurrentActor() actor: StaffActor,
   ) {
     return this.buildings.create(body, actor);
-  }
-
-  @Roles(...REGISTER_WRITE_ROLES)
-  @Patch(':id')
-  async update(
-    @Param('id', new UuidPipe()) id: string,
-    @Body(new ZodValidationPipe(updateBuildingSchema)) body: UpdateBuildingInput,
-    @CurrentActor() actor: StaffActor,
-  ) {
-    return this.buildings.update(id, body, actor);
   }
 
   /**
@@ -526,13 +514,6 @@ export class BuildingsController {
     @CurrentActor() actor: StaffActor,
   ) {
     return this.unitVisitsService.logVisit(body, actor);
-  }
-
-  /** Every attempt on one unit — the panel behind «٣ محاولات». */
-  @Roles(...EVERY_STAFF_ROLE)
-  @Get('units/:unitId/visits')
-  async unitVisits(@Param('unitId', new UuidPipe()) unitId: string) {
-    return { visits: await this.unitVisitsService.visits(unitId) };
   }
 
   // ──────────────────────────────  Damage  ──────────────────────────────

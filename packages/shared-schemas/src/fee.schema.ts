@@ -32,7 +32,7 @@ export const FEE_NOTICES_PAGE_DEFAULT = 50;
 export const FEE_NOTICES_PAGE_MAX = 200;
 
 export const FEE_FREQUENCY = ['ONCE', 'MONTHLY', 'HALF_YEARLY', 'ANNUALLY'] as const;
-export const feeFrequencySchema = z.enum(FEE_FREQUENCY, {
+const feeFrequencySchema = z.enum(FEE_FREQUENCY, {
   error: 'دورية الرسم مطلوبة',
 });
 export type FeeFrequency = (typeof FEE_FREQUENCY)[number];
@@ -74,15 +74,14 @@ export interface BackupSchedule {
   keepCopies: number;
 }
 
-export const FEE_TARGET_TYPE = [
+const FEE_TARGET_TYPE = [
   'ALL_CITIZENS',
   'BUILDING_CATEGORY',
   'INDIVIDUAL_CITIZEN',
 ] as const;
-export const feeTargetTypeSchema = z.enum(FEE_TARGET_TYPE, {
+const feeTargetTypeSchema = z.enum(FEE_TARGET_TYPE, {
   error: 'الفئة المستهدفة مطلوبة',
 });
-export type FeeTargetType = (typeof FEE_TARGET_TYPE)[number];
 
 /**
  * `CANCELLED` (migration 0090): a bill the manager withdrew before any money was
@@ -95,7 +94,6 @@ export type FeeTargetType = (typeof FEE_TARGET_TYPE)[number];
  * that treats "not PAID" as owed must leave it out, as it leaves out CANCELLED.
  */
 export const PAYMENT_STATUS = ['UNPAID', 'PENDING_REVIEW', 'PAID', 'OVERDUE', 'CANCELLED', 'WRITTEN_OFF'] as const;
-export const paymentStatusSchema = z.enum(PAYMENT_STATUS);
 export type PaymentStatus = (typeof PAYMENT_STATUS)[number];
 
 /**
@@ -154,7 +152,7 @@ export const FEE_TARGET_CATEGORY = [
     `STRUCTURAL_UNIT_TYPE` and out of this list, for the same reason.
   */
 ] as const;
-export const feeTargetCategorySchema = z.enum(FEE_TARGET_CATEGORY);
+const feeTargetCategorySchema = z.enum(FEE_TARGET_CATEGORY);
 export type FeeTargetCategory = (typeof FEE_TARGET_CATEGORY)[number];
 
 /**
@@ -185,7 +183,7 @@ export type FeeTargetCategory = (typeof FEE_TARGET_CATEGORY)[number];
  * why every notice written before this existed keeps billing exactly as it did.
  */
 export const FEE_BASIS = ['FLAT', 'PER_UNIT', 'PER_AREA', 'TIERED_AREA'] as const;
-export const feeBasisSchema = z.enum(FEE_BASIS).default('FLAT');
+const feeBasisSchema = z.enum(FEE_BASIS).default('FLAT');
 export type FeeBasis = (typeof FEE_BASIS)[number];
 
 /**
@@ -235,7 +233,7 @@ export type FeeBasis = (typeof FEE_BASIS)[number];
  * مؤجرة, which is the only honest mechanism available. See §12.
  */
 export const FEE_BEARER = ['OCCUPANT', 'OWNER'] as const;
-export const feeBearerSchema = z.enum(FEE_BEARER).default('OCCUPANT');
+const feeBearerSchema = z.enum(FEE_BEARER).default('OCCUPANT');
 export type FeeBearer = (typeof FEE_BEARER)[number];
 
 /**
@@ -263,7 +261,7 @@ export type FeeBearer = (typeof FEE_BEARER)[number];
  * القيمة التأجيرية or النظافة on an empty unit, and exempts no status the
  * bearer charges and no file by where its holder lives.
  */
-export const FEE_SCOPE_WARNING = [
+const FEE_SCOPE_WARNING = [
   /** شاغرة or قيد الإنجاز ticked under OCCUPANT: an occupancy fee on a unit nobody occupies. */
   'UNOCCUPIED_CHARGED',
   /** A status the bearer charges left unticked: less is collected than the law levies. */
@@ -357,7 +355,7 @@ export type FeeNoticeScope = z.infer<typeof feeNoticeScopeSchema>;
  * It is also the answer to the only question that matters at the counter,
  * which nobody could answer before: «ليش عليّ هالمبلغ؟»
  */
-export const feeAssessmentLineSchema = z.object({
+const feeAssessmentLineSchema = z.object({
   /** رقم العقار the unit sits on, when it has one. */
   propertyNumber: z.string().nullable(),
   propertyType: z.string(),
@@ -604,7 +602,7 @@ export const feeMatrixBracketSchema = z
 export type FeeMatrixBracket = z.infer<typeof feeMatrixBracketSchema>;
 
 /** The most rows one table may hold. A sanity bound: nine categories over three level counts is 27. */
-export const FEE_MATRIX_MAX_BRACKETS = 100;
+const FEE_MATRIX_MAX_BRACKETS = 100;
 
 /**
  * A TIERED_AREA notice's whole table.
@@ -656,7 +654,6 @@ export const feeMatrixSchema = z
       }
     }
   });
-export type FeeMatrix = z.infer<typeof feeMatrixSchema>;
 
 /**
  * The table split into its scales: one per (unit type, level count) a bracket
@@ -693,7 +690,7 @@ export function bracketScales<B extends Pick<FeeMatrixBracket, 'unitTypes' | 'le
  *
  * The last two are gaps in the record or the table, never priced by guess.
  */
-export type BracketMiss = 'NOT_IN_TABLE' | 'NO_AREA' | 'NO_BRACKET';
+type BracketMiss = 'NOT_IN_TABLE' | 'NO_AREA' | 'NO_BRACKET';
 
 /**
  * The bracket one unit falls in, or why it falls in none.
@@ -1560,7 +1557,7 @@ export type CancelBill = z.infer<typeof cancelBillSchema>;
  * A billing period as `periodKeyFor` writes it: «2026-07», «2026-H2», «2026»,
  * or «ONCE» for a one-off notice.
  */
-export const periodKeySchema = z
+const periodKeySchema = z
   .string()
   .regex(/^(ONCE|\d{4}(-(0[1-9]|1[0-2]|H[12]))?)$/, 'فترة غير صالحة');
 

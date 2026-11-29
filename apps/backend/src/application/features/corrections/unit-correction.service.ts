@@ -38,10 +38,10 @@ import { EVENTS, publish } from '../../common/events';
 
 
 /** The audit actions this writes. Labelled in the frontend's `audit-labels.ts`. */
-export const UNIT_CORRECTION_DELETED = 'UNIT_CORRECTION_DELETED';
-export const UNIT_CORRECTION_FILE_ENDED = 'UNIT_CORRECTION_FILE_ENDED';
+const UNIT_CORRECTION_DELETED = 'UNIT_CORRECTION_DELETED';
+const UNIT_CORRECTION_FILE_ENDED = 'UNIT_CORRECTION_FILE_ENDED';
 /** «دمج كدوبلكس» (D28): on the building, and on each file it changes. */
-export const UNITS_MERGED_AS_DUPLEX = 'UNITS_MERGED_AS_DUPLEX';
+const UNITS_MERGED_AS_DUPLEX = 'UNITS_MERGED_AS_DUPLEX';
 
 /** A citizen's name as shown — «ورثة المرحوم …» for an estate (0076). */
 const fullName = (row: { firstName: string; middleName?: string | null; lastName: string; residence?: string | null } | null) => (row ? citizenDisplayName(row) : null);

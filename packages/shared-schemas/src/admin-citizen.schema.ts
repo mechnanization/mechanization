@@ -91,8 +91,6 @@ export const adminCreateCitizenSchema = z
   })
   .superRefine(assertTentOnlyForRefugees);
 
-export type AdminCreateCitizen = z.infer<typeof adminCreateCitizenSchema>;
-
 /**
  * A property card that may already exist.
  *
@@ -104,8 +102,6 @@ export const identifiedPropertyEntrySchema = z.intersection(
   propertyEntrySchema,
   z.object({ id: uuid.optional() }),
 );
-
-export type IdentifiedPropertyEntry = z.infer<typeof identifiedPropertyEntrySchema>;
 
 /**
  * A staff member correcting a citizen already on file.
@@ -124,8 +120,6 @@ export const adminUpdateCitizenSchema = z
       .max(25, 'عدد العقارات كبير جداً — يرجى مراجعة البلدية'),
   })
   .superRefine(assertTentOnlyForRefugees);
-
-export type AdminUpdateCitizen = z.infer<typeof adminUpdateCitizenSchema>;
 
 // ───────────────  Submissions carrying «غير مؤكَّد» flags  ───────────────
 
@@ -241,7 +235,7 @@ function branchFieldsOnly(card: Record<string, unknown>): Record<string, unknown
  * who left is not asked here: the form sends them to «إنهاء الإيجار», which
  * keeps the card as history.
  */
-export const CARD_REMOVAL_REASON = ['RECORDED_IN_ERROR', 'OWNERSHIP_TRANSFERRED'] as const;
+const CARD_REMOVAL_REASON = ['RECORDED_IN_ERROR', 'OWNERSHIP_TRANSFERRED'] as const;
 export type CardRemovalReason = (typeof CARD_REMOVAL_REASON)[number];
 
 export const cardRemovalSchema = z.object({
@@ -253,7 +247,7 @@ export const cardRemovalSchema = z.object({
     .refine((value) => value.getTime() <= Date.now() + 60_000, 'التاريخ في المستقبل')
     .optional(),
 });
-export type CardRemoval = z.infer<typeof cardRemovalSchema>;
+type CardRemoval = z.infer<typeof cardRemovalSchema>;
 
 interface SubmissionInput {
   residence: CitizenResidence;
@@ -585,9 +579,9 @@ export function nonResidentCardIssues(
  *  - `NEEDS_UNIT_TYPE`: what they rent is not known to be somewhere nobody lives.
  *  - `OWNER_LIVES_THERE`: a home they own is marked as the one they live in.
  */
-export type NonResidentCardIssueCode = 'DWELLING' | 'NEEDS_UNIT_TYPE' | 'OWNER_LIVES_THERE' | 'ESTATE_OWNS_ONLY';
+type NonResidentCardIssueCode = 'DWELLING' | 'NEEDS_UNIT_TYPE' | 'OWNER_LIVES_THERE' | 'ESTATE_OWNS_ONLY';
 
-export interface NonResidentCardIssue {
+interface NonResidentCardIssue {
   path: Array<string | number>;
   message: string;
   code: NonResidentCardIssueCode;
@@ -990,7 +984,7 @@ const submissionEnvelope = {
  * the check and asks again about anybody not on it, so an answer given about
  * one person can never wave through a second who was registered in between.
  */
-export const duplicateReviewAnswerSchema = z.object({
+const duplicateReviewAnswerSchema = z.object({
   /** Records offered as possibly this person, confirmed to be somebody else. */
   differentFrom: z.array(uuid).max(20).default([]),
   /** People already on file with this phone, confirmed to share the line. */
