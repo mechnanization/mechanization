@@ -6,7 +6,6 @@ import Link from 'next/link';
 import {
   Building2,
   Coins,
-  Hash,
   Map as MapIcon,
   Settings as SettingsIcon,
   ShieldCheck,
@@ -19,13 +18,12 @@ import { settingsCopy, type SettingsCopy } from '@/lib/settings-i18n';
 import { PageHeader } from '@/components/ui/page-header';
 import { ProfileSection } from '@/components/admin/settings/profile-section';
 import { FinanceSection } from '@/components/admin/settings/finance-section';
-import { NumberingSection } from '@/components/admin/settings/numbering-section';
 import { UsersSection } from '@/components/admin/settings/users-section';
 import { CadastreSection } from '@/components/admin/settings/cadastre-section';
 import { SettingsTabs } from '@/components/admin/settings/settings-ui';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const SECTION_IDS = ['profile', 'finance', 'numbering', 'cadastre', 'users'] as const;
+const SECTION_IDS = ['profile', 'finance', 'cadastre', 'users'] as const;
 type SectionId = (typeof SECTION_IDS)[number];
 
 interface SectionDef {
@@ -37,15 +35,14 @@ interface SectionDef {
 /**
  * The settings sections, in the order a municipality sets them up.
  *
- * No backup section: backups are taken on the AWS side, and the page that
- * downloaded and restored snapshots from here is withdrawn until it is rebuilt
- * on top of them. `BackupSection` is kept, unrendered, for that rebuild; its
- * endpoints are unregistered in `PresentationModule`.
+ * No backup section (backups are the pipeline's, on the AWS side; the in-app
+ * snapshot page was deleted in DEAD-10) and no «تسلسل الترقيم» (nothing read
+ * it since 0079; retired in DEAD-12). An old `?tab=numbering` link opens the
+ * profile, `URL_STATE`'s default.
  */
 const SECTIONS: SectionDef[] = [
   { id: 'profile', icon: Building2, label: (copy) => copy.nav.profile },
   { id: 'finance', icon: Coins, label: (copy) => copy.nav.finance },
-  { id: 'numbering', icon: Hash, label: (copy) => copy.nav.numbering },
   { id: 'cadastre', icon: MapIcon, label: (copy) => copy.nav.cadastre },
   { id: 'users', icon: UsersRound, label: (copy) => copy.nav.users },
 ];
@@ -144,9 +141,6 @@ export default function SettingsPage({
           ) : null}
           {active === 'finance' ? (
             <FinanceSection tenant={tenant} token={token} locale={locale} copy={copy} />
-          ) : null}
-          {active === 'numbering' ? (
-            <NumberingSection tenant={tenant} token={token} copy={copy} />
           ) : null}
           {active === 'cadastre' ? (
             <CadastreSection tenant={tenant} token={token} copy={copy} />

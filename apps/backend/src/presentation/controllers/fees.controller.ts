@@ -264,9 +264,9 @@ export class FeesController {
    * `d346729`, and `runRecurringBilling` in `lib/api-client.ts` has no caller.
    *
    * The platform-wide run has not been removed, it just is not here: the
-   * scheduler drives it through `InternalCronController`, behind `CRON_SECRET`
-   * and with no municipality in the URL to be misread. That is the right shape
-   * for a job that crosses tenants, and a staff role is the wrong key for it.
+   * in-process schedule drives it (`RecurringBillingJob`), with no route and no
+   * municipality in a URL to be misread. That is the right shape for a job that
+   * crosses tenants, and a staff role is the wrong key for it.
    *
    * `tenants: 1` is kept in the response so the existing client keeps reading
    * it — and because "one" is now the honest answer.

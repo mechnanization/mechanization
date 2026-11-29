@@ -38,19 +38,13 @@ import { RedisThrottlerStorage } from './infrastructure/cache/redis-throttler-st
      * where someone has said so.
      *
      * The API runs as a long-lived pm2 process on Lightsail, which owns the
-     * schedule. The retired Vercel runtime tore its instance down moments after
-     * each response, so a registered `@Cron` never fired there — and looked as if
-     * it had, because `ScheduleModule` boots without complaint; its schedule was
-     * Vercel Cron (`vercel.json`), calling the same job classes over HTTP through
-     * `InternalCronController`, which is still mounted (DEAD-09).
+     * schedule: the in-process `@Cron` timers are the only thing that runs the
+     * jobs. The Vercel runtime, whose schedule was Vercel Cron calling them over
+     * HTTP through `InternalCronController`, was deleted with that controller
+     * (DEAD-09, decision U-10 of 2026-11-29).
      *
-     * This used to read `VERCEL` from the environment directly, which meant "which
-     * runtime owns the schedule" was decided by a variable the platform injects
-     * and this repository never sets — so on any other host (a container, a VM,
-     * `pnpm dev`) the answer was "every process that boots", silently, and
-     * there was nowhere to look it up. `SCHEDULER_ENABLED` states it instead.
-     * Unset still means `!VERCEL`, so nothing changes until it is set; set it
-     * to `false` on every replica but one the moment a second exists.
+     * `SCHEDULER_ENABLED` states which process owns the schedule. Unset means
+     * on; set it to `false` on every replica but one the moment a second exists.
      *
      * @see isSchedulerEnabled in presentation/config/env.schema.ts
      */

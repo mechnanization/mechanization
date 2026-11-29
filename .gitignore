@@ -48,7 +48,9 @@ age-key*.txt
 apps/backend/src/generated/
 
 # Database dumps. These hold citizens' names, phone numbers and identity
-# document numbers — never in git.
+# document numbers — never in git. The tool that wrote them here
+# (`dump-tenant.js`) was deleted in DEAD-11; the rule stays for any copy left
+# on a laptop.
 apps/backend/backups/*.json
 
 .DS_Store

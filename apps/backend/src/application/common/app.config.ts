@@ -165,8 +165,6 @@ export const APP_CONFIG = {
   transactions: {
     /** `BuildingsService.atomic`: a tenancy, a vacancy and their cards. */
     buildingWrite: { maxWait: 15_000, timeout: 30_000 },
-    /** `BackupService.restore`: every table of a snapshot, rewritten in one transaction. */
-    backupRestore: { maxWait: 15_000, timeout: 120_000 },
   },
 
   /**

@@ -60,7 +60,7 @@ function warnOnSecondInstance(config: ConfigService): void {
 
 /**
  * Boots the API as a long-lived process. The configuration itself lives in
- * `bootstrap.ts`, shared with the serverless entry point.
+ * `bootstrap.ts` (`createApiApp`).
  */
 async function bootstrap(): Promise<void> {
   const app = await createApiApp();

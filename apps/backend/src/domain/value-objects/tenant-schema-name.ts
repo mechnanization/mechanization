@@ -4,14 +4,14 @@
  *
  * Tenancy is by schema, so this is the isolation boundary: a schema name cannot
  * be a bound parameter, and every place that interpolates one (the connection
- * string, `tenantSchemaRef`, the migrator's DDL, the backup script) refuses
+ * string, `tenantSchemaRef`, the migrator's DDL, the db tools) refuses
  * anything that is not exactly the shape `tenantSchemaNameFor` produces.
  *
  * In the domain, with no imports, because the tenant migrator reaches it: the
  * production migration runs `migrate-all-tenants.ts` under ts-node before
  * anything is built, so this cannot live in `@mechanization/shared-schemas`
  * (read from `dist/`). `scripts/db/tenant-schema-name.mjs` repeats it for the
- * plain-node tools (`provision.mjs`, `backups/dump-tenant.js`);
+ * plain-node tools (`provision.mjs`, `seed-fee-testing-citizens.mjs`);
  * `tenant-schema-name.spec.ts` fails if the two drift.
  */
 

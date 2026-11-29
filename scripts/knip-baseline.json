@@ -2,9 +2,6 @@
   "$comment": "Unused code knip found before DEAD-18 (2026-11-24), allowed until DEAD-14…16 delete it. Written by `pnpm lint:unused --update`; never add to it by hand.",
   "findings": {
     "apps/backend/package.json": {
-      "dependencies": [
-        "@supabase/supabase-js"
-      ],
       "devDependencies": [
         "@types/express-serve-static-core"
       ]
@@ -25,39 +22,9 @@
         "QueuePage"
       ]
     },
-    "apps/backend/src/domain/interfaces/base-repository.interface.ts": {
-      "exports": [
-        "SUPABASE_AUTH_SERVICE"
-      ]
-    },
-    "apps/backend/src/domain/interfaces/supabase-auth.interface.ts": {
-      "files": [
-        "apps/backend/src/domain/interfaces/supabase-auth.interface.ts"
-      ]
-    },
-    "apps/backend/src/infrastructure/cadastre/cadastre-storage.service.ts": {
-      "files": [
-        "apps/backend/src/infrastructure/cadastre/cadastre-storage.service.ts"
-      ]
-    },
-    "apps/backend/src/infrastructure/supabase/auth/supabase-auth.service.ts": {
-      "files": [
-        "apps/backend/src/infrastructure/supabase/auth/supabase-auth.service.ts"
-      ]
-    },
-    "apps/backend/src/infrastructure/supabase/storage/supabase-storage.service.ts": {
-      "files": [
-        "apps/backend/src/infrastructure/supabase/storage/supabase-storage.service.ts"
-      ]
-    },
     "apps/backend/src/presentation/controllers/auth.controller.ts": {
       "unlisted": [
         "express"
-      ]
-    },
-    "apps/backend/src/presentation/controllers/backup.controller.ts": {
-      "files": [
-        "apps/backend/src/presentation/controllers/backup.controller.ts"
       ]
     },
     "apps/backend/src/presentation/controllers/cadastre.controller.ts": {
@@ -231,16 +198,6 @@
         "OfficerQualityRow"
       ]
     },
-    "apps/frontend/components/admin/settings/backup-section.tsx": {
-      "files": [
-        "apps/frontend/components/admin/settings/backup-section.tsx"
-      ]
-    },
-    "apps/frontend/components/admin/settings/numbering-section.tsx": {
-      "exports": [
-        "formatReference"
-      ]
-    },
     "apps/frontend/components/admin/settings/settings-ui.tsx": {
       "exports": [
         "LocalOnlyNotice"
@@ -388,9 +345,7 @@
     },
     "apps/frontend/lib/api-client.ts": {
       "exports": [
-        "exportSnapshot",
         "getDashboardCounters",
-        "restoreSnapshot",
         "runRecurringBilling",
         "updateExpenseCategory"
       ],
@@ -416,9 +371,7 @@
         "ParcelRegistrant",
         "ParcelRegistrantFinancials",
         "ParcelStructure",
-        "RestoreReport",
         "SettlementReceiptItem",
-        "SnapshotManifest",
         "TransferKind",
         "TreasuryDayEvent",
         "TreasuryDayStatus",
@@ -535,11 +488,6 @@
         "isRtlLocale"
       ]
     },
-    "apps/frontend/lib/settings-store.ts": {
-      "files": [
-        "apps/frontend/lib/settings-store.ts"
-      ]
-    },
     "apps/frontend/lib/unit-types.ts": {
       "exports": [
         "UNIT_TYPES_REFERENCE"
@@ -563,11 +511,6 @@
     "apps/frontend/lib/whatsapp.ts": {
       "exports": [
         "formatWhatsappNumber"
-      ]
-    },
-    "apps/frontend/lib/zip.ts": {
-      "files": [
-        "apps/frontend/lib/zip.ts"
       ]
     },
     "apps/frontend/package.json": {

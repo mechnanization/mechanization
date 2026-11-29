@@ -16,9 +16,10 @@ const FALSE_WORDS = new Set(['false', '0', 'no', 'off']);
  * loaded — before Nest has built an injector, and therefore before any
  * provider exists to ask.
  *
- * **Unset means "decide the way this repository always has":** run the
- * schedule unless `VERCEL` is set. That default is deliberate — shipping the
- * flag must not be the reason a municipality's billing quietly stops. Set it
+ * **Unset means on:** the schedule runs. That default is deliberate — shipping
+ * the flag must not be the reason a municipality's billing quietly stops, and
+ * since the Vercel runtime went (DEAD-09) the in-process schedule is the only
+ * thing that runs the jobs. Set it
  * explicitly the moment more than one long-lived backend process exists,
  * because two processes with in-process timers are two schedulers, and the
  * second one is not idempotent for free (OTP pruning is; billing is only
@@ -32,7 +33,7 @@ const FALSE_WORDS = new Set(['false', '0', 'no', 'off']);
 export function isSchedulerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const raw = env.SCHEDULER_ENABLED;
 
-  if (raw === undefined || raw.trim() === '') return !env.VERCEL;
+  if (raw === undefined || raw.trim() === '') return true;
 
   const value = raw.trim().toLowerCase();
   if (TRUE_WORDS.has(value)) return true;
@@ -92,24 +93,6 @@ const envSchema = z
     DATABASE_URL: z.string().url(),
     /** Session-mode connection — migrations and DDL only. */
     DIRECT_URL: z.string().url(),
-
-    /**
-     * Nothing in a running backend reads these any more.
-     *
-     * Storage moved to S3 and staff authentication moved to `users.passwordHash`
-     * with bcrypt, so the three adapters that call `getOrThrow` on them are no
-     * longer bound in `InfrastructureModule` and are never constructed. They are
-     * optional rather than deleted because `pnpm seed` still uses them when
-     * present (it guards on them itself), and because the files are due to be
-     * removed outright once the cutover has been watched in production.
-     *
-     * Required until now, which meant a boot could fail for want of a credential
-     * to a service the process no longer talks to. That is the shape of guard
-     * §8.7 is about, so it goes rather than lingering as reassurance.
-     */
-    SUPABASE_URL: z.string().url().optional(),
-    SUPABASE_SERVICE_ROLE_KEY: z.string().min(20).optional(),
-    SUPABASE_STORAGE_BUCKET: z.string().min(1).optional(),
 
     /**
      * S3. Citizen identity documents live here now, and the cadastre geojson
@@ -339,15 +322,6 @@ const envSchema = z
     QUALITY_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().default(180),
 
     /**
-     * Shared secret for the Vercel Cron endpoints. Optional so a local or
-     * Docker deployment — where `ScheduleModule` still runs the jobs in
-     * process — does not need it; `InternalCronController` refuses to run
-     * anything when it is unset, so leaving it out closes the route rather
-     * than opening it.
-     */
-    CRON_SECRET: z.string().min(16).optional(),
-
-    /**
      * Bearer token Prometheus presents on `GET /metrics`. Unset means the
      * route answers 404. `MetricsController` explains why this cannot be left
      * to nginx. Long enough that it has to be generated rather than chosen:
@@ -363,8 +337,8 @@ const envSchema = z
      * happened to inject a variable — invisible on any host that does not, and
      * unanswerable from the repository. It is now stated.
      *
-     * Leaving it unset keeps the old behaviour exactly (`!VERCEL`), so nothing
-     * stops running the day this ships. `isSchedulerEnabled` above is the one
+     * Leaving it unset runs the schedule, so nothing stops running when the
+     * Vercel runtime goes (DEAD-09). `isSchedulerEnabled` above is the one
      * place that reads it; the entry here exists so a misspelt value fails the
      * boot with every other environment problem rather than on its own.
      */

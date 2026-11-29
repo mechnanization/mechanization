@@ -12,13 +12,12 @@ import { METRICS_ROUTE, useHttpMetrics } from './metrics.module';
 /**
  * Builds the configured application without starting a listener.
  *
- * Split out of `main.ts` so that every entry builds the same app. `main.ts` is
- * the one that runs: a long-lived process that calls `listen()` (pm2 on the
- * Lightsail box, Docker, `pnpm dev`). `serverless.ts`, the retired Vercel
- * function that only calls `init()` and hands the Express instance to the
- * platform, still builds through here until its files go (DEAD-09). Duplicating
- * the setup is how two entries would quietly drift, and the drift that costs the
- * most is a CORS or helmet difference that only appears in production.
+ * Split out of `main.ts` so that whatever builds the app builds the same one:
+ * `main.ts`, a long-lived process that calls `listen()` (pm2 on the Lightsail
+ * box, Docker, `pnpm dev`), and the specs that boot it. A second entry point
+ * once lived beside it (the Vercel function, deleted in DEAD-09); duplicating the
+ * setup is how two entries quietly drift, and the drift that costs the most is a
+ * CORS or helmet difference that only appears in production.
  */
 export async function createApiApp(): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {

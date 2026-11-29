@@ -21,8 +21,6 @@ describe('FeesController.getSettings', () => {
     // Never named by the old strip list, so they reached the portal.
     councilDecisionRef: 'قرار المجلس البلدي رقم 12/2026',
     levelFactors: { 2: 1.5 },
-    numberingSequences: null,
-    backupSchedule: { frequency: 'daily', keepCopies: 7 },
     // Any field added after this test: the allowlist keeps it off the portal too.
     aFieldAddedLater: 'secret',
   };

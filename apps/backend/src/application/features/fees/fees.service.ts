@@ -1183,8 +1183,6 @@ export class FeesService {
       exchangeRateTolerancePercent: row ? Number(row.exchangeRateTolerancePercent) : DEFAULT_EXCHANGE_TOLERANCE_PERCENT,
       largeExchangeThreshold: row ? Number(row.largeExchangeThreshold) : DEFAULT_LARGE_EXCHANGE_THRESHOLD,
 
-      numberingSequences: (row?.numberingSequences as SystemSettingsInput['numberingSequences']) ?? null,
-      backupSchedule: (row?.backupSchedule as SystemSettingsInput['backupSchedule']) ?? null,
       // «معامل السقوف» (0095). The column default where the row predates it.
       levelFactors: readLevelFactors(row ? row.levelFactors : DEFAULT_LEVEL_FACTORS),
 
@@ -1357,8 +1355,6 @@ export class FeesService {
         exchangeRateTolerancePercent: manager ? input.exchangeRateTolerancePercent : undefined,
         largeExchangeThreshold: manager ? input.largeExchangeThreshold : undefined,
 
-        numberingSequences: input.numberingSequences,
-        backupSchedule: input.backupSchedule,
         // Replaced whole: a level count left out of the table is no longer priced.
         levelFactors: input.levelFactors,
 

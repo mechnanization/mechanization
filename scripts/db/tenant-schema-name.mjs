@@ -1,6 +1,6 @@
 /**
  * A municipality's slug and its Postgres schema, for the plain-node tools
- * (`provision.mjs`, `apps/backend/backups/dump-tenant.js`).
+ * (`provision.mjs`, `seed-fee-testing-citizens.mjs`).
  *
  * The rule's home is `apps/backend/src/domain/value-objects/tenant-schema-name.ts`
  * (DRY-10). This file repeats its patterns because these tools run with no

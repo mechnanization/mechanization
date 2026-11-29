@@ -10,9 +10,8 @@ import { EVENTS, OnAppEvent } from '../../common/events';
  * merely draw them.
  *
  * Backed by S3 (the `CADASTRE_STORAGE_SERVICE` port) rather than local disk:
- * the import endpoint and this read may run in different serverless
- * invocations — even different deployments entirely, once the frontend and
- * backend are separate Vercel projects — so nothing on this process's own
+ * the import (or `cadastre:import` from a laptop) and this read may run in
+ * different processes, on different machines, so nothing on this process's own
  * filesystem can be trusted to hold what the last import wrote.
  *
  * Cached in memory per tenant, since the zone editor reads these shapes on

@@ -49,8 +49,8 @@ function classifyBillingFailure(error: unknown): string {
 /**
  * The recurring run: every active recurring notice billed for the period we
  * are in, each notice on its own, and what each run did recorded in
- * `billing_run_entries`. Driven by `RecurringBillingJob` (the schedule and
- * `InternalCronController`) and by `POST fees/recurring/run`. Out of
+ * `billing_run_entries`. Driven by `RecurringBillingJob` (the schedule) and
+ * by `POST fees/recurring/run`. Out of
  * `FeesService` (audit GOD-03).
  */
 @Injectable()

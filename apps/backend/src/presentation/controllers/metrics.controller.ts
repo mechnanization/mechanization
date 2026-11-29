@@ -17,14 +17,13 @@ import { bearerMatches } from '../http/bearer-secret';
  *    case-insensitively and with or without a trailing slash, so this handler
  *    also answers `/METRICS` and `/Metrics/`, which a plain `location /metrics`
  *    does not match;
- *  - the serverless build (`vercel.json`) runs this same application with no
- *    nginx in front at all.
+ *  - a deployment with no nginx in front (Docker, `pnpm dev`) runs this same
+ *    application.
  *
  * So `METRICS_TOKEN` is the whole door, and unset means closed: the route
- * answers 404. `InternalCronController` answers 503 for its unset secret
- * instead; that works there but not here, because `DomainExceptionFilter`
- * reports every status ≥ 500 to Sentry, and a scanner probing `/metrics` on a
- * deployment that never meant to serve it is not an incident.
+ * answers 404, not 503, because `DomainExceptionFilter` reports every
+ * status ≥ 500 to Sentry, and a scanner probing `/metrics` on a deployment
+ * that never meant to serve it is not an incident.
  *
  * `@Public()` because the scraper holds no session. `@SkipThrottle()` because a
  * scrape turned away is a hole in the graph, and it would be turned away at

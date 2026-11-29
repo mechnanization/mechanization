@@ -51,7 +51,7 @@ export class RecurringBillingJob {
   /**
    * Every municipality, in one pass.
    *
-   * Driven by the schedule and by `InternalCronController` — **not** by the
+   * Driven by the schedule alone — **not** by the
    * admin "run now" button. That endpoint used to call this, on a route mounted
    * under `t/:tenantSlug`, so one municipality's accountant issued invoices in
    * all the others. It now runs `RecurringBillingService.runRecurringBilling` inside its own

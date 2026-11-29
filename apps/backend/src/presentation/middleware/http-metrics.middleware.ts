@@ -41,10 +41,9 @@ export const httpMetricProviders = [
     labelNames: LABEL_NAMES,
   }),
   /**
-   * Out to 120 s, because this app has operations designed to run that long: a
-   * backup restore is one 120 s transaction, and tenant transactions default to
-   * 60 s. With buckets ending at 5 s, every quantile above 5 s would read as
-   * exactly 5.
+   * Out to 120 s, past the 60 s a tenant transaction may run by default, so the
+   * slowest requests still land in a bucket of their own. With buckets ending at
+   * 5 s, every quantile above 5 s would read as exactly 5.
    */
   makeHistogramProvider({
     name: REQUEST_DURATION,

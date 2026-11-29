@@ -52,9 +52,8 @@ import { OtplibTotpService } from './security/totp.service';
 import { SmsProviderService } from './sms/sms-provider.service';
 
 /**
- * Binds every domain port in use to its concrete adapter (`SUPABASE_AUTH_SERVICE`
- * is declared and left unbound). Application code injects the port symbols and
- * reaches infrastructure otherwise only through the entry points
+ * Binds every domain port to its concrete adapter. Application code injects
+ * the port symbols and reaches infrastructure otherwise only through the entry points
  * `src/layer-imports.spec.ts` allows (`APPLICATION_MAY_IMPORT`): the tenant
  * context and its transaction helpers, the Prisma error matchers, the cache and
  * the generated client's types. It never imports an adapter.
@@ -83,8 +82,8 @@ import { SmsProviderService } from './sms/sms-provider.service';
     { provide: ZONE_REPOSITORY, useClass: PrismaZoneRepository },
     { provide: CASE_REPOSITORY, useClass: PrismaCaseRepository },
 
-    // Both object stores are S3, and S3 only. The Supabase adapters are still
-    // on disk but nothing binds them any more, deliberately: a fallback that
+    // Both object stores are S3, and S3 only. The Supabase adapters were
+    // deleted (DEAD-08) rather than kept as a fallback, deliberately: one that
     // answered whenever the S3 config was wrong would split a municipality's
     // documents across two stores, and the `storagePath` already recorded on
     // every document row would point at whichever store happened to be live

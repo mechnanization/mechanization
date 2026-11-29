@@ -16,7 +16,6 @@ import {
   EVENTS,
   OnAppEvent,
   type AuditedChange,
-  type BackupRestored,
   type BuildingChange,
   type CadastreImported,
   type CaseChange,
@@ -382,34 +381,6 @@ export class AuditService {
     `recordInTransaction`, so no payment moves without one. `payment.*`
     events still fire, for the caches that listen to them.
   */
-
-  /**
-   * A municipality's register replaced wholesale.
-   *
-   * `BackupService` has always emitted this and nothing has ever subscribed to
-   * it, so the single most destructive action in the system — every citizen,
-   * property and payment row deleted and rewritten from a file — left no trace
-   * at all. The trail survives a restore by construction (it is excluded from
-   * the snapshot and from the tables restore empties), which is what makes this
-   * entry meaningful: it is written *into* the log that outlives the operation
-   * it describes.
-   */
-  @OnAppEvent(EVENTS.BACKUP_RESTORED)
-  async onRegisterRestored(payload: BackupRestored): Promise<void> {
-    await this.record({
-      actorId: payload.actorId,
-      actorType: 'STAFF',
-      actorRole: payload.actorRole as never,
-      action: 'REGISTER_RESTORED',
-      entityType: 'Tenant',
-      after: {
-        // Which snapshot, and what landed — enough to reconcile the register
-        // against the file afterwards without having kept the file.
-        snapshotCreatedAt: payload.snapshotCreatedAt,
-        written: payload.written,
-      },
-    });
-  }
 
   @OnAppEvent(EVENTS.REPORT_EXPORTED)
   async onExport(payload: ReportExported): Promise<void> {

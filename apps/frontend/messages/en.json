@@ -744,18 +744,7 @@
     "ZONE_CODE_TAKEN": "Sector code \"{code}\" is already in use.",
     "ZONE_PARCELS_NOT_IN_REGISTRY": "{count, plural, =1 {Parcel {parcels} is} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} are}} not in the municipality’s land register.",
     "ZONE_PARCELS_OUTSIDE_BOUNDARY": "{count, plural, =1 {Parcel {parcels} lies} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} lie}} outside the municipality’s approved boundary and cannot be added to the sector.",
-    "ZONE_PARCELS_IN_OTHER_ZONE": "{count, plural, =1 {Parcel {parcels} is} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} are}} already in sector \"{zoneName}\".",
-    "BACKUP_FILE_MISSING": "No backup was attached.",
-    "BACKUP_TOO_LARGE": "The backup is larger than allowed.",
-    "BACKUP_READ_FAILED": "The backup could not be read.",
-    "BACKUP_FILE_UNREADABLE": "The file is not a valid backup (it could not be decompressed).",
-    "BACKUP_CONTENT_INVALID": "The backup’s content is not valid.",
-    "BACKUP_MANIFEST_MISSING": "The backup holds no manifest or tables.",
-    "BACKUP_VERSION_MISMATCH": "The backup’s version ({version}) is not the supported one ({supported}).",
-    "BACKUP_OTHER_MUNICIPALITY": "This backup belongs to «{snapshotTenant}» and cannot be restored into «{tenant}».",
-    "BACKUP_CONFIRMATION_MISMATCH": "Type the municipality’s name exactly to confirm.",
-    "BACKUP_SCHEMA_MISMATCH": "The backup was taken from a database of another version (differences: {tables}).",
-    "BACKUP_UNKNOWN_TABLES": "Unknown tables in the backup: {tables}."
+    "ZONE_PARCELS_IN_OTHER_ZONE": "{count, plural, =1 {Parcel {parcels} is} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} are}} already in sector \"{zoneName}\"."
   },
   "damage": {
     "level": "Damage level",

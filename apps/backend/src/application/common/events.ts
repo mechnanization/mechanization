@@ -22,7 +22,6 @@ import {
  */
 export const EVENTS = {
   ARREARS_BILLS_RAISED: 'arrears.bills.raised',
-  BACKUP_RESTORED: 'backup.restored',
   BUILDING_CHANGED: 'building.changed',
   CADASTRE_IMPORTED: 'cadastre.imported',
   CASE_CHANGED: 'case.changed',
@@ -218,15 +217,6 @@ interface PaymentReversed {
   actorRole: string;
 }
 
-/** A municipality's register replaced from a snapshot. */
-export interface BackupRestored {
-  tenantSlug: string;
-  actorId: string;
-  actorRole: string;
-  snapshotCreatedAt: string;
-  written: Record<string, number>;
-}
-
 /** The parcel registry rebuilt from a cadastre file. */
 export interface CadastreImported {
   tenantSlug: string;
@@ -271,7 +261,6 @@ interface RequestBillRaised {
 
 export interface EventPayloads {
   [EVENTS.ARREARS_BILLS_RAISED]: ArrearsBillsRaised;
-  [EVENTS.BACKUP_RESTORED]: BackupRestored;
   [EVENTS.BUILDING_CHANGED]: BuildingChange;
   [EVENTS.CADASTRE_IMPORTED]: CadastreImported;
   [EVENTS.CASE_CHANGED]: CaseChange;

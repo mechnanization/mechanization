@@ -59,8 +59,8 @@ function tenantTableNames(): string[] {
   /*
     Plus the migrations ledger, which has no Prisma model.
 
-    It is written by the hand-rolled migrator and read by `BackupService`, so it
-    is exactly the kind of table that has no model to remind anyone it exists.
+    It is written and read by the hand-rolled migrator alone, so it is exactly
+    the kind of table that has no model to remind anyone it exists.
   */
   names.push('_tenant_migrations');
 

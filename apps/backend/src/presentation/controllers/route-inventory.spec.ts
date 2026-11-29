@@ -153,7 +153,7 @@ describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’
 
   it('is not admitted to the audit trail, staff, quality decisions, settings or identity documents', () => {
     const forbidden = viewer.filter((route) =>
-      /^(AuditController|StaffController|QualityController|BackupController|TenantController|DocumentController|CorrectionsController|CadastreController|FeeExemptionsController)\./.test(
+      /^(AuditController|StaffController|QualityController|TenantController|DocumentController|CorrectionsController|CadastreController|FeeExemptionsController)\./.test(
         route.name,
       ),
     );

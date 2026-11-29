@@ -744,18 +744,7 @@
     "ZONE_CODE_TAKEN": "رمز القطاع \"{code}\" مستخدم بالفعل",
     "ZONE_PARCELS_NOT_IN_REGISTRY": "{count, plural, =1 {العقار رقم {parcels} غير موجود} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} غير موجودة}} في السجل العقاري للبلدية",
     "ZONE_PARCELS_OUTSIDE_BOUNDARY": "{count, plural, =1 {العقار رقم {parcels} يقع} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} تقع}} خارج نطاق البلدية المعتمد ولا يمكن إضافته للقطاع",
-    "ZONE_PARCELS_IN_OTHER_ZONE": "{count, plural, =1 {العقار رقم {parcels} مضاف} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} مضافة}} بالفعل إلى قطاع \"{zoneName}\"",
-    "BACKUP_FILE_MISSING": "لم تُرفق نسخة احتياطية.",
-    "BACKUP_TOO_LARGE": "حجم النسخة الاحتياطية يتجاوز الحد المسموح.",
-    "BACKUP_READ_FAILED": "تعذّرت قراءة النسخة الاحتياطية.",
-    "BACKUP_FILE_UNREADABLE": "الملف ليس نسخة احتياطية صالحة (تعذّر فك الضغط).",
-    "BACKUP_CONTENT_INVALID": "محتوى النسخة الاحتياطية غير صالح.",
-    "BACKUP_MANIFEST_MISSING": "النسخة الاحتياطية لا تحتوي على بيان أو جداول.",
-    "BACKUP_VERSION_MISMATCH": "إصدار النسخة ({version}) لا يطابق الإصدار المدعوم ({supported}).",
-    "BACKUP_OTHER_MUNICIPALITY": "هذه النسخة تخصّ «{snapshotTenant}» ولا يمكن استعادتها في «{tenant}».",
-    "BACKUP_CONFIRMATION_MISMATCH": "اكتب اسم البلدية كما هو للتأكيد.",
-    "BACKUP_SCHEMA_MISMATCH": "النسخة أُخذت من قاعدة بإصدار مختلف (فرق: {tables}).",
-    "BACKUP_UNKNOWN_TABLES": "جداول غير معروفة في النسخة: {tables}."
+    "ZONE_PARCELS_IN_OTHER_ZONE": "{count, plural, =1 {العقار رقم {parcels} مضاف} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} مضافة}} بالفعل إلى قطاع \"{zoneName}\""
   },
   "damage": {
     "level": "مستوى الضرر",

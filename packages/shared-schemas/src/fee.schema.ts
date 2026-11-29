@@ -48,32 +48,6 @@ export type FeeFrequency = (typeof FEE_FREQUENCY)[number];
 export const CURRENCY_CODES = ['LBP', 'USD', 'EUR'] as const;
 export type CurrencyCode = (typeof CURRENCY_CODES)[number];
 
-/** The documents this portal issues a reference number for. */
-export const SEQUENCE_KEYS = [
-  'invoice',
-  'serviceOrder',
-  'permit',
-  'taxReceipt',
-  'refund',
-] as const;
-export type SequenceKey = (typeof SEQUENCE_KEYS)[number];
-
-/** One document type's reference format, as stored and as sent. */
-export interface NumberingSequence {
-  prefix: string;
-  nextNumber: number;
-  padding: number;
-}
-
-/** When automatic backups should run. Read by no scheduler yet. */
-export interface BackupSchedule {
-  frequency: 'off' | 'daily' | 'weekly' | 'monthly';
-  timeOfDay: string;
-  dayOfWeek: number;
-  dayOfMonth: number;
-  keepCopies: number;
-}
-
 const FEE_TARGET_TYPE = [
   'ALL_CITIZENS',
   'BUILDING_CATEGORY',
@@ -1232,43 +1206,14 @@ export const systemSettingsSchema = z.object({
    */
   levelFactors: levelFactorsSchema.optional(),
 
-  // ── Configuration held as documents ───────────────────────────────────
-  /**
-   * Validated per document type rather than accepted as free-form JSON: this
-   * lands in a `jsonb` column, and a column that accepts any shape is one every
-   * later reader has to defend itself against.
-   */
-  numberingSequences: z
-    .record(
-      z.enum(SEQUENCE_KEYS),
-      z.object({
-        prefix: z
-          .string()
-          .trim()
-          .max(16)
-          .regex(/^[A-Z0-9-]*$/, 'البادئة تقبل الحروف اللاتينية والأرقام والشرطات فقط'),
-        nextNumber: z.number().int().min(1, 'الرقم التالي يجب أن يكون أكبر من صفر').max(1e12),
-        padding: z.number().int().min(1).max(12, 'خانات التصفير يجب أن تكون بين 1 و12'),
-      }),
-    )
-    .optional(),
-
-  backupSchedule: z
-    .object({
-      frequency: z.enum(['off', 'daily', 'weekly', 'monthly']),
-      /** `HH:mm`, 24-hour. */
-      timeOfDay: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'الوقت غير صالح'),
-      /** 0 = Sunday, matching `Date.getDay()`. */
-      dayOfWeek: z.number().int().min(0).max(6),
-      /**
-       * Capped at 28, not 31: a rule that fires on the 31st silently skips five
-       * months of the year, and a backup that does not run in February is the
-       * kind of gap discovered only when it is needed.
-       */
-      dayOfMonth: z.number().int().min(1).max(28),
-      keepCopies: z.number().int().min(1).max(365),
-    })
-    .optional(),
+  /*
+    `numberingSequences` and `backupSchedule` were retired (DEAD-12 and
+    DEAD-10, decisions U-14 and U-11 of 2026-11-29): nothing had read the
+    first since 0079 (every number is `allocateDocumentNumbers`' fixed
+    `DOCUMENT_PREFIX`), and no scheduler ever read the second. Their columns
+    stay until a later contract release drops them; a body that still sends
+    either has it stripped by this object, never written.
+  */
 });
 
 export type SystemSettingsInput = z.infer<typeof systemSettingsSchema>;

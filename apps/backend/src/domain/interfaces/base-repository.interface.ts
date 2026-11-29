@@ -22,4 +22,3 @@ export const EMAIL_SENDER = Symbol('EMAIL_SENDER');
 export const SMS_SENDER = Symbol('SMS_SENDER');
 export const PASSWORD_HASHER = Symbol('PASSWORD_HASHER');
 export const TOTP_SERVICE = Symbol('TOTP_SERVICE');
-export const SUPABASE_AUTH_SERVICE = Symbol('SUPABASE_AUTH_SERVICE');

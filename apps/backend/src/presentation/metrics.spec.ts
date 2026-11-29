@@ -41,7 +41,7 @@ import { MetricsModule } from './metrics.module';
  * The claims pinned hardest are the ones whose failure is silent:
  *  - the endpoint is closed unless a token is configured, whatever the
  *    spelling of the path, because nothing in front of it can be relied on to
- *    close it (nginx forwards every path; the Vercel build has no nginx);
+ *    close it (nginx forwards every path; Docker and `pnpm dev` have no nginx);
  *  - it lives at `/metrics`, not `/api/v1/metrics`;
  *  - every request is counted, including the ones rejected before a handler;
  *  - the `route` label is the matched pattern or one fixed value, never a raw

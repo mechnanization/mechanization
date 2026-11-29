@@ -123,11 +123,10 @@ describe('every route refuses another municipality’s token', () => {
     await app?.close();
   });
 
-  it('mounts every controller on disk but the one left out on purpose', () => {
-    // BackupController is unregistered by decision (presentation.module.ts). A
-    // controller missing here for any other reason would also be missing from
-    // the sweep below.
-    expect(unmounted).toEqual(['BackupController']);
+  it('mounts every controller on disk', () => {
+    // A controller missing here would also be missing from the sweep below.
+    // The one left out on purpose, BackupController, was deleted (DEAD-10).
+    expect(unmounted).toEqual([]);
     expect(mounted.length).toBeGreaterThan(150);
   });
 

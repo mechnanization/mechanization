@@ -18,8 +18,7 @@
  * predictable credentials is the alternative. Run it once, deliberately, and
  * plan the announcement first.
  *
- * `--dry-run` is the default. The destructive form needs the slug typed back,
- * matching how `BackupService.restore` guards the same class of act.
+ * `--dry-run` is the default. The destructive form needs the slug typed back.
  */
 import { PrismaClient as RegistryPrismaClient } from '../generated/registry-client';
 import { PrismaClient as TenantPrismaClient } from '../generated/tenant-client';
