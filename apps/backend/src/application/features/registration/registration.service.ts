@@ -8,6 +8,7 @@ import {
   type AdminCitizenSubmission,
   type CitizenRecordStatus,
   type FieldFlag,
+  type PropertyNumberCheckResponse,
 } from '@mechanization/shared-schemas';
 import { PropertyEntry, PropertyType } from '../../../domain/entities/property-entry.entity';
 import { Registration } from '../../../domain/entities/registration.entity';
@@ -24,30 +25,10 @@ import {
 import { RegistrationRepository } from '../../../domain/interfaces/registration-repository.interface';
 import { ConflictError } from '../../common/exceptions';
 import { TenantService } from '../tenant/tenant.service';
+import { EVENTS, publish } from '../../common/events';
 
 /** How many alternative parcel numbers to offer when a number is not found. */
 const SUGGESTION_LIMIT = 8;
-
-export interface PropertyNumberCheck {
-  propertyNumber: string;
-  /**
-   * Whether the number exists in the municipality's cadastre. `null` when the
-   * municipality has not imported one, i.e. the question does not apply.
-   *
-   * This is the only thing on this response that can be *wrong* — everything
-   * else is context.
-   */
-  inCadastre: boolean | null;
-  location: { latitude: number; longitude: number; approximate: boolean } | null;
-  /** Nearby real parcel numbers, offered only when the typed one is unknown. */
-  suggestions: string[];
-  /**
-   * How many citizens have already registered this parcel. Reported so the
-   * form can say "your neighbours are here too" — never to refuse the entry.
-   * An apartment building is one cadastral number shared by everyone in it.
-   */
-  registeredCount: number;
-}
 
 export interface SubmitResult {
   registrationId: string;
@@ -173,9 +154,11 @@ export class RegistrationService {
 
     for (const property of properties) {
       if (!tenant.allowsPropertyType(property.propertyType as PropertyType)) {
-        throw new ConflictError(
-          `هذه البلدية لا تستقبل حالياً تسجيل هذا النوع من العقارات (${property.propertyType})`,
-        );
+        throw new ConflictError({
+          code: 'PROPERTY_TYPE_NOT_ACCEPTED',
+          message: `Property type ${property.propertyType} is not enabled`,
+          params: { propertyType: property.propertyType },
+        });
       }
     }
 
@@ -262,7 +245,7 @@ export class RegistrationService {
     // offline submission wrote nothing, so there is no new fact to publish.
     registration.pullEvents();
     if (!result.deduplicated) {
-      this.events.emit('registration.submitted', {
+      publish(this.events, EVENTS.REGISTRATION_SUBMITTED, {
         tenantSlug: input.tenantSlug,
         registrationId: result.registrationId,
         citizenId: result.citizenId,
@@ -326,7 +309,7 @@ export class RegistrationService {
    * registered on it. The second used to be a gate, which meant the second
    * resident of an apartment building was told their own address was taken.
    */
-  async checkPropertyNumber(propertyNumber: string): Promise<PropertyNumberCheck> {
+  async checkPropertyNumber(propertyNumber: string): Promise<PropertyNumberCheckResponse> {
     const trimmed = propertyNumber.trim();
 
     const [registeredCount, parcel, cadastreSize] = await Promise.all([

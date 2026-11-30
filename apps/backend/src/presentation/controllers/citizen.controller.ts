@@ -1,8 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   EVERY_STAFF_ROLE,
-  LANDLORD_LINK_ANSWER_ROLES,
-  LANDLORD_SUMMARY_READ_ROLES,
   REGISTER_WRITE_ROLES,
   adminCreateCitizenSubmissionSchema,
   adminUpdateCitizenSubmissionSchema,
@@ -13,6 +11,7 @@ import {
   endOwnershipSchema,
   endTenancySchema,
   possibleDuplicatesQuerySchema,
+  propertyNumberParamSchema,
   setCitizenActiveSchema,
   worklistQuerySchema,
 } from '@mechanization/shared-schemas';
@@ -31,19 +30,24 @@ import type {
 } from '@mechanization/shared-schemas';
 import { CitizenMergeService } from '../../application/features/citizens/citizen-merge.service';
 import { CitizensService } from '../../application/features/citizens/citizens.service';
-import { LandlordLinkService } from '../../application/features/citizens/landlord-link.service';
 import { OwnershipService } from '../../application/features/citizens/ownership.service';
 import { AuditService } from '../../application/features/audit/audit.service';
 import { TenancyService } from '../../application/features/citizens/tenancy.service';
-import { ReportingService, type CitizenProfileUnit } from '../../application/features/reporting/reporting.service';
+import { CitizenProfileService, type CitizenProfileUnit } from '../../application/features/reporting/citizen-profile.service';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { NotFoundError } from '../../application/common/exceptions';
 import { citizenArrears } from '../../application/features/fees/bill-arrears';
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
+import { CurrentActor } from '../decorators/current-actor.decorator';
+import { StaffActor } from '../../application/common/actor';
+import { SelfService } from '../decorators/self-service.decorator';
 import { Roles } from '../decorators/roles.decorator';
 import type { SessionClaims } from '../../application/features/identity/identity.service';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { queryLimit, queryOffset } from './query-params';
+import { CitizenDuplicatesService } from '../../application/features/citizens/citizen-duplicates.service';
+import { CitizenImportService } from '../../application/features/citizens/citizen-import.service';
+import { APP_CONFIG } from '../../application/common/app.config';
 
 /**
  * Shows only the tail of an identifier — `•••567`.
@@ -84,12 +88,13 @@ function mask(value: string | null | undefined): string | null {
 export class CitizenController {
   constructor(
     private readonly citizens: CitizensService,
-    private readonly reporting: ReportingService,
-    private readonly landlordLinkService: LandlordLinkService,
+    private readonly profiles: CitizenProfileService,
     private readonly tenancy: TenancyService,
     private readonly ownership: OwnershipService,
     private readonly audit: AuditService,
     private readonly merges: CitizenMergeService,
+    private readonly duplicates: CitizenDuplicatesService,
+    private readonly imports: CitizenImportService,
   ) {}
 
   /**
@@ -99,11 +104,11 @@ export class CitizenController {
    */
   @Roles(...EVERY_STAFF_ROLE)
   @Get(':id/history')
-  history(@Param('id', new UuidPipe()) id: string, @Query('limit') limit = '30', @Query('offset') offset = '0') {
+  history(@Param('id', new UuidPipe()) id: string, @Query('limit') limit?: string, @Query('offset') offset?: string) {
     return this.audit.history({
       entityType: 'User',
       entityId: id,
-      limit: queryLimit(limit, 30, 100),
+      limit: queryLimit(limit, APP_CONFIG.pagination.history.default, APP_CONFIG.pagination.history.max),
       offset: queryOffset(offset),
     });
   }
@@ -116,9 +121,10 @@ export class CitizenController {
   @Roles(...EVERY_STAFF_ROLE)
   @Get()
   async list(
+    @CurrentActor() actor: StaffActor,
     @Query('search') search?: string,
-    @Query('limit') limit = '200',
-    @Query('offset') offset = '0',
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
     /**
      * `REQUIRES_REVIEW` narrows the registry to records filed with fields left
      * «غير مؤكَّد». Any other value simply matches nothing rather than being
@@ -127,17 +133,16 @@ export class CitizenController {
      * a 400.
      */
     @Query('status') status?: string,
-    @CurrentUser() user?: SessionClaims,
   ) {
     return this.citizens.list(
       {
         search,
         status,
-        limit: queryLimit(limit, 200, 500),
+        limit: queryLimit(limit, APP_CONFIG.pagination.citizens.default, APP_CONFIG.pagination.citizens.max),
         offset: queryOffset(offset),
       },
       // «يتطلب مراجعة» is the viewer's own queue unless they are an admin.
-      user ? { id: user.sub, role: user.role ?? '' } : undefined,
+      actor,
     );
   }
 
@@ -155,9 +160,9 @@ export class CitizenController {
   @Get('review-queue')
   reviewQueue(
     @Query(new ZodValidationPipe(worklistQuerySchema)) query: WorklistQuery,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
-    return this.citizens.reviewQueue(query, { id: user.sub, role: user.role ?? '' });
+    return this.citizens.reviewQueue(query, actor);
   }
 
   /**
@@ -173,10 +178,11 @@ export class CitizenController {
    * طلب. What is left that a citizen can act on is what they own and what they
    * owe.
    */
+  @SelfService("a citizen's own summary; refuses staff")
   @Get('me/summary')
   async mySummary(@CurrentUser() user: SessionClaims) {
-    const citizen = await this.reporting.getCitizenProfile(user.sub);
-    if (!citizen) throw new NotFoundError('Citizen', user.sub);
+    const citizen = await this.profiles.getCitizenProfile(user.sub);
+    if (!citizen) throw new NotFoundError({ code: 'CITIZEN_NOT_FOUND', message: 'This citizen could not be found.' });
 
     /*
       How a co-owned flat is divided, and this person's part — never another
@@ -301,86 +307,6 @@ export class CitizenController {
     };
   }
 
-  // ──────────────────  Owner links (روابط المالكين)  ──────────────────
-  //
-  // Declared above `:id` for the reason `parcel` is: Nest matches in
-  // declaration order, and `landlord-links` would otherwise be read as a
-  // citizen id.
-  //
-  // Everything here is about identifying the owner a مستأجر named, among the
-  // register's own citizens — see `LandlordLinkService` for why the match is
-  // computed rather than stored, and why nothing links itself.
-
-  /**
-   * The queue: every unresolved claim whose number matches a registered
-   * citizen.
-   *
-   * Readable by the roles that read the register, because it is a view of the
-   * register. Acting on one is a narrower list — see `confirmLandlordLink`.
-   */
-  @Roles(...EVERY_STAFF_ROLE)
-  @Get('landlord-links')
-  landlordLinks(@Query('limit') limit?: string, @Query('offset') offset?: string) {
-    /*
-      Paged, because the match is: one statement finds only the claims that
-      resolve to somebody, and the page is hydrated from those. The whole queue
-      in one response was the read this screen used to make on every visit.
-    */
-    return this.landlordLinkService.proposals({
-      limit: Number(limit ?? 20),
-      offset: Number(offset ?? 0),
-    });
-  }
-
-  /**
-   * How much ownership the register knows about and does not bill.
-   *
-   * Split out from the queue rather than folded into it because it answers a
-   * different person's question: the queue is a clerk's afternoon, this is the
-   * number somebody takes to the council. See `unbilledOwnedUnits`.
-   */
-  @Roles(...LANDLORD_SUMMARY_READ_ROLES)
-  @Get('landlord-links/summary')
-  landlordLinkSummary() {
-    return this.landlordLinkService.unbilledOwnedUnits();
-  }
-
-  /**
-   * The form's inline lookup: who is registered on this number?
-   *
-   * Every active citizen on it. A shared household line is where the officer
-   * standing with the tenant is best placed to say which person was meant, so
-   * the form lists them to choose from rather than falling silent. `candidate`
-   * is kept for a client from before the list existed: the one person, or null
-   * where there are several.
-   */
-  @Roles(...REGISTER_WRITE_ROLES)
-  @Get('landlord-links/candidate')
-  async landlordCandidate(@Query('phone') phone?: string) {
-    if (!phone?.trim()) return { candidate: null, candidates: [] };
-    const candidates = await this.landlordLinkService.candidatesFor(phone);
-    return { candidate: candidates.length === 1 ? candidates[0] : null, candidates };
-  }
-
-  /**
-   * «فحص الرابط» — one open claim, as the queue row it was opened from: the
-   * same roles as the queue, which it is a view of. 404 when the claim is no
-   * longer open (linked, dismissed, ended, or naming nobody registered).
-   *
-   * Declared after the static `landlord-links/*` reads so neither is read as
-   * an id; a non-UUID is answered as not found rather than a database error.
-   */
-  @Roles(...EVERY_STAFF_ROLE)
-  @Get('landlord-links/:propertyEntryId')
-  async landlordLink(@Param('propertyEntryId', new UuidPipe()) propertyEntryId: string) {
-    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const proposal = uuid.test(propertyEntryId)
-      ? await this.landlordLinkService.proposal(propertyEntryId)
-      : null;
-    if (!proposal) throw new NotFoundError('LandlordLink', propertyEntryId);
-    return proposal;
-  }
-
   /**
    * What ending this tenancy would touch — which flats, whether anybody else
    * still lives in each, who owns them — so «إنهاء الإيجار» asks the right
@@ -402,7 +328,7 @@ export class CitizenController {
   endTenancy(
     @Param('propertyEntryId', new UuidPipe()) propertyEntryId: string,
     @Body(new ZodValidationPipe(endTenancySchema)) body: EndTenancyInput,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
     return this.tenancy.endCard(
       propertyEntryId,
@@ -415,7 +341,7 @@ export class CitizenController {
         vacancyBasis: body.vacancyBasis,
         vacancyNotes: body.vacancyNotes,
       },
-      { id: user.sub, role: user.role ?? 'STAFF' },
+      actor,
     );
   }
 
@@ -440,7 +366,7 @@ export class CitizenController {
   endOwnership(
     @Param('propertyEntryId', new UuidPipe()) propertyEntryId: string,
     @Body(new ZodValidationPipe(endOwnershipSchema)) body: EndOwnershipInput,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
     return this.ownership.endCard(
       propertyEntryId,
@@ -453,103 +379,8 @@ export class CitizenController {
         vacancyBasis: body.vacancyBasis,
         vacancyNotes: body.vacancyNotes,
       },
-      { id: user.sub, role: user.role ?? 'STAFF' },
+      actor,
     );
-  }
-
-  /**
-   * What «إلغاء الربط» would do, read when its confirmation opens — so the
-   * clerk is told which flats leave the owner's file, and whether bills have
-   * been raised since, before deciding.
-   */
-  @Roles(...LANDLORD_LINK_ANSWER_ROLES)
-  @Get('landlord-links/:propertyEntryId/unlink-preview')
-  landlordUnlinkPreview(@Param('propertyEntryId', new UuidPipe()) propertyEntryId: string) {
-    return this.landlordLinkService.unlinkPreview(propertyEntryId);
-  }
-
-  /**
-   * «نعم، هذا هو المالك» — the only writer of `landlordCitizenId`.
-   *
-   * Gated to the roles accountable for the register rather than to every
-   * reader, because this decides money: a confirmed link records ownership,
-   * shows the owner on the matrix, and can put units on a bill. AUDITOR sees
-   * the queue and does not answer it, which is the read-only remit its name
-   * implies.
-   *
-   * The service re-checks that the number actually matches the citizen before
-   * writing, so a request naming an arbitrary pair is refused rather than
-   * recorded as a confirmed match.
-   */
-  @Roles(...LANDLORD_LINK_ANSWER_ROLES)
-  @Post('landlord-links/:propertyEntryId/confirm')
-  confirmLandlordLink(
-    @Param('propertyEntryId', new UuidPipe()) propertyEntryId: string,
-    @Body('citizenId') citizenId: string,
-    @CurrentUser() user: SessionClaims,
-  ) {
-    return this.landlordLinkService.confirm({
-      propertyEntryId,
-      citizenId,
-      actor: { id: user.sub, role: user.role ?? 'STAFF' },
-    });
-  }
-
-  /**
-   * «لا أحد منهم» — these citizens are not this card's owner.
-   *
-   * Names the citizens the clerk was shown, so somebody registering on the
-   * number later is still offered. See `landlordLinkDismissedIds`.
-   */
-  @Roles(...LANDLORD_LINK_ANSWER_ROLES)
-  @Post('landlord-links/:propertyEntryId/dismiss')
-  dismissLandlordLink(
-    @Param('propertyEntryId', new UuidPipe()) propertyEntryId: string,
-    @Body('candidateIds') candidateIds: unknown,
-    @CurrentUser() user: SessionClaims,
-  ) {
-    return this.landlordLinkService.dismiss({
-      propertyEntryId,
-      candidateIds: Array.isArray(candidateIds)
-        ? candidateIds.filter((id): id is string => typeof id === 'string')
-        : [],
-      actor: { id: user.sub, role: user.role ?? 'STAFF' },
-    });
-  }
-
-  /** The «تراجع» on a dismissal — offers those citizens on the card again. */
-  @Roles(...LANDLORD_LINK_ANSWER_ROLES)
-  @Post('landlord-links/:propertyEntryId/restore')
-  restoreLandlordLink(
-    @Param('propertyEntryId', new UuidPipe()) propertyEntryId: string,
-    @Body('candidateIds') candidateIds: unknown,
-    @CurrentUser() user: SessionClaims,
-  ) {
-    return this.landlordLinkService.undismiss({
-      propertyEntryId,
-      candidateIds: Array.isArray(candidateIds)
-        ? candidateIds.filter((id): id is string => typeof id === 'string')
-        : [],
-      actor: { id: user.sub, role: user.role ?? 'STAFF' },
-    });
-  }
-
-  /**
-   * Undoes a confirmation: the claim goes back to the queue, and what the link
-   * wrote into the owner's records — occupancies, unit rows, a card it created
-   * — is reverted, exactly that and only while unedited. See
-   * `LandlordLinkService.unlink` for what is kept and why.
-   */
-  @Roles(...LANDLORD_LINK_ANSWER_ROLES)
-  @Delete('landlord-links/:propertyEntryId')
-  unlinkLandlord(
-    @Param('propertyEntryId', new UuidPipe()) propertyEntryId: string,
-    @CurrentUser() user: SessionClaims,
-  ) {
-    return this.landlordLinkService.unlink({
-      propertyEntryId,
-      actor: { id: user.sub, role: user.role ?? 'STAFF' },
-    });
   }
 
   /**
@@ -561,7 +392,7 @@ export class CitizenController {
    */
   @Roles(...EVERY_STAFF_ROLE)
   @Get('parcel/:propertyNumber')
-  parcelRoster(@Param('propertyNumber') propertyNumber: string) {
+  parcelRoster(@Param('propertyNumber', new ZodValidationPipe(propertyNumberParamSchema)) propertyNumber: string) {
     return this.citizens.parcelRoster(propertyNumber);
   }
 
@@ -574,8 +405,8 @@ export class CitizenController {
   @Roles(...EVERY_STAFF_ROLE)
   @Get(':id')
   async getById(@Param('id', new UuidPipe()) id: string) {
-    const citizen = await this.reporting.getCitizenProfile(id);
-    if (!citizen) throw new NotFoundError('Citizen', id);
+    const citizen = await this.profiles.getCitizenProfile(id);
+    if (!citizen) throw new NotFoundError({ code: 'CITIZEN_NOT_FOUND', message: 'This citizen could not be found.' });
     return citizen;
   }
 
@@ -606,12 +437,12 @@ export class CitizenController {
     @CurrentTenant('slug') tenantSlug: string,
     @Body(new ZodValidationPipe(adminCreateCitizenSubmissionSchema))
     payload: AdminCitizenSubmission,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
     return this.citizens.create({
       tenantSlug,
       payload,
-      actor: { id: user.sub, role: user.role ?? '' },
+      actor,
     });
   }
 
@@ -634,12 +465,12 @@ export class CitizenController {
     payload: AdminCitizenSubmission,
     @CurrentUser() user: SessionClaims,
   ) {
-    return this.citizens.reviewDuplicates(payload, { id: user.sub });
+    return this.duplicates.reviewDuplicates(payload, { id: user.sub });
   }
 
   /**
    * «قد يكون مسجَّلاً مسبقاً» while the form is typed — the save's own rule on
-   * what has been typed so far (`CitizensService.possibleDuplicates`). Same
+   * what has been typed so far (`CitizenDuplicatesService.possibleDuplicates`). Same
    * roles as `create` and `update`, the two forms that show it.
    */
   @Roles(...REGISTER_WRITE_ROLES)
@@ -647,7 +478,7 @@ export class CitizenController {
   async possibleDuplicates(
     @Body(new ZodValidationPipe(possibleDuplicatesQuerySchema)) query: PossibleDuplicatesQuery,
   ) {
-    return this.citizens.possibleDuplicates(query);
+    return this.duplicates.possibleDuplicates(query);
   }
 
   /**
@@ -673,9 +504,9 @@ export class CitizenController {
   async merge(
     @CurrentTenant('slug') tenantSlug: string,
     @Body(new ZodValidationPipe(citizenMergeSchema)) body: CitizenMergeInput,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
-    return this.merges.merge({ ...body, tenantSlug, actor: { id: user.sub, role: user.role ?? '' } });
+    return this.merges.merge({ ...body, tenantSlug, actor });
   }
 
   /**
@@ -703,13 +534,13 @@ export class CitizenController {
     @CurrentTenant('slug') tenantSlug: string,
     @Param('mergeId', new UuidPipe()) mergeId: string,
     @Body(new ZodValidationPipe(citizenUnmergeSchema)) body: CitizenUnmergeInput,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
     return this.merges.unmerge({
       mergeId,
       reason: body.reason,
       tenantSlug,
-      actor: { id: user.sub, role: user.role ?? '' },
+      actor,
     });
   }
 
@@ -729,14 +560,14 @@ export class CitizenController {
   async import(
     @CurrentTenant('slug') tenantSlug: string,
     @Body(new ZodValidationPipe(citizenImportSchema)) payload: CitizenImportRequest,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
-    return this.citizens.importMany({
+    return this.imports.importMany({
       tenantSlug,
       rows: payload.rows,
       startRow: payload.startRow,
       dryRun: payload.dryRun,
-      actor: { id: user.sub, role: user.role ?? '' },
+      actor,
     });
   }
 
@@ -763,13 +594,13 @@ export class CitizenController {
     @Param('id', new UuidPipe()) id: string,
     @Body(new ZodValidationPipe(adminUpdateCitizenSubmissionSchema))
     payload: AdminCitizenUpdateSubmission,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
     return this.citizens.update({
       tenantSlug,
       citizenId: id,
       payload,
-      actor: { id: user.sub, role: user.role ?? '' },
+      actor,
     });
   }
 
@@ -785,7 +616,7 @@ export class CitizenController {
     @CurrentTenant('slug') tenantSlug: string,
     @Param('id', new UuidPipe()) id: string,
     @Body(new ZodValidationPipe(setCitizenActiveSchema)) body: SetCitizenActive,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
     return this.citizens.setActive({
       tenantSlug,
@@ -794,7 +625,7 @@ export class CitizenController {
       ...(body.reason ? { reason: body.reason } : {}),
       ...(body.requestedBy ? { requestedBy: body.requestedBy } : {}),
       ...(body.movedOn ? { movedOn: body.movedOn } : {}),
-      actor: { id: user.sub, role: user.role ?? '' },
+      actor,
     });
   }
 }

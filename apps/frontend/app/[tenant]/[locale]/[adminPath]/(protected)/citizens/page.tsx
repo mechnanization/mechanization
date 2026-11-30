@@ -4,7 +4,6 @@ import { use, useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
   Archive,
@@ -35,13 +34,13 @@ import {
   setCitizenActive,
 } from '@/lib/api-client';
 import { CitizenArchiveDialog } from '@/components/admin/citizen-archive-dialog';
-import { CITIZEN_RECORD_EDIT_ROLES, REFERENCE_SEND_ROLES, hasRole } from '@/lib/staff-roles';
+import { CITIZEN_EDITOR_ROLES, CITIZEN_RECORD_EDIT_ROLES, REFERENCE_SEND_ROLES, hasRole } from '@/lib/staff-roles';
 import { ImportCitizensDialog } from '@/components/admin/import-citizens-dialog';
 import { ShellLink } from '@/components/admin/shell-nav';
 import { OfflineQueuePanel } from '@/components/admin/offline-queue';
 import { PageHeader } from '@/components/ui/page-header';
 import type { CitizenListItem } from '@/lib/api-client';
-import { loadSession } from '@/lib/session';
+import { useStaffSession } from '@/lib/use-staff-session';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { useTabSearch, useUrlPagination } from '@/lib/use-url-state';
 import { CellTag } from '@/components/ui/cell-tag';
@@ -61,9 +60,8 @@ import { formatPhone } from '@/lib/phone';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { buildCitizenWelcomeMessage, buildWhatsappHref } from '@/lib/whatsapp';
 import { getLabels } from '@mechanization/shared-schemas';
+import { navLabel } from '@/components/admin/nav';
 
-/** Roles allowed to write. Mirrors the server; the server is the enforcement. */
-const CAN_WRITE = ['SUPER_ADMIN', 'FIELD_INSPECTOR', 'ADMINISTRATIVE_OFFICER'];
 
 /**
  * The citizen registry — the municipality's own record of who is registered,
@@ -83,11 +81,10 @@ export default function CitizensPage({
   params: Promise<{ tenant: string; locale: string; adminPath: string }>;
 }) {
   const { tenant, locale, adminPath } = use(params);
-  const router = useRouter();
   const base = `/${tenant}/${locale}/${adminPath}`;
 
-  const [token, setToken] = useState<string | null>(null);
-  const [role, setRole] = useState<string | undefined>();
+  const { token, user: staffUser } = useStaffSession(tenant, base);
+  const role = staffUser?.role || undefined;
   /**
    * The page and the search are request parameters now.
    *
@@ -145,25 +142,21 @@ export default function CitizensPage({
   /** Prefixed with «بلدية» in the WhatsApp reference-number message below. */
   const [municipalityName, setMunicipalityName] = useState('');
 
-  const canWrite = role ? CAN_WRITE.includes(role) : false;
+  // Archive/restore and import are REGISTER_WRITE_ROLES, the collector
+  // included; opening CitizenEditor (edit, or «تسجيل مواطن جديد») is the
+  // narrower CITIZEN_EDITOR_ROLES — see its own comment (DRY-12, SEC-13).
+  const canWrite = hasRole(CITIZEN_RECORD_EDIT_ROLES, role);
+  const canOpenEditor = hasRole(CITIZEN_EDITOR_ROLES, role);
   /** The WhatsApp welcome carries the رقم مرجعي, which «مشاهد فقط» is never given. */
   const canSendReference = hasRole(REFERENCE_SEND_ROLES, role);
 
   useEffect(() => {
-    const session = loadSession(tenant);
-    if (!session || session.user.kind !== 'STAFF') {
-      router.replace(`${base}/login`);
-      return;
-    }
-    setToken(session.accessToken);
-    setRole(session.user.role);
-
     // Public endpoint, and non-blocking: the registry renders fine without it,
     // the WhatsApp message just falls back to a generic «البلدية».
     getTenantConfig(tenant)
       .then((config) => setMunicipalityName(config.nameAr || config.name))
       .catch(() => setMunicipalityName(tenant));
-  }, [tenant, base, router]);
+  }, [tenant]);
 
   /*
     Every parameter that changes the answer is in the key, and nothing else is.
@@ -675,7 +668,7 @@ export default function CitizensPage({
                 </ActionTooltip>
               ) : null}
 
-              {canWrite && !citizen.mergedIntoId ? (
+              {canOpenEditor && !citizen.mergedIntoId ? (
                 <ActionTooltip label={locale === 'en' ? 'Edit information' : 'تعديل البيانات'}>
                   <Link
                     href={`${base}/citizens/${citizen.id}/edit`}
@@ -713,7 +706,7 @@ export default function CitizensPage({
         },
       },
     ],
-    [base, busyId, canWrite, canSendReference, restore, locale, labels, municipalityName, t],
+    [base, busyId, canWrite, canOpenEditor, canSendReference, restore, locale, labels, municipalityName, t],
   );
 
   if (!token) return null;
@@ -725,19 +718,23 @@ export default function CitizensPage({
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         icon={Users}
-        title={locale === 'en' ? 'Citizen register' : 'سجل المواطنين'}
+        title={navLabel('citizens', locale)}
 
         actions={
-          canWrite ? (
+          canWrite || canOpenEditor ? (
             <>
-              <Button variant="outline" onClick={() => setImportOpen(true)}>
-                <FileSpreadsheet className="size-4" aria-hidden />
-                {locale === 'en' ? 'Import from file' : 'استيراد من ملف'}
-              </Button>
-              <ShellLink href={`${base}/citizens/new`} className={buttonVariants()}>
-                <UserPlus className="size-4" aria-hidden />
-                {locale === 'en' ? 'Register new citizen' : 'تسجيل مواطن جديد'}
-              </ShellLink>
+              {canWrite ? (
+                <Button variant="outline" onClick={() => setImportOpen(true)}>
+                  <FileSpreadsheet className="size-4" aria-hidden />
+                  {locale === 'en' ? 'Import from file' : 'استيراد من ملف'}
+                </Button>
+              ) : null}
+              {canOpenEditor ? (
+                <ShellLink href={`${base}/citizens/new`} className={buttonVariants()}>
+                  <UserPlus className="size-4" aria-hidden />
+                  {locale === 'en' ? 'Register new citizen' : 'تسجيل مواطن جديد'}
+                </ShellLink>
+              ) : null}
             </>
           ) : null
         }
@@ -792,7 +789,7 @@ export default function CitizensPage({
       {/*
         The review queue, offered only when there is one.
 
-        A permanent link reading «يتطلب مراجعة (٠)» is a standing invitation to
+        A permanent link reading «ملفات ناقصة (٠)» is a standing invitation to
         check something that is never there. It appears when a record needs
         finishing, and leads to the queue's own page (`/citizens/review`, also
         a row of the «المواطنون» group), which lists just those records with a «فحص
@@ -806,8 +803,8 @@ export default function CitizensPage({
           >
             <FileQuestion className="size-3.5" aria-hidden />
             {locale === 'en'
-              ? `Requires review (${totals.requiringReview})`
-              : `يتطلب مراجعة (${totals.requiringReview})`}
+              ? `Incomplete files (${totals.requiringReview})`
+              : `ملفات ناقصة (${totals.requiringReview})`}
           </Link>
           <p className="text-xs text-muted-foreground">
             {locale === 'en'

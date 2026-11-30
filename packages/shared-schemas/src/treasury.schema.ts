@@ -56,7 +56,7 @@ export const TREASURY_REVIEW_ROLES = ['SUPER_ADMIN', 'AUDITOR'] as const;
  * municipality opens later, and both start empty: money reaches them by a
  * transfer, so every pound in them has a source in the ledger.
  */
-export const TREASURY_NEW_ACCOUNT_TYPES = ['BANK_ACCOUNT', 'PETTY_CASH'] as const;
+const TREASURY_NEW_ACCOUNT_TYPES = ['BANK_ACCOUNT', 'PETTY_CASH'] as const;
 
 /** «إضافة حساب» — the manager opens a bank account or a petty-cash fund. */
 export const createTreasuryAccountSchema = z.object({

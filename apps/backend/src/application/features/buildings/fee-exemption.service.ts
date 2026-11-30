@@ -29,19 +29,22 @@ import { runInTenantTransaction } from '../../../infrastructure/context/tenant-t
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { citizenSearchText } from '../../common/citizen-search';
 import { NotFoundError, ValidationError } from '../../common/exceptions';
-import { likePattern, searchTokens } from '../../common/search-terms';
-import { AuditService, type BuildingChange } from '../audit/audit.service';
+import { likePattern, searchTokens } from '../../../domain/value-objects/search-terms';
+import { AuditService } from '../audit/audit.service';
+import { setLocalLockTimeout } from '../../common/lock-timeout';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, type BuildingChange } from '../../common/events';
 
 /** The audit actions, and the names «فواتير تأثّرت بتصحيحات» traces them by. */
-export const UNIT_FEE_EXEMPTION_SET = 'UNIT_FEE_EXEMPTION_SET';
-export const UNIT_FEE_EXEMPTION_LIFTED = 'UNIT_FEE_EXEMPTION_LIFTED';
+const UNIT_FEE_EXEMPTION_SET = 'UNIT_FEE_EXEMPTION_SET';
+const UNIT_FEE_EXEMPTION_LIFTED = 'UNIT_FEE_EXEMPTION_LIFTED';
 
 /**
  * The lift reason written on a period the build before 0104 left open after it
  * lifted the unit's exemption, so the history says why it closed without a
  * person's reason. Stored as is; shown as is.
  */
-export const RECONCILED_LIFT_REASON = 'رُفع الإعفاء قبل أن يُحفظ سجلّه (مطابقة تلقائية)';
+const RECONCILED_LIFT_REASON = 'رُفع الإعفاء قبل أن يُحفظ سجلّه (مطابقة تلقائية)';
 
 const PERIOD_SELECT = {
   id: true,
@@ -153,11 +156,11 @@ export class FeeExemptionService {
   async set(
     unitId: string,
     input: SetUnitFeeExemptionInput,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<FeeExemptionUnitView> {
     const today = municipalToday();
     const change = await runInTenantTransaction(this.tenantContext, async () => {
-      await this.db.$executeRawUnsafe(`SET LOCAL lock_timeout = '5s'`);
+      await setLocalLockTimeout(this.db);
       await this.db.$queryRaw`SELECT "id" FROM ${this.S}"units" WHERE "id" = ${unitId}::uuid FOR UPDATE`;
 
       const unit = await this.db.unit.findUnique({
@@ -299,7 +302,7 @@ export class FeeExemptionService {
       };
     });
 
-    if (change.audited) this.events.emit('building.changed', { ...change.audited, alreadyAudited: true });
+    if (change.audited) publish(this.events, EVENTS.BUILDING_CHANGED, { ...change.audited, alreadyAudited: true });
     return this.unitView(unitId);
   }
 
@@ -350,7 +353,7 @@ export class FeeExemptionService {
   private async audit(
     action: string,
     buildingId: string,
-    actor: { id: string; role: string },
+    actor: StaffActor,
     before: Record<string, unknown>,
     after: Record<string, unknown>,
   ): Promise<BuildingChange & { tenantSlug: string }> {
@@ -363,7 +366,7 @@ export class FeeExemptionService {
       actorId: actor.id,
       actorRole: actor.role,
     };
-    await this.auditTrail.recordChangeInTransaction({ channel: 'building.changed', payload });
+    await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.BUILDING_CHANGED, payload });
     return payload;
   }
 

@@ -5,7 +5,6 @@ import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { SetOwnerBillingInput, SetUnitFeeExemptionInput } from '@mechanization/shared-schemas';
 import {
-  AlertTriangle,
   Building2,
   ClipboardList,
   DoorClosed,
@@ -57,7 +56,6 @@ import {
   type UnitOccupant,
   type UnitWithOccupants,
 } from '@/lib/api-client';
-import { loadSession } from '@/lib/session';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -75,36 +73,38 @@ import { MATRIX_UNIT_TYPES } from '@/components/citizen/unit-fields';
 import { chosenType, figuresByType, unitTypeLabel, unitTypeOptions, useUnitTypes } from '@/lib/unit-types';
 import { endTenancyMessage } from '@/components/admin/after-tenancy-question';
 import { BuildingElevation } from '@/components/admin/property-illustrations';
-import { UnitCorrectionDeleteButton, useStaffRole } from '@/components/admin/unit-correction-delete-dialog';
+import { UnitCorrectionDeleteButton } from '@/components/admin/unit-correction-delete-dialog';
+import { useStaffRole, useStaffViewer } from '@/lib/use-staff-session';
 import { DuplexMergeButton } from '@/components/admin/duplex-merge-dialog';
 import {
-  type EndOccupancyAnswer,
   activeVacancy,
-  AddPersonForm,
   BuildingSummaryBadges,
   CaseForm,
   cellBadge,
-  ConfirmVacancyForm,
   effectiveUnitStatus,
   floorLabel,
   layoutBuilding,
   logVisitWithFollowUp,
   occupancyMessage,
-  OccupantList,
   ownerLinkMessage,
-  SeasonalHomePanel,
   UnitStateLegend,
   unitOwners,
   vacancyBlocker,
-  VacancyPanel,
   VisitForm,
 } from './building-unit-forms';
+import { type EndOccupancyAnswer } from './units/occupants/end-occupancy-dialog';
+import { AddPersonForm } from './units/occupants/add-person-form';
+import { OccupantList } from './units/occupants/occupant-list';
+import { ConfirmVacancyForm } from './units/vacancy/confirm-vacancy-form';
+import { SeasonalHomePanel } from './units/vacancy/seasonal-home-panel';
+import { VacancyPanel } from './units/vacancy/vacancy-panel';
 import { OwnerBillingPanel } from './owner-billing-panel';
 import { FeeExemptionPanel } from './fee-exemption-panel';
 import { HouseGrowthPrompt, UnitLevelsPanel, upperFlatOf } from './unit-levels';
 import { showsOwnerBilling } from '@/lib/owner-billing';
 import { DamageForm } from './damage/damage-form';
 import { DamageHistory } from './damage/damage-history';
+import { DamageReadFailed } from './damage/damage-read-failed';
 import { ReinspectNotice } from './damage/reinspect-notice';
 import { damageInput, isUninhabitableNow } from '@/lib/damage-reading';
 import { FEE_EXEMPTION_GRANT_ROLES, hasRole } from '@/lib/staff-roles';
@@ -198,10 +198,7 @@ export function BuildingUnitMatrixDrawer({
   const labels = getLabels(locale);
   const toast = useToast();
   /** The signed-in officer — lets the visit form recognise their own visit from earlier today. */
-  const [viewerId, setViewerId] = useState<string | null>(null);
-  useEffect(() => {
-    setViewerId(loadSession(tenant)?.user.id ?? null);
-  }, [tenant]);
+  const viewerId = useStaffViewer(tenant)?.id ?? null;
 
   const [building, setBuilding] = useState<BuildingDetail | null>(null);
   const [damage, setDamage] = useState<{
@@ -210,6 +207,8 @@ export function BuildingUnitMatrixDrawer({
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The damage read failed: the building must not read as undamaged (ERR-02). */
+  const [damageFailed, setDamageFailed] = useState(false);
 
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [action, setAction] = useState<ActionKind>(null);
@@ -227,10 +226,16 @@ export function BuildingUnitMatrixDrawer({
         getBuilding(tenant, token, buildingId),
         // A failed damage read must not take the matrix down with it: the units
         // are the reason the drawer was opened, the condition log is context.
-        getBuildingDamage(tenant, token, buildingId).catch(() => null),
+        // It is said, though, beside the history (ERR-02), never shown as «undamaged».
+        getBuildingDamage(tenant, token, buildingId).catch((caught) => {
+          logApiError(caught);
+          return 'FAILED' as const;
+        }),
       ]);
       setBuilding(detail);
-      setDamage(condition);
+      // A failed damage read is not an undamaged building (ERR-02): say so, beside the history.
+      setDamage(condition === 'FAILED' ? null : condition);
+      setDamageFailed(condition === 'FAILED');
     } catch (caught) {
       logApiError(caught);
       setError(
@@ -245,10 +250,22 @@ export function BuildingUnitMatrixDrawer({
     }
   }, [tenant, token, buildingId, en]);
 
+  /** Reads the damage history alone, so a retry does not reload the matrix under an open form. */
+  const retryDamage = useCallback(async () => {
+    if (!buildingId) return;
+    try {
+      setDamage(await getBuildingDamage(tenant, token, buildingId));
+      setDamageFailed(false);
+    } catch (caught) {
+      logApiError(caught);
+    }
+  }, [tenant, token, buildingId]);
+
   useEffect(() => {
     if (!open || !buildingId) {
       setBuilding(null);
       setDamage(null);
+      setDamageFailed(false);
       setSelectedUnitId(null);
       setAction(null);
       setActionError(null);
@@ -379,9 +396,23 @@ export function BuildingUnitMatrixDrawer({
   } | null>(null);
   const tLevels = useTranslations('unitLevels');
 
+  /*
+    `busy` is React state, set asynchronously: a double-click or a stuck
+    re-render could pass its stale read before either of the paths below
+    commits (SUBMIT-02). Each write path below is guarded by its own ref,
+    checked and set synchronously, mirroring the `busy` state it already sets.
+  */
+  const runRef = useRef(false);
+  const addingRef = useRef(false);
+  const endingVacancyRef = useRef(false);
+  const closingSpellRef = useRef(false);
+  const linkingOwnerRef = useRef(false);
+
   /** Every write funnels through here so the reload and the toast are never forgotten. */
   const run = useCallback(
     async (task: () => Promise<string>, failure: string) => {
+      if (runRef.current) return;
+      runRef.current = true;
       setBusy(true);
       setActionError(null);
       try {
@@ -397,6 +428,7 @@ export function BuildingUnitMatrixDrawer({
         toast.error(failure, { description: message });
       } finally {
         setBusy(false);
+        runRef.current = false;
       }
     },
     [load, onChanged, toast],
@@ -420,8 +452,9 @@ export function BuildingUnitMatrixDrawer({
   const addOnFloor = async (floor: number, unitType: string, acknowledged = false, houseGrowth?: HouseGrowth) => {
     // `unitType` here is the select's value (see `addingType`); what is sent is what it stands for.
     const chosen = chosenType(unitType, addTypeOptions);
-    if (!building || !chosen) return;
+    if (!building || !chosen || addingRef.current) return;
 
+    addingRef.current = true;
     setBusy(true);
     setActionError(null);
     try {
@@ -487,6 +520,7 @@ export function BuildingUnitMatrixDrawer({
       toast.error(failure, { description: message });
     } finally {
       setBusy(false);
+      addingRef.current = false;
     }
   };
 
@@ -549,6 +583,10 @@ export function BuildingUnitMatrixDrawer({
     unit: UnitWithOccupants,
     input: { reason: VacancyEndReason; endedAt?: string; notes: string },
   ) => {
+    // No busy state at this level to race (the dialog keeps its own), but a
+    // double submit still reached the server twice, so the ref alone guards it.
+    if (endingVacancyRef.current) return;
+    endingVacancyRef.current = true;
     try {
       await endVacancy(tenant, token, unit.id, {
         reason: input.reason,
@@ -564,6 +602,8 @@ export function BuildingUnitMatrixDrawer({
             ? 'Could not lift the vacancy.'
             : 'تعذّر إلغاء تأكيد الشغور.',
       );
+    } finally {
+      endingVacancyRef.current = false;
     }
     await load();
     onChanged?.();
@@ -592,6 +632,10 @@ export function BuildingUnitMatrixDrawer({
   const closeSpell = async (occupant: UnitOccupant, input: EndOccupancyAnswer) => {
     // Not through `run`: a refusal belongs in the dialog the officer is
     // looking at, so it is rethrown for `EndOccupancyDialog` to show.
+    // No busy state at this level to race (the dialog keeps its own), but a
+    // double submit still reached the server twice, so the ref alone guards it.
+    if (closingSpellRef.current) return;
+    closingSpellRef.current = true;
     let result: Awaited<ReturnType<typeof endOccupancy>>;
     try {
       result = await endOccupancy(tenant, token, occupant.id, input);
@@ -604,6 +648,8 @@ export function BuildingUnitMatrixDrawer({
             ? 'Could not end the occupancy.'
             : 'تعذّر إنهاء الإشغال.',
       );
+    } finally {
+      closingSpellRef.current = false;
     }
     await load();
     onChanged?.();
@@ -612,6 +658,10 @@ export function BuildingUnitMatrixDrawer({
 
   /** «ربط بالمالك» — a refusal is rethrown for the dialog to show, as `closeSpell`'s is. */
   const linkOwner = async (occupant: UnitOccupant, ownerId: string, confirmRecordedAfter: boolean) => {
+    // No busy state at this level to race (the dialog keeps its own), but a
+    // double submit still reached the server twice, so the ref alone guards it.
+    if (linkingOwnerRef.current) return;
+    linkingOwnerRef.current = true;
     let result: Awaited<ReturnType<typeof linkOccupancyOwner>>;
     try {
       result = await linkOccupancyOwner(tenant, token, occupant.id, ownerId, confirmRecordedAfter);
@@ -624,6 +674,8 @@ export function BuildingUnitMatrixDrawer({
             ? 'Could not link the owner.'
             : 'تعذّر الربط بالمالك.',
       );
+    } finally {
+      linkingOwnerRef.current = false;
     }
     await load();
     onChanged?.();
@@ -924,13 +976,12 @@ export function BuildingUnitMatrixDrawer({
                       ) : null}
 
                       {duplicateUnits && duplicateUnits.floor === floor ? (
-                        <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-2.5">
-                          <p className="flex items-start gap-1.5 text-xs font-medium leading-relaxed">
-                            <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
-                            {en
-                              ? 'This floor already has a unit of the same type. Is the one you are adding different?'
-                              : 'يوجد على هذا الطابق وحدة من النوع نفسه. هل الوحدة التي تضيفها مختلفة عنها؟'}
-                          </p>
+                        <Alert
+                          variant="warning"
+                          title={en
+                            ? 'This floor already has a unit of the same type. Is the one you are adding different?'
+                            : 'يوجد على هذا الطابق وحدة من النوع نفسه. هل الوحدة التي تضيفها مختلفة عنها؟'}
+                        >
 
                           <ul className="space-y-1">
                             {duplicateUnits.candidates.map((row) => (
@@ -984,7 +1035,7 @@ export function BuildingUnitMatrixDrawer({
                             ))}
                           </ul>
 
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
                             <Button
                               size="sm"
                               disabled={busy}
@@ -1015,7 +1066,7 @@ export function BuildingUnitMatrixDrawer({
                               {en ? 'No, it is one of these' : 'لا، إنها إحداها'}
                             </Button>
                           </div>
-                        </div>
+                        </Alert>
                       ) : null}
                     </div>
                   ) : null}
@@ -1528,6 +1579,7 @@ export function BuildingUnitMatrixDrawer({
 
           {/* ── The damage history panel (P4-T2) ──────────────────── */}
           {/* The structure's own «غير صالحة للسكن», from a whole-building reading. */}
+          {damageFailed ? <DamageReadFailed onRetry={() => void retryDamage()} /> : null}
           <ReinspectNotice history={damage?.history ?? []} target={{ buildingId: building.id }} />
 
           {damage ? (

@@ -25,7 +25,8 @@ import {
   valuesForPropertyType,
   type CaseFormValues,
 } from '@/lib/case-payload';
-import { clearSession, loadSession } from '@/lib/session';
+import { clearSession } from '@/lib/session';
+import { useStaffSession } from '@/lib/use-staff-session';
 import { CASE_WRITE_ROLES, hasRole } from '@/lib/staff-roles';
 import { HeaderBackLink } from '@/components/admin/header-back-link';
 import { Alert } from '@/components/ui/alert';
@@ -34,7 +35,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { LoadingState } from '@/components/ui/states';
+import { ErrorState, LoadingState } from '@/components/ui/states';
 import {
   Select,
   SelectContent,
@@ -79,10 +80,17 @@ export function CaseEditor({
   const base = `/${tenant}/${locale}/${adminPath}`;
   const editing = Boolean(caseId);
 
-  const [token, setToken] = useState<string | null>(null);
+  const staff = useStaffSession(tenant, base);
+  // A role that cannot write cases gets no token, so nothing below reads for it while it is sent
+  // back to the list. The server is the enforcement.
+  const mayWrite = staff.user === null ? null : hasRole(CASE_WRITE_ROLES, staff.user.role);
+  const token = mayWrite ? staff.token : null;
   const [values, setValues] = useState<CaseFormValues>(EMPTY);
   const [loading, setLoading] = useState(editing);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** The case read never reached the server (ERR-06), and the bump that reads it again. */
+  const [loadOffline, setLoadOffline] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
@@ -106,19 +114,9 @@ export function CaseEditor({
   );
 
   useEffect(() => {
-    const session = loadSession(tenant);
-    if (!session || session.user.kind !== 'STAFF') {
-      router.replace(`${base}/login`);
-      return;
-    }
-    // A role that cannot write cases is sent back to the list, not shown a
-    // form every save would refuse. The server is the enforcement.
-    if (!hasRole(CASE_WRITE_ROLES, session.user.role)) {
-      router.replace(`${base}/cases`);
-      return;
-    }
-    setToken(session.accessToken);
-  }, [tenant, base, router]);
+    // Sent back to the list, not shown a form every save would refuse.
+    if (mayWrite === false) router.replace(`${base}/cases`);
+  }, [mayWrite, base, router]);
 
   useEffect(() => {
     if (!token || !caseId) return;
@@ -141,6 +139,7 @@ export function CaseEditor({
       })
       .catch((caught) => {
         if (cancelled) return;
+        setLoadOffline(caught instanceof ApiRequestError && caught.status === 0);
         setLoadError(handleApiError(caught, t('loadFailed')));
       })
       .finally(() => {
@@ -149,7 +148,7 @@ export function CaseEditor({
     return () => {
       cancelled = true;
     };
-  }, [tenant, token, caseId, handleApiError, t]);
+  }, [tenant, token, caseId, handleApiError, t, loadAttempt]);
 
   const set = (patch: Partial<CaseFormValues>) =>
     setValues((previous) => ({ ...previous, ...patch }));
@@ -214,9 +213,15 @@ export function CaseEditor({
     return (
       <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <HeaderBackLink fallbackHref={cancelHref} label={t('back')} />
-        <Alert variant="destructive" live="alert">
-          {loadError}
-        </Alert>
+        <ErrorState
+          compact
+          description={loadError}
+          offline={loadOffline}
+          onRetry={() => {
+            setLoadError(null);
+            setLoadAttempt((n) => n + 1);
+          }}
+        />
         <Link href={cancelHref} className={buttonVariants({ variant: 'outline' })}>
           {t('back')}
         </Link>

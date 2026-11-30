@@ -1,6 +1,6 @@
 # UI/UX standards: binding for every change to `apps/frontend`
 
-Last verified against the code: `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`, uncommitted), 2026-10-27: the fee wizard at the page's width, its details and scope steps as `FormSection` rows (`components/admin/fees/form-section.tsx`), the bearer cards without descriptions, a refused «التالي» said in a toast and FRM-2's exception for it (`Field`'s `errorElsewhere`, PRIM-13); before that, the fee wizard's review — TXT-1 on `issue-fee-form.tsx` (`fees.issueForm`), `ChoiceCard` radiogroups for the bearer and the target (PRIM-27, A11Y-3), Latin step numbers (TYP-4), FRM-2 checks on «التالي», `CurrencyInput` for the amount (PRIM-25), `formatDay` for the due date (PRIM-12), `useLeaveGuard`, the §17 rows for money formatting and the wizard's toasts; 2026-10-24; the same day, the bracket editor's template, chained ceilings, unit-type `ChipGroup` and coverage bars, and the preview's pinned figures, bracket chips and paged `DataTable`s, with the §17.1 `DataTable` count (uncommitted); 2026-10-25, «جدول الفئات» as its own wizard step, an editable `ui/table` added to §17.1 (uncommitted); `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`): §17.1 a `ConfirmDialog` title under the close X and §17.4 the phone card's 36px footer buttons, from the render check of the notices page, 2026-10-26; `fix/pr116-review` (PR #116 merged with `fix/pr115-review`, which stacks #123, #124 and #115 on `develop@5e8f5c3`, with its review fixes): `DatePicker`'s Escape and year list (FRM-6), the PRIM-2 guard, TXT-1 on four files #116 touched, the stat tones at zero; phase 1 of the kit adoption, `StatItem`'s `hint`, §17.1 recounted; «أمان الحساب» on the kit `invalid` prop, its error state, `rounded-lg`; the double-submit entries, `Pager` users, 2026-10-15; and `bugs-fix` (on `develop@5e8f5c3`; the finance audit remediation: the fee wizard's retry key, the salary dialog's month, the salary ceiling in الإعدادات, «إلغاء الفاتورة» on the bill page, the collector's fixed method on the settle page), 2026-10-12; the review of PR #120 (a cancelled bill named on every owed screen, the cash page closed to collectors, the counter pages re-read after a refused retry, §17.6) against `fix/finance-audit-remediation` rebased on `chore/migration-0090-0091@8d386b5`, 2026-10-13; §17 recounted where the fees-page fixes touched it (stat components, banners, `loadSession`, double frames, physical utilities, toasts, header actions) on `fix/fees-page-ux` from `develop@5e8f5c3` (uncommitted), 2026-10-12; the merged «الإيرادات والنفقات» register (the PRIM-3 exception for a register grouped by day, PRIM-29 `SearchField`, money received in COL-2, `ChoiceCard` taking a node and a `trailing` figure, its `transition-all` and `shadow-2xs` gone from §17, PRIM-18's exception for a form that stays for the next act, the `CurrencyInput` size that stops at `sm` added to §17.4) on the same branch (uncommitted), 2026-10-12; the same day, the register moved to its own page «الحركات المالية» (`/finance/transactions`, PRIM-3), the wallet became `WalletSelect` (PRIM-27) and `ChoiceCard` lost `trailing` (uncommitted); later that day «الحركات المالية» became one frame of dated rows under a filter bar with the voucher in a side panel (PRIM-3), and `Sheet` moved onto Radix Dialog, its focus-trap debt gone from §17.1 and its 300ms from §17.5 (PRIM-17, CTL-6), the `StatStrip` and `Pager` counts and a controlled `DialogContent`'s lost focus in §17.1 (uncommitted); municipal requests on the same branch (uncommitted), 2026-10-13: PRIM-30 `FileInput` and CTL-13, the five native file pickers it leaves in §17.1, the queue as a PRIM-3 `DataTable` with its request in a `Sheet`, the counter form, the paper as a PRIM-28 document page.
+Last verified against the code: `feat/map-loading-news-gate-quality-tables` (on `develop@671db9e4`): `DataTable`'s `expanded` / `onExpandedChange` and the `data-layout` of its two layouts (PRIM-3), and §17.1's lists moved to it («الجودة»'s three card lists, the earnings page's three), 2026-11-30; `refactor/cleanup-god-21-building-editor-phase-2` (on `refactor/cleanup-god-21-building-editor-phase-1`, cleanup sprint GOD-21, phase 2): the building editor's «no pin» reason box, the one hand-tinted box §17.2 allows there, now lives in `building-editor/map-section.tsx`, 2026-11-24; `refactor/cleanup-ux-09-10-datatable` (on `chore/cleanup-decided-dead-13-page-03-cache-02-page-05-06`, cleanup sprint UX-09, UX-10, decision U-2 of 2026-11-24): the collector custody panel, the payouts page, the users section and the daily audit drawn with `DataTable`, whose phone cards now draw an expanded row (§17.1 recounted: 12 tables in 10 files, 39 `DataTable` users), 2026-11-24; `chore/cleanup-decided-dead-13-page-03-cache-02-page-05-06` (on `refactor/cleanup-god-22-citizen-form-phase-2b`, cleanup sprint DEAD-13, PAGE-03, CACHE-02, PAGE-05, PAGE-06, the decisions U-15, U-21, U-3, U-22 and U-23 of 2026-11-24): the accent swatch in §17.2 and the «Accent palettes» comment in §17.7 removed with the accent system, 2026-11-24; `refactor/cleanup-god-22-citizen-form-phase-1` (on `refactor/cleanup-low-god-23-ux-04-08-10-24-nav-12`, cleanup sprint GOD-22, phase 1 of 2): the citizen form's pure logic moved out of `components/admin/citizen-form.tsx` into `lib/citizen-form-askable.ts` (which fields it asks, how flags are renumbered), `citizen-form-payload.ts` (what goes on the wire) and `citizen-form-validation.ts`, with `emptyCitizen` in `citizen-form-values.ts` and `flagsToArray` in `field-flags.ts`; `ResidenceChooser`, `StepNotesField` and `FormSection` into `components/admin/citizen-form/`; the file 2,542 → 1,758 lines, `CitizenForm` itself (1,648 lines) not yet split (`lib/citizen-form-logic.test.ts`), 2026-11-24; `refactor/cleanup-low-god-23-ux-04-08-10-24-nav-12` (on `refactor/cleanup-arch-20-23-cache-03-err-07`, cleanup sprint GOD-23, UX-04, UX-08, UX-22, UX-24, NAV-12): the fullscreen map's layer ids and sector strengths in `components/admin/map/map-layers.ts` and every map colour in `map/map-palette.ts` (the legend reads the roles the map paints), a `Tabs` primitive (`components/ui/tabs.tsx`, `@radix-ui/react-tabs`) under the case queues and the review queue, `DialogHeader`'s end padding clearing the close button, `/quality` forwarding on the server, and the account page's invented login history removed (`lib/map-palette.test.ts`, `lib/ux-08-22-24-nav-12.test.ts`), 2026-11-24; `refactor/cleanup-arch-20-23-cache-03-err-07` (on `chore/cleanup-dead-06-07-14`, cleanup sprint ARCH-20, ARCH-23, CACHE-03, ERR-07): no `lib` module imports a component (the citizen form's values, the grid's unit draft, a recorded payment, the building unit types and the Pager and DataTable labels now live in `lib`, and the components re-export them); the service worker's version is the build's commit, read from its own address (`/sw.js?v=<sha>`); the owner-link queue and its summary are invalidated by tenant; a staff page that throws keeps the shell, through `(protected)/error.tsx` (`lib/arch-20-23-cache-03-err-07.test.ts`), 2026-11-24; `chore/cleanup-dead-06-07-14` (on `refactor/cleanup-ux-12-13-16`, cleanup sprint DEAD-06, DEAD-07, DEAD-14): `confirm-cash-payment-dialog.tsx`, `workflow.tsx` and `lib/use-section-nav.ts` deleted (nothing imported them), `zod` removed from `apps/frontend/package.json` and the lockfile (no source imports it; `pnpm build:check` and the typecheck pass without it, `shared-schemas` brings its own), and seven exports nothing read deleted (`ROLLUP_KINDS`, `LocalOnlyNotice`, `hasUnitFigure`, `MIN_GRID_SIZE`, `MAX_GRID_SIZE`, `geometryCenter`, `isRtlLocale`); `backup-section.tsx` (DEAD-10, U-11), `useAccent` and `isAccent` (DEAD-13, U-15) kept for their decisions, `SHARED_SENTRY_OPTIONS` kept (the three Sentry configs spread it) (`lib/dead-06-07-14.test.ts`), 2026-11-24; `refactor/cleanup-ux-12-13-16` (on `fix/cleanup-ux-06-17-23`, cleanup sprint UX-12, UX-13, UX-16): the citizens import, the cadastre import and the crest picked through `FileInput` (the crest's zone shown with and without a logo, its «استبدال» button gone); the hand-rolled warning and info banners (the unit-correction dialog's `Callout`, the unlink, import, building-editor, matrix, `property-card`, cash-page and staff-dialog boxes) drawn as `Alert`, and the warning-sign emoji gone from the one-time key notice; `fees/corrections`' margin pair removed and the citizen form's mobile bar on `inset-x-0`, `unit-figures.tsx` reviewed and left as deliberate (`lib/ux-12-13-16.test.ts`), 2026-11-24; `fix/cleanup-ux-06-17-23` (on `refactor/cleanup-dry-16-17-18`, cleanup sprint UX-06, UX-17, UX-23): the toast's side stripe (`border-s-4`) removed, each tone now the icon and a 1px border of its colour; the survey progress bar grown with `scaleX` from the reading start, which leaves no `transition-all` in the source; the citizen wizard's and the citizens import's step numbers typed as Latin digits and the audit page's count written with `FORMAT_LOCALE.ar` (`lib/ux-06-17-23.test.ts`), 2026-11-24; `refactor/cleanup-dry-16-17-18` (on `fix/cleanup-ux-03-14-err-06`, cleanup sprint DRY-16, DRY-17, DRY-18): `normalizeArabic` imported from shared-schemas by `bill-type-select.tsx` (its local copy deleted) and used by `ConfirmDialog` to compare `requireText` (DES-3); the command palette's citizen search moved onto `useCitizenSearch` (new option `includeMerged`, with `includeArchived`, so a navigation search still offers merged and archived files); the offline `enabledPropertyTypes` fallback (`lib/api-client.ts` and the citizen editor's own copy) read from `PROPERTY_TYPE` (`lib/dry-16-17-18.test.ts`), 2026-11-24; `fix/cleanup-ux-03-14-err-06` (on `refactor/cleanup-dry-13-14-15`, cleanup sprint UX-03, UX-14, ERR-06): the unit grid's ten palette colours (and the inspector tiles' two, a slate label) as the ten `--identity-N` tokens, named by role, measured in both themes (`lib/identity-colours.test.ts` recomputes the contrast from `globals.css`); the Arabic-only toasts and attributes (the shell's menu, the citizens import's steps, the map, the receipt's crest, `ThemeToggle`, the toast's close button, `Field`'s «حقل إلزامي», the WhatsApp link, the zone delete and the receipt toasts) from messages (`lib/localised-labels.test.ts`); and `ErrorState` told `offline` by its caller (`useStaffQuery`'s `offline`, from the status) with its words from `messages.errorState`, the four `Alert`s that stood in for it (parcel roster, case editor, citizen editor, the users section) now an `ErrorState` with a retry, 2026-11-24; `fix/cleanup-ux-18-19-20` (on `fix/cleanup-ux-05-15-21`, cleanup sprint UX-18, UX-19, UX-20): the six large `CurrencyInput` figures given their `sm:` twin, `DataTable`'s phone-card buttons given a floor (`min-h-9 min-w-9`) instead of `size-9`, and `PageHeader`'s actions wrapping instead of scrolling sideways (`lib/layout-fixes.test.ts`), 2026-11-24; `fix/cleanup-ux-05-15-21` (on `refactor/cleanup-ux-11-arch-19-18`, cleanup sprint UX-05, UX-15, UX-21): the seven `text-[8px]`…`text-[11px]` classes raised to `text-xs` (the notifications bell's badge grown to `size-5` to hold it), `Field`'s «(اختياري)» read from the page's locale (`useLocale`) when no citizen-form flagging context names one, and the three calendar days (`reinspectAt`, `endedAt`, `paidOn`) shown with `formatDay` (`lib/ui-polish.test.ts`), 2026-11-24; `refactor/cleanup-ux-11-arch-19-18` (on `fix/cleanup-submit-06-err-02-ux-07`, cleanup sprint UX-11, ARCH-19, ARCH-18): `Pager` takes its words as `labels` (`usePagerLabels`, `lib/use-pager-labels.ts`, the new `pager` messages) and a `disabled` state, which all five screens pass from their read's `fetching`; the staff session read through `useStaffSession` on the fifteen protected pages and the seven components (`useStaffViewer` and `useStaffRole` in `lib/use-staff-session.ts` for a component that only needs to know who is signed in), a page that turns a role away giving it no token meanwhile; only `AdminShell`, `StaffRouteGuard`, the staff login page and the citizen pages still call `loadSession` (`lib/session-reads.test.ts`, `lib/pager-screens.test.ts`), 2026-11-24; `fix/cleanup-submit-06-err-02-ux-07` (on `fix/cleanup-nav-09-submit-03-04`, cleanup sprint SUBMIT-06, ERR-02, UX-07): the request sheet's paper upload and the corrections review guarded by in-flight refs; a failed damage read (the matrix and its drawer, `components/admin/damage/damage-read-failed.tsx`), property-number check and prefill read (`getCase`, `getBuilding` in the citizen editor) said on screen instead of read as «nothing there», the `damage.readFailed`, `citizenForm.prefillFailed` and `buildingEditor.cadastreUnchecked` messages; `DialogContent`'s close label defaulted to Arabic and passed by every caller, its close button and `Badge` on `focus-visible:` (`lib/dialog-close-label.test.ts`), 2026-11-24; `fix/cleanup-nav-09-submit-03-04` (on `refactor/occupants-datepicker-bills-panel`, cleanup sprint D3-244, SUBMIT-03, SUBMIT-04): the user menu's «أرباح المسح الميداني» drawn only when `canAccessPath` admits the role to its row (NAV-09), and the ownership, tenancy, unlink, duplex-merge, parcel-correction and unit-delete dialogs, the account-security writes (email, authenticator enrol, confirm, disable, reconfigure), «استعادة» of a deleted staff account, «نقل السكن»'s deactivation, the cadastre import, `createStaff`, the finance, numbering and profile saves, the backup, snapshot and restore buttons, the citizens import's check and run, «مراجعة حالة الوحدات», the finding-compare save and the quality list's writes each guarded by an in-flight ref checked and set before the busy state (`lib/dialog-write-guards.test.ts` reads every one), 2026-11-24; `refactor/occupants-datepicker-bills-panel` (cleanup sprint D3-285): the citizen file's bills drawn by `DataTable` (`components/admin/citizen-file/bills-panel.tsx`), a debt row of §17.1 removed, 2026-11-24; `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): `settings/backup-section.tsx` (DEAD-10) and `settings/numbering-section.tsx` with the «تسلسل الترقيم» tab (DEAD-12) deleted, and §17.6's counts that named them recounted (file pickers, tables, native time input), 2026-11-29; `refactor/cleanup-arch-10-14-err-03` (on `refactor/cleanup-arch-04-05-06-08-09`, #257): §17.6's `payoutRefusal` entry removed: it answers a coded refusal the payout dialog words in the page's language (ERR-03), 2026-11-28; `fix/cleanup-err-01-payload-message` (on `develop@5bf5856a`, cleanup sprint ERR-01), 2026-11-23: the §17.6 TXT-6 row removed — all 24 `caught.payload.message` reads across 13 files now read `caught.message`; `docs/arch-17-debt-counts` (on `develop@5bf5856a`): §17.6 recounted (audit ARCH-17) — the TXT-1 copy-mechanism files, the native date and time inputs with the news `type="time"`, 2026-11-23; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`, uncommitted), 2026-10-27: the fee wizard at the page's width, its details and scope steps as `FormSection` rows (`components/admin/fees/form-section.tsx`), the bearer cards without descriptions, a refused «التالي» said in a toast and FRM-2's exception for it (`Field`'s `errorElsewhere`, PRIM-13); before that, the fee wizard's review — TXT-1 on `issue-fee-form.tsx` (`fees.issueForm`), `ChoiceCard` radiogroups for the bearer and the target (PRIM-27, A11Y-3), Latin step numbers (TYP-4), FRM-2 checks on «التالي», `CurrencyInput` for the amount (PRIM-25), `formatDay` for the due date (PRIM-12), `useLeaveGuard`, the §17 rows for money formatting and the wizard's toasts; 2026-10-24; the same day, the bracket editor's template, chained ceilings, unit-type `ChipGroup` and coverage bars, and the preview's pinned figures, bracket chips and paged `DataTable`s, with the §17.1 `DataTable` count (uncommitted); 2026-10-25, «جدول الفئات» as its own wizard step, an editable `ui/table` added to §17.1 (uncommitted); `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`): §17.1 a `ConfirmDialog` title under the close X and §17.4 the phone card's 36px footer buttons, from the render check of the notices page, 2026-10-26; `fix/pr116-review` (PR #116 merged with `fix/pr115-review`, which stacks #123, #124 and #115 on `develop@5e8f5c3`, with its review fixes): `DatePicker`'s Escape and year list (FRM-6), the PRIM-2 guard, TXT-1 on four files #116 touched, the stat tones at zero; phase 1 of the kit adoption, `StatItem`'s `hint`, §17.1 recounted; «أمان الحساب» on the kit `invalid` prop, its error state, `rounded-lg`; the double-submit entries, `Pager` users, 2026-10-15; and `bugs-fix` (on `develop@5e8f5c3`; the finance audit remediation: the fee wizard's retry key, the salary dialog's month, the salary ceiling in الإعدادات, «إلغاء الفاتورة» on the bill page, the collector's fixed method on the settle page), 2026-10-12; the review of PR #120 (a cancelled bill named on every owed screen, the cash page closed to collectors, the counter pages re-read after a refused retry, §17.6) against `fix/finance-audit-remediation` rebased on `chore/migration-0090-0091@8d386b5`, 2026-10-13; §17 recounted where the fees-page fixes touched it (stat components, banners, `loadSession`, double frames, physical utilities, toasts, header actions) on `fix/fees-page-ux` from `develop@5e8f5c3` (uncommitted), 2026-10-12; the merged «الإيرادات والنفقات» register (the PRIM-3 exception for a register grouped by day, PRIM-29 `SearchField`, money received in COL-2, `ChoiceCard` taking a node and a `trailing` figure, its `transition-all` and `shadow-2xs` gone from §17, PRIM-18's exception for a form that stays for the next act, the `CurrencyInput` size that stops at `sm` added to §17.4) on the same branch (uncommitted), 2026-10-12; the same day, the register moved to its own page «الحركات المالية» (`/finance/transactions`, PRIM-3), the wallet became `WalletSelect` (PRIM-27) and `ChoiceCard` lost `trailing` (uncommitted); later that day «الحركات المالية» became one frame of dated rows under a filter bar with the voucher in a side panel (PRIM-3), and `Sheet` moved onto Radix Dialog, its focus-trap debt gone from §17.1 and its 300ms from §17.5 (PRIM-17, CTL-6), the `StatStrip` and `Pager` counts and a controlled `DialogContent`'s lost focus in §17.1 (uncommitted); municipal requests on the same branch (uncommitted), 2026-10-13: PRIM-30 `FileInput` and CTL-13, the five native file pickers it leaves in §17.1, the queue as a PRIM-3 `DataTable` with its request in a `Sheet`, the counter form, the paper as a PRIM-28 document page.
 
 This file binds every AI agent and every person who builds or reviews an
 interface in this repository. [CLAUDE.md](../CLAUDE.md) (non-negotiable 9) and
@@ -108,8 +108,8 @@ to, the primitive gets a prop instead.
 |---|---|---|---|
 | PRIM-1 | Page heading | `PageHeader` (icon, title, actions). **No subtitle** — removed from every page on 2026-10-08 and from the component. Something the reader needs goes in the title (a cash screen's title names the bill and the payer) or in the page body, never in a line under the heading | A bespoke `<header>` with its own tile and sizes; a description line under the title |
 | PRIM-2 | Back navigation | `HeaderBackLink` with a real `fallbackHref`: the page declares it, and `AdminHeader` draws it as a `BackLink` at the start of the sticky bar (the arrow below `xl`, with the label as tooltip; the label written out from `xl`). An inline `BackLink` only inside a page's own toolbar, beside other controls (`building-editor`, `building-unit-matrix-view`) | A fixed link to the index; a `BackLink` above the `PageHeader` |
-| PRIM-3 | A list or register | `DataTable`. Server paging: `manualPagination manualFiltering sortable={false}`. Shape phone cards with `meta.mobile`. **One exception, a register read in rows**: the treasury's «الحركات المالية» (`/finance/transactions`, `components/admin/finance/movements/movement-list.tsx`) is one frame drawn as `DataTable`'s is — the search row, the muted filter band (`movement-filters.tsx`: period, direction, wallet, category, cancelled), the lines, `Pager` at the foot — but each line is one button in reading order: the day in a column of its own, the party over the number · category · wallet, the signed amount over «قبض»/«صرف». It opens the voucher in a `Sheet` (`voucher-sheet.tsx`). Chosen on 2026-10-12 over a `DataTable`'s seven columns and over lines grouped under day headings. It uses the kit for everything else: `SearchField`, `FilterSelect`, `DatePicker`, `Pager`, `EmptyState`/`ErrorState`, `Skeleton`. A new register read the same way copies it; any other list stays a `DataTable` | A hand-rolled `<table>`, pager, search or empty row |
-| PRIM-4 | Pagination outside a table | `Pager` (`components/ui/pager.tsx`): its button names and position phrase come from `locale` (inline, the legacy TXT-1 mechanism) and only the landmark's `label` is a prop, a `<nav aria-label>` landmark, the position read as one phrase, scroll-to-top through `scrollTarget`, like DataTable's footer | A page-local pager or `‹ ›` text buttons |
+| PRIM-3 | A list or register | `DataTable`. Server paging: `manualPagination manualFiltering sortable={false}`. Shape phone cards with `meta.mobile`. A row's details or a form opened from the row go in `renderSubRow`; when the caller's own state decides which rows are open (the row whose form is open), it passes `expanded` (and `onExpandedChange`). `DataTable` mounts both layouts (`data-layout="cards"`, `data-layout="table"`), so a control in a cell exists twice: give it an id from `useId()`, never a fixed one. **One exception, a register read in rows**: the treasury's «الحركات المالية» (`/finance/transactions`, `components/admin/finance/movements/movement-list.tsx`) is one frame drawn as `DataTable`'s is — the search row, the muted filter band (`movement-filters.tsx`: period, direction, wallet, category, cancelled), the lines, `Pager` at the foot — but each line is one button in reading order: the day in a column of its own, the party over the number · category · wallet, the signed amount over «قبض»/«صرف». It opens the voucher in a `Sheet` (`voucher-sheet.tsx`). Chosen on 2026-10-12 over a `DataTable`'s seven columns and over lines grouped under day headings. It uses the kit for everything else: `SearchField`, `FilterSelect`, `DatePicker`, `Pager`, `EmptyState`/`ErrorState`, `Skeleton`. A new register read the same way copies it; any other list stays a `DataTable` | A hand-rolled `<table>`, pager, search or empty row |
+| PRIM-4 | Pagination outside a table | `Pager` (`components/ui/pager.tsx`): its words come in as `labels` (`usePagerLabels`, from `messages.pager`) and `disabled` holds it while the list's read is in flight (the landmark's own `label` still wins), a `<nav aria-label>` landmark, the position read as one phrase, scroll-to-top through `scrollTarget`, like DataTable's footer | A page-local pager or `‹ ›` text buttons |
 | PRIM-5 | Loading, empty or failed panel | `LoadingState`, `EmptyState`, `ErrorState` from `ui/states` | `<p>جارٍ التحميل…</p>`, a dashed empty `div`, a red `<p>` |
 | PRIM-6 | Placeholder shapes | `Skeleton`, `SkeletonText`, `SkeletonStat` | An inline `div animate-pulse` |
 | PRIM-7 | Label/value facts | `FactRow`/`FactCell` (facts in cards and logs); `SummaryList`/`SummaryRow` (read-back of one record) | A page-local `FactRow`, `InfoCard` or `<dl>` |
@@ -156,14 +156,14 @@ Counts and files: §17.1.
 | ID | Banned | Use instead | Exists today | Legitimate exception |
 |---|---|---|---|---|
 | CTL-1 | `<input type="date">` | `DatePicker` inside `Field` | yes | none |
-| CTL-2 | `<input type="time">`, `datetime-local`, `month` | a time primitive | **missing** (no shadcn or Radix part covers it; **Undecided:** build one or extend `DatePicker`) | none |
+| CTL-2 | `<input type="time">`, `datetime-local`, `month` | `TimePicker` (`components/ui/time-picker.tsx`): a typed 24-hour `HH:MM` field with Latin digits, the colon put in as you type, ArrowUp/Down stepping and the digits an Arabic keyboard types | **built** 2026-11-25 (U-8: a focused primitive, not an extension of `DatePicker`); `datetime-local` and `month` have no user | none |
 | CTL-3 | native checkbox | `Checkbox` | yes | none |
 | CTL-4 | native radio | `ChoiceCard` or `SegmentedControl` | yes | the radio inside `ChoiceCard` itself |
 | CTL-5 | native `<select>` | `Select`, `FilterSelect` | yes | `DatePicker`'s in-tree `JumpDropdown` listbox, which must stay inside the calendar's DOM subtree |
 | CTL-6 | `<dialog>`, a `div` overlay used as a modal | `Dialog` or `Sheet` (both Radix) | yes | none |
 | CTL-7 | `window.confirm`, `alert`, `prompt` | `ConfirmDialog`, `useToast` | yes | none |
 | CTL-8 | `title=` as the only name or tooltip of a control | `aria-label` plus `ActionTooltip` | yes | `title` on truncated text (LAY-6); `title` that repeats an existing `aria-label` (DataTable, `Pager`) |
-| CTL-9 | hand-rolled tabs (`role="tablist"` built by hand) | a `Tabs` primitive | **missing** (`@radix-ui/react-tabs` not installed) | `SegmentedControl` driving plain regions that are not tab panels (A11Y-3) |
+| CTL-9 | hand-rolled tabs (`role="tablist"` built by hand) | a `Tabs` primitive | yes (2026-11-24, UX-08: `components/ui/tabs.tsx` on `@radix-ui/react-tabs`, looks `line` and `pill`; pass `dir`, [gotchas](gotchas.md)) | `SegmentedControl` driving plain regions that are not tab panels (A11Y-3) |
 | CTL-10 | hand-rolled switches, `aria-pressed` buttons used as an option group | a `Switch` primitive for on/off; `SegmentedControl` or `ChipGroup` for options | Switch **missing** (`@radix-ui/react-switch` not installed) | a single `aria-pressed` toggle button such as show-password |
 | CTL-11 | hand-rolled popovers and comboboxes | a `Popover` primitive; `DropdownMenu` for menus | Popover **missing** (`@radix-ui/react-popover` not installed) | none |
 | CTL-13 | a visible native `<input type="file">` | `FileInput` (PRIM-30) | yes (2026-10-13) | the hidden input inside `FileInput` itself |
@@ -212,7 +212,8 @@ Token values, light and dark: [DESIGN.md](../DESIGN.md) "Colors".
 - **COL-1. Tokens only.** `background`, `foreground`, `card`, `popover`,
   `primary`, `secondary`, `muted`, `accent`, `destructive`, `warning`,
   `success`, `info`, each with its `*-foreground`, plus `border`, `input`,
-  `ring`, and the decorative `illustration-concrete` and `illustration-shade`.
+  `ring`, the decorative `illustration-concrete` and `illustration-shade`, and `identity-1` … `identity-10` (colours for telling
+  neighbours apart, never a status).
   Chart marks only from `--viz-*` (`var(--viz-series-1)` …), which are hex and
   not mapped in Tailwind. `--primary` and `--ring` resolve through a tenant's
   `--brand-primary`. See BAN-1.
@@ -280,15 +281,14 @@ Token values, light and dark: [DESIGN.md](../DESIGN.md) "Colors".
      [DESIGN.md](../DESIGN.md).
 - **COL-9. The only places a literal colour is allowed**, each kept in one
   module, never scattered:
-  - Mapbox paint expressions, which cannot read CSS variables. **Undecided:**
-    one map-palette module derived from the tokens (today the hex is spread
-    over five map files, §17.2).
+  - Mapbox paint expressions, which cannot read CSS variables: one module,
+    `components/admin/map/map-palette.ts` (UX-04, 2026-11-24), which holds the
+    values. **Undecided:** whether they should be *derived* from the tokens, which
+    needs a build step that turns the HSL triples into strings.
   - The printed receipt and the receipt PDF canvas, which must print black on
     white whatever the theme, and the printed treasury documents —
-    «تقرير الصندوق اليومي», «أمر الصرف», «سند القبض» and «سند المناقلة» — through one print
-    stylesheet, `documentPrintCss` in
-    `components/admin/finance/official-document.tsx` (on screen they use
-    tokens). They should become `--paper` and `--ink` tokens.
+    «تقرير الصندوق اليومي», «أمر الصرف», «سند القبض» and «سند المناقلة» — through the print
+    root's rules in `app/globals.css` (on screen they use tokens). They should become `--paper` and `--ink` tokens.
   - QR codes, which need fixed dark-on-light.
   - `app/global-error.tsx`, which renders outside the token tree, and the web
     manifest's `background_color` and `theme_color`.
@@ -479,7 +479,7 @@ Spacing, radius and shadow values as defined: [DESIGN.md](../DESIGN.md) "Layout"
   always comes from `getLabels(locale)` in `packages/shared-schemas/src/labels.ts`,
   never re-typed. Legacy, converted when you touch the file: inline
   `const en = locale === 'en'` with `en ? '…' : '…'`, `lib/settings-i18n.ts`
-  `settingsCopy`, and `labelEn` in `components/admin/nav.ts`. **Undecided:**
+  `settingsCopy` (the nav's own `labelEn` is gone: a row is a key in `messages.nav.items`, NAV-10). **Undecided:**
   whether "touch" means the whole file or only the components you change, for
   files above the CODE-6 limit.
 - **TXT-2. No language leaks.** Every user-visible string, including `title`,
@@ -701,35 +701,43 @@ Code-pattern debt outside the UI rules lives in
   hold — it waits on the dashboard's redesign, which is the user's decision; and
   `StatusTile` (`settings/settings-ui.tsx`), which is a labelled fact holding a
   date or a list of badges, not a figure (PRIM-7). Also `BreakdownTile` in
-  `inspector-profile-detail.tsx` (six cells, palette classes, §17.2).
+  `inspector-profile-detail.tsx` (six cells; the two palette tones moved to `identity-N`, UX-03).
   `StatStrip` has 19 uses in 18 files (counted 2026-10-15).
-- **Native file pickers, 5 in 4 files** (CTL-13, PRIM-30), from before `FileInput` existed (2026-10-13):
-  `import-citizens-dialog.tsx`, `settings/backup-section.tsx` (two), `settings/cadastre-section.tsx`,
-  `settings/profile-section.tsx` (the crest). Move each to `FileInput` when the file is next touched.
-- **Tables not drawn by `DataTable`, 15 in 14 files** (PRIM-3). `DataTable`
-  has 21 users (recounted 2026-10-24, with «معاينة قبل الإصدار»'s conflicts and
-  unassessable citizens). Registers, which PRIM-3 covers: `finance/collector-custody-panel`
-  (`finance/collectors`), `audit-daily` (`audit`; its detail rows are what
-  `renderSubRow` does), the payouts page (`inspector/profile/[staffId]/payouts`),
-  `settings/users-section` (its own search, skeleton and red error `<p>`), and
-  the bills on a citizen's file (`citizens/[citizenId]/page.tsx`: a `<ul>` on a
-  CSS subgrid, with its own header row and paging). Not registers, built from
-  `ui/table`: `bulk-settle/bulk-bills-table` (in a dialog, a remove button per
-  row), `bulk-settle/bulk-payment-receipt` (the printed receipt's items),
-  `finance/daily-cash-report` (the day's report, `finance/daily/report`),
-  `settings/numbering-section` and `fees/tiered-matrix-editor` (the fee
-  wizard's «جدول الفئات», 2026-10-25) (an input in every cell),
-  `settings/security-section` (the account page's login history, drawn from
-  hard-coded `SAMPLE_ROWS`, BAN-13) and `settings/backup-section` (2, not
-  rendered). Not registers, a raw `<table>`: `charts.tsx` (each chart's
-  «عرض البيانات كجدول») and `merge-citizens-dialog.tsx` (the conflicting
-  fields). **Undecided:** whether PRIM-3 names these non-register uses of
-  `ui/table` as allowed, or `DataTable` grows what they need.
+- **Native file pickers: none left** (CTL-13, PRIM-30): fixed 2026-11-24 (UX-12) in `import-citizens-dialog.tsx`,
+  `settings/cadastre-section.tsx` (its zone is off while an import runs) and `settings/profile-section.tsx` (one zone
+  for the crest, «رفع شعار» or «استبدال» by whether a logo is set, in place of the zone and the «استبدال» button);
+  the two in `settings/backup-section.tsx` went with that file (DEAD-10, 2026-11-29). Not yet seen
+  rendered: `FileInput`'s zone is a different size from the three it replaced (`lib/ux-12-13-16.test.ts`).
+- **Tables not drawn by `DataTable`, 9 in 8 files** (PRIM-3; recounted 2026-11-24, when
+  `DataTable` had 39 users). The four registers PRIM-3 covers moved to it on 2026-11-24 (UX-09, UX-10,
+  decision U-2): `finance/collector-custody-panel` (`finance/collectors`), the payouts page
+  (`inspector/profile/[staffId]/payouts`), `audit-daily` (`audit`), whose day
+  detail is `renderSubRow`. `DataTable` grew what the last needed: an expanded row is drawn under its phone
+  card too (it was drawn under the table row only, so a control that opens one did nothing on a phone).
+  (The bills on a citizen's file were a register too, a `<ul>` on a CSS subgrid with its own header row and
+  paging; they are a `DataTable` since 2026-11-24, `components/admin/citizen-file/bills-panel.tsx`, GOD-24.)
+  Lists drawn as a card per line moved to `DataTable` on 2026-11-30 (the product owner's request):
+  «الجودة»'s «اعتماد السجلات» (`quality/review-queue.tsx`, the record in full and the return form in its
+  row's details), «التحقق الميداني» (`quality/checks-panel.tsx`, the answer form in the row's details) and
+  «حسب الموظف» (`quality/officer-quality.tsx`, also the one-row table on an inspector's page), and
+  «أرباحي والمسح الميداني»'s breakdown, survey log and payouts (`inspector/earnings-tables.tsx`); `DataTable`
+  is in 42 files since.
+  Not registers, built from `ui/table`: `bulk-settle/bulk-bills-table` (in a dialog, a remove button per
+  row), `bulk-settle/bulk-payment-receipt` (the printed receipt's items), `finance/daily-cash-report` (the
+  day's report, `finance/daily/report`), `arrears/arrears-batch-sheet` (the printed sheet, 2),
+  `fees/notice-preview` (the preview's conflicts) and
+  `fees/tiered-matrix-editor` (the fee wizard's «جدول الفئات», 2026-10-25) (an input in every cell);
+  `settings/numbering-section` and `settings/backup-section` (2) left with their files (DEAD-12, DEAD-10, 2026-11-29). The account page's login history, four invented rows
+  (`SAMPLE_ROWS`, BAN-13), was removed 2026-11-24 (UX-22) with its copy; a real one needs an endpoint that
+  does not exist. Not registers, a raw `<table>`: `charts.tsx` (each chart's «عرض البيانات كجدول») and
+  `merge-citizens-dialog.tsx` (the conflicting fields). **Undecided:** whether PRIM-3 names these non-register
+  uses of `ui/table` as allowed, or `DataTable` grows what they need (decision U-2 of 2026-11-24 settled the
+  four registers above and no more).
 - **`Pager`** (PRIM-4) has 5 users; the three hand-rolled pagers (`audit/page.tsx`,
   `fees/corrections/page.tsx`, `audit-daily.tsx`) moved to it on 2026-10-11.
-  Its button names and position phrase are inline `en ?` strings, not props,
-  and it has no `disabled`, so the audit pagers no longer lock while a page is
-  fetching and say «الصفحة السابقة» where they said «الأحدث».
+  Fixed 2026-11-24 (UX-11): its words are `labels` from the messages and it takes
+  `disabled`, which every screen passes from `fetching`; a caller with no `labels`
+  still gets the inline Arabic/English fallback.
 - **Red error banners** (CTL-12): 68 moved to `Alert` in 50 files on
   2026-10-11 (PR #116), and `duplicate-review-dialog`'s «stopped» notice in its
   review. Left as they are: `OfflineQueueNotice` (`offline-queue.tsx`, a
@@ -739,30 +747,30 @@ Code-pattern debt outside the UI rules lives in
   ones stand in for a panel whose read failed, which is `ErrorState`'s job
   (STA-1), and stay `Alert` because `ErrorState`'s default title is Arabic only
   and they have no retry: `parcel-roster-dialog`, `case-editor`,
-  `citizen-editor`, `settings/users-section`. **Hand-rolled warning and info
-  banners** are not moved yet: `unit-correction-delete-dialog`'s local
-  `Callout`, the warning boxes in `landlord-unlink-dialog`,
-  `import-citizens-dialog`, `building-editor`, both matrix files,
-  `property-card`, the citizen cash page and the staff page's 2FA dialog (which
-  also draws a warning-sign emoji, BAN-7).
-- **Copied `loadSession` effects, 23** (CODE-1): 16 pages under `(protected)`
-  (account, audit, buildings, cases, citizens, `citizens/[citizenId]`,
-  dashboard, `fees/corrections`, `fees/payments/[paymentId]/settle`, map,
-  the index `page.tsx`, payments, settings, staff, zones) and 7 components
-  (`activity-trail`, `building-editor`, `building-unit-matrix-drawer`,
-  `building-unit-matrix-view`, `case-editor`, `citizen-editor`,
-  `unit-correction-delete-dialog`). Legitimate callers: `StaffRouteGuard`,
-  `AdminShell`, the staff login page and the four citizen pages.
+  `citizen-editor`. **Hand-rolled warning and info
+  banners** moved to `Alert` on 2026-11-24 (UX-13): `unit-correction-delete-dialog`'s local
+  `Callout` (deleted), the boxes in `landlord-unlink-dialog`, `import-citizens-dialog`, `building-editor`
+  (seven), both matrix files' «is it a different unit?» box, `property-card` (three), the citizen cash page and
+  the one-time key notice on the staff page (and in `settings/users-section.tsx`, deleted with PAGE-01), which no longer draws a
+  warning-sign emoji (BAN-7). Left on purpose, because they are not notes: `building-editor/map-section.tsx`'s «no pin» reason box
+  (a group of controls) and `property-card`'s success row linking an owner (a row with a button). Several bodies
+  were `text-xs` and are `Alert`'s `text-sm` now, and the editor's duplicate-structures box and the matrix
+  boxes hold lists and buttons inside it; none seen rendered. `lib/ux-12-13-16.test.ts` fails on a new tinted
+  box or an emoji.
+- **Copied `loadSession` effects** (CODE-1): fixed 2026-11-24 (ARCH-18, ARCH-19). The sixteen pages under
+  `(protected)` and the seven components read the session through `useStaffSession` (or `useStaffViewer` for a
+  component that only needs to know who is signed in); a page that turns a role away gives it no token meanwhile.
+  `lib/session-reads.test.ts` lists the legitimate callers: `StaffRouteGuard`, `AdminShell`, the staff login page
+  and the four citizen pages.
 - **Double frames** (BAN-4) and **page-local table labels** (PRIM-23): none
   since 2026-10-11. `useTableLabels` has 18 users; the six registers that keep
   a column choice pass `{ columnsMenu: true }`.
-- **Native date and time inputs, 7 in 3 files** (CTL-1, CTL-2), each kept for a
-  gap in `DatePicker`: five in `building-unit-forms` (`visit-date`,
-  `visit-revisit`, `case-revisit`, the two seasonal dates), whose empty value
-  means something ("now", "no revisit", erase the date) and `DatePicker` cannot
-  be cleared; one in `end-ownership-dialog`, whose `aria-describedby`
-  `DatePicker` cannot pass on; and the `type="time"` in
-  `settings/backup-section.tsx`, which is not rendered. Not yet checked with a
+- **Native date and time inputs: none left** (CTL-1, CTL-2; `grep 'type="(date|time)"'` over `app/` and
+  `components/`, 2026-11-29). The date inputs kept for a gap in `DatePicker` — the unit forms' visit, revisit,
+  case-revisit and seasonal dates, whose empty value means something, and `end-ownership-dialog`'s, whose
+  `aria-describedby` it could not pass on — moved to it once it became clearable and describable (2026-11-24,
+  D3-326); the News publish time is a `TimePicker` since 2026-11-25 (U-8); `settings/backup-section.tsx`'s time
+  went with that file (DEAD-10). Not yet checked with a
   screen reader: whether the chosen date is announced, since the trigger is a
   button named by its `<label>`; on «تكليف مباشر» the calendar opens inside the
   dialog's scrolling body and is reached by scrolling it.
@@ -772,41 +780,42 @@ Code-pattern debt outside the UI rules lives in
   `<Button>` in 12 files (`fullscreen-map` 9, `citizen-form` 4, `zone-legend` 4,
   …). Some are truncation titles, which are allowed. **Unverified:** how many
   of the 69 are the control's only name.
-- **Hand-rolled tabs, 2** (CTL-9): `components/admin/cases/case-queue-tabs.tsx`,
-  `components/admin/quality/review-queue.tsx`.
+- **Hand-rolled tabs** (CTL-9): none left, fixed 2026-11-24 (UX-08). `cases/case-queue-tabs.tsx` is a `line` `Tabs` and
+  `quality/review-queue.tsx` a `pill` one, each with its list or table in a `TabsContent` for the open tab, so the
+  triggers' `aria-controls` point at something (A11Y-3). Not yet seen rendered, and the arrow keys not tried in Arabic
+  (`lib/ux-08-22-24-nav-12.test.ts` reads the source).
 - **`aria-pressed` buttons in 22 files** (CTL-10, PRIM-14). Some are single
   toggles (show password in the login page, `ThemeToggle`), others are option
   groups. **Unverified:** not triaged.
 - **Hand-rolled popovers and comboboxes** (CTL-11): `bill-type-select.tsx`
-  (combobox, with its own copy of `normalizeArabic`), `notifications-bell.tsx`,
+  (combobox), `notifications-bell.tsx`,
   the `DatePicker` panel.
 - **A `DialogContent` opened from state loses the focus when it closes** (A11Y-6):
   Radix gives it back to a `Dialog.Trigger`, and a dialog opened by setting `open` has
   none, so it lands on the body ([gotchas](gotchas.md)). `Sheet` remembers its opener
   since 2026-10-12; the controlled `DialogContent`s do not.
-- **`DialogContent` defaults `closeLabel` to `'Close'`**, against the Arabic
-  default of every other primitive (KIT-6). 7 of 42 `DialogContent` pass none:
-  `map-export-dialog`, `parcel-roster-dialog`,
-  `settings/security-section` (2), `settings/users-section`,
-  `unverified-fields-dialog`, `zone-info-dialog`.
-  `DialogContent`'s close button and `Badge` also use `focus:` rings instead of
-  `focus-visible:` (A11Y-1).
-- **`ConfirmDialog`**: `requireText` is compared raw, without `normalizeArabic`
-  (DES-3); the default `confirmLabel` «تأكيد» is a gesture label (FRM-3). Its
-  header gives the title the whole width while `DialogContent`'s close X sits
-  `absolute end-4 top-4` inside it, so a title that fills its first line runs
-  into the X (LAY-6): seen at 360px on «إلغاء الإشعار «…»» with a long notice
-  title (2026-10-26). `DialogHeader` has the same shape; not measured there.
-- **`Toast` side stripe** (BAN-3): the toast root in
-  `components/ui/toast.tsx` uses `border-s-4`, a coloured side stripe thicker
-  than 1px. Replace it with a tinted surface or icon plus text.
+- **`DialogContent`'s `closeLabel`** (fixed 2026-11-24, UX-07): the default is Arabic like every other
+  primitive's (KIT-6), every caller passes `common.close` or its own words (`lib/dialog-close-label.test.ts`
+  scans all of `app/` and `components/`), and the close button and `Badge` use `focus-visible:` rings (A11Y-1).
+- **`ConfirmDialog`**: `requireText` is compared through `normalizeArabic` on both
+  sides since 2026-11-24 (DES-3, fixed by DRY-16, `lib/dry-16-17-18.test.ts`); the default `confirmLabel` «تأكيد» is a gesture label (FRM-3). A long
+  title ran into `DialogContent`'s close X, which sits `absolute end-4 top-4` (LAY-6; seen at 360px on «إلغاء الإشعار
+  «…»» with a long notice title, 2026-10-26): fixed 2026-11-24 (UX-24). `DialogHeader` takes `pe-6 sm:pe-4`, which
+  clears the 16px X by half a rem under the panel's 16px and 24px padding, for every dialog that uses it. Not re-measured
+  at 360px.
+- **`Toast` side stripe** (BAN-3): fixed 2026-11-24 (UX-06). The toast root in
+  `components/ui/toast.tsx` no longer has `border-s-4`; a tone is its icon and a 1px
+  border of its colour (`border-<tone>/40`), on the card's own surface. Not yet seen
+  rendered, in either theme (`lib/ux-06-17-23.test.ts` reads the source).
 
 ### 17.2 Colour
 
-- **Palette classes, 65 in 4 files** (BAN-1): `unit-grid-picker.tsx` 40 (10 of
-  them `dark:` twins), `fullscreen-map.tsx` 18, `inspector-profile-detail.tsx`
-  6 (purple and indigo tones), `settings/security-section.tsx` 1
-  (`text-slate-700`).
+- **Palette classes** (BAN-1): fixed 2026-11-24 (UX-03). The unit grid's ten per-unit colours (`bg-sky-500/15 text-sky-700
+  dark:text-sky-400 …`, forty classes with unmeasured `dark:` twins) are `--identity-1` … `--identity-10` (COL-8: named by role,
+  measured in both themes, in `globals.css`, `tailwind.config.ts` and DESIGN.md), the inspector tiles' purple and indigo are
+  `identity-2` and `identity-10`, and `settings/security-section.tsx`'s `text-slate-700` is `text-foreground`. Only
+  `fullscreen-map.tsx` is left, which COL-9 allows. The unit grid's ring is at full strength: the old `/50` reached only 2.2–2.6:1
+  against the 3:1 boundary floor.
 - **White and black**: `payment-receipt.tsx` 42 (the print facsimile, allowed by
   COL-9 until `--paper` and `--ink` exist); `bg-white` behind the QR code and
   the logo plate in `settings/security-section.tsx` and
@@ -817,19 +826,19 @@ Code-pattern debt outside the UI rules lives in
   `bg-black/80` (`DialogOverlay`), `bg-black/60` (`AdminShell`,
   `CommandPalette`), `bg-black/50` (`Sheet`). **Undecided:** one `--overlay`
   token and its value.
-- **Hex literals, 94 in 11 files**: `fullscreen-map.tsx` 36,
-  `building-map-layer.ts` 19, `zone-modal.tsx` 8 (the user-chosen zone palette),
-  `zone-editor-map.tsx` 8, `parcel-pin-picker.tsx` 7, `map-export-dialog.tsx` 7
-  (an inline print stylesheet), `settings/security-section.tsx` 2 (QR colours),
+- **Hex literals, 17 in 6 files** (94 in 11 before UX-04, 2026-11-24, moved the maps' into `map/map-palette.ts`):
+  `zone-modal.tsx` 8 (the user-chosen zone palette), `settings/security-section.tsx` 2 (QR colours),
   `app/global-error.tsx` 2, the manifest route 2 (still the old slate
-  `#f8fafc` and blue `#1d4ed8`), `lib/accents.ts` 2 (a dead swatch),
+  `#f8fafc` and blue `#1d4ed8`),
   `lib/receipt-pdf.ts` 1 (the canvas white). **`rgb()`/`hsl()` literals, 12 in
   6 files**: `fullscreen-map.tsx` 6, `payment-receipt.tsx` 2, `zone-editor-map.tsx`,
   `parcel-pin-picker.tsx`, `building-map-layer.ts`, `app/global-error.tsx`.
   `globals.css` itself holds an old slate value in the Mapbox popup shadow and a
   `#000` print border. Legitimate under COL-9: the map paint, print, QR,
-  global-error, manifest and the zone palette. The map colours should move into
-  one map-palette module derived from the tokens.
+  global-error, manifest and the zone palette. The maps' colours are in
+  `components/admin/map/map-palette.ts` and the legend reads the roles the map paints (it had three dots that did not:
+  unpaid, commercial and «other»); the active «تلوين» button is the `warning` token's tint, no longer an amber step.
+  Not yet seen rendered: `lib/map-palette.test.ts` pins every value the map had.
 - **Solid warning fills** (COL-2): `Badge` has solid `warning` and `success`
   variants, and `bg-warning` is a solid fill in `citizen-form.tsx`,
   `match-light.tsx`, `quality/finding-parts.tsx` and `unit-holdings-grid.tsx`.
@@ -879,56 +888,43 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
 - **Letter-spacing** (TYP-5): `PageHeader`'s `h1` and `CardTitle` carry
   `tracking-tight`. In all: 35 `tracking-tight`, 16 `tracking-wide`/`wider`/`widest`,
   8 `uppercase`.
-- **`text-[Npx]` below the 12px floor, 7 in 5 files** (BAN-11):
-  `unit-grid-picker.tsx` (`text-[8px]`, `text-[9px]` twice),
-  `building-unit-matrix-view.tsx` and `notifications-bell.tsx` (`text-[10px]`),
-  `possible-duplicates.tsx` and `unit-correction-delete-dialog.tsx` (`text-[11px]`).
+- **`text-[Npx]` below the 12px floor** (BAN-11): fixed 2026-11-24 (UX-05), all seven now `text-xs` — the unit grid's
+  cells too, with no LAY-8 exception; `lib/ui-polish.test.ts` fails on a new one outside `property-illustrations.tsx`.
 - **Other `-[Npx]` values, 159 in 20 files** (LAY-8), 122 of them in
   `property-illustrations.tsx`, an SVG drawing that LAY-8 allows. `-[Nrem]`: 32.
 - **`shadow-xs`/`shadow-2xs`, 33 in 11 files** (LAY-4, CODE-8), including the
   primitive `segmented-control.tsx` (2); `building-editor.tsx` has 11,
   `bill-type-select.tsx` 5 (recounted 2026-10-15; `ChoiceCard` in `field.tsx`
   dropped its `shadow-2xs` on 2026-10-10).
-- **A large money figure that is 14px from `sm` up** (PRIM-25, TYP-2): six `CurrencyInput`
-  callers pass `inputClassName` a size without its `sm:` twin, and `Input`'s `sm:text-sm` wins
-  from 640px ([gotchas](gotchas.md)): the settle page (`text-xl`), the bulk-settle dialog (2),
-  `collector-custody-panel.tsx`, `inspector-payout-dialog.tsx` and `staff-salary-dialog.tsx`
-  (`text-lg`). Found 2026-10-12; the treasury's record forms pass `text-xl sm:text-xl`.
+- **A large money figure that is 14px from `sm` up** (PRIM-25, TYP-2): fixed 2026-11-24 (UX-18). The six `CurrencyInput`
+  callers (the settle page, the bulk-settle dialog twice, `collector-custody-panel.tsx`, `inspector-payout-dialog.tsx`,
+  `staff-salary-dialog.tsx`) pass `text-lg sm:text-lg` / `text-xl sm:text-xl`, because `Input`'s `sm:text-sm` wins from 640px
+  ([gotchas](gotchas.md)); `lib/layout-fixes.test.ts` fails on a large `inputClassName` without its twin.
 - **`rounded-xl`/`2xl`/`3xl`, 127 uses** (LAY-3 applies to new cards; `security-section.tsx` moved
   to `rounded-lg` on 2026-10-14; counted 2026-10-15).
   `DialogContent`, Button `xl`, `DataTable` and `Skeleton` use `rounded-xl`.
 - **Physical direction utilities, about 38 in 13 files** (RTL-1; grep over `app/` and
-  `components/`, 2026-10-12): an `rtl:ml-* ltr:mr-*` pair instead of `me-*` in
-  `fees/corrections/page.tsx` (1 pair) — the settle page's two went on 2026-10-09, and the fees
-  page's six on 2026-10-12 (its icons sit in the button's own `gap-2`); `payment-receipt.tsx`
+  `components/`, 2026-10-12): an `rtl:ml-* ltr:mr-*` pair instead of `me-*`: none left — the settle page's two went on 2026-10-09, the fees
+  page's six on 2026-10-12 and `fees/corrections/page.tsx`'s on 2026-11-24 (UX-16; the icons sit in the button's
+  own `gap-2`); `payment-receipt.tsx`
   12 (print); `fullscreen-map.tsx` 8 (map); the rest in map components, the
-  building diagrams, `zones/page.tsx`, `citizen-form.tsx` (a mobile bar with
-  `left-0 right-0`; use `inset-x-0`) and `DialogContent`'s symmetric centring.
-- **Header actions that do not wrap** (LAY-5): at 360px on `/en/` the citizens
-  page's «Import from file» and «Register new citizen» run past the screen edge
-  and the second is cut off; the Arabic labels fit. Seen in the 2026-10-06
-  render check. The cause is `PageHeader` itself: its actions row is
-  `overflow-x-auto` with no wrap, so what does not fit scrolls sideways with nothing
-  saying it is there. Measured 2026-10-12 on the fees page at 360px in Arabic, for
-  every `FEE_ISSUE_ROLES` role: of its four actions, «تكليف مباشر» is cut at the edge
-  and «إصدار رسم جديد» is wholly off-screen, reachable only by swiping the row. Other
-  pages with several header actions were not measured.
-- **Labelled buttons squeezed in `DataTable`'s phone card** (LAY-6): the card
-  footer's `[&_button]:size-9` makes every `<button>` in a `meta.mobile: 'actions'`
-  column a 36px square, so a label spills out of it and two collide
-  ([gotchas](gotchas.md)). Measured 2026-10-26 on the notices page, which now passes
-  `!w-auto` as `finding-parts.tsx` does. Still squeezed, by reading:
-  `finance/income/categories/page.tsx` and `requests/types/page.tsx` (two labelled
-  buttons each, which collide), `finance/transfers/page.tsx` (its review and void
-  buttons: `max-sm:w-full` loses to the footer) and `requests/page.tsx` («فتح»).
-  A floor in the footer (`min-h-9 min-w-9`) instead of a size would cover them all;
-  not done.
-
-### 17.5 Motion
-
-- **`transition-all`, 1** (MOT-4; the other 23 named their property on
-  2026-10-11): the survey progress bar in `buildings/page.tsx`, which animates
-  `width` from an inline percentage. It needs a `scaleX` bar, not a class swap.
+  building diagrams, `zones/page.tsx`, and `DialogContent`'s symmetric centring. `citizen-form.tsx`'s mobile bar is `inset-x-0` since 2026-11-24;
+  `fullscreen-map.tsx` still has two `left-0 right-0` pairs on its search results. `unit-figures.tsx` (UX-16) was
+  reviewed and is deliberate: its left and right are positions inside the elevation's `dir="ltr"`, and it has no
+  margin, padding or text alignment (the file's own comment says so).
+- **Header actions that do not wrap** (LAY-5): fixed 2026-11-24 (UX-20). `PageHeader`'s actions row used to be
+  `overflow-x-auto` with no wrap, so at 360px the fees page's «إصدار رسم جديد» was wholly off-screen (measured
+  2026-10-12) and the citizens page's second button cut off in English (2026-10-06). It wraps now, and the title
+  keeps `sm:min-w-40`. Not yet re-measured at 360px. The fees page's own eight actions are three controls since PAGE-04
+  (2026-11-25): «إصدار رسم جديد» primary and first, «تكليف مباشر», and a «المزيد» menu (`components/admin/fees/fees-header-actions.tsx`).
+- **Labelled buttons squeezed in `DataTable`'s phone card** (LAY-6): fixed 2026-11-24 (UX-19). The card footer's
+  `[&_button]:size-9` made every `<button>` in a `meta.mobile: 'actions'` column a 36px square, so a label spilled out of
+  it ([gotchas](gotchas.md)); it is `[&_button]:min-h-9 [&_button]:min-w-9` now, a floor, so a labelled button keeps its
+  width. The notices page's `!w-auto` override is no longer needed. Not yet re-measured at 360px.
+- **`transition-all`**, none left (MOT-4; fixed 2026-11-24, UX-17; the other 23 named their
+  property on 2026-10-11): the survey progress bar in `buildings/page.tsx` grows with `scaleX`
+  from the reading start (`origin-left rtl:origin-right`), not by `width`, and
+  `lib/ux-06-17-23.test.ts` fails on a new one. Not yet seen rendered, in either direction.
   Focus rings on the map buttons and in `segmented-control.tsx` no longer fade
   in, as BAN-14 asks for keyboard actions.
 - **Dialog** exits at the same 200ms it enters, and `animate-in` runs on the CSS
@@ -940,41 +936,29 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
 
 ### 17.6 Copy, locale and money
 
-- **Arabic-only toasts, 5 calls in 2 pages** (TXT-2): fees 4 (the receipt and «تكليف مباشر»), zones 1
-  (calls holding an Arabic literal, recounted 2026-10-12).
-- **Arabic-only literal attributes** (`aria-label`, `title`, `placeholder`,
-  `closeLabel`), **14 in 10 files**: `admin-shell.tsx` 3,
-  `import-citizens-dialog.tsx` 3, and one each in `citizens/[citizenId]/page.tsx`,
-  `confirm-cash-payment-dialog.tsx`, `fullscreen-map.tsx`, `payment-receipt.tsx`,
-  `settings/profile-section.tsx`, `theme-toggle.tsx`, and the primitives
-  `field.tsx` and `toast.tsx`. `ThemeToggle`'s labels are Arabic only.
-- **Server text shown as the message** (TXT-6): 24 catch blocks in 13 files
-  render `caught.payload.message`, the server's English log text for a
-  converted code, instead of `caught.message` (the `errors.<CODE>` text):
-  `building-editor` 3, `landlord-proposal-card` 3, two each in `citizen-editor`,
-  `end-ownership-dialog`, `end-tenancy-dialog`, `parcel-correction-dialog`,
-  `unit-correction-delete-dialog`, the buildings and zones pages, one each in
-  `building-unit-picker`, `landlord-unlink-dialog`, `settings/cadastre-section`
-  and the landlord-links page (counted 2026-10-08; the matrix drawer's six were
-  fixed then). `ErrorState` detects offline by matching «تعذّر الاتصال» in its
-  description.
-- **Arabic-Indic digits** (TYP-4), found 2026-10-11: the citizen wizard's step
-  numbers are typed as «١ ٢ ٣» (`citizen-form.tsx`); the audit page counts with
-  `toLocaleString('ar')` (`audit/page.tsx`). Each sits beside Latin figures.
-  `audit-daily.tsx`'s times moved to `ar-LB-u-nu-latn` on 2026-10-15.
-- **A shared rule that speaks Arabic** (TXT-1, TXT-6): `payoutRefusal` in
-  `packages/shared-schemas/src/payout-policy.ts` returns «لا يوجد رصيد مستحق…» and
-  «المبلغ أكبر من الرصيد المستحق…» as prose, which the payout dialog shows as the
-  field error and the server throws as an uncoded `ValidationError`, so an
-  English screen reads Arabic. It wants a reason code the screen translates
-  (found 2026-10-10).
-- **Copy mechanisms** (TXT-1): 129 `.ts`/`.tsx` files under `apps/frontend/app`,
-  `components` and `lib` match `en ?`, `locale === 'en' ?` or `isAr ?`, 118 of them
-  under `app/` and `components/` and 11 in `lib/`; 62 files declare
+- **Arabic-only toasts and attributes** (TXT-2): fixed 2026-11-24 (UX-14). The fees register's two receipt toasts and the zone
+  delete's toast, and the `aria-label` / `title` / `placeholder` / `closeLabel` of the shell's drawer, the citizens import, the map, the
+  receipt's crest, `ThemeToggle` (whole component), the WhatsApp link, `Field`, the toast's close button and the profile section's
+  example, come from `messages`. `lib/localised-labels.test.ts` fails on a new one. `confirm-cash-payment-dialog.tsx`, the one exception, was deleted 2026-11-24
+  (DEAD-06). Left: the `••••••••` placeholders, which are not words.
+- **Arabic-Indic digits** (TYP-4), found 2026-10-11: fixed 2026-11-24 (UX-23) for the citizen
+  wizard's step numbers (`citizen-form.tsx`, six of them, and the same three in
+  `import-citizens-dialog.tsx`), now typed «1 2 3», and the audit page's count, which uses
+  `FORMAT_LOCALE.ar` (`lib/ux-06-17-23.test.ts` fails on a bare `'ar'` or `'ar-LB'` given to
+  `toLocale*String`). `audit-daily.tsx`'s times moved to `ar-LB-u-nu-latn` on 2026-10-15.
+  **Still open** (found, not fixed): `building-editor.tsx` writes a distance with
+  `toLocaleString(en ? 'en' : 'ar')`, the inspector roster and profile count with
+  `toLocaleString(locale)` (`inspector-earnings-roster.tsx`, `inspector-profile-detail.tsx`),
+  `map-export-dialog.tsx` dates with `ar-LB`, and the dashboard's inspector tiles call
+  `toLocaleString()` with no locale; on an engine whose data gives Arabic-Indic digits for `ar`
+  each can print them beside Latin figures.
+- **Copy mechanisms** (TXT-1): 178 `.ts`/`.tsx` files under `apps/frontend/app`,
+  `components` and `lib` match `en ?`, `locale === 'en' ?` or `isAr ?`, 161 of them
+  under `app/` and `components/` and 17 in `lib/`; 62 files declare
   `const en = locale === 'en'`. The grep also counts a locale handed to a
-  formatter or a `DatePicker`, which is not copy. Counted 2026-10-15 on
-  `fix/pr116-review`. `settingsCopy` serves settings and account; the 13
-  `messages.nav` keys are never read.
+  formatter or a `DatePicker`, which is not copy. Counted 2026-11-23 on
+  `develop@5bf5856a`. `settingsCopy` serves settings and account (its users and role catalogue went with
+PAGE-01); `messages.nav` is the nav's names now (NAV-10).
 - **TXT-1 on #116's files**: PR #116 touched 47 files under 600 lines that
   branch on the locale inline. Its review moved four to messages — the three
   PR #124 left to it (`charge-citizen-dialog` → `fees.charge`, `case-editor` →
@@ -982,10 +966,9 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
   (`cases.page`), where #116 had moved the table's copy. The other 43 still
   branch inline. **Undecided:** one i18n sweep for them, or convert-on-touch as
   each is next changed.
-- **`Field`'s «(اختياري)» is Arabic outside the citizen form** (TXT-1): `Field`
-  reads its locale from the citizen form's flagging context and falls back to
-  `ar`, so every optional field on an English screen elsewhere says «(اختياري)»
-  (found 2026-10-15 on the case editor).
+- **`Field`'s «(اختياري)»** (TXT-1; fixed 2026-11-24, UX-15): `Field` reads its locale from the citizen form's
+  flagging context and, with none, from the page (`useLocale`), so an English screen says «(optional)»
+  (it said «(اختياري)» on the case editor, found 2026-10-15).
 - **Search hints that offer «مشاهد فقط» the reference** (root rule 9): the
   register, «يتطلب مراجعة», the payments ledger and the fees screen invite a
   search by «الرقم المرجعي» for every role, but for «مشاهد فقط» the search leaves
@@ -1005,7 +988,8 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
   string as midnight UTC and shows it in the browser's zone, the day before anywhere west of
   Greenwich. Found 2026-10-10 in `damage/damage-history.tsx` (`reinspectAt`),
   `end-ownership-dialog.tsx` (`endedAt`) and the citizen payment page
-  (`citizens/[citizenId]/payments/[paymentId]/page.tsx`, `paidOn`); `formatDay` is the fix.
+  (`citizens/[citizenId]/payments/[paymentId]/page.tsx`, `paidOn`); `formatDay` is the fix, applied to all
+  three on 2026-11-24 (UX-21; `reinspectAt` arrives as a timestamp, so its date part is taken first).
   Harmless in Lebanon, wrong on a laptop set to another zone. A day named in an API refusal
   (`CLOSED_DAY_MUTATION_BLOCKED`, `DAY_ALREADY_CLOSED`, …) printed in its ISO form beside the page's
   09/10/2026; fixed 2026-10-11: `localizeApiError` writes any `YYYY-MM-DD` param through `formatDay`.
@@ -1020,6 +1004,13 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
   - «تكليف مباشر» and the case editor's save (`case-editor.tsx`) guarded with `busy` state only
     (found 2026-10-11). Fixed 2026-10-14: an in-flight ref each; the case editor stays locked
     after a save that landed.
+  - Fixed 2026-11-24 (SUBMIT-03, SUBMIT-04): the ownership, tenancy, unlink, duplex-merge, parcel-correction
+    and unit-delete dialogs, the account-security writes, `createStaff`, the settings saves, the backup and
+    restore buttons, the cadastre import, the citizens import and the quality list's writes each take an in-flight
+    ref checked and set before the busy state; `lib/dialog-write-guards.test.ts` lists them. A second
+    «إنشاء حساب» was already refused by `users_email_key` (unique on `users.email`). Left as they were:
+    `users-section`'s activate/deactivate (the same value twice; the section is gone, PAGE-01) and the backup schedule's save-on-change
+    (each change is a different value).
   - The building editor (`building-editor.tsx`) created a second building on a double click and
     re-enabled «حفظ» while the page was leaving. Fixed 2026-10-11: an in-flight ref, a
     `clientSubmissionId` given to the offline queue too, the form locked after a save that landed,
@@ -1090,10 +1081,11 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
     toasts, which also retired the row that said two of them fired twice.
 
 - **Printing** (PRIM-28): a page with no print root prints the receipt rule's blank sheet;
-  only the treasury statement has one. «تقرير الصندوق اليومي» (`finance/daily/report`, PR #106)
-  was written before PRIM-28 and prints by its own sheet instead (`PRINT_CSS` in
-  `daily-cash-report.tsx`: A4 landscape, `#daily-cash-report` made visible over the receipt
-  rule); it should move to a print root. Not printed in the harness since the merge.
+  every printed document has one now. «تقرير الصندوق اليومي» (`finance/daily/report`, PR #106),
+  «أمر الصرف», «سند القبض», «سند المناقلة» and the arrears sheet printed by a stylesheet each (`documentPrintCss`)
+  until PAGE-12 (2026-11-25) moved them onto `data-print-root`; the daily report is A4 landscape through
+  `data-print-page="landscape"` and `@page register-landscape` in `app/globals.css`. Not printed in the
+  harness since the move.
   «طباعة الوصل» printed only the receipt's top strip,
   repeated on every A5 sheet, because its dialog is fixed and one screen tall (it predates
   PR #104); fixed 2026-10-09 by releasing the dialog in print. The drawn receipt is 653px
@@ -1113,8 +1105,7 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
 
 ### 17.7 Stale comments touching the UI (BAN-15)
 
-- `globals.css`: the "Accent palettes" comment sits above no `[data-accent]`
-  blocks; the `--viz-*` comment cites surfaces (`#ffffff`, `#020817`) that are
+- `globals.css`: the `--viz-*` comment cites surfaces (`#ffffff`, `#020817`) that are
   no longer the surfaces.
 - `tailwind.config.ts`: the header says it mirrors the Albazourieh theme so
   components "render identically"; `globals.css` says that parity was given up.

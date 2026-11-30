@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/node';
-import { scrubEvent } from './sentry-redaction';
+import { scrubEvent } from '@mechanization/shared-schemas';
 
 /**
  * Error reporting for the API.
@@ -148,10 +148,10 @@ export function reportException(
 /**
  * Flushes buffered events.
  *
- * Serverless only, and required there: Vercel freezes the instance the moment
- * the response is returned, so an event still in the transport queue is simply
+ * Called by `main.ts` before a failed boot exits: the process ends before the
+ * transport's own timer would send, so an event still in the queue is simply
  * lost — which looks exactly like an error that never happened. The timeout is
- * short because a slow Sentry must never become a slow API.
+ * short because a slow Sentry must never hold the exit.
  */
 export async function flushSentry(timeoutMs = 2000): Promise<void> {
   if (!enabled) return;

@@ -26,6 +26,7 @@ import {
 } from '@/lib/treasury-movements';
 import { applyUrlPatch, toSearch, type UrlValues } from '@/lib/url-state';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { usePagerLabels } from '@/lib/use-pager-labels';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
 import { ExpenseQueue } from '@/components/admin/finance/expense-queue';
@@ -40,6 +41,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Pager } from '@/components/ui/pager';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { EmptyState, ErrorState } from '@/components/ui/states';
+import { navLabel } from '@/components/admin/nav';
 
 /** Lines on a page of the list; `Pager` steps through the rest. */
 const PAGE_SIZE = 25;
@@ -174,6 +176,7 @@ export default function TransactionsPage({
     errorMessage: t('loadError'),
   });
 
+  const pagerLabels = usePagerLabels();
   const list = useStaffQuery({
     queryKey: [
       'treasury',
@@ -332,7 +335,7 @@ export default function TransactionsPage({
 
       <PageHeader
         icon={ScrollText}
-        title={t('transactionsTitle')}
+        title={navLabel('transactions', locale)}
         actions={
           <>
             {/* The way to record, from the list; on a phone it is the bar at the foot. */}
@@ -496,7 +499,8 @@ export default function TransactionsPage({
                     pageSize={pagination.pageSize}
                     total={list.data.total}
                     onPageChange={(page) => setPagination({ ...pagination, pageIndex: page })}
-                    locale={locale}
+                    labels={pagerLabels}
+                    disabled={list.fetching}
                     label={t('list.pages')}
                     scrollTarget={frameRef}
                   />

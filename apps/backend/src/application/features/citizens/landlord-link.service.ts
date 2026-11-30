@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
-  internationalPhone,
   occupancyLiftsSurvey,
   STRUCTURE_TYPE_MAP,
   unitStatusForRole,
@@ -9,20 +8,23 @@ import {
   citizenStoredName,
   ESTATE_PREFIX_PATTERN,
   LANDLORD_LINK_ANSWER_ROLES,
+  isSpecificErrorCode,
   withoutEstatePrefix,
 } from '@mechanization/shared-schemas';
-import type { StructureType } from '@mechanization/shared-schemas';
+import type { BlockRefusal, ErrorParams, StructureType } from '@mechanization/shared-schemas';
 import { Prisma } from '../../../generated/tenant-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
-import { AuditService, type CitizenChange } from '../audit/audit.service';
-import { ConflictError, NotFoundError, ValidationError } from '../../../domain/errors/domain-error';
-import { BuildingsService } from '../buildings/buildings.service';
+import { AuditService } from '../audit/audit.service';
+import { ConflictError, DomainError, NotFoundError, ValidationError, refusedBy } from '../../../domain/errors/domain-error';
+import { OccupancyWritesService } from '../buildings/occupancy-writes.service';
 import type { FileLinkResult } from '../buildings/building.types';
 import { withoutCardFlags, withoutRowFlags } from './card-flags';
-import { cardClaiming, claimsFlat } from '../../../domain/entities/census-claim';
+import { cardClaiming } from '../../../domain/entities/census-claim';
 import { foldNamePart } from './possible-duplicates';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, type BuildingChange, type CitizenChange } from '../../common/events';
 
 /**
  * Identifying the owner a مستأجر named, among the register's own citizens.
@@ -70,153 +72,13 @@ export class LandlordLinkService {
 
   constructor(
     private readonly tenantContext: TenantContextService,
-    private readonly buildings: BuildingsService,
+    private readonly occupancyWrites: OccupancyWritesService,
     private readonly events: EventEmitter2,
     private readonly auditTrail: AuditService,
   ) {}
 
   private get db() {
     return this.tenantContext.prisma;
-  }
-
-  // ─────────────────────────────  The match  ─────────────────────────────
-
-  /**
-   * Every active citizen a typed number belongs to, for the form's lookup.
-   *
-   * All of them, not the first: a shared household line is exactly where the
-   * officer at the door is the person best placed to say which of them the
-   * tenant meant, and a control that fell silent there left the one answerable
-   * case to a queue nobody would read for weeks.
-   */
-  async candidatesFor(phone: string): Promise<LandlordCandidate[]> {
-    /*
-      Normalised through the same transform the field itself uses. Every stored
-      number is E.164, so «03 123456» compared as typed would find nobody and
-      report a registered owner as unregistered — confidently wrong, in the
-      direction of never linking.
-    */
-    const parsed = internationalPhone.safeParse(phone);
-    if (!parsed.success) return [];
-    const normalised = parsed.data;
-
-    /*
-      Three columns, and the third is «رقم للتواصل» (0069).
-
-      An elderly owner with no phone of their own is otherwise unreachable by
-      any match: their tenant knows the son's number, types it as the
-      landlord's, and the only citizen it finds is the son — who owns nothing.
-      Matching the relative's number too is what puts the actual owner in
-      front of the clerk.
-
-      This is sound here *because* nothing is linked by it: `candidatesFor`
-      feeds the form's question, and a link is only ever written by `confirm`,
-      which a human answers. It is also the opposite of the 2026-09-15 error,
-      where a relative's number sat in `phone` pretending to be the citizen's
-      own — here the register has been told whose number it is.
-    */
-    const matches = await this.db.user.findMany({
-      where: {
-        kind: 'CITIZEN',
-        isActive: true,
-        OR: [{ phone: normalised }, { whatsapp: normalised }, { contactPhone: normalised }],
-      },
-      select: { ...CANDIDATE_SELECT, contactPhone: true },
-      orderBy: { createdAt: 'asc' },
-      take: 10,
-    });
-
-    /*
-      Said per candidate, as the queue says it: a number that is the person's
-      own (`PHONE`) is a strong match the form may preselect; one recorded as
-      a relative's «رقم للتواصل» (`CONTACT`) is not theirs, and the form must
-      say so and make the officer choose.
-    */
-    return matches.map((citizen) => ({
-      ...toCandidate(citizen),
-      matchedBy:
-        citizen.phone === normalised || citizen.whatsapp === normalised ? ('PHONE' as const) : ('CONTACT' as const),
-    }));
-  }
-
-  /**
-   * The queue: unresolved claims whose number matches somebody, a page at a
-   * time.
-   *
-   * One query finds the matching pairs in the database, so a claim naming a
-   * number nobody is registered under — most of them, on a register where most
-   * landlords are not citizens — is never read at all. It used to be: every
-   * unresolved tenancy in the municipality was loaded on each visit to this
-   * screen, to keep the few that matched.
-   */
-  async proposals(page: { limit: number; offset: number }): Promise<{
-    items: LandlordProposal[];
-    total: number;
-  }> {
-    const limit = Math.min(Math.max(Math.trunc(page.limit) || 20, 1), 100);
-    const offset = Math.max(Math.trunc(page.offset) || 0, 0);
-    const pairs = await this.matchPairs({}, { limit, offset });
-    return { items: await this.hydrate(pairs), total: pairs[0]?.total ?? 0 };
-  }
-
-  /**
-   * One open claim, as the queue shows it — the same match and the same
-   * hydration, so «فحص الرابط» and the row it was opened from cannot disagree.
-   * Null when the claim is no longer open: linked, dismissed, ended, or naming
-   * nobody registered.
-   */
-  async proposal(propertyEntryId: string): Promise<LandlordProposal | null> {
-    const [proposal] = await this.hydrate(await this.matchPairs({ entryId: propertyEntryId }));
-    return proposal ?? null;
-  }
-
-  /**
-   * Claims filed *by* one registration that already name a registered citizen —
-   * asked right after the save, while the officer is still with the tenant.
-   */
-  async claimsFiledBy(registrationId: string): Promise<LandlordProposal[]> {
-    return this.hydrate(await this.matchPairs({ registrationId }));
-  }
-
-  /**
-   * Claims naming *this* citizen, for the moment they are registered.
-   *
-   * The backward direction — the owner registering after their tenants — and
-   * the answer to «how does the register know the owner has arrived»: it asks,
-   * scoped to the numbers this citizen answers on, the moment their file is
-   * saved. Read-only; nothing here links.
-   */
-  async claimsNaming(citizenId: string): Promise<LandlordProposal[]> {
-    const citizen = await this.db.user.findFirst({
-      where: { id: citizenId, kind: 'CITIZEN' },
-      select: { kind: true, phone: true, whatsapp: true, contactPhone: true },
-    });
-    if (!citizen) return [];
-
-    /*
-      «رقم للتواصل» too: an elderly owner registering after their tenants is
-      named on those tenants' cards by the son's number, the only one the
-      tenant knew. `matchPairs` offers them by it as `CONTACT` — never
-      preselected.
-    */
-    const numbers = [citizen.phone, citizen.whatsapp, citizen.contactPhone].filter(
-      (value): value is string => Boolean(value),
-    );
-
-    /*
-      No early return on a citizen with no phone any more: a tenant who named
-      the owner and not the number is still naming them, and the name is now
-      a second, weaker way the register can notice — see `matchPairs`.
-    */
-    const pairs = await this.matchPairs({ naming: { citizenId, phones: numbers } });
-    /*
-      Only the claims where *they* are a candidate. The query finds every claim
-      naming a number they answer on, and a household line can resolve one of
-      those to somebody else — the father is the landlord, the son just
-      registered on the family phone.
-    */
-    const mine = pairs.filter((pair) => pair.citizenIds.includes(citizenId));
-    return this.hydrate(mine);
   }
 
   /**
@@ -237,7 +99,7 @@ export class LandlordLinkService {
    *    registered since is offered: the real owner arriving later on the same
    *    number was the case a card-wide dismissal lost forever.
    */
-  private async matchPairs(
+  async matchPairs(
     scope: {
       /** One claim — «فحص الرابط». */
       entryId?: string;
@@ -518,85 +380,6 @@ export class LandlordLinkService {
     `;
   }
 
-  /**
-   * Turns matched pairs into proposals, each candidate carrying what a link
-   * would do — or why it cannot be made yet.
-   *
-   * Batched: the whole page costs a fixed handful of reads however many cards
-   * and candidates are on it (`loadPlanContext`), so a clerk sees the outcome
-   * before pressing the button without every row paying for its own lookups.
-   */
-  private async hydrate(pairs: readonly MatchPair[]): Promise<LandlordProposal[]> {
-    if (pairs.length === 0) return [];
-
-    const entries = await this.db.propertyEntry.findMany({
-      where: { id: { in: pairs.map((pair) => pair.entryId) } },
-      select: ENTRY_SELECT,
-    });
-    const byId = new Map(entries.map((entry) => [entry.id, entry]));
-    const candidateIds = [...new Set(pairs.flatMap((pair) => pair.citizenIds))];
-    const context = await this.loadPlanContext(entries, candidateIds);
-
-    const proposals: LandlordProposal[] = [];
-    for (const pair of pairs) {
-      const entry = byId.get(pair.entryId);
-      if (!entry) continue;
-
-      const target = this.planTarget(entry, context);
-      const candidates = pair.citizenIds
-        .map((id) => context.citizens.get(id))
-        .filter((citizen): citizen is PlanCitizen => Boolean(citizen))
-        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-        .map((citizen) => {
-          const plan = target.block ? null : this.planFor(target, citizen, context);
-          return {
-            ...toCandidate(citizen),
-            /*
-              Said per candidate, because one card can hold both kinds: the
-              father on the household number and a namesake found by name.
-            */
-            matchedBy: pair.phoneCitizenIds.includes(citizen.id)
-              ? ('PHONE' as const)
-              : pair.contactCitizenIds.includes(citizen.id)
-                ? ('CONTACT' as const)
-                : pair.nameCitizenIds.includes(citizen.id)
-                ? ('NAME' as const)
-                : ('PROPERTY' as const),
-            outcome: plan?.block ? null : (plan?.outcome ?? null),
-            blocked: plan?.block ?? null,
-          };
-        });
-      if (candidates.length === 0) continue;
-
-      proposals.push({
-        propertyEntryId: entry.id,
-        occupancyType: entry.occupancyType,
-        propertyType: entry.propertyType,
-        landlordName: entry.landlordName,
-        landlordPhone: entry.landlordPhone,
-        propertyNumber: entry.propertyNumber,
-        buildingName: entry.buildingName,
-        buildingId: entry.buildingId,
-        buildingCode: entry.building?.code ?? null,
-        units: target.units,
-        linkedUnitCount: target.units.length,
-        filedAt: entry.createdAt.toISOString(),
-        filedBy: entry.registration
-          ? {
-              registrationId: entry.registration.id,
-              referenceNumber: entry.registration.referenceNumber,
-              citizenId: entry.registration.citizen.id,
-              name: fullName(entry.registration.citizen),
-            }
-          : null,
-        blocked: target.block,
-        candidates,
-      });
-    }
-
-    return proposals;
-  }
-
   // ─────────────────────────────  The plan  ─────────────────────────────
 
   /**
@@ -606,7 +389,7 @@ export class LandlordLinkService {
    * each), so the outcome a clerk is shown before pressing the button is
    * computed by the same code that then refuses or performs it.
    */
-  private async loadPlanContext(
+  async loadPlanContext(
     entries: readonly PlanEntry[],
     candidateIds: readonly string[],
   ): Promise<PlanContext> {
@@ -753,7 +536,7 @@ export class LandlordLinkService {
    * which is why a blocked card shows its reason once, above the people, rather
    * than on each of them.
    */
-  private planTarget(entry: PlanEntry, context: PlanContext): PlanTarget {
+  planTarget(entry: PlanEntry, context: PlanContext): PlanTarget {
     const building = entry.buildingId ? context.buildings.get(entry.buildingId) : undefined;
     if (!building) {
       return { building: null, units: [], block: block('NOT_ON_SURVEY') };
@@ -789,7 +572,7 @@ export class LandlordLinkService {
   }
 
   /** What linking this card to this citizen would do, or why it may not. */
-  private planFor(
+  planFor(
     target: PlanTarget,
     citizen: PlanCitizen,
     context: PlanContext,
@@ -889,7 +672,7 @@ export class LandlordLinkService {
   async confirm(input: {
     propertyEntryId: string;
     citizenId: string;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): Promise<LandlordLinkResult> {
     /*
       Checked before it reaches Prisma, which answers `where: { id: undefined }`
@@ -1057,7 +840,7 @@ export class LandlordLinkService {
       ? { block: target.block, outcome: null }
       : this.planFor(target, context.citizens.get(citizen.id)!, context);
     if (plan.block) {
-      throw new ConflictError(plan.block.message, { block: plan.block });
+      throw refusedBy(plan.block.refusal, { block: plan.block });
     }
 
     let changes: AnnouncedChange[] = [];
@@ -1180,7 +963,7 @@ export class LandlordLinkService {
     ownerId: string;
     /** «نعم، يستأجر منه» — given after being told the owner was recorded after the tenant. */
     confirmRecordedAfter?: boolean;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): Promise<RecordedOwnerLinkResult> {
     let changes: AnnouncedChange[] = [];
     const outcome = await this.inTransaction(async () => {
@@ -1199,7 +982,7 @@ export class LandlordLinkService {
     occupancyId: string;
     ownerId: string;
     confirmRecordedAfter?: boolean;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): Promise<{
     result: RecordedOwnerLinkResult;
     announce: {
@@ -1306,13 +1089,13 @@ export class LandlordLinkService {
     let card = await this.tenancyCardFor(spell);
     if (!card) {
       // Nothing on their file claims the flat yet: file it, under this owner.
-      const filed = await this.buildings.ensureOnFile({
+      const filed = await this.occupancyWrites.ensureOnFile({
         unitId: spell.unitId,
         buildingId: spell.unit.buildingId,
         citizenId: spell.citizenId,
         role: spell.role,
         shares: null,
-        unitStatus: unitStatusForRole(spell.role as never),
+        unitStatus: unitStatusForRole(spell.role),
         landlord: { citizenId: owner.id },
         filedById: input.actor.id,
       });
@@ -1450,7 +1233,7 @@ export class LandlordLinkService {
     const plan = target.block
       ? { block: target.block, outcome: null }
       : this.planFor(target, context.citizens.get(owner.id)!, context);
-    if (plan.block) throw new ConflictError(plan.block.message, { block: plan.block });
+    if (plan.block) throw refusedBy(plan.block.refusal, { block: plan.block });
 
     /*
       The card names who the flat is held from. What the tenant typed is kept;
@@ -1563,7 +1346,7 @@ export class LandlordLinkService {
    * tenancy: no owner, no link, no documents. A lease stays on the card it was
    * attached to, where a person can see it and re-attach it.
    */
-  private async moveRowToOwnCard(
+  async moveRowToOwnCard(
     card: { id: string; registrationId: string },
     rowId: string,
   ): Promise<string> {
@@ -1644,7 +1427,7 @@ export class LandlordLinkService {
     occupiedBy: string;
     units: readonly PlanUnit[];
     footprint: LinkFootprint;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): Promise<void> {
     /*
       What the tenant's card says about the flat, in the owner's vocabulary.
@@ -1674,7 +1457,7 @@ export class LandlordLinkService {
         select: { id: true, role: true, shares: true },
       });
       if (current && current.role !== 'OWNER') {
-        throw new ConflictError(block('OWNER_OCCUPIES_UNIT', unit.unitCode).message);
+        throw refusedBy(block('OWNER_OCCUPIES_UNIT', unit.unitCode).refusal);
       }
 
       /*
@@ -1705,7 +1488,7 @@ export class LandlordLinkService {
           input), so the census is left as it is and only the file is asked to
           back it.
         */
-        fileLink = await this.buildings.ensureOnFile({
+        fileLink = await this.occupancyWrites.ensureOnFile({
           unitId: unit.id,
           buildingId: unit.buildingId,
           citizenId: input.ownerId,
@@ -1715,7 +1498,7 @@ export class LandlordLinkService {
           filedById: input.actor.id,
         });
       } else {
-        const recorded = await this.buildings.recordOccupancy(
+        const recorded = await this.occupancyWrites.recordOccupancy(
           {
             unitId: unit.id,
             citizenId: input.ownerId,
@@ -1730,7 +1513,7 @@ export class LandlordLinkService {
 
       if (fileLink.outcome === 'NO_FILE' || fileLink.outcome === 'NO_BUILDING') {
         // The plan said the property would reach their file; it did not.
-        throw new ConflictError(block('OWNER_NO_FILE').message);
+        throw refusedBy(block('OWNER_NO_FILE').refusal);
       }
 
       const record: FootprintUnit = {
@@ -1816,7 +1599,7 @@ export class LandlordLinkService {
   async applyAgreements(input: {
     filed: LandlordProposal[];
     agreements: Array<{ phone: string; citizenId: string }>;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): Promise<{ remaining: LandlordProposal[]; linked: number }> {
     if (input.agreements.length === 0) return { remaining: input.filed, linked: 0 };
 
@@ -1890,7 +1673,7 @@ export class LandlordLinkService {
    */
   async reconcileRegistration(
     registrationId: string,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<ReconcileResult> {
     const linked = await this.db.propertyEntry.findMany({
       where: { registrationId, landlordCitizenId: { not: null }, endedAt: null },
@@ -1999,14 +1782,7 @@ export class LandlordLinkService {
         );
         result.blocked.push({
           propertyEntryId: entry.id,
-          block: {
-            code: 'RECONCILE_FAILED',
-            message:
-              error instanceof ConflictError
-                ? error.message
-                : 'تعذّر تحديث عقار المالك المرتبط — أعد الحفظ أو راجع الربط من ملف المستأجر',
-            unitCode: null,
-          },
+          block: reconcileFailedBlock(error),
         });
       }
     }
@@ -2014,223 +1790,7 @@ export class LandlordLinkService {
     return result;
   }
 
-  // ─────────────────────────────  Undoing  ─────────────────────────────
-
-  /**
-   * What «إلغاء الربط» would do, for the confirmation dialog to state before
-   * the button is pressed.
-   */
-  async unlinkPreview(propertyEntryId: string): Promise<UnlinkPreview> {
-    const entry = await this.db.propertyEntry.findUnique({
-      where: { id: propertyEntryId },
-      select: {
-        id: true,
-        landlordCitizenId: true,
-        landlordLinkFootprint: true,
-        endedAt: true,
-        landlordCitizen: { select: { id: true, firstName: true, middleName: true, lastName: true, residence: true } },
-        units: { select: { unit: { select: { unitCode: true } } } },
-      },
-    });
-    if (!entry) throw new NotFoundError({
-      code: 'PROPERTY_CARD_NOT_FOUND',
-      message: 'This property card could not be found.',
-    });
-    if (!entry.landlordCitizenId || !entry.landlordCitizen || entry.endedAt) {
-      return {
-        linked: false,
-        ownerId: null,
-        ownerName: null,
-        legacy: false,
-        linkedAt: null,
-        unitCodes: [],
-        cardsCreated: 0,
-        invoicesSinceLink: 0,
-      };
-    }
-
-    const footprint = readFootprint(entry.landlordLinkFootprint, entry.landlordCitizenId);
-    /*
-      Bills raised on the owner since the link are not touched by an undo — a
-      notice somebody issued is the municipality's record of what was charged —
-      but the clerk has to know they exist before deciding.
-    */
-    const invoicesSinceLink = footprint
-      ? await this.db.citizenPayment.count({
-          where: {
-            citizenId: entry.landlordCitizenId,
-            createdAt: { gte: new Date(footprint.linkedAt) },
-          },
-        })
-      : 0;
-
-    return {
-      linked: true,
-      ownerId: entry.landlordCitizen.id,
-      ownerName: fullName(entry.landlordCitizen),
-      legacy: footprint === null,
-      linkedAt: footprint?.linkedAt ?? null,
-      unitCodes: footprint
-        ? footprint.units.map((unit) => unit.unitCode).filter((code): code is string => Boolean(code))
-        : entry.units.map((row) => row.unit?.unitCode).filter((code): code is string => Boolean(code)),
-      cardsCreated: footprint?.mintedCardIds.length ?? 0,
-      invoicesSinceLink,
-    };
-  }
-
-  /**
-   * Undoes a link: the claim goes back to the queue, and what the link wrote
-   * into the owner's records is reverted — exactly that, and only while it
-   * still says what the link wrote.
-   *
-   * What survives, and why each is kept rather than deleted:
-   *  - a unit row or card a person has edited since (or attached a deed to):
-   *    that is now somebody's statement, reported for a person to review;
-   *  - a flat another tenant's link on the same owner still claims: moved into
-   *    that link's footprint, so undoing *that* link later reverts it;
-   *  - a flat the owner's own card claimed before the link: the owner said so;
-   *  - invoices: see `unlinkPreview`.
-   *
-   * Occupancies are ended «سُجِّل بالخطأ», never deleted (D2).
-   */
-  async unlink(input: {
-    propertyEntryId: string;
-    actor: { id: string; role: string };
-  }): Promise<UnlinkResult> {
-    const entry = await this.db.propertyEntry.findUnique({
-      where: { id: input.propertyEntryId },
-      select: {
-        id: true,
-        landlordCitizenId: true,
-        landlordLinkFootprint: true,
-        endedAt: true,
-        registration: { select: { citizenId: true } },
-        buildingId: true,
-        units: { select: { unitId: true, unit: { select: { unitCode: true, buildingId: true } } } },
-      },
-    });
-    if (!entry) throw new NotFoundError({
-      code: 'PROPERTY_CARD_NOT_FOUND',
-      message: 'This property card could not be found.',
-    });
-    if (!entry.landlordCitizenId) return { ...emptyUnlink(), unlinked: false };
-    /*
-      The link on an ended tenancy is the record of who the landlord was, and
-      what it put on the owner's file became the owner's own when the tenancy
-      ended. Undoing it now would revert nothing and falsify the history.
-    */
-    if (entry.endedAt) {
-      throw new ConflictError({
-        code: 'TENANCY_ENDED_LINK_KEPT',
-        message: 'This tenancy has ended. The link is kept as the record of who the owner was.',
-        details: {
-          propertyEntryId: input.propertyEntryId,
-        },
-      });
-    }
-
-    const ownerId = entry.landlordCitizenId;
-    const events: PendingEvent[] = [];
-    let unlinked: AnnouncedChange[] = [];
-
-    const report = await this.inTransaction(async () => {
-      const outcome = await this.revertLink(this.db, {
-        entryId: entry.id,
-        ownerId,
-        footprint: entry.landlordLinkFootprint,
-      });
-      events.push(...outcome.events);
-
-      const cleared = await this.db.propertyEntry.updateMany({
-        where: { id: entry.id, landlordCitizenId: ownerId },
-        data: { landlordCitizenId: null, landlordLinkFootprint: Prisma.DbNull },
-      });
-      if (cleared.count === 0) {
-        throw new ConflictError({
-          code: 'LANDLORD_LINK_CHANGED_CONCURRENTLY',
-          message: 'This card’s owner link just changed. Refresh the page.',
-          details: {
-            propertyEntryId: entry.id,
-          },
-        });
-      }
-
-      // Tier 1: the unlink and its rows commit together.
-      unlinked = [
-        {
-          tenantSlug: this.tenantContext.tenantSlug,
-          citizenId: ownerId,
-          action: 'LANDLORD_UNLINKED',
-          after: { propertyEntryId: entry.id, ...summarise(outcome.report) },
-          actorId: input.actor.id,
-          actorRole: input.actor.role,
-        },
-        ...(entry.registration?.citizenId
-          ? [
-              {
-                tenantSlug: this.tenantContext.tenantSlug,
-                citizenId: entry.registration.citizenId,
-                action: 'LANDLORD_UNLINKED',
-                after: { propertyEntryId: entry.id, ownerId },
-                actorId: input.actor.id,
-                actorRole: input.actor.role,
-              },
-            ]
-          : []),
-      ];
-      await this.recordAnnouncement(unlinked);
-      return outcome.report;
-    });
-
-    this.emitAll(events, input.actor);
-    this.announce(unlinked);
-
-    const reviewUnits = report.legacy
-      ? entry.units
-          .filter((row) => row.unitId && row.unit)
-          .map((row) => ({
-            unitId: row.unitId!,
-            unitCode: row.unit!.unitCode,
-            buildingId: row.unit!.buildingId,
-          }))
-      : [];
-
-    return { unlinked: true, ...report, reviewUnits };
-  }
-
-  /**
-   * The revert, against whichever client the caller is writing through.
-   *
-   * Takes the client as an argument because the citizen edit path deletes a
-   * linked card, or changes the number a link was made against, inside its own
-   * transaction — and the revert has to commit with that save or not at all.
-   * Writes nothing through other services, so it needs no ambient scope; the
-   * events it would emit are returned for the caller to emit after commit.
-   */
-  async revertLink(
-    client: Prisma.TransactionClient,
-    input: { entryId: string; ownerId: string; footprint: unknown },
-  ): Promise<{ report: RevertReport; events: PendingEvent[] }> {
-    const footprint = readFootprint(input.footprint, input.ownerId);
-    if (!footprint) {
-      /*
-        Confirmed before footprints existed. Nothing records which rows this
-        link wrote, and an owner occupancy looks the same whichever door wrote
-        it — so nothing is inferred and nothing is deleted. The caller reports
-        the flats for a person to check on the matrix.
-      */
-      return { report: { ...emptyReport(), legacy: true }, events: [] };
-    }
-
-    return this.revertUnits(client, {
-      entryId: input.entryId,
-      ownerId: input.ownerId,
-      units: footprint.units,
-      mintedCardIds: footprint.mintedCardIds,
-    });
-  }
-
-  private async revertUnits(
+  async revertUnits(
     client: Prisma.TransactionClient,
     input: {
       entryId: string;
@@ -2360,7 +1920,7 @@ export class LandlordLinkService {
           });
           report.occupanciesEnded += 1;
           events.push({
-            name: 'building.changed',
+            name: EVENTS.BUILDING_CHANGED,
             payload: {
               action: 'OCCUPANCY_ENDED',
               buildingId: closing.unit.buildingId,
@@ -2501,300 +2061,6 @@ export class LandlordLinkService {
   }
 
   /**
-   * What happens to a link when (part of) its tenancy ends.
-   *
-   * Two different answers, because the two ways a tenancy ends are opposite
-   * statements about the past:
-   *
-   *  - **`KEEP` — the tenant left (`MOVED_OUT`).** The link was true. What it put
-   *    on the owner's file — the spell, the row, a card — stays, and becomes the
-   *    owner's own record: those flats drop out of the footprint (so a later undo
-   *    can never revert them) and a card the link created loses its mark once no
-   *    standing link still relies on it. The owner still owns the flat; a tenant
-   *    moving out changes nothing about the deed.
-   *  - **`REVERT` — the tenancy was recorded in error.** It never existed, so
-   *    nothing it supported about the owner does either: those flats are reverted
-   *    exactly as «إلغاء الربط» would revert them.
-   *
-   * When the whole card has ended, a `KEEP` leaves `landlordCitizenId` in place
-   * — who the landlord was is history worth keeping — and a `REVERT` clears it.
-   * Returns the column updates for the caller to write with the card's end, and
-   * the events to emit after commit.
-   */
-  async detachUnits(
-    client: Prisma.TransactionClient,
-    input: {
-      entryId: string;
-      ownerId: string;
-      footprint: unknown;
-      unitIds: readonly string[];
-      cardEnded: boolean;
-      mode: 'KEEP' | 'REVERT';
-    },
-  ): Promise<{
-    data: { landlordLinkFootprint?: unknown; landlordCitizenId?: null };
-    events: PendingEvent[];
-    report: RevertReport | null;
-  }> {
-    const footprint = readFootprint(input.footprint, input.ownerId);
-    const leavingIds = new Set(input.unitIds);
-
-    if (!footprint) {
-      // Nothing recorded to keep or revert. An erroneous tenancy still names
-      // no landlord once it has wholly ended.
-      return {
-        data: input.mode === 'REVERT' && input.cardEnded ? { landlordCitizenId: null } : {},
-        events: [],
-        report: input.mode === 'REVERT' ? { ...emptyReport(), legacy: true } : null,
-      };
-    }
-
-    const leaving = footprint.units.filter((unit) => leavingIds.has(unit.unitId));
-    const remaining = footprint.units.filter((unit) => !leavingIds.has(unit.unitId));
-
-    if (input.mode === 'REVERT') {
-      const reverted = await this.revertUnits(client, {
-        entryId: input.entryId,
-        ownerId: input.ownerId,
-        units: leaving,
-        mintedCardIds: input.cardEnded ? footprint.mintedCardIds : [],
-      });
-      const mintedCardIds = footprint.mintedCardIds.filter(
-        (id) => !reverted.report.removedCardIds.includes(id),
-      );
-      return {
-        data: input.cardEnded
-          ? { landlordCitizenId: null, landlordLinkFootprint: Prisma.DbNull }
-          : { landlordLinkFootprint: { ...footprint, units: remaining, mintedCardIds } },
-        events: reverted.events,
-        report: reverted.report,
-      };
-    }
-
-    /*
-      KEEP. A card this link created stops being "the link's" once nothing still
-      standing claims it through a link — this one's remaining flats, or another
-      tenant's link — so no future undo can delete what is now simply the
-      owner's card.
-    */
-    const candidates = new Set<string>([
-      ...leaving.map((unit) => unit.row?.propertyEntryId).filter((id): id is string => Boolean(id)),
-      ...(input.cardEnded || remaining.length === 0 ? footprint.mintedCardIds : []),
-    ]);
-    const stillHere = (cardId: string) =>
-      !input.cardEnded &&
-      remaining.some((unit) => unit.row?.propertyEntryId === cardId);
-
-    if (candidates.size > 0) {
-      const others = await client.propertyEntry.findMany({
-        where: { landlordCitizenId: input.ownerId, id: { not: input.entryId }, endedAt: null },
-        select: { id: true, landlordLinkFootprint: true },
-      });
-      const claimedElsewhere = (cardId: string) =>
-        others.some((other) => {
-          const theirs = readFootprint(other.landlordLinkFootprint, input.ownerId);
-          return Boolean(
-            theirs?.mintedCardIds.includes(cardId) ||
-              theirs?.units.some((unit) => unit.row?.propertyEntryId === cardId),
-          );
-        });
-
-      for (const cardId of candidates) {
-        if (stillHere(cardId) || claimedElsewhere(cardId)) continue;
-        await client.propertyEntry.updateMany({
-          where: { id: cardId, NOT: { landlordLinkMint: { equals: Prisma.DbNull } } },
-          data: { landlordLinkMint: Prisma.DbNull },
-        });
-      }
-    }
-
-    const mintedCardIds = footprint.mintedCardIds.filter((id) => stillHere(id));
-    return {
-      data: {
-        landlordLinkFootprint:
-          input.cardEnded || remaining.length === 0
-            ? Prisma.DbNull
-            : { ...footprint, units: remaining, mintedCardIds },
-      },
-      events: [],
-      report: null,
-    };
-  }
-
-  /**
-   * An owner sold flats their tenants' links name — release those links.
-   *
-   * ## Why a sale cannot leave the link standing
-   *
-   * A link says «this card's flats are rented from X», and
-   * `reconcileRegistration` acts on it: on the tenant's next save it puts X on
-   * every flat the card names that X's footprint does not cover. Leave the link
-   * after a sale and the first edit of the tenant's phone number quietly makes
-   * the seller the owner again — the sale undone by nobody.
-   *
-   * ## What is kept, and where
-   *
-   * The link was true until the sale, so this is `detachUnits`' KEEP, never a
-   * revert: what it wrote on the seller's file stays theirs (now ended by the
-   * sale), and those flats leave the footprint so no later undo can delete that
-   * history. Then, per card:
-   *
-   *  - **Every flat on it was sold** — the link itself ends. The card keeps the
-   *    seller as its written landlord (filled in from the register where the
-   *    link had supplied it, so the card still validates), and the seller is
-   *    recorded as dismissed, so the owner-link queue does not offer them again
-   *    for this card.
-   *  - **Some were not** — the sold flats move to a card of their own, carrying
-   *    the same written landlord and no link; the rest stay linked.
-   *
-   * Either way the tenancy itself is untouched: the tenant still lives there and
-   * pays what they paid. Linking them to the new owner is a person's decision,
-   * and the caller opens a case asking for it.
-   */
-  async releaseForSale(input: {
-    ownerId: string;
-    unitIds: readonly string[];
-    buildingIds: readonly string[];
-  }): Promise<{ released: SaleRelease[]; events: PendingEvent[] }> {
-    const sold = [...new Set(input.unitIds)];
-    if (sold.length === 0) return { released: [], events: [] };
-
-    const cards = await this.db.propertyEntry.findMany({
-      where: {
-        landlordCitizenId: input.ownerId,
-        endedAt: null,
-        occupancyType: { in: ['TENANT', 'FREE_OCCUPANT'] as never },
-        OR: [
-          { units: { some: { unitId: { in: sold }, endedAt: null } } },
-          { buildingId: { in: [...new Set(input.buildingIds)] } },
-        ],
-      },
-      orderBy: { createdAt: 'asc' },
-      select: {
-        id: true,
-        registrationId: true,
-        occupancyType: true,
-        propertyType: true,
-        buildingId: true,
-        landlordName: true,
-        landlordPhone: true,
-        landlordLinkFootprint: true,
-        landlordLinkDismissedIds: true,
-        registration: {
-          select: { citizen: { select: { id: true, firstName: true, middleName: true, lastName: true, residence: true } } },
-        },
-        units: { where: { endedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true, unitId: true } },
-      },
-    });
-    if (cards.length === 0) return { released: [], events: [] };
-
-    const seller = await this.db.user.findUnique({
-      where: { id: input.ownerId },
-      select: { firstName: true, middleName: true, lastName: true, residence: true, phone: true },
-    });
-    // Written onto the tenant's card below: the row's own name, never «ورثة المرحوم …».
-    const sellerName = seller ? citizenStoredName(seller) : null;
-
-    const released: SaleRelease[] = [];
-    const events: PendingEvent[] = [];
-
-    for (const card of cards) {
-      const tenantId = card.registration.citizen.id;
-      // Which sold flats this card claims — the census's own rule, over the tenant's spells.
-      const spells = card.buildingId
-        ? await this.db.unitOccupancy.findMany({
-            where: { citizenId: tenantId, toDate: null, unit: { buildingId: card.buildingId } },
-            select: { unitId: true, role: true },
-          })
-        : [];
-      /*
-        A row names its flat. A card with no rows claims by inference, and a
-        مبنى card with none "claims" every flat of its structure — so there the
-        tenant must also be recorded living in the flat that was sold, or a sale
-        of the flat next door would release their link.
-      */
-      const claimed = sold.filter((unitId) =>
-        card.units.length > 0
-          ? card.units.some((row) => row.unitId === unitId)
-          : spells.some((spell) => spell.unitId === unitId && spell.role !== 'OWNER') &&
-            claimsFlat([card], spells, unitId)(card),
-      );
-      if (claimed.length === 0) continue;
-
-      const soldRows = card.units.filter((row) => row.unitId && claimed.includes(row.unitId));
-      const keptRows = card.units.filter((row) => !soldRows.includes(row));
-
-      const detached = await this.detachUnits(this.db, {
-        entryId: card.id,
-        ownerId: input.ownerId,
-        footprint: card.landlordLinkFootprint,
-        unitIds: claimed,
-        cardEnded: false,
-        mode: 'KEEP',
-      });
-      events.push(...detached.events);
-
-      /*
-        The written landlord the card is left with. A link can have supplied it
-        (the registration form's owner prefill writes the agreement, not the
-        tenant's words), and a tenancy card with no landlord fails the next save
-        of the tenant's file — so the register's own record of the seller fills
-        a blank, and never overwrites what the tenant said.
-      */
-      const writtenLandlord = {
-        landlordName: card.landlordName?.trim() || sellerName,
-        landlordPhone: card.landlordPhone?.trim() || seller?.phone || null,
-      };
-      const dismissed = [...new Set([...card.landlordLinkDismissedIds, input.ownerId])];
-
-      if (keptRows.length === 0) {
-        await this.db.propertyEntry.update({
-          where: { id: card.id },
-          data: {
-            ...writtenLandlord,
-            landlordCitizenId: null,
-            landlordLinkFootprint: Prisma.DbNull,
-            landlordLinkDismissedIds: dismissed,
-          },
-        });
-        released.push({
-          propertyEntryId: card.id,
-          tenantId,
-          tenantName: fullName(card.registration.citizen),
-          unitIds: claimed,
-          mode: 'RELEASED',
-        });
-        continue;
-      }
-
-      // Some flats stay with the seller: only the sold ones leave this card.
-      await this.db.propertyEntry.update({
-        where: { id: card.id },
-        data: { landlordLinkFootprint: (detached.data.landlordLinkFootprint ?? card.landlordLinkFootprint) as never },
-      });
-      const movedTo: string[] = [];
-      for (const row of soldRows) {
-        const newCardId = await this.moveRowToOwnCard(card, row.id);
-        await this.db.propertyEntry.update({
-          where: { id: newCardId },
-          data: { ...writtenLandlord, landlordLinkDismissedIds: [input.ownerId] },
-        });
-        movedTo.push(newCardId);
-      }
-      released.push({
-        propertyEntryId: card.id,
-        tenantId,
-        tenantName: fullName(card.registration.citizen),
-        unitIds: claimed,
-        mode: 'SPLIT',
-        movedToCardIds: movedTo,
-      });
-    }
-
-    return { released, events };
-  }
-
-  /**
    * Whether a card the owner filed themselves — not one a link created —
    * claims this flat, in either of the two shapes the census sync reads a
    * claim from: an itemised tick, or a منزل on a one-unit structure.
@@ -2878,7 +2144,7 @@ export class LandlordLinkService {
   async dismiss(input: {
     propertyEntryId: string;
     candidateIds: readonly string[];
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): Promise<{ dismissed: boolean }> {
     const ids = [...new Set(input.candidateIds.filter((id) => UUID.test(id)))];
     if (ids.length === 0) {
@@ -2916,7 +2182,7 @@ export class LandlordLinkService {
     `;
 
     if (count > 0) {
-      this.events.emit('citizen.changed', {
+      publish(this.events, EVENTS.CITIZEN_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
         citizenId: ids[0],
         action: 'LANDLORD_MATCH_DISMISSED',
@@ -2932,7 +2198,7 @@ export class LandlordLinkService {
   async undismiss(input: {
     propertyEntryId: string;
     candidateIds: readonly string[];
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): Promise<{ restored: boolean }> {
     const ids = [...new Set(input.candidateIds.filter((id) => UUID.test(id)))];
     if (ids.length === 0) return { restored: false };
@@ -2959,7 +2225,7 @@ export class LandlordLinkService {
     `;
 
     if (count > 0) {
-      this.events.emit('citizen.changed', {
+      publish(this.events, EVENTS.CITIZEN_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
         citizenId: ids[0],
         action: 'LANDLORD_MATCH_RESTORED',
@@ -2971,35 +2237,6 @@ export class LandlordLinkService {
     return { restored: count > 0 };
   }
 
-  // ─────────────────────────────  Reporting  ─────────────────────────────
-
-  /**
-   * How much ownership the register knows about and does not bill: current
-   * OWNER spells on units whose owner has filed no ownership card on that
-   * building. One aggregate, rather than every owner spell in the municipality
-   * loaded into memory on each visit to the queue.
-   */
-  async unbilledOwnedUnits(): Promise<{ units: number; owners: number }> {
-    const S = tenantSchemaRef(this.tenantContext.schemaName);
-    const [row] = await this.db.$queryRaw<Array<{ units: number; owners: number }>>`
-      SELECT count(*)::int AS units, count(DISTINCT o."citizenId")::int AS owners
-      FROM ${S}unit_occupancies o
-      JOIN ${S}units un ON un.id = o."unitId"
-      WHERE o.role = 'OWNER'
-        AND o."toDate" IS NULL
-        AND NOT EXISTS (
-          SELECT 1
-          FROM ${S}property_entries pe
-          JOIN ${S}registrations r ON r.id = pe."registrationId"
-          WHERE pe."buildingId" = un."buildingId"
-            AND pe."occupancyType" = 'OWNER'
-            AND pe."endedAt" IS NULL
-            AND r."citizenId" = o."citizenId"
-        )
-    `;
-    return { units: row?.units ?? 0, owners: row?.owners ?? 0 };
-  }
-
   // ─────────────────────────────  Plumbing  ─────────────────────────────
 
   /**
@@ -3007,14 +2244,14 @@ export class LandlordLinkService {
    * `CasesService` all join, with the audit rows they emit written once it
    * commits. See `runInTenantTransaction`.
    */
-  private inTransaction<T>(work: () => Promise<T>): Promise<T> {
+  inTransaction<T>(work: () => Promise<T>): Promise<T> {
     return runInTenantTransaction(this.tenantContext, work);
   }
 
   /** Emits what a revert returned, once its transaction has committed. */
-  emitAll(events: readonly PendingEvent[], actor: { id: string; role: string }): void {
+  emitAll(events: readonly PendingEvent[], actor: StaffActor): void {
     for (const event of events) {
-      this.events.emit(event.name, {
+      publish(this.events, event.name, {
         tenantSlug: this.tenantContext.tenantSlug,
         ...event.payload,
         actorId: actor.id,
@@ -3032,7 +2269,7 @@ export class LandlordLinkService {
     footprint: LinkFootprint;
     /** How the link was made, when it was not the phone match. */
     detail?: Record<string, unknown>;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): AnnouncedChange[] {
     const after = {
       ...(input.detail ?? {}),
@@ -3054,26 +2291,26 @@ export class LandlordLinkService {
    * its rows are written inside the transaction that makes or ends it, and a
    * failed write rolls the link back.
    */
-  private async recordAnnouncement(changes: readonly AnnouncedChange[]): Promise<void> {
+  async recordAnnouncement(changes: readonly AnnouncedChange[]): Promise<void> {
     for (const payload of changes) {
-      await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload });
+      await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload });
     }
   }
 
   /** After the commit: the same changes as events, for the caches. The rows are already written. */
-  private announce(changes: readonly AnnouncedChange[]): void {
-    for (const payload of changes) this.events.emit('citizen.changed', { ...payload, alreadyAudited: true });
+  announce(changes: readonly AnnouncedChange[]): void {
+    for (const payload of changes) publish(this.events, EVENTS.CITIZEN_CHANGED, { ...payload, alreadyAudited: true });
   }
 }
 
 // ─────────────────────────────  Shapes  ─────────────────────────────
 
 /** A `citizen.changed` payload as this service announces it. */
-type AnnouncedChange = CitizenChange & { tenantSlug: string };
+export type AnnouncedChange = CitizenChange & { tenantSlug: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const CANDIDATE_SELECT = {
+export const CANDIDATE_SELECT = {
   id: true,
   firstName: true,
   middleName: true,
@@ -3086,7 +2323,7 @@ const CANDIDATE_SELECT = {
   createdAt: true,
 } as const;
 
-const ENTRY_SELECT = {
+export const ENTRY_SELECT = {
   id: true,
   landlordName: true,
   landlordPhone: true,
@@ -3136,7 +2373,7 @@ const CARD_SELECT = {
   sharedRights: true,
 } as const;
 
-interface MatchPair {
+export interface MatchPair {
   entryId: string;
   citizenIds: string[];
   /** The subset of `citizenIds` whose number the card names. */
@@ -3172,7 +2409,7 @@ interface PlanCard {
   units: Array<{ unitId: string | null }>;
 }
 
-interface PlanCitizen {
+export interface PlanCitizen {
   id: string;
   firstName: string;
   middleName: string | null;
@@ -3213,15 +2450,16 @@ interface PlanTarget {
   block: LinkBlock | null;
 }
 
+/** A `building.changed` a write returns for after its commit; `emitAll` adds the municipality and the actor. */
 export interface PendingEvent {
-  name: string;
-  payload: Record<string, unknown>;
+  name: typeof EVENTS.BUILDING_CHANGED;
+  payload: Omit<BuildingChange, 'tenantSlug' | 'actorId' | 'actorRole'>;
 }
 
 /**
  * Why a link cannot be made yet — each one names the step that unblocks it.
  */
-export type LinkBlockCode =
+type LinkBlockCode =
   | 'NOT_ON_SURVEY'
   | 'NO_UNITS'
   | 'UNIT_VACANT'
@@ -3233,8 +2471,24 @@ export type LinkBlockCode =
 
 export interface LinkBlock {
   code: LinkBlockCode;
+  /** The words, from the message files (ERR-04): `LANDLORD_LINK_<code>` with its params. */
+  refusal: BlockRefusal;
+  /** The server's Arabic sentence. Kept until ERR-05 renders `refusal`; never shown on /en/ after it. */
   message: string;
   unitCode: string | null;
+}
+
+/** The fallback a failed reconcile is reported with when its error carried no code of its own. */
+const RECONCILE_FAILED_MESSAGE = 'تعذّر تحديث عقار المالك المرتبط — أعد الحفظ أو راجع الربط من ملف المستأجر';
+
+/** The params a block's message fills in: the flat, and the owners the building's record names. */
+function blockParams(unitCode: string | null, owners: string | null): ErrorParams {
+  return {
+    hasUnit: unitCode ? 'yes' : 'no',
+    unitCode: unitCode ?? '',
+    hasOwners: owners ? 'yes' : 'no',
+    owners: owners ?? '',
+  };
 }
 
 function block(code: LinkBlockCode, unitCode: string | null = null, detail: string | null = null): LinkBlock {
@@ -3254,7 +2508,35 @@ function block(code: LinkBlockCode, unitCode: string | null = null, detail: stri
     } وهذا المواطن ليس بين مالكيها. إن كان شريكاً في ملكيتها فسجّله مالكاً على الوحدة أولاً، وإلا فصحِّح الوحدة على بطاقة المستأجر.`,
     RECONCILE_FAILED: 'تعذّر تحديث عقار المالك المرتبط.',
   };
-  return { code, message: messages[code], unitCode };
+  return {
+    code,
+    refusal: { code: `LANDLORD_LINK_${code}`, params: blockParams(unitCode, code === 'UNIT_OWNED_BY_OTHER' ? detail : null) },
+    message: messages[code],
+    unitCode,
+  };
+}
+
+/**
+ * A reconcile that failed, as a block on the tenant's save: the error's own
+ * code when it carried one, so the toast says what refused it, else the
+ * generic `LANDLORD_LINK_RECONCILE_FAILED`. A coded error's `message` is
+ * English for the log, so it is never the block's sentence.
+ */
+function reconcileFailedBlock(error: unknown): LinkBlock {
+  if (error instanceof DomainError && isSpecificErrorCode(error.code)) {
+    return {
+      code: 'RECONCILE_FAILED',
+      refusal: { code: error.code, params: error.params ?? {} },
+      message: RECONCILE_FAILED_MESSAGE,
+      unitCode: null,
+    };
+  }
+  return {
+    code: 'RECONCILE_FAILED',
+    refusal: { code: 'LANDLORD_LINK_RECONCILE_FAILED', params: blockParams(null, null) },
+    message: error instanceof ConflictError ? error.message : RECONCILE_FAILED_MESSAGE,
+    unitCode: null,
+  };
 }
 
 /** What a link would do on the owner's file, stated before it is done. */
@@ -3314,7 +2596,7 @@ export interface LinkFootprint {
 }
 
 /** Stored on an owner card a link created (`landlordLinkMint`). */
-export interface LinkMint {
+interface LinkMint {
   v: 1;
   sourceEntryId: string;
   ownerId: string;
@@ -3414,7 +2696,7 @@ function sameCard(a: CardSnapshot, b: CardSnapshot): boolean {
   return JSON.stringify(a) === JSON.stringify(cardSnapshot(b as never));
 }
 
-function emptyReport(): RevertReport {
+export function emptyReport(): RevertReport {
   return {
     legacy: false,
     occupanciesEnded: 0,
@@ -3426,23 +2708,8 @@ function emptyReport(): RevertReport {
   };
 }
 
-function emptyUnlink(): UnlinkResult {
-  return { unlinked: false, ...emptyReport(), reviewUnits: [] };
-}
-
-function summarise(report: RevertReport) {
-  return {
-    legacy: report.legacy,
-    occupanciesEnded: report.occupanciesEnded,
-    rowsRemoved: report.rowsRemoved,
-    cardsRemoved: report.cardsRemoved,
-    casesReopened: report.casesReopened,
-    kept: report.kept.length,
-  };
-}
-
 /** A citizen's name as shown — «ورثة المرحوم …» for an estate (0076). */
-function fullName(person: { firstName: string; middleName?: string | null; lastName: string; residence?: string | null }): string {
+export function fullName(person: { firstName: string; middleName?: string | null; lastName: string; residence?: string | null }): string {
   return citizenDisplayName(person);
 }
 
@@ -3465,29 +2732,6 @@ export function landlordNameMatches(
     ? foldNamePart(`${citizen.firstName} ${citizen.middleName} ${citizen.lastName}`)
     : null;
   return key === short || key === long;
-}
-
-function toCandidate(citizen: {
-  id: string;
-  firstName: string;
-  middleName: string | null;
-  lastName: string;
-  motherName?: string | null;
-  phone: string | null;
-  referenceNumber: string | null;
-  residence?: string;
-  createdAt?: Date;
-}): LandlordCandidate {
-  return {
-    id: citizen.id,
-    name: fullName(citizen),
-    fatherName: citizen.middleName ?? null,
-    motherName: citizen.motherName ?? null,
-    phone: citizen.phone,
-    referenceNumber: citizen.referenceNumber ?? null,
-    residence: citizen.residence ?? 'RESIDENT',
-    registeredAt: citizen.createdAt ? citizen.createdAt.toISOString() : null,
-  };
 }
 
 /** A registered citizen a claimed landlord number belongs to. */
@@ -3513,7 +2757,7 @@ export interface LandlordCandidate {
  * How a candidate was found. Only `PHONE` — the number is the person's own —
  * is ever preselected; every other kind is offered for a person to choose.
  */
-export type LandlordMatch = 'PHONE' | 'CONTACT' | 'NAME' | 'PROPERTY';
+type LandlordMatch = 'PHONE' | 'CONTACT' | 'NAME' | 'PROPERTY';
 
 /** One unresolved claim, with whoever its number resolves to. */
 export interface LandlordProposal {

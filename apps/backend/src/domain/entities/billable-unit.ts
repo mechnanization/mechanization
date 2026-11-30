@@ -32,7 +32,7 @@ const STRUCTURAL_UNIT_TYPES: ReadonlySet<string> = new Set(['PILOTIS', 'EMPTY_FL
  * 0075), as `ownerShareOf` in the shared rules computes it. Restated rather
  * than imported, because this layer imports nothing outside itself.
  */
-export interface BillableOwnerShare {
+interface BillableOwnerShare {
   mode: string;
   numerator: number;
   denominator: number;
@@ -375,11 +375,11 @@ export function billableUnits(entry: BillablePropertyEntry): BillableUnit[] {
   // Filtered after the fact, not inside each branch, so a future third storage
   // shape cannot reintroduce the hole by forgetting to ask.
   return collectBillableUnits(entry).filter(
-    (unit) => unit.unitType === null || !STRUCTURAL_UNIT_TYPES.has(unit.unitType),
+    (unit) => !isStructuralBillableType(unit.unitType),
   );
 }
 
-/** Whether a type describes a floor rather than premises. Exported for the drift guard. */
+/** Whether a type describes a floor rather than premises. Exported for the drift guard too. */
 export function isStructuralBillableType(type: string | null | undefined): boolean {
   return type != null && STRUCTURAL_UNIT_TYPES.has(type);
 }

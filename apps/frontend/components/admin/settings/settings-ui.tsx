@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import { HardDrive, Info, Loader2, Save, TriangleAlert } from 'lucide-react';
+import { Info, Loader2, Save, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -341,44 +341,6 @@ export function Notice({
   );
 }
 
-/**
- * Marks the one thing on this screen still held in the browser: the backup
- * history, which records what *this* machine downloaded. The archive is on this
- * disk and nowhere else, so a shared server-side log would list files another
- * administrator cannot open.
- */
-export function LocalOnlyNotice({ copy }: { copy: SettingsCopy }) {
-  return (
-    <Notice tone="info" title={copy.common.notConnected}>
-      <p className="flex items-start gap-2">
-        <HardDrive className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        {copy.common.notConnectedHint}
-      </p>
-    </Notice>
-  );
-}
-
-/**
- * A table that scrolls rather than crushes.
- *
- * `overflow-x-auto` alone does nothing without a floor: the table shrinks to
- * whatever space it is given, so five columns on a 360px screen become five
- * 70px columns of wrapped single characters. The min-width turns squashing into
- * scrolling.
- */
-export function ScrollableTable({
-  minWidth = '44rem',
-  children,
-}: {
-  minWidth?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="overflow-x-auto">
-      <div style={{ minWidth }}>{children}</div>
-    </div>
-  );
-}
 /**
  * A captioned run of fields inside a card.
  *

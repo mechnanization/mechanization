@@ -1,9 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { useQueryClient } from '@tanstack/react-query';
+import type { ColumnDef, ExpandedState } from '@tanstack/react-table';
 import { ClipboardList, Loader2, Shuffle } from 'lucide-react';
-import { CHECK_DIFFERENCE, getLabels, qualityLabels, type CheckDifference } from '@mechanization/shared-schemas';
+import {
+  CHECK_DIFFERENCE,
+  getLabels,
+  municipalDaysAgo,
+  municipalToday,
+  qualityLabels,
+  type CheckDifference,
+} from '@mechanization/shared-schemas';
 import { ApiRequestError, logApiError } from '@/lib/api-client';
 import {
   assignQualityCheck,
@@ -14,10 +24,13 @@ import {
 } from '@/lib/quality-api';
 import { formatDate, formatDateTime } from '@/lib/dates';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { useTableLabels } from '@/lib/use-table-labels';
 import { param, useUrlState } from '@/lib/use-url-state';
+import { readView } from '@/lib/read-view';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { Badge } from '@/components/ui/badge';
-import { FactCell, FactRow } from '@/components/ui/facts';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -37,9 +50,7 @@ const CHECK_STATUSES = ['OPEN', 'DONE'] as const satisfies readonly QualityCheck
  * what «سحب عيّنة» draws with, not a view of anything, and a reload or a link
  * from last week should not hand the next draw last week's dates.
  */
-const LIST = { status: param.oneOf(CHECK_STATUSES, 'OPEN') };
-
-const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+export const CHECKS_URL = { status: param.oneOf(CHECK_STATUSES, 'OPEN') };
 
 /**
  * «عيّنة التحقق» — a share of each officer's records, re-checked on the ground
@@ -68,16 +79,22 @@ export function ChecksPanel({
   officers: Array<{ id: string; name: string }>;
 }) {
   const en = locale === 'en';
-  const labels = getLabels(locale);
   const quality = qualityLabels(locale);
   const toast = useToast();
+  const t = useTranslations('qualityChecks');
+  const tCommon = useTranslations('common');
 
-  const [{ status }, setList] = useUrlState(LIST);
-  const [from, setFrom] = useState(isoDaysAgo(7));
-  const [to, setTo] = useState(isoDaysAgo(0));
+  const [{ status }, setList] = useUrlState(CHECKS_URL);
+  const [from, setFrom] = useState(municipalDaysAgo(7));
+  const [to, setTo] = useState(municipalToday());
   const [percent, setPercent] = useState('5');
   const [drawing, setDrawing] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  /** The checks a write is being saved for: their controls are held. */
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  /* The same two, as of this instant: two presses in one tick see them, where state is a render late (STA-3). */
+  const inFlight = useRef(new Set<string>());
+  const drawingRef = useRef(false);
+  const queryClient = useQueryClient();
   const [answering, setAnswering] = useState<string | null>(null);
 
   const query = useStaffQuery({
@@ -86,48 +103,165 @@ export function ChecksPanel({
     tenant,
     base,
     token,
-    errorMessage: en ? 'Could not load the checks.' : 'تعذّر تحميل عمليات التحقق.',
+    errorMessage: t('loadFailed'),
     keepPrevious: true,
   });
 
+  /*
+    A draw, an assignment or a result changes both lists of checks, what «حسب الموظف» counts and
+    what the checker has waiting.
+  */
+  const reread = (): Promise<unknown> => {
+    void queryClient.invalidateQueries({ queryKey: ['quality-officers', tenant] });
+    void queryClient.invalidateQueries({ queryKey: ['quality-my-tasks', tenant] });
+    return queryClient.invalidateQueries({ queryKey: ['quality-checks', tenant] });
+  };
+
   const draw = async () => {
-    if (!token) return;
+    if (!token || drawingRef.current) return;
+    drawingRef.current = true;
     setDrawing(true);
     try {
       const result = await drawQualitySample(tenant, token, { from, to, percent: Number(percent) || 5 });
-      toast.success(
-        result.sampled > 0
-          ? en
-            ? `${result.sampled} record(s) added to the sample`
-            : `أُضيف ${result.sampled} سجلاً إلى العيّنة`
-          : en
-            ? 'The sample already covers this period'
-            : 'العيّنة تغطي هذه الفترة بالفعل',
-      );
-      query.refetch();
+      toast.success(result.sampled > 0 ? t('sample.drawn', { count: result.sampled }) : t('sample.covered'));
+      await reread();
     } catch (caught) {
       logApiError(caught);
-      toast.error(caught instanceof ApiRequestError ? caught.message : en ? 'Could not draw a sample.' : 'تعذّر سحب العيّنة.');
+      toast.error(caught instanceof ApiRequestError ? caught.message : t('sample.drawFailed'));
     } finally {
+      drawingRef.current = false;
       setDrawing(false);
     }
   };
 
   const run = async (id: string, work: () => Promise<unknown>, done: string) => {
-    if (!token) return;
-    setBusy(id);
+    if (!token || inFlight.current.has(id)) return;
+    inFlight.current.add(id);
+    setBusy(new Set(inFlight.current));
     try {
       await work();
       toast.success(done);
-      setAnswering(null);
-      query.refetch();
+      // Only the answer of the check just saved: another may be half written.
+      setAnswering((current) => (current === id ? null : current));
+      await reread();
     } catch (caught) {
       logApiError(caught);
-      toast.error(caught instanceof ApiRequestError ? caught.message : en ? 'Not saved.' : 'لم يُحفظ.');
+      toast.error(caught instanceof ApiRequestError ? caught.message : t('saveFailed'));
     } finally {
-      setBusy(null);
+      inFlight.current.delete(id);
+      setBusy(new Set(inFlight.current));
     }
   };
+
+  const view = readView(query.data, query.error);
+
+  const tableLabels = useTableLabels({ empty: t(`empty.${status}`) });
+  /** The one row open is the check being answered: its form is the row's only content (see `DataTable.expanded`). */
+  const open: ExpandedState = answering ? { [answering]: true } : {};
+
+  const citizenColumn: ColumnDef<QualityCheck> = {
+    id: 'citizen',
+    header: t('table.citizen'),
+    meta: { mobile: 'primary' },
+    cell: ({ row: { original: check } }) => <CheckCitizen check={check} base={base} />,
+  };
+  const propertiesColumn: ColumnDef<QualityCheck> = {
+    id: 'properties',
+    header: t('table.properties'),
+    cell: ({ row: { original: check } }) => <CheckProperties check={check} locale={locale} />,
+  };
+  const filedColumn: ColumnDef<QualityCheck> = {
+    id: 'filed',
+    header: t('card.filedBy'),
+    cell: ({ row: { original: check } }) => (
+      <div className="space-y-0.5">
+        <p>{check.originalOfficer?.name ?? '—'}</p>
+        <p className="text-xs text-muted-foreground">{formatDate(check.filedAt)}</p>
+      </div>
+    ),
+  };
+
+  const openColumns: ColumnDef<QualityCheck>[] = [
+    citizenColumn,
+    propertiesColumn,
+    filedColumn,
+    {
+      id: 'assigned',
+      header: t('card.assignedTo'),
+      cell: ({ row: { original: check } }) =>
+        canReview ? (
+          <AssignSelect
+            check={check}
+            officers={officers}
+            disabled={busy.has(check.id)}
+            onAssign={(officerId) =>
+              run(check.id, () => assignQualityCheck(tenant, token!, check.id, officerId), t('card.assigned'))
+            }
+          />
+        ) : check.assignedTo ? (
+          check.assignedTo.name
+        ) : (
+          <span className="text-muted-foreground">{t('card.unassigned')}</span>
+        ),
+    },
+    {
+      id: 'actions',
+      header: '',
+      meta: { align: 'end', mobile: 'actions' },
+      cell: ({ row: { original: check } }) =>
+        answering === check.id ? null : (
+          <Button
+            size="sm"
+            disabled={busy.has(check.id)}
+            onClick={() => setAnswering(check.id)}
+          >
+            {t('card.record')}
+          </Button>
+        ),
+    },
+  ];
+
+  const doneColumns: ColumnDef<QualityCheck>[] = [
+    citizenColumn,
+    propertiesColumn,
+    filedColumn,
+    {
+      id: 'result',
+      header: t('table.result'),
+      /*
+        The result keeps its badge: it is the one state of the record this row is
+        about, and a check with no marker is one you have to read to know the answer.
+      */
+      cell: ({ row: { original: check } }) => (
+        <div className="space-y-1">
+          <Badge variant={check.result === 'MATCHES' ? 'soft-success' : 'soft-destructive'}>
+            {quality.checkResult[check.result ?? 'MATCHES']}
+          </Badge>
+          {check.differences.length > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {check.differences.map((code) => quality.checkDifference[code] ?? code).join(tCommon('listSeparator'))}
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      id: 'checkedBy',
+      header: t('table.checkedBy'),
+      cell: ({ row: { original: check } }) => (
+        <div className="space-y-0.5">
+          <p>{check.checkedBy ?? '—'}</p>
+          {check.checkedAt ? <p className="text-xs text-muted-foreground">{formatDateTime(check.checkedAt)}</p> : null}
+        </div>
+      ),
+    },
+    {
+      id: 'notes',
+      header: t('table.notes'),
+      cell: ({ row: { original: check } }) =>
+        check.notes ? <p className="max-w-sm text-xs">{check.notes}</p> : <span className="text-muted-foreground">—</span>,
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -135,19 +269,19 @@ export function ChecksPanel({
         <section className="grid gap-3 rounded-xl border bg-card p-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto] sm:items-end">
           <div className="space-y-1">
             <Label htmlFor="sample-from" className="text-xs text-muted-foreground">
-              {en ? 'Records filed from' : 'سجلات مقدَّمة من'}
+              {t('sample.from')}
             </Label>
             <DatePicker id="sample-from" value={from} onChange={setFrom} max={to} locale={en ? 'en' : 'ar'} />
           </div>
           <div className="space-y-1">
             <Label htmlFor="sample-to" className="text-xs text-muted-foreground">
-              {en ? 'to' : 'إلى'}
+              {t('sample.to')}
             </Label>
-            <DatePicker id="sample-to" value={to} onChange={setTo} max={isoDaysAgo(0)} locale={en ? 'en' : 'ar'} />
+            <DatePicker id="sample-to" value={to} onChange={setTo} max={municipalToday()} locale={en ? 'en' : 'ar'} />
           </div>
           <div className="space-y-1">
             <Label htmlFor="sample-percent" className="text-xs text-muted-foreground">
-              {en ? 'Share of each officer’s records (%)' : 'نسبة من سجلات كل موظف (٪)'}
+              {t('sample.share')}
             </Label>
             <Input
               id="sample-percent"
@@ -160,7 +294,7 @@ export function ChecksPanel({
           </div>
           <Button className="h-10 gap-1.5" onClick={draw} disabled={drawing || !from || !to}>
             {drawing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Shuffle className="size-4" aria-hidden />}
-            {en ? 'Draw a sample' : 'سحب عيّنة'}
+            {t('sample.draw')}
           </Button>
         </section>
       ) : null}
@@ -177,181 +311,147 @@ export function ChecksPanel({
               status === value ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent',
             )}
           >
-            {value === 'OPEN' ? (en ? 'To check' : 'بانتظار التحقق') : en ? 'Checked' : 'تم التحقق'}
+            {t(`status.${value}`)}
           </button>
         ))}
       </div>
 
-      {query.error ? (
-        <ErrorState description={query.error} onRetry={query.refetch} />
-      ) : query.loading ? (
-        <LoadingState label={en ? 'Loading…' : 'جارٍ التحميل…'} />
-      ) : (query.data?.items.length ?? 0) === 0 ? (
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={query.refetch} />
+      ) : null}
+      {view.state === 'failed' ? (
+        <ErrorState description={view.error} offline={query.offline} onRetry={query.refetch} />
+      ) : view.state === 'loading' ? (
+        <LoadingState label={t('loading')} />
+      ) : view.data.items.length === 0 ? (
         <EmptyState
           icon={ClipboardList}
-          title={status === 'OPEN' ? (en ? 'No open checks' : 'لا عمليات تحقق مفتوحة') : en ? 'No completed checks yet' : 'لا عمليات تحقق منجزة'}
-          description={
-            canReview && status === 'OPEN'
-              ? en
-                ? 'Draw a sample from a period above.'
-                : 'اسحب عيّنة من فترة أعلاه.'
-              : undefined
-          }
+          title={t(`empty.${status}`)}
+          description={canReview && status === 'OPEN' ? t('empty.openBody') : undefined}
         />
       ) : (
-        <ol className="space-y-3">
-          {query.data!.items.map((check) => (
-            <li key={check.id} className="rounded-xl border bg-card p-4">
-              <CheckHeader check={check} base={base} locale={locale} />
-
-              {/* Aligned pairs, not chips — the same treatment «السجلات» uses,
-                  so a property reads identically on both tabs. */}
-              <div className="mt-2 space-y-2">
-                {check.properties.map((card, index) => (
-                  <FactRow key={`${check.id}-${index}`} className="text-xs">
-                    <FactCell
-                      label={en ? 'Type' : 'النوع'}
-                      value={labels.propertyType[card.propertyType as never] ?? card.propertyType}
-                    />
-                    {card.occupancyType ? (
-                      <FactCell
-                        label={en ? 'Occupancy' : 'صفة الإشغال'}
-                        value={labels.occupancyType[card.occupancyType as never] ?? card.occupancyType}
-                      />
-                    ) : null}
-                    {card.propertyNumber ? (
-                      <FactCell label={en ? 'Parcel' : 'رقم العقار'} value={card.propertyNumber} />
-                    ) : null}
-                    {card.buildingCode || card.buildingName ? (
-                      <FactCell
-                        label={en ? 'Building' : 'المبنى'}
-                        value={[card.buildingCode, card.buildingName].filter(Boolean).join(' — ')}
-                      />
-                    ) : null}
-                    {card.units.length > 0 ? (
-                      <FactCell label={en ? 'Units' : 'الوحدات'} value={card.units.join('، ')} />
-                    ) : null}
-                  </FactRow>
-                ))}
-              </div>
-
-              {check.status === 'DONE' ? (
-                <div className="mt-3 space-y-1 rounded-lg bg-muted/40 px-3 py-2 text-xs">
-                  <p>
-                    <span className="font-medium">
-                      {check.result === 'MATCHES'
-                        ? en
-                          ? 'Matches the record'
-                          : 'مطابق للسجل'
-                        : en
-                          ? 'Differs from the record'
-                          : 'مختلف عن السجل'}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {' '}
-                      — {check.checkedBy ?? ''} · {check.checkedAt ? formatDateTime(check.checkedAt) : ''}
-                    </span>
-                  </p>
-                  {check.differences.length > 0 ? (
-                    <p className="text-muted-foreground">
-                      {check.differences.map((code) => quality.checkDifference[code] ?? code).join('، ')}
-                    </p>
-                  ) : null}
-                  {check.notes ? <p className="text-foreground/90">{check.notes}</p> : null}
-                </div>
-              ) : answering === check.id ? (
-                <AnswerForm
-                  locale={locale}
-                  busy={busy === check.id}
-                  onCancel={() => setAnswering(null)}
-                  onSubmit={(input) =>
-                    run(
-                      check.id,
-                      () => completeQualityCheck(tenant, token!, check.id, input),
-                      en ? 'Check recorded' : 'سُجِّل التحقق',
-                    )
-                  }
-                />
-              ) : (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {canReview ? (
-                    <div className="flex items-center gap-2">
-                      <Label htmlFor={`assign-${check.id}`} className="text-xs text-muted-foreground">
-                        {en ? 'Assigned to' : 'مُسنَد إلى'}
-                      </Label>
-                      <Select
-                        value={check.assignedTo?.id ?? UNASSIGNED}
-                        onValueChange={(value) =>
-                          run(
-                            check.id,
-                            () => assignQualityCheck(tenant, token!, check.id, value === UNASSIGNED ? null : value),
-                            en ? 'Assignment saved' : 'حُفظ الإسناد',
-                          )
-                        }
-                      >
-                        <SelectTrigger id={`assign-${check.id}`} className="h-9 w-[12rem]">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={UNASSIGNED}>{en ? 'Anyone but the filer' : 'أي موظف غير صاحب السجل'}</SelectItem>
-                          {officers
-                            .filter((officer) => officer.id !== check.originalOfficer?.id)
-                            .map((officer) => (
-                              <SelectItem key={officer.id} value={officer.id}>
-                                {officer.name}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  ) : null}
-                  <Button size="sm" className="ms-auto" onClick={() => setAnswering(check.id)} disabled={busy === check.id}>
-                    {en ? 'Record what you found' : 'تسجيل ما وجدته'}
-                  </Button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ol>
+        /*
+          A table (the product owner's request, 2026-11-30): one row per check,
+          the columns its list asks — an open check is to be assigned and done, a
+          finished one is read for its result. «تسجيل ما وجدته» opens its form
+          under the row, and the open row is the one being answered (`open`).
+        */
+        <DataTable
+          columns={status === 'OPEN' ? openColumns : doneColumns}
+          data={view.data.items}
+          labels={tableLabels}
+          getRowId={(check) => check.id}
+          searchable={false}
+          sortable={false}
+          paginated={false}
+          expanded={open}
+          getRowCanExpand={() => true}
+          renderSubRow={(row) =>
+            answering === row.original.id ? (
+              <AnswerForm
+                locale={locale}
+                busy={busy.has(row.original.id)}
+                onCancel={() => setAnswering(null)}
+                onSubmit={(input) =>
+                  run(
+                    row.original.id,
+                    () => completeQualityCheck(tenant, token!, row.original.id, input),
+                    t('card.recorded'),
+                  )
+                }
+              />
+            ) : null
+          }
+        />
       )}
     </div>
   );
 }
 
-function CheckHeader({ check, base, locale }: { check: QualityCheck; base: string; locale: string }) {
-  const en = locale === 'en';
-  const quality = qualityLabels(locale);
+/** Who the check is about and the record's reference: a row's first cell. */
+function CheckCitizen({ check, base }: { check: QualityCheck; base: string }) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <Link
         href={`${base}/citizens/${encodeURIComponent(check.citizen.id)}`}
-        className="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+        className="font-semibold text-primary underline-offset-4 hover:underline"
       >
         {check.citizen.name}
       </Link>
       <span dir="ltr" className="font-mono text-xs text-muted-foreground">
         {check.referenceNumber}
       </span>
-      {/*
-        The result keeps its badge — it is the one state of the record this
-        card is about, and a check with no marker is a check you have to read
-        to know the answer to. Who it is assigned to is a name, so it is a name.
-      */}
-      {check.status === 'DONE' ? (
-        <Badge variant={check.result === 'MATCHES' ? 'soft-success' : 'soft-destructive'}>
-          {quality.checkResult[check.result ?? 'MATCHES']}
-        </Badge>
-      ) : check.assignedTo ? (
-        <span className="text-xs text-muted-foreground">
-          {en ? `For ${check.assignedTo.name}` : `لـ ${check.assignedTo.name}`}
-        </span>
-      ) : (
-        <span className="text-xs text-muted-foreground">{en ? 'Unassigned' : 'غير مُسنَد'}</span>
-      )}
-      <span className="ms-auto text-xs text-muted-foreground">
-        {en ? 'Filed by' : 'سجَّله'} {check.originalOfficer?.name ?? '—'} · {formatDate(check.filedAt)}
-      </span>
     </div>
+  );
+}
+
+/**
+ * The property or properties the check is about, one line each: type, رقم العقار,
+ * building and the units the record names — the same facts «اعتماد السجلات» shows.
+ */
+function CheckProperties({ check, locale }: { check: QualityCheck; locale: string }) {
+  const t = useTranslations('qualityChecks.card');
+  const tCommon = useTranslations('common');
+  const labels = getLabels(locale);
+  return (
+    <ul className="space-y-0.5">
+      {check.properties.map((card, index) => (
+        <li key={`${check.id}-${index}`}>
+          {[
+            labels.propertyType[card.propertyType as never] ?? card.propertyType,
+            card.occupancyType ? (labels.occupancyType[card.occupancyType as never] ?? card.occupancyType) : null,
+            card.propertyNumber ? `${t('parcel')} ${card.propertyNumber}` : null,
+            [card.buildingCode, card.buildingName].filter(Boolean).join(' — ') || null,
+            card.units.length > 0 ? card.units.join(tCommon('listSeparator')) : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Whom an open check is assigned to, changed in place by a supervisor.
+ *
+ * Its own id (`useId`): the table mounts a row twice, the phone card and the
+ * table row, and two controls may not share one. Named by `aria-label`, since
+ * the column's heading says what it is.
+ */
+function AssignSelect({
+  check,
+  officers,
+  disabled,
+  onAssign,
+}: {
+  check: QualityCheck;
+  officers: Array<{ id: string; name: string }>;
+  disabled: boolean;
+  onAssign: (officerId: string | null) => void;
+}) {
+  const t = useTranslations('qualityChecks.card');
+  const id = `assign-${check.id}-${useId()}`;
+  return (
+    <Select
+      value={check.assignedTo?.id ?? UNASSIGNED}
+      disabled={disabled}
+      onValueChange={(value) => onAssign(value === UNASSIGNED ? null : value)}
+    >
+      <SelectTrigger id={id} aria-label={t('assignedTo')} className="h-9 w-[12rem]">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={UNASSIGNED}>{t('anyone')}</SelectItem>
+        {officers
+          .filter((officer) => officer.id !== check.originalOfficer?.id)
+          .map((officer) => (
+            <SelectItem key={officer.id} value={officer.id}>
+              {officer.name}
+            </SelectItem>
+          ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -367,7 +467,7 @@ export function AnswerForm({
   onCancel: () => void;
   onSubmit: (input: { result: 'MATCHES' | 'DIFFERS'; differences: CheckDifference[]; notes?: string }) => void;
 }) {
-  const en = locale === 'en';
+  const t = useTranslations('qualityChecks.answer');
   const quality = qualityLabels(locale);
   const [result, setResult] = useState<'MATCHES' | 'DIFFERS' | null>(null);
   const [differences, setDifferences] = useState<CheckDifference[]>([]);
@@ -389,13 +489,7 @@ export function AnswerForm({
               result === value ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent',
             )}
           >
-            {value === 'MATCHES'
-              ? en
-                ? 'What I found matches the record'
-                : 'ما وجدته مطابق للسجل'
-              : en
-                ? 'Something is different'
-                : 'هناك ما يختلف'}
+            {value === 'MATCHES' ? t('matches') : t('differs')}
           </button>
         ))}
       </div>
@@ -428,14 +522,14 @@ export function AnswerForm({
             onChange={(event) => setNotes(event.target.value)}
             maxLength={1000}
             className="min-h-[72px] text-sm"
-            placeholder={en ? 'What did you find on the ground?' : 'ماذا وجدت على الأرض؟'}
+            placeholder={t('notes')}
           />
         </>
       ) : null}
 
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
-          {en ? 'Cancel' : 'إلغاء'}
+          {t('cancel')}
         </Button>
         <Button
           size="sm"
@@ -443,7 +537,7 @@ export function AnswerForm({
           onClick={() => onSubmit({ result: result!, differences, notes: notes.trim() || undefined })}
         >
           {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-          {en ? 'Save' : 'حفظ'}
+          {t('save')}
         </Button>
       </div>
     </div>

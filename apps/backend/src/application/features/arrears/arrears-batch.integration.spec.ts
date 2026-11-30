@@ -1,18 +1,25 @@
+import type { StaffRole } from '../../../domain/entities/user.entity';
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { municipalToday, type ArrearsTemplateCells } from '@mechanization/shared-schemas';
+import {
+  ARREARS_BATCHES_PAGE_DEFAULT,
+  ARREARS_UNMATCHED_PAGE_DEFAULT,
+  municipalToday,
+  type ArrearsTemplateCells,
+} from '@mechanization/shared-schemas';
 import { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
 import { migrateTenantSchema } from '../../../infrastructure/prisma/tenant-migrator';
 import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { PrismaAuditRepository } from '../../../infrastructure/repositories/audit.repository';
-import { APP_CONFIG } from '../../../presentation/config/app.config';
+import { APP_CONFIG } from '../../common/app.config';
 import { AuditService } from '../audit/audit.service';
 import { CitizenMergeService } from '../citizens/citizen-merge.service';
 import { ParcelDuesService } from '../fees/parcel-dues.service';
 import { ArrearsBatchService } from './arrears-batch.service';
 import { ArrearsService } from './arrears.service';
+import { StaffActor } from '../../common/actor';
 
 /**
  * Old debts after the import (task 5, docs/old-debts-plan.md §4.4–§4.7), against
@@ -47,9 +54,9 @@ describeIfDb('old debts: submit, approve, link', () => {
   let merges: CitizenMergeService;
 
   const ids = { accountant: randomUUID(), otherAccountant: randomUUID(), manager: randomUUID() };
-  const ACCOUNTANT = { id: ids.accountant, role: 'ACCOUNTANT' };
-  const OTHER_ACCOUNTANT = { id: ids.otherAccountant, role: 'ACCOUNTANT' };
-  const MANAGER = { id: ids.manager, role: 'SUPER_ADMIN' };
+  const ACCOUNTANT: StaffActor = { id: ids.accountant, role: 'ACCOUNTANT' };
+  const OTHER_ACCOUNTANT: StaffActor = { id: ids.otherAccountant, role: 'ACCOUNTANT' };
+  const MANAGER: StaffActor = { id: ids.manager, role: 'SUPER_ADMIN' };
   const person = { amal: randomUUID(), bassem: randomUUID(), dalal: randomUUID(), elias: randomUUID(), fadi: randomUUID() };
 
   const within = <T>(work: () => Promise<T>): Promise<T> =>
@@ -99,7 +106,7 @@ describeIfDb('old debts: submit, approve, link', () => {
       id, kind: 'CITIZEN' as const, tenantSlug: 'arb', firstName, middleName: 'محمد', lastName: 'حداد', isActive,
       referenceNumber: `REF-${id.slice(0, 8)}`, phone: '+96170123456',
     });
-    const staff = (id: string, role: string) => ({ id, kind: 'STAFF' as const, tenantSlug: 'arb', email: `${id}@arb.gov.lb`, firstName: role, lastName: 'البلدية', role: role as never });
+    const staff = (id: string, role: StaffRole) => ({ id, kind: 'STAFF' as const, tenantSlug: 'arb', email: `${id}@arb.gov.lb`, firstName: role, lastName: 'البلدية', role });
     await db.user.createMany({
       data: [
         staff(ids.accountant, 'ACCOUNTANT'),
@@ -312,8 +319,23 @@ describeIfDb('old debts: submit, approve, link', () => {
     });
 
     it('lists the stranger’s line for matching', async () => {
-      const { items } = await within(() => batches.unmatched());
+      const { items, total } = await within(() => batches.unmatched({ limit: ARREARS_UNMATCHED_PAGE_DEFAULT, offset: 0 }));
       expect(items).toContainEqual(expect.objectContaining({ id: unmatchedLineId, sourceName: 'غريب عن الملف', propertyNumber: property, amount: 40_000 }));
+      expect(total).toBe(items.length);
+    });
+
+    it('says how many lines wait when a page holds fewer, and pages through them without a repeat (PAG-06)', async () => {
+      const { total } = await within(() => batches.unmatched({ limit: ARREARS_UNMATCHED_PAGE_DEFAULT, offset: 0 }));
+      expect(total).toBeGreaterThanOrEqual(1);
+      const pages = [];
+      for (let offset = 0; offset < total; offset += 1) {
+        const page = await within(() => batches.unmatched({ limit: 1, offset }));
+        expect(page.total).toBe(total);
+        expect(page.items).toHaveLength(1);
+        pages.push(page.items[0]!.id);
+      }
+      expect(new Set(pages).size).toBe(total);
+      expect((await within(() => batches.unmatched({ limit: 1, offset: total }))).items).toEqual([]);
     });
   });
 
@@ -379,8 +401,7 @@ describeIfDb('old debts: submit, approve, link', () => {
       clientRequestId: randomUUID(),
       ...over,
     });
-    const add = (input: ReturnType<typeof line> & Record<string, unknown>, actor = ACCOUNTANT) =>
-      within(() => batches.addSingleLine(input as never, actor));
+    const add = (input: Record<string, unknown>, actor = ACCOUNTANT) => within(() => batches.addSingleLine(input as never, actor));
 
     it('is a batch of one, sent at once with its own amount as the total, and approved like any other', async () => {
       const input = line({ citizenId: person.fadi });
@@ -427,6 +448,45 @@ describeIfDb('old debts: submit, approve, link', () => {
       expect(await db.arrearsLine.findFirstOrThrow({ where: { batchId: view.id } })).toMatchObject({ citizenId: null, sourceName: 'مقيم لم يسجَّل بعد' });
       await approve(view.id);
       expect(await billsOf(view.id)).toHaveLength(0);
+    });
+
+    describe('«رصيد إجمالي»', () => {
+      const lump = (over: Record<string, unknown> = {}) => ({ ...line({ feeType: 'LUMP_SUM', ...over }), year: undefined });
+
+      it('takes one amount with no year, dated the last year before the cutoff, and bills it titled with no year', async () => {
+        const input = lump({ citizenId: person.fadi, amount: 1_500_000 });
+        const view = await add(input);
+        expect(await db.arrearsLine.findFirstOrThrow({ where: { batchId: view.id } })).toMatchObject({
+          year: CUTOFF - 1,
+          feeType: 'LUMP_SUM',
+          component: 'PRINCIPAL',
+        });
+        // A retry after a lost answer carries no year either, and is the same act.
+        expect((await add(input)).id).toBe(view.id);
+
+        await approve(view.id);
+        expect(await billsOf(view.id)).toMatchObject([
+          { citizenId: person.fadi, periodKey: String(CUTOFF - 1), title: 'متأخرات سنوات سابقة — رصيد إجمالي' },
+        ]);
+      });
+
+      it('never sits beside itemised lines for one person on one رقم العقار, either way round', async () => {
+        const property = unique();
+        await add(line({ citizenId: person.bassem, propertyNumber: property }));
+        await expect(add(lump({ citizenId: person.bassem, propertyNumber: property }))).rejects.toMatchObject({
+          code: 'ARREARS_LINE_REFUSED',
+          details: { issues: ['MIXED_WITH_LUMP_SUM'] },
+        });
+
+        const lumped = unique();
+        await add(lump({ citizenId: person.bassem, propertyNumber: lumped }));
+        await expect(add(line({ citizenId: person.bassem, propertyNumber: lumped }))).rejects.toMatchObject({
+          code: 'ARREARS_LINE_REFUSED',
+          details: { issues: ['MIXED_WITH_LUMP_SUM'] },
+        });
+        // Another person on that رقم العقار is free to be itemised.
+        await expect(add(line({ citizenId: person.amal, propertyNumber: lumped }))).resolves.toMatchObject({ status: 'SUBMITTED' });
+      });
     });
   });
 
@@ -483,6 +543,19 @@ describeIfDb('old debts: submit, approve, link', () => {
       await approve(held);
       await expect(within(() => batches.link(twin.lineId, { citizenId: person.fadi }, ACCOUNTANT))).rejects.toMatchObject({ code: 'ARREARS_LINE_DUPLICATE' });
       expect(await billsOf(twin.batchId)).toHaveLength(0);
+    });
+
+    it('does not put a «رصيد إجمالي» onto a file whose debts on that رقم العقار are itemised', async () => {
+      const property = unique();
+      const itemised = await draft([person.amal], [debt(1, property, LAST, '30000')]);
+      await submit(itemised);
+      const lumpWaiting = await waiting({ propertyNumber: property, feeType: 'LUMP_SUM', year: undefined });
+      await approve(lumpWaiting.batchId);
+      await expect(within(() => batches.link(lumpWaiting.lineId, { citizenId: person.amal }, ACCOUNTANT))).rejects.toMatchObject({
+        code: 'ARREARS_LINE_MODE_CONFLICT',
+      });
+      expect(await db.arrearsLine.findUniqueOrThrow({ where: { id: lumpWaiting.lineId } })).toMatchObject({ citizenId: null, linkedAt: null });
+      expect(await billsOf(lumpWaiting.batchId)).toHaveLength(0);
     });
   });
 
@@ -595,9 +668,18 @@ describeIfDb('old debts: submit, approve, link', () => {
       // The preparer's own drop is shown to the manager; prescription's would not be.
       expect(review.flagged).toMatchObject([{ status: 'DROP', dropReason: 'سقط بقرار المجلس' }]);
 
-      const { items } = await within(() => batches.list());
+      const { items, total } = await within(() => batches.list({ limit: ARREARS_BATCHES_PAGE_DEFAULT, offset: 0 }));
       expect(items[0]!.createdAt >= items[items.length - 1]!.createdAt).toBe(true);
       expect(items.find((item) => item.id === batch)).toMatchObject({ status: 'SUBMITTED', lineCount: 2, preparedBy: { id: ids.accountant } });
+      expect(total).toBe(items.length);
+
+      // More batches than the page: `total` says so, and the pages walk every batch once (PAG-06).
+      expect(total).toBeGreaterThan(2);
+      const first = await within(() => batches.list({ limit: 2, offset: 0 }));
+      const second = await within(() => batches.list({ limit: 2, offset: 2 }));
+      expect(first).toMatchObject({ total });
+      expect(first.items.map((item) => item.id)).toEqual(items.slice(0, 2).map((item) => item.id));
+      expect(second.items.map((item) => item.id)).toEqual(items.slice(2, 4).map((item) => item.id));
     });
   });
 });

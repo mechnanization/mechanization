@@ -45,7 +45,7 @@ copy of the sensitive fields, but the primary tables hold everything.
 **Status:** decided by the product owner on 2026-10-13 ([§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13)): no SMS or WhatsApp
 provider for now, and citizens sign in with their رقم مرجعي alone, with no code and no second
 factor. What is built below stays in the code for the day a provider is chosen; the portal's
-front door no longer links to it (`/login`, the phone-code sign-in, answers only by address).
+front door no longer links to it. The phone-code sign-in (`/login`) and «حسابي» (`/my-account`) were retired on 2026-11-24 (§24): both addresses redirect to «ملفّي», and the API's OTP routes stay.
 
 SMS delivery to Lebanese networks fails or stalls often enough that a single
 provider makes citizen login a coin flip — and a citizen who never receives a
@@ -128,10 +128,29 @@ in a schema.
 one. Both break on the same day, and this list was missing the second until
 2026-09-21.
 
-**Rate limiting.** `@nestjs/throttler` uses in-memory storage. This is correct
-for one instance and wrong the moment there are two: per-instance counters make
-the effective limit N× what is configured, so staff login would allow 5×N
-attempts per minute.
+**Rate limiting.** **Decided 2026-11-28** (audit SEC-04, U-6 in the cleanup
+audit), and built ahead of the trigger below, because pm2 already reloads the
+API as a cluster whose instance count nobody has read:
+
+- `trust proxy` is `loopback`: a forwarded address is believed only from nginx
+  on the same box (`APP_CONFIG.http.trustProxy`). Before, every client was
+  nginx's address, so a per-address bucket was one bucket for everyone.
+- The throttle counts in Redis whenever `REDIS_URL` is set
+  (`RedisThrottlerStorage`), shared by every process and replica, and in each
+  process's memory while it is unset or Redis is down. A count never fails a
+  request.
+- Staff sign-in is limited per account as well as per address
+  (`APP_CONFIG.throttle.staffLoginAccount`, 10 a quarter hour), accepting that
+  whoever knows a staff email can lock that person out for 15 minutes.
+
+**Unverified, and the box's to answer:** that nginx sends `X-Forwarded-For`, and
+that `REDIS_URL` is set on Lightsail (docs/security.md, Known gaps). Until both
+are, the in-memory story below still describes production.
+
+What in-memory storage costs, for the record: it is correct for one instance
+and wrong the moment there are two: per-instance counters make the effective
+limit N× what is configured, so staff login would allow 5×N attempts per
+minute.
 
 **The job schedule.** `ScheduleModule` registers in-process `@Cron` timers, so
 every replica that boots with them is a *separate scheduler*. Two replicas is
@@ -162,21 +181,18 @@ set `VERCEL`.
 **Trigger to revisit — the first time a second backend replica is deployed.**
 On that day, both of these, not one:
 
-1. Move the throttler to Redis. That is the one piece Redis needs to come back
-   for; nothing else in v2 depends on it.
-2. Set `SCHEDULER_ENABLED=false` on every replica but one — or `false` on all of
-   them and drive the jobs from an external scheduler through
-   `InternalCronController`, which is what the Vercel deployment already does
-   and is the better answer once "which box is the one" stops being obvious.
+1. Set `REDIS_URL` on every replica, to one Redis they share: the throttler
+   already counts there when it is set (above, 2026-11-28).
+2. Set `SCHEDULER_ENABLED=false` on every replica but one. Driving the jobs from
+   an external scheduler instead would need an HTTP trigger built again: the one
+   there was, `InternalCronController`, went with the Vercel runtime in DEAD-09
+   (§27).
 
-**Open, and not an engineering call:** which runtime owns the schedule. The
-repository contains a Vercel deployment (`apps/backend/vercel.json`, with
-`crons`) and a Docker deployment (`apps/backend/Dockerfile`,
-`docker-compose.yml`), and no artefact for any other host. If the API in fact
-runs somewhere else — a VM behind nginx, say — then nothing in this repository
-describes how it is started, `VERCEL` is unset there, and that box has been the
-scheduler by default since it was stood up. Someone has to say which it is and
-write it down here; it cannot be derived from the code.
+**Answered (2026-11-29, §27):** the runtime that owns the schedule is the API's
+pm2 process on Lightsail. The Vercel deployment and its `crons` were deleted, and
+`SCHEDULER_ENABLED` unset now means on, with no platform variable read. What the
+box's `.env` sets for it is still **Unverified** (docs/gotchas.md, "Every process
+owns the schedule unless told otherwise").
 
 ---
 
@@ -873,7 +889,7 @@ What the code does now ([finance.md](finance.md) §3.7):
   a bill for review between the tick and the press. The **single** counter settle does not
   refuse it on the server: its screens hide the button, but the API takes the money, and the
   Whish callback then finds the bill PAID and records nothing for the transfer that arrived
-  (`FeesService.settleFromWhishCallback` returns `{ applied: false }` on a PAID bill).
+  (`WhishCheckoutService.settleFromWhishCallback` returns `{ applied: false }` on a PAID bill).
   **Decided (the owner, 2026-10-12; [finance.md](finance.md) §13.1c, D11):** no. The single
   settle and a reversal are refused too (`PAYMENT_CLAIM_UNDER_REVIEW`) until a clerk confirms or
   rejects the claim, and a Whish success for a bill settled another way meanwhile is set aside,
@@ -952,7 +968,7 @@ decided; a later answer from the municipality overrides it and is recorded here 
 
 1. **Online payment through Whish is paused** until Whish gives the municipality its API.
    Citizens pay at the municipality's cash office or to a collector.
-   - **What the code does.** `FeesService.startWhishCheckout` and a citizen's own request bill
+   - **What the code does.** `WhishCheckoutService.startWhishCheckout` and a citizen's own request bill
      (`POST requests/mine/:id/bill`) answer `ONLINE_PAYMENT_UNAVAILABLE` while the Whish gateway
      is not live, before anything is read or written. The portal shows no «ادفع عبر Whish» or
      «ادفع الآن» (`ONLINE_PAYMENT_OPEN` in `apps/frontend/lib/online-payment.ts`); it says
@@ -1092,3 +1108,339 @@ the request waiting on the bill goes on to «قيد المعالجة», as one w
 (`REQUEST_FEE_WAIVED`), and the audit row is `REQUEST_FEE_WRITTEN_OFF`. Its `paidAt` is the moment the fee
 stopped being owed, because a database CHECK wants a stamp on a billed request in review; if a screen must tell
 "paid" from "forgiven", read the audit row, or give the request its own column in a later migration.
+
+## 24. The cleanup sprint's decisions (decided 2026-11-24)
+
+Decided by Abed on 2026-11-24, from the audit's list (`docs/cleanup-sprint-2026-11-23/audit.md`, the «Undecided» table). Each took the audit's
+recommendation.
+
+| Audit | Decision | Task | Where it lives |
+|---|---|---|---|
+| U-2 | The collector custody panel, the payouts page, the users section and the daily audit move to `DataTable`; `DataTable` grows what they need. `ui/table` is not allowed for them. | UX-09, UX-10 | [ui-ux-standards.md](ui-ux-standards.md) §17.1 (built 2026-11-24 for the four registers) |
+| U-3 | `lib/request-cache.ts` is kept: its callers are listed in its header, a read made through `useStaffQuery` uses TanStack's cache, and nothing new goes into it. | CACHE-02 | [code-quality.md](code-quality.md), the frontend guide's data-fetching rules |
+| U-15 | The accent system is removed (`AccentProvider`, `useAccent`, `isAccent`, `lib/accents.ts`, the pre-paint script). The colour is the municipality's brand colour, else the default blue. | DEAD-13 | [DESIGN.md](../DESIGN.md) |
+| U-21 | The portal's phone-code sign-in (`/login`) and «حسابي» (`/my-account`) are retired. Both addresses redirect to «ملفّي». The API's OTP routes stay until the backend owner decides. | PAGE-03 | [PRODUCT.md](../PRODUCT.md), §2 above |
+| U-22 | «سجل العمليات» (`/payments` under staff) stays its own page beside the fees page: its roles are wider (collector, viewer, auditor, accountant), and merging would risk showing or hiding the wrong thing. | PAGE-05 | the sidebar row in `components/admin/nav.ts` is unchanged |
+| U-23 | The portal's «مدفوعاتي» stays, as the deliberate pay-only door with its own reference sign-in, beside «ملفّي» and the front door. | PAGE-06 | [PRODUCT.md](../PRODUCT.md) |
+| U-24 (part) | «المستحق على عقار» becomes a header action on the fees page and loses its sidebar row (26 rows become 25), keeping its `FEE_READ_ROLES` check. | NAV-08 | **Not built:** it waits on NAV-01, the sidebar approval |
+
+---
+
+## 25. The staff sidebar and the page moves (decided 2026-11-25)
+
+Decided by Hashem, 2026-11-25, in answer to NAV-01 (D3-234) of the cleanup sprint
+([audit](cleanup-sprint-2026-11-23/audit.md) §12, decision U-24). §24 is #231's (PAGE-03, PAGE-05,
+PAGE-06, decided 2026-11-24); those three stand and are not repeated here. The sidebar goes from 35 rows
+to 26. The approved map is in the `NAV_GROUPS` comment (`apps/frontend/components/admin/nav.ts`, "The
+approved map"); each move is its own task, and a page whose row goes gates itself first, because a path
+with no row opens to every role (`canAccessPath`).
+
+| Task | Decision |
+|---|---|
+| NAV-02 «تسجيل مواطن جديد» | **Approved.** The row goes; the citizens page's header, the unsurveyed worklist and the palette open the form. `/citizens/new` first sends a role outside `CITIZEN_RECORD_EDIT_ROLES` back to `/citizens`, saying why. |
+| NAV-03 the four quality rows | **Approved.** One row, «الجودة», `?tab=reviews\|findings\|checks\|officers`, the four old paths in `also`. NAV-12 (a server redirect for `/quality`) is superseded. |
+| NAV-04 the two census worklists | **Approved.** One row, «قوائم العمل الميداني», two tabs, each keeping its own paging and filters in the URL; both old paths in `also`. |
+| NAV-05 news categories and publishers | **Changed.** They leave the sidebar for two header links on the articles page, as proposed. «الأخبار» stays in the sidebar as one row under its own name, with no group heading above it and joining no other group (Hashem: "let it be in the side bar as its name"). `NavGroup.label` is documented for the landing group only and `lib/nav.test.ts` pins that group unlabelled and first: the task widens both. |
+| NAV-06 «أمان الحساب» | **Approved.** In the user menu only. |
+| NAV-07 «فواتير تأثّرت بتصحيحات» | **Approved.** Reached from the fees page's header only; the page first gates its own reading to `PAYMENT_REVIEW_READ_ROLES`, which is narrower than the `/fees` row's `FEE_READ_ROLES` it falls under. |
+| NAV-08 «المستحق على عقار» | **Kept as its own row** (not a header action on `/fees`, not a panel on the building): a clerk asks it whenever a citizen asks for a براءة ذمّة. Pinned in `lib/nav.test.ts`. |
+| NAV-11 the two review queues | **Renamed.** `/citizens/review` «يتطلب مراجعة» → «ملفات ناقصة» / "Incomplete files"; `/quality/reviews` «السجلات» → «اعتماد السجلات» / "Record approval", the first tab of «الجودة». |
+| PAGE-01 settings «المستخدمون» | **Approved.** The tab goes (or becomes a link to `/staff`), and `users-section.tsx` is deleted. |
+
+Nobody outside the product owner was asked and no screen was rendered for this decision; the
+implementing tasks check each move in the running app (ui-ux-standards §16).
+
+## 26. A time primitive (decided 2026-11-25)
+
+Decided by Abed, 2026-11-25, in answer to the audit's U-8 (CTL-2): **build a dedicated time primitive** rather than extend
+`DatePicker`, whose date logic and timezone handling a time would only bloat. It is `TimePicker`
+(`apps/frontend/components/ui/time-picker.tsx`, rules in `lib/time-input.ts`): a typed `HH:MM` field on the 24-hour clock,
+not a popover, because a time is four digits and a pair of lists is more to scroll than to type. Latin digits whatever the
+page's language (TYP-4), the colon put in as you type, arrows that step, the digits an Arabic keyboard types accepted. It
+replaced the native `<input type="time">` in the News fields (PAGE-14 closes with it) and in the unrendered backup section.
+Not yet tried by a person on a phone and with a screen reader; the harness is the follow-up.
+
+---
+
+---
+
+## 27. Dead code the cleanup sprint was waiting on (decided 2026-11-29)
+
+Decided by Hashem, 2026-11-29, for DEAD-08 to DEAD-12 (D3-365 to D3-369) of the cleanup sprint
+([audit](cleanup-sprint-2026-11-23/audit.md) §11 and its decisions table), each the recommended answer.
+Built in `chore/cleanup-dead-08-12`.
+
+| Decision | Task | Answer |
+|---|---|---|
+| U-9: when to delete the Supabase adapters | DEAD-08 | **Now.** The auth and storage adapters, `CadastreStorageService`, `SUPABASE_AUTH_SERVICE`, `SUPABASE_*` in `envSchema` and `@supabase/supabase-js` are deleted; S3 is the one store. Deleting the retired Supabase project and its copy of the register is a separate question (security.md, Undecided). |
+| U-10: retire the Vercel runtime; does `InternalCronController` stay? | DEAD-09 | **Retire it, and the controller with it.** `serverless.ts`, `api/index.js`, `vercel.json`, `public/index.html`, `GET internal/cron/*` and `CRON_SECRET` are deleted; `SCHEDULER_ENABLED` unset means on (§5). |
+| U-11: rebuild or delete `BackupController` / `BackupService` | DEAD-10 | **Delete.** With the orphaned `settings/backup-section.tsx` and its helpers, and `backupSchedule` out of the settings contract. Backups are the pipeline's (`migrate-database.yml` to S3); an in-app export, if one is wanted, is built new. |
+| U-13: delete or rebuild `dump-tenant.js` and `reset-2fa.ts` | DEAD-11 | **Delete both.** A lost authenticator is reissued for one account with `pnpm staff:create --reset-totp`. |
+| U-14: retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | **Retire.** The field leaves the settings contract and `FeesService`, the section leaves the settings page; the column is dropped in a later contract release (non-negotiable 3). |
+| U-20: is a duplicate unit visit paid to the officer? | SUBMIT-07, SUBMIT-08 | **No — answered from the code, not decided.** `StaffService.getInspectorProfile` pays $1 per distinct unit on the officer's credited registrations (`creditBillableUnits`); a unit visit is not read, so a visit recorded twice pays nothing twice. SUBMIT-07/08 keep their P2. |
+
+## 28. Retry keys on the census and the transfers page (decided 2026-11-29)
+
+Decided by Hashem, 2026-11-29, for SUBMIT-07, SUBMIT-08 and PERF-01 (D3-297, D3-298, D3-355) of the cleanup sprint
+([audit](cleanup-sprint-2026-11-23/audit.md) §5 and §10), each the recommended answer. Built in `chore/migration-0117`
+and `fix/cleanup-submit-08-perf-01-03`.
+
+| Decision | Task | Answer |
+|---|---|---|
+| Does a recorded occupancy take a retry key? | SUBMIT-07, SUBMIT-08 | **No.** Recording an occupancy is an upsert on the open spell of (unit, citizen), so a retry already lands on the row the first press wrote; a key overwritten by each correction would let a late retry undo a newer one. `0117` keys `cases`, `unit_visits` and `damage_assessments` only. |
+| Who sends the census retry keys from the portal? | SUBMIT-08 | **Abed, as a follow-up.** The backend accepts and replays an optional key now; the case, visit and damage forms sit in his open api-client and building-editor splits. The key becomes required once they send it (docs/code-quality.md). |
+| A paged SQL query, or a generated `isExchange` column, for the transfers' kind filter? | PERF-01 | **The query.** No migration: `listBetweenWallets` pages and counts in SQL. |
+
+---
+
+## 29. Request form builder: what the owner must decide (2026-11-21)
+
+The plan is [request-forms-plan.md](request-forms-plan.md) (Jira epic D3-139), whose §2 gives each question's
+reason in the plan's own format. **Every question below is decided** by Abed on 2026-11-21 and signed off by Hashem on 2026-11-22, who changed F1 (no built-in types) and added F13 (F9's wording still waits on the municipality); each carried a recommendation to
+bring to the decision meeting; the **Status** line of each says who decided and when, or that it is waiting on
+the owner or the municipality, and what the code does until then. No code is written until F1–F12 are answered
+(Story 1's acceptance criterion), because the migration they shape cannot be edited once applied
+([CLAUDE.md](../CLAUDE.md), non-negotiable 2). F12 was found while writing the plan; the Jira story lists F1–F11.
+
+What this builds: a form the manager defines (its questions, its fee), which a citizen fills in online and a clerk
+fills in at the counter, producing the same request, bill and queue as today ([§20](#20-municipal-requests-and-certificates-decided-2026-10-12-and-2026-10-13)).
+Decisions D1–D10 of §20 stand; F1–F11 only say how a form fits inside them. Read §1 (retention), §20 and §21 first:
+F4, F8 and F10 touch them.
+
+### F1 — The eight built-in request types
+
+**Question.** `RequestType` has eight values (`CLEARANCE`, `RESIDENCY`, `OCCUPANCY`, `VACANCY`,
+`LEASE_REGISTRATION`, `RENOVATION`, `SIGNAGE`, `OTHER`). Do they become forms too, or stay as they are beside the
+custom forms?
+
+**Options.** (a) They become *system forms*: one model, the manager's fee list moves onto the form, a backfill
+migration links every existing request. (b) They stay: two models for ever, and every reader of `requestType`
+(the reporting grouping, «دمج ملفين», the printed paper, the types screen) handles both.
+
+**Recommendation.** (a), built last (Story 9) and only after custom forms work. A system form keeps its special
+behaviour keyed on a fixed **system kind**, never on its name: the براءة ذمة dues check before approval
+(`ParcelDuesService`, D3) and the list of types tied to a property (`REQUEST_TYPES_ON_PROPERTY`, D4).
+
+**Why it matters.** (a) rewrites live rows in two municipalities and needs a rehearsed backfill; (b) is cheap now
+and permanent. If the answer is (b), Story 9 is dropped and `formId` simply stays nullable on a request.
+
+**Blocks.** Story 3 (does the table carry a system kind?) and Story 9.
+
+**Status.** **Changed by Hashem, 2026-11-22: (c) there are no built-in types.** The manager creates every form. Abed had decided (a) on 2026-11-21; Hashem decided to remove the built-ins because no request has been filed on them. **Conditional on a count of zero requests in every production municipality** (`SELECT count(*) FROM citizen_requests`): if any exists, a used form can never be deleted (F7), so that municipality's built-in type is archived instead. Consequences: Story 9 is dropped (`0114` and the system-forms code are never merged); a later story removes the typed path (the types screen, typed submit and, in a release of its own, `request_type_settings`); the dues check moves to a form setting (F13). Decided by: Hashem (as stated in the session) · Date: 2026-11-22.
+
+### F2 — Editing a form that already has requests
+
+**Question.** What happens to a request already filed when the manager changes the form's questions?
+
+**Options.** (a) A published form is **versioned**: a request is tied to the version it was filled against, so an
+old request still shows the questions its answers belong to. (b) Edit in place, answers keyed by field: an old
+request loses or misreads answers when a field is removed or retyped. (c) A form with any request is frozen, and a
+change is a new form.
+
+**Recommendation.** (a). The fee is not versioned: it stays «the one in force when the bill is raised» (§20 D1).
+
+**Why it matters.** It decides whether a form has a versions table at all, and whether an answer can ever be
+orphaned.
+
+**Blocks.** Stories 3, 5 and 6.
+
+**Status.** **Decided: (a), a published form is versioned.** Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22.
+
+### F3 — Field types and their validation
+
+**Question.** Which kinds of question may a form ask, and how much may the manager configure?
+
+**Options.** (a) A fixed catalogue, each type with fixed, safe options. (b) Also a free-form pattern (a regular
+expression) the manager types.
+
+**Recommendation.** (a): short text, long text, whole number, decimal number, date, phone, civil ID or document
+number, single choice, multiple choice, yes/no, file (image or PDF). Per type: minimum and maximum length or value,
+the choices, the accepted file kinds, the maximum files. **Every field is required** (F4), so there is no «required» setting. **No free-form pattern**: a pattern typed by a
+non-engineer is a way to reject a real citizen or to hang the server. Files keep today's limits, which are
+shared by the request: the kinds the server sniffs (`REQUEST_ATTACHMENT_MIME_TYPES`: JPEG, PNG, WebP, PDF), 5 MB
+a file (`REQUEST_ATTACHMENT_MAX_BYTES`) and at most 10 for the whole request (`REQUEST_ATTACHMENTS_MAX`). A form
+with several file fields shares that 10; the builder refuses to promise more.
+
+**Why it matters.** The catalogue is the validator both apps share (Story 4); adding a type later is a code change
+in both and a migration for any stored enum.
+
+**Blocks.** Stories 4 and 7.
+
+**Status.** **Decided: (a), a fixed catalogue of field types with fixed options, no pattern typed by the admin; files keep today's limits.** Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22.
+
+### F4 — Fields that already exist on the citizen's file
+
+**Question.** A form asks for a name, a phone or an ID the register already holds. Typed again, or taken from the
+file?
+
+**Options.** (a) **Linked fields**: prefilled from the file and read-only, their value **copied onto the request** at
+submission, so the paper and the audit show what was submitted even if the file changes later. (b) Always typed
+again. (c) Read from the file live, never copied.
+
+**Recommendation.** (a). The sources are the file's own columns: first name (`firstName`), father's name
+(`middleName`), last name (`lastName`), mother's name (`motherName`), phone (`phone`), and an identity number
+(`identityDocNumber`, with its type) or the civil record number (`civilRecordNumber`). **To confirm: which of
+the last two «civil ID» means**, or both. The رقم مرجعي is **never** a linkable source: it is the citizen's
+sign-in credential ([§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13), non-negotiable 7).
+
+**The empty-value case.** Only `firstName` and `lastName` are always present. `motherName` is NULL on every file
+filed before migration 0044 and on non-resident owners (NULL means «لم يُسأل», not blank); `phone` can be NULL when
+the person has no phone (`hasNoPhone`); the identity and civil record numbers are nullable. So a *required* linked
+field must say what happens when the file has no value. **Decided (Abed, 2026-11-21): the request is refused** until a
+clerk has completed the file at the counter, through the file's own review. Nothing is typed on the request in its
+place and nothing is written back to the file; the portal tells the citizen the municipality must complete their file.
+
+**Why it matters.** A copy of an identity number on a request is a second copy of PII, under the retention that §1
+leaves unanswered. It is also what saves a clerk re-typing a name wrongly.
+
+**Blocks.** Stories 4, 6 and 8.
+
+**Status.** **Decided: every field on every form is required, and a required linked field the citizen's file cannot fill blocks the request until a clerk completes the file.** The manager cannot mark a field optional, so a field has no «required» setting; a yes/no must be answered, a multiple choice needs at least one choice, a file field needs at least one paper. Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22. **«civil ID» means both:** a question may be linked to the identity number or to the civil record number (Hashem, 2026-11-22).
+
+### F5 — Who builds and enables forms, and where they live
+
+**Question.** Which roles build, publish, enable and archive forms, and is a form per municipality or shared?
+
+**Recommendation.** The manager only, as for the types list today (`REQUEST_SETTINGS_ROLES` is `SUPER_ADMIN`):
+a form sets a fee and what papers are demanded, which are the council's. Reading a form's requests stays
+`REQUEST_READ_ROLES`. Forms live in each municipality's tenant schema, as `request_type_settings` does. A shared
+template library across municipalities is out of scope for the first release.
+
+**Why it matters.** A role set is part of the API and pinned per route (`route-inventory.spec.ts`); a template
+library would need a schema outside the tenants.
+
+**Blocks.** Story 5.
+
+**Status.** **Decided: (a), the manager only, per municipality, no shared template library in the first release.** Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22.
+
+### F6 — The property card and the applicant's capacity
+
+**Question.** Does a form name one of the citizen's property cards (§20 D4)? Does it ask in what capacity the
+applicant asks (owner, tenant, heir, agent, free occupant: `ApplicantCapacity`, D2)?
+
+**Recommendation.** Two per-form settings. Property: *not asked*, *optional* or *required*. Capacity: asked or
+not. Today the property rule is per type and fixed (`REQUEST_TYPES_ON_PROPERTY`: six of the eight types require a
+card). A system form keeps its own rule.
+
+**Why it matters.** A form with no property cannot run a dues check, and the one-open rule (F11) keys on the card.
+
+**Blocks.** Stories 3 and 6.
+
+**Status.** **Decided: a per-form property mode (not asked, optional or required) and a per-form switch for the applicant's capacity.** Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22.
+
+### F7 — Disabling and deleting a form
+
+**Question.** What does switching a form off do to requests already open, and can a form be deleted?
+
+**Recommendation.** Disabled means hidden from new requests; open requests continue to their end (as a stopped type
+does today). A form that has any request is **never deleted, only archived**; a form that never had one may be
+deleted. This matches the request itself: `0094` allows no `DELETE` on a request.
+
+**Why it matters.** It is the forms' own guard trigger: what it refuses, and the reason a request keeps a form it
+can read.
+
+**Blocks.** Stories 3 and 5.
+
+**Status.** **Decided: disabled means hidden from new requests and open requests continue; a form with any request is archived, never deleted.** Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22.
+
+### F8 — Who sees the answers, and for how long
+
+**Question.** Who may read a request's answers, do the citizen's own answers come back to the portal, and how long
+are they kept?
+
+**Recommendation.** Staff: the same readers as the request's papers, `REQUEST_READ_ROLES` (the manager, the
+administrative officer, the accountant, the auditor), never «مشاهد فقط» (D6). A file answer opens only through the
+signed five-minute URL, each view audited, and never goes back to the portal as a file. **The portal shows the
+citizen their own text answers** so they can check what they sent, but because sign-in is the رقم مرجعي alone
+([§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13), an accepted risk: whoever holds the
+reference reads the file), an **identity or civil record number is shown masked**, as the portal already masks the
+reference, and never in full. Retention follows §1,
+still unanswered: until then answers are kept as long as the request, like its papers (D6), and nothing is deleted.
+
+**Why it matters.** The answers are citizen PII: never logged, never sent to Sentry, never exposed by
+`scripts/db/setup-claude-ro.sql`, and deliberately in the backup's table order.
+
+**Blocks.** Stories 6 and 8.
+
+**Status.** **Decided: staff read answers as `REQUEST_READ_ROLES` (never «مشاهد فقط»); the portal shows the citizen their own text answers with identity and civil-record numbers masked to their last 3 characters; files never come back.** Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22.
+**Retention (Hashem, 2026-11-22): answers are kept as long as the request**, like its papers (D6), and nothing is deleted. A fixed deletion period, if the municipality wants one, is a later decision under §1.
+
+### F9 — The printed paper
+
+**Question.** Does a form carry the statement the paper certifies?
+
+**Recommendation.** An optional **template text** the clerk starts from, with placeholders for answers (plain
+substitution of a field's key, no logic, nothing that can print a رقم مرجعي). The clerk still writes and approves
+the final statement (D3), so the template is a draft, not the certificate.
+
+**Why it matters.** The paper's wording is a legal statement and **the municipality's to confirm**
+([municipal-requests-plan.md](municipal-requests-plan.md) §7): nothing here claims a legal form. Until it answers,
+a form carries no template and the clerk writes every statement, as for «طلب عام» today.
+
+**Blocks.** Story 8 (print) and whether Story 3 has the column.
+
+**Status.** **Decided: (a), an optional statement template the clerk starts from; the clerk still writes and approves the final statement.** Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22.
+**The wording is waiting on the municipality:** until it answers, a form carries no template and the clerk writes every statement.
+
+### F10 — Languages
+
+**Question.** The form's name, its field labels, help text and choices: Arabic only, or Arabic and English?
+
+**Options.** (a) Arabic required, English optional, the screen falling back to Arabic. (b) Both required.
+(c) Arabic only.
+
+**Recommendation.** (a). **To confirm against non-negotiable 9** («both locales are complete»): the rule is about
+the product's own copy, which stays in the message files, and a form's questions are the manager's data. On the
+English portal a form with no English shows its Arabic text, never a blank or a key.
+
+**Why it matters.** It decides the columns on a form and on a field (one label or two) and what a choice's stored
+value is.
+
+**Blocks.** Stories 3, 7 and 8.
+
+**Status.** **Decided: (a), Arabic required, English optional, the English screen falling back to Arabic; form text counts as the manager's data, not the product's own copy (non-negotiable 9).** Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22.
+
+### F11 — One open request per citizen and form
+
+**Question.** Today a citizen has one open request per type and card (§20 D10: the partial unique index
+`citizen_requests_one_open_key`, on the citizen, `requestType` and the card, a request on no card keying on the nil
+uuid). Does the same rule hold per form?
+
+**Recommendation.** Yes: one open request per citizen, form and card, with no setting to relax it in the first
+release; revisit on a real case that needs two at once. A cancelled, rejected or completed request frees its place.
+
+**Why it matters.** The existing index keys on `requestType`, so custom forms need their own key (the form) or two
+different forms would block each other. That is a new index in the migration, not an edit of `0092`.
+
+**Blocks.** Stories 3 and 6.
+
+**Status.** **Decided: one open request per citizen, form and card, with no setting to relax it in the first release.** Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22.
+
+### F12 — The identity copy on an online request (found while writing the plan)
+
+**Question.** D2 ([§20](#20-municipal-requests-and-certificates-decided-2026-10-12-and-2026-10-13)) says an online
+request carries a copy of an identity paper before its fee can be paid, and the server enforces it
+(`REQUEST_IDENTITY_COPY_REQUIRED` when the fee's bill is raised, for an `ONLINE` request with no attachment of type
+`IDENTITY`). Does that hold for every custom form?
+
+**Options.** (a) Yes, for every form: the portal adds the standard identity step to each form and the server keeps
+the check. (b) A per-form setting. (c) Not for custom forms.
+
+**Recommendation.** (a). The reason D2 gave still holds: sign-in is the رقم مرجعي alone
+([§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13)), so whoever holds the reference can
+file as that citizen, and the paper is handed over against the original card. A form can ask for further papers with
+file fields; it cannot waive this one. A form the manager publishes with a file field of type `IDENTITY` already
+satisfies it, so the builder's only job is to say so.
+
+**Why it matters.** Under (b) or (c) the server's check becomes conditional on the form, and a custom form could
+bill an online request nobody has identified.
+
+**Blocks.** Stories 6 and 8.
+
+**Status.** **Decided: (a), every online request carries an identity copy before its fee can be paid, whatever the form.** Decided by: Abed · Date: 2026-11-21. Hashem's sign-off: approved · 2026-11-22. **Online only** (Hashem, 2026-11-22): at the counter the clerk checks the original card, so the counter takes no identity copy.
+
+### F13 — The dues check on a clearance (added by Hashem, 2026-11-22)
+
+**Question.** Today a براءة ذمة is refused while the property owes (`ParcelDuesService`, D3). With no built-in types (F1), where does that rule live?
+
+**Decided.** It becomes a **setting of a form**: a form may ask for the dues check, which then needs a property (`propertyMode` required) and refuses approval while the property owes, exactly as the clearance does today. A story of its own, after the built-ins are removed; until then the check stays with the built-in clearance. Decided by: Hashem (as stated in the session) · Date: 2026-11-22.

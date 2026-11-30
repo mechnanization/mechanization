@@ -1,5 +1,11 @@
 {
   "common": {
+    "listSeparator": "، ",
+    "closeMenu": "إغلاق القائمة",
+    "menu": "القائمة",
+    "openInWhatsapp": "فتح في واتساب",
+    "parcelsMap": "خريطة العقارات",
+    "republic": "الجمهورية اللبنانية",
     "sharedUnitBill": "وحدة مشتركة {building} / {unit} — عدد المسجّلين: {count}",
     "sharedBillReceipts": "وصولات الفاتورة",
     "appName": "السجل البلدي",
@@ -52,22 +58,74 @@
     "directionOnly": "الاتجاه فقط",
     "errorBody": "حدث خطأ غير متوقع. يرجى المحاولة مجدداً، وإن تكرر الأمر راجع البلدية.",
     "errorReference": "مرجع الخطأ",
+    "errorHome": "العودة إلى الصفحة الرئيسية",
     "refreshFailed": "تعذّر تحديث الصفحة — المعروض آخر ما قُرئ"
   },
+  "quality": {
+    "tabsLabel": "أقسام الجودة",
+    "tabs": {
+      "reviews": "اعتماد السجلات",
+      "findings": "الملاحظات",
+      "checks": "التحقق الميداني",
+      "officers": "حسب الموظف"
+    }
+  },
+  "fieldWorklists": {
+    "tabsLabel": "قوائم العمل",
+    "tabs": {
+      "unsurveyed": "وحدات غير ممسوحة",
+      "reinspections": "بانتظار إعادة الكشف"
+    }
+  },
+  "access": {
+    "title": "هذه الصفحة ليست لدورك",
+    "registerCitizen": "دورك يطّلع على السجل ولا يضيف إليه. يمكنك الاطلاع عليه من هذه الصفحة.",
+    "feeCorrections": "دورك لا يطّلع على الفواتير التي تأثّرت بتصحيحات. عملك في صفحة الرسوم.",
+    "fieldWorklists": "ليس لدورك قوائم عمل ميداني. سجل المباني متاح لك."
+  },
   "nav": {
-    "registry": "السجل",
-    "land": "الأرض",
-    "system": "النظام",
-    "dashboard": "لوحة التحكم",
-    "citizens": "المواطنون",
-    "fees": "الرسوم والمدفوعات",
-    "payments": "سجل العمليات",
-    "map": "الخريطة",
-    "zones": "القطاعات",
-    "appearance": "المظهر",
-    "audit": "سجل النشاطات",
-    "settings": "إعدادات البلدية",
-    "staff": "الموظفون"
+    "items": {
+      "dashboard": "لوحة التحكم",
+      "earnings": "أرباح المسح الميداني",
+      "myRound": "جولتي",
+      "citizens": "سجل المواطنين",
+      "incompleteFiles": "ملفات ناقصة",
+      "ownerLinks": "روابط المالكين",
+      "requests": "طلبات المعاملات",
+      "buildings": "سجل المباني",
+      "map": "الخريطة",
+      "zones": "القطاعات",
+      "fieldWorklists": "قوائم العمل الميداني",
+      "cases": "الحالات",
+      "fees": "الرسوم والمدفوعات",
+      "payments": "سجل العمليات",
+      "parcelDues": "المستحق على عقار",
+      "collectors": "الجباة والتحصيل",
+      "treasury": "أرصدة الخزينة",
+      "movements": "الإيرادات والنفقات",
+      "transactions": "الحركات المالية",
+      "transfers": "المناقلات والمصارفة",
+      "dailyClose": "جرد وإقفال اليومية",
+      "quality": "الجودة",
+      "audit": "سجل النشاطات",
+      "news": "الأخبار",
+      "settings": "إعدادات البلدية",
+      "staff": "الموظفون",
+      "registerCitizen": "تسجيل مواطن جديد",
+      "feeCorrections": "فواتير تأثّرت بتصحيحات",
+      "newsCategories": "أقسام الأخبار",
+      "newsPublishers": "ناشرو الأخبار",
+      "account": "أمان الحساب"
+    },
+    "groups": {
+      "citizens": "المواطنون",
+      "buildings": "المباني والأرض",
+      "fieldWork": "العمل الميداني",
+      "fees": "الرسوم والجباية",
+      "treasury": "الخزينة",
+      "review": "المراجعة والتدقيق",
+      "system": "النظام"
+    }
   },
   "auth": {
     "staffLoginTitle": "تسجيل دخول الموظفين",
@@ -112,7 +170,11 @@
       "heading": "تسجيل الدخول إلى حسابك",
       "help": "نسيت كلمة المرور أو تعذّر الدخول؟ تواصل مع مسؤول النظام لاستعادة الوصول إلى حسابك.",
       "passwordChangedTitle": "تم تغيير كلمة المرور",
-      "passwordChangedBody": "خرجت كل جلسات هذا الحساب، على هذا الجهاز وغيره. سجّل الدخول بكلمة المرور الجديدة."
+      "passwordChangedBody": "خرجت كل جلسات هذا الحساب، على هذا الجهاز وغيره. سجّل الدخول بكلمة المرور الجديدة.",
+      "secondFactorOnTitle": "التحقق بخطوتين مفعّل",
+      "secondFactorOnBody": "خرجت كل جلسات هذا الحساب، على هذا الجهاز وغيره. سجّل الدخول بكلمة المرور والرمز من تطبيق المصادقة.",
+      "secondFactorOffTitle": "التحقق بخطوتين متوقف",
+      "secondFactorOffBody": "خرجت كل جلسات هذا الحساب، على هذا الجهاز وغيره. سجّل الدخول بكلمة المرور."
     }
   },
   "citizen": {
@@ -138,6 +200,34 @@
     "propertiesSummary": "العقارات والوحدات المسجّلة",
     "invoicesSummary": "الفواتير والمطالبات",
     "askAtMunicipality": "راجع البلدية مع بطاقة هويتك، وسيستخرجه لك الموظف."
+  },
+  "zones": {
+    "deleted": {
+      "title": "تم حذف القطاع",
+      "description": "{name} — أصبح {count} عقار بلا قطاع."
+    }
+  },
+  "themeToggle": {
+    "group": "مظهر الواجهة",
+    "theme": "المظهر",
+    "light": "فاتح",
+    "dark": "داكن",
+    "system": "النظام",
+    "cycle": "المظهر: {mode}. اضغط للتبديل.",
+    "cycleTitle": "المظهر: {mode} — اضغط للتبديل",
+    "systemResolved": "النظام ({mode})"
+  },
+  "errorState": {
+    "title": "تعذّر تحميل البيانات",
+    "offlineTitle": "لا يوجد اتصال",
+    "retry": "إعادة المحاولة"
+  },
+  "pager": {
+    "pages": "الصفحات",
+    "previous": "الصفحة السابقة",
+    "next": "الصفحة التالية",
+    "position": "صفحة {current} من {total}",
+    "range": "{first}–{last} من {total}"
   },
   "table": {
     "search": "بحث…",
@@ -345,13 +435,40 @@
     "UNIT_STATUS_AFTER_EXIT_REQUIRED": "حدِّد حالة الوحدة بعد خروج الشاغل",
     "NON_RESIDENT_OWNER_CANNOT_OCCUPY": "مالك الوحدة {unitCode} ليس أسرة مقيمة في البلدة (غير مقيم، أو تركة، أو جهة)، فلا يُسجَّل أنه يسكنها — اختر «شاغرة» أو «لا أعرف»",
     "OCCUPANCY_CHANGED_CONCURRENTLY": "تغيّر هذا الإشغال للتو — حدّث الصفحة",
+    "LANDLORD_LINK_NOT_OPEN": "لم يعد طلب الربط هذا مفتوحاً: رُبط أو رُفض أو انتهى الإيجار، أو لم يعد الرقم يطابق مواطناً مسجّلاً.",
+    "LANDLORD_LINK_NOT_ON_SURVEY": "بطاقة المستأجر غير مربوطة بمبنى في سجل المباني. افتح ملف المستأجر واربط البطاقة بالمبنى ووحدتها أولاً.",
+    "LANDLORD_LINK_NO_UNITS": "بطاقة المستأجر لا تحدد الوحدة التي يسكنها. افتح ملف المستأجر وحدّد وحدته في المبنى أولاً.",
+    "LANDLORD_LINK_UNIT_VACANT": "الوحدة{hasUnit, select, yes { {unitCode}} other {}} مؤكَّد شغورها، وبطاقة المستأجر تقول إنه يسكنها. راجع الوحدة في مصفوفة المبنى أولاً.",
+    "LANDLORD_LINK_OWNER_NO_FILE": "لا يوجد ملف لهذا المواطن يمكن إضافة العقار إليه.",
+    "LANDLORD_LINK_OWNER_CARD_UNLINKED": "سجّل هذا المالك العقار نفسه في ملفه دون ربطه بسجل المباني. اربط بطاقته بالمبنى أولاً حتى لا يُحتسب العقار مرتين.",
+    "LANDLORD_LINK_OWNER_OCCUPIES_UNIT": "هذا المواطن مسجَّل مستأجراً أو شاغلاً في الوحدة{hasUnit, select, yes { {unitCode}} other {}} نفسها، فلا يمكن تسجيله مالكاً لها.",
+    "LANDLORD_LINK_UNIT_OWNED_BY_OTHER": "الوحدة{hasUnit, select, yes { {unitCode}} other {}} مسجَّل لها مالك في سجل المباني{hasOwners, select, yes { ({owners})} other {}} وهذا المواطن ليس بين مالكيها. إن كان شريكاً في ملكيتها فسجّله مالكاً على الوحدة أولاً، وإلا فصحِّح الوحدة على بطاقة المستأجر.",
+    "LANDLORD_LINK_RECONCILE_FAILED": "تعذّر تحديث عقار المالك المرتبط — أعد الحفظ أو راجع الربط من ملف المستأجر.",
     "UNIT_CORRECTION_PREVIEW_STALE": "تغيّرت بيانات هذه الوحدة منذ فتحت المعاينة. راجع المعاينة الجديدة ثم أكّد من جديد.",
     "UNIT_CONFIRM_CODE_MISMATCH": "الرمز المكتوب لا يطابق رمز الوحدة",
     "UNIT_CORRECTION_UNVERIFIED": "تعذّر التحقق من نتيجة الحذف، فأُلغيت العملية كاملة ولم يتغيّر شيء.",
     "UNIT_CORRECTION_BUSY": "الوحدة أو ملف أحد المواطنين قيد التعديل الآن. أعد المحاولة بعد لحظات.",
     "UNIT_NOT_FOUND": "الوحدة غير موجودة",
+    "UNIT_CORRECTION_DAMAGE_ASSESSMENT": "لا يمكن الحذف: على الوحدة {count} كشف ضرر، وكشف الضرر مستند تعويض لا يُحذف مع الوحدة.",
+    "UNIT_CORRECTION_LINK_NAMES_OTHER_UNITS": "لا يمكن الحذف: ربط ملف {name} بالمالك يشمل وحدات أخرى. ألغِ الربط من ملفه أولاً.",
+    "UNIT_CORRECTION_UNREADABLE_LANDLORD_LINK": "لا يمكن الحذف: تعذّرت قراءة ربط ملف {name} بالمالك، فلا يمكن التراجع عنه بأمان.",
+    "CASE_NOT_FOUND": "الحالة غير موجودة",
+    "CASE_TYPE_SET_BY_RULE": "«تعارض في حالة الوحدة» يُفتح تلقائياً عند تعارض سجلات الوحدة — اختر نوعاً آخر",
+    "CASE_TYPE_RULE_LOCKED": "لا يمكن تغيير نوع «تعارض في حالة الوحدة» أو التحويل إليه",
+    "CASE_ALREADY_OPEN_ON_UNIT": "توجد حالة متابعة مفتوحة من النوع نفسه على هذه الوحدة — لم تُفتح حالة ثانية",
+    "CASE_CITIZEN_INACTIVE": "هذا الملف معطّل أو مدموج في ملف آخر — اختر الملف النشط للشخص.",
     "DUPLEX_MERGE_NO_UPPER": "لا توجد شقة فوق الوحدة {unitCode} مباشرة في الأعمدة نفسها لتُدمج معها",
     "DUPLEX_MERGE_BLOCKED": "لا يمكن دمج الوحدتين كدوبلكس: {reason}",
+    "DUPLEX_MERGE_NOT_FLATS": "لا يمكن دمج الوحدتين كدوبلكس: الدمج كدوبلكس للشقق فقط؛ طوابق المنزل تُسجَّل في «عدد طوابق المسكن».",
+    "DUPLEX_MERGE_TOO_MANY_LEVELS": "لا يمكن دمج الوحدتين كدوبلكس: المسكن لا يتجاوز {max} طوابق.",
+    "DUPLEX_MERGE_OTHER_HOUSEHOLD": "لا يمكن دمج الوحدتين كدوبلكس: {name} مسجَّل في الوحدة العلوية وليس في السفلية بالصفة نفسها — قد تكون أسرة أخرى.",
+    "DUPLEX_MERGE_CARD_WITHOUT_LOWER": "لا يمكن دمج الوحدتين كدوبلكس: ملف {name} يسمّي الوحدة العلوية دون السفلية.",
+    "DUPLEX_MERGE_STANDING_VACANCY": "لا يمكن دمج الوحدتين كدوبلكس: على الوحدة العلوية تأكيد شغور قائم: ألغِه أولاً.",
+    "DUPLEX_MERGE_BILLING_DIFFERS": "لا يمكن دمج الوحدتين كدوبلكس: الوحدتان تُفوتران بطريقتين مختلفتين (إعفاء أو توزيع بين المالكين).",
+    "DUPLEX_MERGE_AREA_UNKNOWN": "لا يمكن دمج الوحدتين كدوبلكس: مساحة إحدى الوحدتين غير مسجَّلة: اكتب مساحة المسكن كاملاً.",
+    "DUPLEX_MERGE_DAMAGE_ASSESSMENT": "لا يمكن دمج الوحدتين كدوبلكس: على الوحدة العلوية {count} كشف ضرر، ولا يُحذف كشف الضرر.",
+    "DUPLEX_MERGE_LINK_NAMES_OTHER_UNITS": "لا يمكن دمج الوحدتين كدوبلكس: ربط ملف {name} بالمالك يشمل وحدات أخرى: ألغِ الربط أولاً.",
+    "DUPLEX_MERGE_UNREADABLE_LANDLORD_LINK": "لا يمكن دمج الوحدتين كدوبلكس: تعذّرت قراءة ربط ملف {name} بالمالك.",
     "UNIT_LEVELS_NOT_DWELLING": "الوحدة {unitCode} ليست مسكناً — الدوبلكس والتريبلكس للشقق والمنازل فقط. أعِدها إلى طابق واحد قبل تغيير نوعها",
     "UNIT_LEVELS_BLOCKED": "لا يمكن أن يمتد المسكن {unitCode} إلى الطابق {floor}: الوحدة {blockedBy} مرسومة في الأعمدة نفسها. إن كانت هي الطابق العلوي من المسكن نفسه فاطلب «دمج كدوبلكس»",
     "UNIT_LEVELS_MAX": "المسكن {unitCode} لا يتجاوز {max} طوابق",
@@ -387,6 +504,22 @@
     "MERGE_NOT_FOUND": "الدمج غير موجود",
     "MERGE_ABSORBED_CHANGED": "تغيّر الملف المدموج أثناء الدمج (سُجِّل عليه شيء جديد). أعد فتح المعاينة وحاول مجدداً.",
     "CITIZEN_MERGED_AWAY": "هذا الملف مدموج في ملف {name}{hasReference, select, yes { ({reference})} other {}} — استخدم ذلك الملف. للفصل بينهما يتراجع مدير النظام عن الدمج.",
+    "MERGE_SAME_FILE": "لا يمكن دمج ملف في نفسه.",
+    "MERGE_FILE_INACTIVE": "أحد الملفين معطّل. أعد تفعيله أولاً من صفحته، ثم ادمج — الملف المعطّل لا يُفوتَر، ودمجه قد يعيد فوترة ما أُوقف عمداً.",
+    "MERGE_FILE_ALREADY_MERGED": "أحد الملفين مدموج في ملف آخر. افتح الملف الذي دُمج فيه وادمج منه.",
+    "MERGE_PERSON_AND_BODY": "لا يُدمج ملف تركة أو جهة بملف شخص، ولا تركة بجهة. إن كان أحدهما سُجِّل بالنوع الخطأ فصحّح نوع الملف أولاً من صفحته.",
+    "MERGE_ROLE_CONFLICT_ON_CARDS": "{hasLabel, select, yes {{label}} other {عقار}}: أحد الملفين يسجّله {keptRole, select, OWNER {مالكاً} TENANT {مستأجراً} FREE_OCCUPANT {شاغلاً بتسامح} other {شاغلاً}} والآخر {otherRole, select, OWNER {مالكاً} TENANT {مستأجراً} FREE_OCCUPANT {شاغلاً بتسامح} other {شاغلاً}}. صحّح البطاقة الخاطئة في ملفها أولاً، ثم ادمج.",
+    "MERGE_ROLE_CONFLICT_ON_UNITS": "{hasLabel, select, yes {{label}} other {عقار}}: سجل المباني يسجّل الشخص {keptRole, select, OWNER {مالكاً} TENANT {مستأجراً} FREE_OCCUPANT {شاغلاً بتسامح} other {شاغلاً}} في أحد الملفين و{otherRole, select, OWNER {مالكاً} TENANT {مستأجراً} FREE_OCCUPANT {شاغلاً بتسامح} other {شاغلاً}} في الآخر. صحّح الوحدة في مصفوفة المبنى أولاً، ثم ادمج.",
+    "MERGE_LINK_WROTE_CARD": "{hasLabel, select, yes {{label}} other {عقار}}: نسخة الملف المدموج كتبها ربط مستأجر بمالكه. ألغِ ذلك الربط من ملف المستأجر أولاً، ثم ادمج، ثم أعد الربط بالملف الباقي.",
+    "MERGE_LINK_WROTE_OCCUPANCY": "{hasLabel, select, yes {{label}} other {عقار}}: إشغال الملف المدموج لهذه الوحدة كتبه ربط مستأجر بمالكه. ألغِ ذلك الربط أولاً، ثم ادمج، ثم أعد الربط.",
+    "MERGE_SELF_LINK": "بطاقة في أحد الملفين تسجّل صاحب الملف الآخر مالكاً لها ({hasProperty, select, yes {{property}} other {عقار}}) — بعد الدمج يصبح الشخص مستأجراً من نفسه. ألغِ هذا الربط من البطاقة أولاً.",
+    "MERGE_TOO_MANY_CARDS": "الملف الناتج يحمل {count} بطاقة، والحدّ {max}. أنهِ البطاقات المنتهية في أحد الملفين أولاً.",
+    "MERGE_ESTATE_HAS_TENANCY": "الملف الباقي تركة، والتركة تملك فقط، والملف الآخر يحمل بطاقة إيجار أو سكن ({hasProperty, select, yes {{property}} other {عقار}}). من يسكن أو يستأجر يبقى بملفه هو.",
+    "MERGE_KEPT_FILE_NOT_RESIDENT": "الملف الباقي «{keptKind, select, INSTITUTION {جهة أو وقف} other {غير مقيم في البلدة}}»، والملف الآخر يحمل بطاقة تقول إنه يسكن في البلدة ({hasProperty, select, yes {{property}} other {عقار}}). احتفظ بالملف الآخر بدلاً منه، أو صحّح نوع الملف أولاً.",
+    "UNMERGE_ALREADY_UNDONE": "تمّ التراجع عن هذا الدمج مسبقاً.",
+    "UNMERGE_MERGED_AGAIN": "الملف الباقي نفسه دُمج بعدها في ملف {name}{hasReference, select, yes { ({reference})} other {}}. تراجع عن ذلك الدمج أولاً.",
+    "UNMERGE_UNKNOWN_FORMAT": "سجل هذا الدمج بصيغة لا يعرفها هذا الإصدار — لا يمكن التراجع عنه آلياً.",
+    "UNMERGE_CHANGED_SINCE": "عُدِّل أحد الملفين (أو ما نقله الدمج) منذ الدمج، فالتراجع الآلي قد يمحو ذلك التعديل. صحّح الملف يدوياً، أو اطلب تصحيحاً من إدارة النظام.",
     "OWNER_NAME_REQUIRED": "أدخل اسم مالك العقار",
     "LANDLORD_PHONE_REQUIRED": "أدخل رقم هاتف المالك",
     "LOCATION_INCOMPLETE": "الموقع يحتاج خط العرض وخط الطول معاً",
@@ -521,10 +654,15 @@
     "CITIZEN_IDENTITY_DOC_TAKEN": "رقم الوثيقة هذا مسجّل لشخص آخر في السجل. تحقّق من الرقم.",
     "CITIZEN_FILE_ARCHIVED": "ملف هذا الشخص مؤرشف، فلا يُسجَّل عليه شيء جديد: لا بطاقة ولا وحدة ولا بيع. أعِده من الأرشيف أولاً («إعادة من الأرشيف» في سجل المواطنين)، ثم أعد المحاولة.",
     "STAFF_CURRENT_PASSWORD_INCORRECT": "كلمة المرور الحالية غير صحيحة.",
+    "STAFF_NOT_FOUND": "لم يُعثر على حساب الموظف هذا. حدّث الصفحة وأعد المحاولة.",
     "TOTP_CODE_INVALID": "رمز التحقق غير صحيح. تحقّق من الرمز في تطبيق المصادقة.",
     "TOTP_CODE_REUSED": "استُخدم هذا الرمز من قبل. انتظر حتى يُظهر تطبيق المصادقة رمزاً جديداً، ثم أدخله.",
     "TOTP_LOCKED": "أُدخلت رموز تحقق خاطئة كثيرة، فأُوقف التحقق لهذا الحساب. {minutes, plural, one {حاول بعد دقيقة.} two {حاول بعد دقيقتين.} few {حاول بعد {minutes} دقائق.} other {حاول بعد {minutes} دقيقة.}}",
+    "TOTP_CODE_REQUIRED": "أدخل الرمز الحالي من تطبيق المصادقة لتأكيد هذا التغيير.",
+    "TOTP_ENROLMENT_NOT_STARTED": "لا يوجد إعداد لتطبيق المصادقة قيد التنفيذ. ابدأ الإعداد من جديد.",
+    "TOTP_ENROLMENT_CHANGED": "بُدئ الإعداد من جديد بعد عرض هذا الرمز. امسح الرمز الجديد، ثم أدخل الرمز الذي يظهره التطبيق.",
     "CITIZEN_OTP_UNAVAILABLE": "الدخول برمز يُرسَل إلى الهاتف غير متاح حالياً. ادخل برقمك المرجعي، أو راجع البلدية.",
+    "ROUTE_ACCESS_UNDECLARED": "لا تملك صلاحية تنفيذ هذا الإجراء.",
     "NEWS_FORBIDDEN": "صلاحيتك لا تسمح بهذا الإجراء في الأخبار. راجع مدير البلدية.",
     "NEWS_NOT_A_MEMBER": "حسابك ليس له صلاحية الوصول إلى الأخبار. اطلب من مدير البلدية منح حسابك الصلاحية المناسبة.",
     "NEWS_MODULE_DISABLED": "خدمة الأخبار غير مفعّلة لهذه البلدية.",
@@ -550,6 +688,7 @@
     "ARREARS_CUTOFF_NOT_SET": "لم تُحدَّد سنة بدء الفوترة بعد، فلا تُستورد ديون قديمة. يحدّدها مدير النظام في الإعدادات",
     "ARREARS_YEAR_NOT_BEFORE_CUTOFF": "سنة {year} ليست قبل سنة بدء الفوترة ({cutoffYear}): يفوترها النظام، فلا تدخل ديناً قديماً",
     "ARREARS_LINE_DUPLICATE": "هذا الدين مسجّل من قبل في دفعة أخرى: المواطن نفسه ورقم العقار والوحدة والسنة ونوع الرسم",
+    "ARREARS_LINE_MODE_CONFLICT": "ديون هذا الملف على رقم العقار هذا مدخلة بطريقة أخرى: لا يجتمع رصيد إجمالي وأسطر مفصّلة على عقار واحد",
     "ARREARS_BATCH_NOT_DRAFT": "هذه الدفعة لم تعد مسودة ({status})، فلا تُعدَّل ولا تُرسل",
     "ARREARS_APPROVER_IS_PREPARER": "من أعدّ الدفعة لا يعتمدها. يعتمدها مدير آخر",
     "ARREARS_CONTROL_TOTAL_MISMATCH": "مجموع الصفحات ({controlTotal, number}) لا يساوي مجموع أسطر الدفعة ({linesTotal, number}). راجع الصفحات أو الملف ثم أعد الإرسال",
@@ -570,9 +709,139 @@
     "ARREARS_LINE_REFUSED": "لا يجتاز السطر الفحوص، فصحّح بياناته",
     "ARREARS_LINE_PRESCRIBED": "سقط هذا الدين بمرور الزمن، فلا يُدخل ولا تُرفع به فاتورة",
     "ARREARS_LINE_REQUEST_REUSED": "استُعمل هذا الطلب لسطر آخر. ابدأ سطراً جديداً",
-    "ARREARS_CUTOFF_LOCKED": "اعتُمدت دفعة متأخرات، فلا تتغيّر سنة بدء الفوترة بعد الآن (تبقى {cutoffYear})"
+    "ARREARS_CUTOFF_LOCKED": "اعتُمدت دفعة متأخرات، فلا تتغيّر سنة بدء الفوترة بعد الآن (تبقى {cutoffYear})",
+    "REQUEST_BODY_INVALID": "البيانات المدخلة غير مكتملة أو غير صحيحة",
+    "TENANT_NOT_FOUND": "البلدية غير موجودة",
+    "TENANT_NOT_ACCEPTING": "هذه البلدية لا تستقبل الطلبات حالياً",
+    "TENANT_REGISTRY_INCONSISTENT": "بيانات هذه البلدية في السجل غير متّسقة. راجع مسؤول النظام.",
+    "TENANT_SLUG_LENGTH": "معرّف البلدية يكون بين {min} و{max} حرفاً",
+    "TENANT_SLUG_CHARACTERS": "معرّف البلدية أحرف لاتينية صغيرة وأرقام وشَرطات مفردة فقط",
+    "LOGIN_CREDENTIALS_INVALID": "بيانات الدخول غير صحيحة",
+    "PASSWORD_RESET_LINK_INVALID": "رابط إعادة التعيين غير صالح أو منتهي الصلاحية",
+    "PASSWORD_RESET_EMAIL_DISABLED": "إعادة تعيين كلمة المرور بالبريد غير مُفعّلة — يرجى مراجعة مسؤول النظام لتعيين كلمة مرور جديدة",
+    "CITIZEN_SIGN_IN_INVALID": "الرقم المرجعي أو رقم الهاتف غير صحيح",
+    "REFERENCE_NUMBER_INCORRECT": "الرقم المرجعي غير صحيح",
+    "REGISTRATION_NUMBER_NOT_FOUND": "لا يوجد طلب مسجّل بهذا الرقم",
+    "CITIZEN_CHOICE_INVALID": "اختيار غير صالح",
+    "ACCOUNT_DEACTIVATED": "هذا الحساب موقوف",
+    "STAFF_ONLY_ACTION": "هذا الإجراء لموظفي البلدية فقط",
+    "ROLE_NOT_PERMITTED": "ليست لديك صلاحية لهذا الإجراء",
+    "INSPECTOR_PROFILE_FORBIDDEN": "ليست لديك صلاحية لعرض ملف هذا المفتش",
+    "STAFF_NOT_FOUND": "الموظف غير موجود",
+    "DELETED_STAFF_NOT_FOUND": "لا يوجد حساب محذوف بهذا المعرّف",
+    "STAFF_EMAIL_TAKEN": "البريد الإلكتروني مستخدم بالفعل من قبل موظف آخر",
+    "EMAIL_TAKEN": "هذا البريد الإلكتروني مسجّل مسبقاً",
+    "STAFF_EMAIL_REQUIRED": "حساب الموظف يحتاج إلى بريد إلكتروني صالح",
+    "STAFF_SELF_ROLE_CHANGE": "لا يمكنك تغيير صلاحيتك الخاصة",
+    "STAFF_SELF_DEACTIVATE": "لا يمكنك إلغاء تفعيل حسابك الخاص",
+    "STAFF_SELF_DELETE": "لا يمكنك حذف حسابك الخاص",
+    "STAFF_DELETE_HAS_PENDING_EARNINGS": "لا يمكن حذف هذا الحساب: له عمولات مستحقة بقيمة {amount} $ لم تُدفع بعد. سدّدها من «الأرباح والدفعات» ثم احذفه",
+    "STAFF_ACCOUNT_DELETED": "هذا الحساب محذوف — استعده أولاً إن كان له مستحقات",
+    "OTP_TOO_MANY_SENT": "تم إرسال عدد كبير من الرموز — يرجى المحاولة بعد ساعة",
+    "OTP_SEND_FAILED": "تعذّر إرسال الرمز حالياً. يرجى إعادة المحاولة، أو مراجعة البلدية لتسجيل طلبك.",
+    "OTP_CODE_EXPIRED": "الرمز غير صالح أو منتهي الصلاحية",
+    "OTP_TOO_MANY_ATTEMPTS": "تم تجاوز عدد المحاولات — يرجى طلب رمز جديد",
+    "OTP_CODE_INCORRECT": "الرمز غير صحيح",
+    "SMS_FALLBACK_NOT_CONFIGURED": "لا يوجد مزوّد احتياطي لإرسال الرسائل",
+    "INSPECTOR_PAYOUT_NOTHING_OWED": "لا يوجد رصيد مستحق لهذا المفتش.",
+    "INSPECTOR_PAYOUT_EXCEEDS_OWED": "المبلغ أكبر من الرصيد المستحق ({owed}$).",
+    "INSPECTOR_PAYOUT_OVER_OWED": "المبلغ أكبر من الرصيد المستحق.",
+    "PAYOUT_DATE_INVALID": "تاريخ الدفع غير صالح.",
+    "BUILDING_ID_ON_OTHER_PARCEL": "المعرّف المرسل يخص مبنى على العقار {existingParcel}، لا العقار {parcel}.",
+    "BUILDING_DUPLICATE_ON_PARCEL": "يوجد {count, plural, =1 {مبنى مسجَّل} other {{count} مبانٍ مسجَّلة}} على العقار {parcel}. تأكَّد أن هذه منشأة مختلفة قبل المتابعة.",
+    "BUILDING_FLOORS_EXCLUDE_UNITS": "لا يمكن إنقاص طوابق المبنى {buildingCode}: {count, plural, =1 {الوحدة} other {الوحدات}} {unitCodes}{more, plural, =0 {} other { و{more} غيرها}} خارج الطوابق الجديدة. احذفها من مصفوفة الوحدات أو انقلها إلى طابق قائم أولاً",
+    "BUILDING_EDITED_SINCE_OPENED": "{hasEditor, select, yes {عدّل {editor} هذا المبنى بعد أن فتحتَه. أعد فتح المبنى لترى تعديلاته قبل الحفظ.} other {عُدِّل هذا المبنى بعد أن فتحتَه. أعد فتح المبنى لترى التعديلات قبل الحفظ.}}",
+    "BUILDING_DELETE_HAS_OCCUPANCIES": "لا يمكن حذف المبنى: {count} إشغال قائم على وحداته. أنهِ الإشغالات أولاً",
+    "BUILDING_DELETE_HAS_PAST_OCCUPANCIES": "لا يمكن حذف مبنى سُجّل فيه سكان: {count} إشغال سابق على وحداته. حذفه يمحو سجل من سكنها. عدّل بيانات المبنى أو غيّر حالته إلى «مهدوم» بدلاً من الحذف، وإن كان رقم العقار خاطئاً فاستخدم «تصحيح رقم العقار»",
+    "HOUSE_WITH_SEVERAL_UNITS": "لا يمكن أن يكون المبنى {buildingCode} «منزل مستقل» وفيه {count} وحدة — المنزل مسكن واحد. اختر «بناية سكنية» لتسجيل عدة وحدات",
+    "UNIT_STATUS_EMPTY_HAS_OCCUPANTS": "لا يمكن تسجيل الوحدة {unitCode} {status, select, UNDER_CONSTRUCTION {قيد الإنجاز} other {شاغرة}}: يسكنها {count} مستأجر أو شاغل مسجَّل. أنهِ إشغاله أولاً",
+    "UNIT_STATUS_OWNER_SIDE_HAS_OCCUPANTS": "لا يمكن تسجيل الوحدة {unitCode} {status, select, SEASONAL {مسكناً موسمياً} other {مشغولة من المالك}}: يسكنها {count} مستأجر أو شاغل مسجَّل، وكلاهما يُكلَّف برسم الإشغال عندها. أنهِ إشغاله أولاً، أو اختر «مؤجرة» / «مشغولة بتسامح»",
+    "UNIT_VACANT_HAS_OCCUPANTS": "لا يمكن تسجيل الوحدة {unitCode} كشاغرة: يسكنها {count} مستأجر أو شاغل مسجَّل. أنهِ إشغاله أولاً",
+    "UNIT_SEASONAL_NOT_VACANT": "لا يمكن تسجيل الوحدة {unitCode} كشاغرة: هي مسكن موسمي، وغياب أصحابه لا يجعلها شاغرة. سجّل تصريح الشغور في بيانات السكن الموسمي، أو أعد ربط المالك بحالة «شاغرة» إن لم يعودوا يأتون",
+    "NON_RESIDENT_DWELLING_OCCUPANT": "الوحدة {unitCode} مسكن، وغير المقيم لا يُسجَّل مستأجراً أو شاغلاً لمسكن. من يستأجر مسكناً ويسكنه يُسجَّل بملف أسرة، وإن كانت الوحدة تُستعمل لغير السكن فصحّح نوعها",
+    "OWNER_DOES_NOT_LIVE_THERE": "{residence, select, ESTATE {المرحوم لا يسكن الوحدة {unitCode} — إن كانت عائلته تسكنها فاختر «مشغولة بتسامح» وسجّل أحدهم بملف أسرة، وإلا فـ«مؤجرة» أو «شاغرة»} INSTITUTION {الجهة لا تسكن المسكن {unitCode} — اختر حالة من يشغله («مؤجرة»، «مشغولة بتسامح») أو «شاغرة»} other {غير المقيم لا يسكن الوحدة {unitCode} — اختر «مسكن موسمي» إن كان يحضر في مواسم، أو «شاغرة»}}",
+    "NON_RESIDENT_TENANT_ON_DWELLING": "لا يمكن جعل الوحدة {unitCode} مسكناً: {names} {count, plural, =1 {مسجَّل عليها مستأجراً أو شاغلاً وملفه ليس} other {مسجَّلون عليها مستأجرين أو شاغلين وملفاتهم ليست}} ملف أسرة مقيمة (غير مقيم في البلدة، أو تركة، أو جهة)، وهذا لا يستأجر مسكناً. إن كان يسكنها فعلاً فصحّح نوع ملفه إلى «أسرة مقيمة»، وإن كان قد تركها فأنهِ إيجاره أولاً",
+    "OWNER_OCCUPIED_BY_NON_RESIDENT": "لا يمكن تسجيل الوحدة {unitCode} «مشغولة من المالك»: مالكها ليس أسرة مقيمة في البلدة (غير مقيم، أو تركة، أو جهة). اختر «مسكن موسمي» (لغير المقيم) أو «مشغولة بتسامح» أو «شاغرة»، أو صحّح نوع ملف المالك إن كان يسكنها",
+    "STRUCTURAL_UNIT_NO_OCCUPANT": "الوحدة {unitCode} {unitType, select, PILOTIS {طابق أعمدة} EMPTY_FLOOR {طابق فارغ (بلا وحدات)} other {وحدة إنشائية}} — لا يُسجَّل عليها شاغل. اختر وحدة في أحد الطوابق الأخرى، أو صحّح نوع الوحدة إن كانت مقسَّمة ومستعملة",
+    "STRUCTURAL_UNIT_NO_VACANCY": "الوحدة {unitCode} {unitType, select, PILOTIS {طابق أعمدة} EMPTY_FLOOR {طابق فارغ (بلا وحدات)} other {وحدة إنشائية}} — لا يُسجَّل لها تأكيد شغور، فهي ليست مسكناً ولا محلاً يُشغل",
+    "STRUCTURAL_UNIT_NO_STATUS": "{unitType, select, PILOTIS {طابق أعمدة} EMPTY_FLOOR {طابق فارغ (بلا وحدات)} other {وحدة إنشائية}} ليس مسكناً ولا محلاً — لا تُسجَّل له حالة إشغال",
+    "UNIT_STRUCTURAL_CONVERSION_BLOCKED": "لا يمكن تحويل الوحدة {unitCode} إلى {unitType, select, PILOTIS {طابق أعمدة} EMPTY_FLOOR {طابق فارغ (بلا وحدات)} other {وحدة إنشائية}}: {occupancies, plural, =0 {} other {مسجَّل عليها {occupancies} شاغل حالي}}{hasBoth, select, yes { و} other {}}{cardLinks, plural, =0 {} other {مرتبطة بـ {cardLinks} بطاقة عقارية}}. {occupancies, plural, =0 {أزل الربط} other {أنهِ الإشغال}} أولاً",
+    "UNIT_VACANCY_STANDING": "الوحدة {unitCode} مؤكَّد شغورها منذ {since}. تسجيل من يشغلها يُنهي تأكيد الشغور",
+    "UNIT_VACANCY_ALREADY_CONFIRMED": "الوحدة {unitCode} مؤكَّد شغورها مسبقاً منذ {since}",
+    "UNIT_NO_STANDING_VACANCY": "لا يوجد تأكيد شغور قائم على الوحدة {unitCode}",
+    "VACANCY_END_BEFORE_CONFIRMATION": "التاريخ قبل تاريخ تأكيد الشغور ({since})",
+    "UNIT_VACANCY_USE_CONFIRMATION": "لتأكيد شغور الوحدة {unitCode} استخدم «تأكيد الشغور» — يُسجَّل مستنده ويمكن إلغاؤه لاحقاً",
+    "UNIT_VACANCY_CONFIRMED_EDIT": "الوحدة {unitCode} مؤكَّد شغورها. ألغِ تأكيد الشغور أولاً ثم عدّل حالتها",
+    "VISIT_REPEATED": "سجَّلتَ زيارة بالنتيجة نفسها لهذه الوحدة قبل {minutes, plural, =1 {دقيقة واحدة} =2 {دقيقتين} few {{minutes} دقائق} other {{minutes} دقيقة}}. إن كانت هذه محاولة جديدة فأكِّد ذلك قبل التسجيل.",
+    "MATRIX_UNIT_LEFT_BUILDING": "إحدى الوحدات لم تعد في هذا المبنى — أعد فتحه لترى المصفوفة الحالية",
+    "UNIT_GENERATION_TOO_MANY": "عدد الوحدات المطلوب توليدها ({requested}) يتجاوز الحد الأقصى {max}",
+    "UNIT_PLAN_ABOVE_TOP_FLOOR": "الطابق الأعلى في المخطط ({topFloor}) يتجاوز عدد طوابق المبنى ({floorsCount}). عدّل عدد الطوابق أو اخفض نطاق الطوابق",
+    "UNIT_SAME_TYPE_ON_FLOOR": "يوجد على هذا الطابق {count, plural, =1 {وحدة مسجَّلة} other {{count} وحدات مسجَّلة}} من النوع نفسه ({unitCodes}). تأكَّد أن هذه وحدة مختلفة قبل المتابعة.",
+    "UNIT_SEQUENCE_TAKEN": "الوحدة رقم {sequence} موجودة على هذا الطابق",
+    "UNIT_POSITION_TAKEN": "الموقع {position} مشغول بوحدة أخرى",
+    "UNIT_SPAN_BLOCKED": "لا يمكن توسيع الوحدة {unitCode} فوق الوحدة {blockedBy} — الأعمدة {startCol}–{endCol} ليست فارغة",
+    "UNIT_DELETE_HAS_OCCUPANCIES": "لا يمكن حذف الوحدة {unitCode}: يوجد {count} إشغال قائم عليها. أنهِ الإشغال أولاً",
+    "UNIT_DELETE_HAS_PAST_OCCUPANCIES": "لا يمكن حذف الوحدة {unitCode}: سُجِّل فيها {count} إشغال سابق، وحذفها يمحو سجل من سكنها. صحّح بيانات الوحدة بدلاً من حذفها",
+    "UNIT_DELETE_HAS_CARDS": "لا يمكن حذف الوحدة {unitCode}: {count} بطاقة عقار في سجل المواطنين تشير إليها. أزل الربط من ملف المواطن أولاً",
+    "UNIT_DELETE_HAS_DAMAGE": "لا يمكن حذف الوحدة {unitCode}: عليها {count} كشف ضرر. كشوف الضرر مستند تعويض ولا تُحذف مع الوحدة",
+    "UNIT_DELETE_HAS_VISITS": "لا يمكن حذف الوحدة {unitCode}: سُجِّلت عليها {count} زيارة ميدانية. صحّح بيانات الوحدة بدلاً من حذفها",
+    "UNIT_DELETE_HAS_VACANCIES": "لا يمكن حذف الوحدة {unitCode}: سُجِّل عليها {count} تأكيد شغور، وعليه تُعفى من رسوم الإشغال. ألغِ تأكيد الشغور بسبب «سُجِّل بالخطأ» إن لم تكن الوحدة موجودة أصلاً",
+    "PROPERTY_CANNOT_HAVE_UNITS": "هذا النوع من العقارات ({propertyType}) لا يُقسَّم إلى وحدات",
+    "PROPERTY_BUILDING_NEEDS_UNIT": "المبنى يحتاج إلى وحدة واحدة على الأقل",
+    "PROPERTY_UNIT_TYPE_REQUIRED": "الوحدة {unit}: نوع الوحدة مطلوب",
+    "PROPERTY_UNIT_FLOOR_REQUIRED": "الوحدة {unit}: الطابق مطلوب",
+    "PROPERTY_UNIT_AREA_REQUIRED": "الوحدة {unit}: المساحة مطلوبة",
+    "PROPERTY_HOUSE_AREA_REQUIRED": "مساحة المنزل مطلوبة",
+    "PROPERTY_HOUSE_NO_FLOOR": "المنزل المستقل لا يُسجَّل له طابق",
+    "PROPERTY_HOUSE_TYPE_ONLY": "المنزل المستقل يكون من نوع «منزل مستقل» فقط",
+    "PROPERTY_LAND_TYPE_REQUIRED": "نوع الأرض مطلوب",
+    "PROPERTY_LAND_AREA_REQUIRED": "مساحة الأرض مطلوبة",
+    "PROPERTY_LAND_SHARES_REQUIRED": "عدد أسهم الأرض مطلوب",
+    "PROPERTY_LAND_NO_BUILDING_DETAILS": "الأرض لا تحمل تفاصيل مبنى",
+    "PROPERTY_TENT_LOCATION_REQUIRED": "وصف موقع الخيمة مطلوب",
+    "PROPERTY_TENT_NO_BUILDING_DETAILS": "الخيمة لا تحمل تفاصيل مبنى",
+    "REFERENCE_NUMBER_GENERATION_FAILED": "تعذّر إنشاء رقم مرجعي فريد — يرجى المحاولة مرة أخرى",
+    "RECORD_ALREADY_EXISTS": "هذه البيانات مسجّلة مسبقاً",
+    "PHONE_NUMBER_INVALID": "رقم الهاتف غير صالح",
+    "REFERENCE_NUMBER_INVALID": "الرقم المرجعي غير صالح",
+    "REGISTRATION_NOT_FOUND": "السجل غير موجود",
+    "REVIEW_OWN_RECORD": "لا يمكنك مراجعة سجل أنشأته بنفسك — يراجعه موظف آخر.",
+    "RECORD_ALREADY_RETURNED": "هذا السجل مُعاد إلى موظفه بالفعل وينتظر التصحيح.",
+    "QUALITY_CHECK_NOT_FOUND": "التحقق غير موجود",
+    "QUALITY_CHECK_DONE": "تم هذا التحقق بالفعل.",
+    "QUALITY_CHECK_ASSIGN_TO_FILER": "لا يُسند التحقق إلى الموظف الذي أنشأ السجل.",
+    "QUALITY_CHECK_STAFF_INACTIVE": "الموظف غير موجود أو غير فعّال.",
+    "QUALITY_CHECK_ROLE_CANNOT_CHECK": "دور هذا الموظف لا يسمح بتسجيل نتيجة التحقق — أسنِده إلى موظف ميداني أو مراجِع.",
+    "QUALITY_CHECK_OWN_RECORD": "لا يمكنك التحقق من سجل أنشأته بنفسك.",
+    "QUALITY_CHECK_ASSIGNED_TO_OTHER": "هذا التحقق مُسند إلى موظف آخر.",
+    "QUALITY_ALREADY_DISMISSED": "هذه الملاحظة مُعلَّمة «ليست مشكلة» بالفعل.",
+    "QUALITY_DISMISSAL_NOT_FOUND": "لا يوجد تعليم «ليست مشكلة» على هذه الملاحظة.",
+    "DOCUMENT_TOO_MANY_FILES": "عدد الملفات كبير جداً",
+    "DOCUMENT_UNEXPECTED_FILE": "ملف غير متوقع: {field}",
+    "DOCUMENT_PROPERTY_NOT_IN_REQUEST": "الملف {field} مرتبط بعقار غير موجود في هذا الطلب",
+    "DOCUMENT_NOT_FOUND": "الملف غير موجود",
+    "DOCUMENT_NEEDS_PROPERTY": "هذا المستند ({type}) يُرفق بعقار محدّد",
+    "IDENTITY_DOCUMENT_ON_PROPERTY": "مستند الهوية يخصّ الشخص لا العقار",
+    "DOCUMENT_TYPE_UNSUPPORTED": "نوع الملف غير مدعوم — يرجى إرفاق صورة أو ملف PDF",
+    "DOCUMENT_EMPTY": "الملف فارغ",
+    "DOCUMENT_TOO_LARGE": "حجم الملف كبير جداً — الحد الأقصى {maxMb} ميغابايت",
+    "CADASTRE_FILE_MISSING": "لم يتم إرفاق ملف GeoJSON",
+    "CADASTRE_FILE_NOT_JSON": "الملف ليس بصيغة JSON صالحة",
+    "CADASTRE_FILE_NOT_FEATURE_COLLECTION": "الملف يجب أن يكون GeoJSON من نوع FeatureCollection",
+    "CADASTRE_FILE_EMPTY": "لم يتم العثور على أي عقارات أو حدود صالحة في الملف",
+    "ZONE_CODE_TAKEN": "رمز القطاع \"{code}\" مستخدم بالفعل",
+    "ZONE_PARCELS_NOT_IN_REGISTRY": "{count, plural, =1 {العقار رقم {parcels} غير موجود} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} غير موجودة}} في السجل العقاري للبلدية",
+    "ZONE_PARCELS_OUTSIDE_BOUNDARY": "{count, plural, =1 {العقار رقم {parcels} يقع} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} تقع}} خارج نطاق البلدية المعتمد ولا يمكن إضافته للقطاع",
+    "ZONE_PARCELS_IN_OTHER_ZONE": "{count, plural, =1 {العقار رقم {parcels} مضاف} other {العقارات {parcels}{more, plural, =0 {} other { و{more} أخرى}} مضافة}} بالفعل إلى قطاع \"{zoneName}\"",
+    "CASE_REQUEST_KEY_REUSED": "معرّف هذه العملية فتح حالة أخرى. راجع حالات الوحدة قبل الحفظ مجدداً: الحفظ مرة أخرى يفتح حالة جديدة منفصلة.",
+    "VISIT_REQUEST_KEY_REUSED": "معرّف هذه العملية سجّل زيارة أخرى. راجع زيارات الوحدة قبل الحفظ مجدداً: الحفظ مرة أخرى يسجّل زيارة جديدة منفصلة.",
+    "DAMAGE_REQUEST_KEY_REUSED": "معرّف هذه العملية سجّل كشف أضرار آخر. راجع سجل الأضرار قبل الحفظ مجدداً: الحفظ مرة أخرى يسجّل كشفاً جديداً منفصلاً."
   },
   "damage": {
+    "readFailed": {
+      "title": "تعذّرت قراءة سجلّ الأضرار",
+      "message": "لم يُحمَّل سجلّ حالة المبنى، فقد يبدو سليماً وهو غير ذلك. أعد المحاولة قبل الاعتماد على هذه الصفحة."
+    },
     "level": "مستوى الضرر",
     "source": "مصدر التقييم",
     "habitable": {
@@ -678,7 +947,7 @@
     }
   },
   "reviewQueue": {
-    "title": "يتطلب مراجعة",
+    "title": "ملفات ناقصة",
     "wholeRegister": "سجل المواطنين كاملاً",
     "waiting": "بانتظار المراجعة",
     "loadError": "تعذّر تحميل قائمة المراجعة.",
@@ -704,7 +973,305 @@
     }
   },
   "recordReview": {
-    "pages": "صفحات السجلات"
+    "table": {
+      "citizen": "المواطن",
+      "submitted": "قُدِّم",
+      "details": "التفاصيل",
+      "hideDetails": "إخفاء التفاصيل"
+    },
+    "pages": "صفحات السجلات",
+    "loadFailed": "تعذّر تحميل قائمة المراجعة.",
+    "loading": "جارٍ تحميل السجلات…",
+    "saveFailed": "لم يُحفظ القرار.",
+    "filters": {
+      "state": "حالة المراجعة",
+      "officer": "الموظف الذي سجَّل",
+      "everyone": "الجميع",
+      "flagged": "ما فيه حقول غير مؤكَّدة"
+    },
+    "tabs": {
+      "TO_REVIEW": "للمراجعة",
+      "RETURNED": "عند الموظفين",
+      "APPROVED": "معتمدة"
+    },
+    "empty": {
+      "TO_REVIEW": "لا سجلات تنتظر المراجعة",
+      "RETURNED": "لا سجلات عند الموظفين",
+      "APPROVED": "لا سجلات معتمدة بعد",
+      "toReviewBody": "كل سجل مُقدَّم جرت مراجعته."
+    },
+    "state": {
+      "NEW": "جديد",
+      "CORRECTED": "صُحِّح — بانتظار المراجعة",
+      "CHANGED": "عُدِّل بعد الاعتماد",
+      "RETURNED": "عند الموظف للتصحيح",
+      "APPROVED": "معتمد"
+    },
+    "card": {
+      "filedBy": "سجَّله",
+      "unknown": "غير معروف",
+      "filedOn": "تاريخ التقديم",
+      "lastEdited": "آخر تعديل",
+      "recordRef": "مرجع السجل",
+      "mother": "اسم الأم",
+      "household": "أفراد الأسرة",
+      "householdCount": "{count} أفراد",
+      "residence": "مكان الإقامة",
+      "properties": "العقارات",
+      "noProperty": "لا عقار على هذا السجل",
+      "property": "العقار",
+      "propertyNumbered": "العقار {number}",
+      "type": "النوع",
+      "occupancy": "صفة الإشغال",
+      "parcel": "رقم العقار",
+      "building": "المبنى",
+      "units": "عدد الوحدات",
+      "unitCount": "{count} وحدة",
+      "area": "المساحة",
+      "areaValue": "{area} م²",
+      "unconfirmed": "حقول غير مؤكَّدة",
+      "note": "ملاحظة الموظف"
+    },
+    "history": {
+      "title": "سجل المراجعات ({count})",
+      "approved": "اعتماد",
+      "returned": "إعادة للموظف",
+      "unknown": "غير معروف",
+      "corrected": "صُحِّح",
+      "waiting": "بانتظار الموظف"
+    },
+    "actions": {
+      "fill": "استكمال الناقص",
+      "return": "إعادة إلى الموظف",
+      "returned": "أُعيد السجل إلى الموظف",
+      "approve": "اعتماد",
+      "approveAgain": "إعادة الاعتماد",
+      "approved": "تم اعتماد السجل"
+    },
+    "returnForm": {
+      "fields": "ما الذي يحتاج تصحيحاً؟",
+      "reason": "ماذا على الموظف أن يفعل؟",
+      "placeholder": "مثال: الرقم المسجَّل هو رقم صاحب الملك — زُر الوحدة وسجِّل رقم الشاغل",
+      "cancel": "إلغاء",
+      "send": "إعادة السجل"
+    }
+  },
+  "qualityChecks": {
+    "table": {
+      "citizen": "المواطن",
+      "properties": "العقار",
+      "result": "النتيجة",
+      "checkedBy": "تحقّق منه",
+      "notes": "ما وُجد على الأرض"
+    },
+    "loadFailed": "تعذّر تحميل عمليات التحقق.",
+    "loading": "جارٍ التحميل…",
+    "saveFailed": "لم يُحفظ.",
+    "sample": {
+      "from": "سجلات مقدَّمة من",
+      "to": "إلى",
+      "share": "نسبة من سجلات كل موظف (٪)",
+      "draw": "سحب عيّنة",
+      "drawn": "أُضيف {count} سجلاً إلى العيّنة",
+      "covered": "العيّنة تغطي هذه الفترة بالفعل",
+      "drawFailed": "تعذّر سحب العيّنة."
+    },
+    "status": {
+      "OPEN": "بانتظار التحقق",
+      "DONE": "تم التحقق"
+    },
+    "empty": {
+      "OPEN": "لا عمليات تحقق مفتوحة",
+      "DONE": "لا عمليات تحقق منجزة",
+      "openBody": "اسحب عيّنة من فترة أعلاه."
+    },
+    "card": {
+      "type": "النوع",
+      "occupancy": "صفة الإشغال",
+      "parcel": "رقم العقار",
+      "building": "المبنى",
+      "units": "الوحدات",
+      "matches": "مطابق للسجل",
+      "differs": "مختلف عن السجل",
+      "assignedTo": "مُسنَد إلى",
+      "anyone": "أي موظف غير صاحب السجل",
+      "assigned": "حُفظ الإسناد",
+      "record": "تسجيل ما وجدته",
+      "recorded": "سُجِّل التحقق",
+      "forName": "لـ {name}",
+      "unassigned": "غير مُسنَد",
+      "filedBy": "سجَّله"
+    },
+    "answer": {
+      "matches": "ما وجدته مطابق للسجل",
+      "differs": "هناك ما يختلف",
+      "notes": "ماذا وجدت على الأرض؟",
+      "cancel": "إلغاء",
+      "save": "حفظ"
+    }
+  },
+  "qualityFindings": {
+    "loadFailed": "تعذّر تحميل ملاحظات الجودة.",
+    "saveFailed": "لم يُحفظ.",
+    "reopened": "أُعيد فتح الملاحظة",
+    "markedResolved": "عُلِّمت «تم الحل»",
+    "resolved": "تم الحل",
+    "back": "رجوع إلى ملاحظات الجودة",
+    "severity": {
+      "HIGH": "يستحق النظر الآن",
+      "MEDIUM": "يستحق التحقق",
+      "LOW": "نقص يُستكمل"
+    },
+    "table": {
+      "search": "بحث في الملاحظات",
+      "searchPlaceholder": "ابحث باسم السجل أو رقمه المرجعي أو الموظف…",
+      "searchApplied": "بحث: «{term}»",
+      "empty": "لا ملاحظات.",
+      "emptyHint": "لم يُعثر على سجلات مكرَّرة أو أرقام منقولة أو تناقضات في السجل.",
+      "emptySearch": "لا ملاحظة مطابقة لبحثك.",
+      "emptySearchHint": "جرّب اسم السجل أو رقمه المرجعي أو اسم الموظف الذي سجَّله.",
+      "loadError": "تعذّر تحميل ملاحظات الجودة.",
+      "rowsPerPage": "صفوف في الصفحة",
+      "totalRows": "{count} ملاحظة",
+      "resetColumns": "إعادة الافتراضي",
+      "filters": "الفلاتر",
+      "clearFilters": "مسح الفلاتر"
+    },
+    "columns": {
+      "finding": "الملاحظة",
+      "detail": "ما الذي وُجد",
+      "records": "السجلات",
+      "officers": "سجَّلها",
+      "at": "آخر تغيير",
+      "actions": "الإجراء"
+    },
+    "filters": {
+      "all": "الكل",
+      "showResolved": "إظهار المحلولة"
+    },
+    "gone": {
+      "title": "لم تعد هذه الملاحظة في القائمة.",
+      "body": "إمّا أن السجل صُحِّح، وإمّا أن أحدهم علَّمها «تم الحل»."
+    },
+    "unitReview": {
+      "body": "طبّق قاعدة حالة الوحدة على كل الوحدات: تتبع الحالة من هو مسجَّل فيها، وتُفتح حالة مراجعة لكل وحدة ما زالت سجلاتها متعارضة. يبقى رسم الإشغال عليها معلَّقاً حتى تُسوّى.",
+      "run": "مراجعة حالة الوحدات",
+      "running": "جارٍ المراجعة…",
+      "done": "فُحصت {checked} وحدة — صُحِّحت حالة {changed}، وفُتحت {opened} حالة مراجعة وأُغلقت {closed}. ما زالت {pending} وحدة قيد المراجعة.",
+      "failed": "تعذّر تشغيل المراجعة."
+    },
+    "actions": {
+      "compare": "مقارنة",
+      "open": "فتح السجل",
+      "details": "عرض التفاصيل",
+      "reopen": "إعادة فتحها",
+      "resolve": "تم الحل",
+      "closesByFixing": "تُغلَق بتصحيح السجل نفسه."
+    },
+    "dialog": {
+      "cancel": "إلغاء",
+      "title": "تعليم الملاحظة «تم الحل»",
+      "description": "يرفع هذا الملاحظة من القائمة ويحفظ سببك معها.",
+      "explanation": "تُحتسب الملاحظات عند كل فتح للشاشة — فالسجل الذي يُصحَّح فعلاً يخرج من القائمة وحده. استعمل هذا لما ليس مشكلة: جاران حقيقيان، أو ابنا عم على هاتف منزل واحد.",
+      "reason": "لماذا اعتُبرت محلولة؟",
+      "placeholder": "مثال: بيتان منفصلان وعائلتان مختلفتان",
+      "minimum": "أربعة أحرف على الأقل.",
+      "confirm": "تم الحل"
+    },
+    "details": {
+      "lastChange": "آخر تغيير على هذه السجلات",
+      "filedBy": "سجَّلها",
+      "howCloses": "كيف تُغلَق",
+      "closesEither": "بتصحيح السجل، أو بتعليمها «تم الحل» مع ذكر السبب.",
+      "closesByFixingOnly": "بتصحيح السجل نفسه فقط.",
+      "records": "السجلات المعنية",
+      "citizen": "مواطن",
+      "structure": "منشأة",
+      "correctFile": "تصحيح الملف",
+      "editStructure": "تعديل المنشأة",
+      "markedResolved": "عُلِّمت «تم الحل» — ",
+      "related": "ملاحظات أخرى على السجلات نفسها",
+      "noneRelated": "لا شيء آخر يستطيع السجل أن يجده على هذه السجلات.",
+      "open": "فتحها"
+    }
+  },
+  "qualityCompare": {
+    "oneRecord": "هذه الملاحظة تخص سجلاً واحداً، فلا يوجد ما يُقارن به.",
+    "marks": {
+      "differs": "قيمتان مختلفتان: ",
+      "notAsked": "لم يُسأل في أحد السجلين: "
+    },
+    "summary": {
+      "conflicts": "حقول متعارضة:",
+      "gaps": "لم يُسأل في أحد السجلين:"
+    },
+    "rows": {
+      "fullName": "الاسم الكامل",
+      "reference": "الرقم المرجعي",
+      "fileType": "نوع الملف",
+      "household": "الأسرة (مقيمون / مسجّلون)",
+      "properties": "عدد العقارات",
+      "registeredAt": "تاريخ التسجيل",
+      "recordState": "حالة السجل",
+      "active": "نشط",
+      "deactivated": "موقوف"
+    },
+    "citizens": {
+      "loadFailed": "تعذّر تحميل السجلّين.",
+      "loading": "جارٍ تحميل السجلّين…",
+      "reviewOnly": "دورك يراجع السجلات ولا يعدّلها. افتح الملف ليصحّحه موظف إداري.",
+      "openFile": "فتح الملف",
+      "mergeBody": "إن كانا شخصاً واحداً فادمجهما: يبقى الملف المسجَّل أولاً، وينتقل إليه كل ما على الآخر، ويُعطَّل الآخر. يمكن التراجع عن الدمج ما دام الملفان لم يتغيّرا.",
+      "merge": "دمج الملفين",
+      "mergeElsewhere": "إن كانا شخصاً واحداً فيمكن لمدير النظام دمج الملفين من هذه الشاشة. وإلى ذلك الحين صحِّح السجل الخاطئ.",
+      "merged": "دُمج الملفان."
+    },
+    "edit": {
+      "edit": "تعديل",
+      "save": "حفظ",
+      "cancel": "إلغاء",
+      "openFailed": "تعذّر فتح هذا السجل للتعديل.",
+      "saved": "صُحِّح السجل.",
+      "reason": "تصحيح عند مقارنة سجلَّين في مراجعة الجودة: {field}",
+      "changed": "تغيّر هذا الملف بعد فتحه. أُعيد تحميل السجلّين: تحقّق منهما ثم اضغط «تعديل» للتصحيح.",
+      "changedBy": "عدّل {name} هذا الملف بعد فتحه. أُعيد تحميل السجلّين: تحقّق منهما ثم اضغط «تعديل» للتصحيح."
+    },
+    "confirm": {
+      "title": "هل أنت متأكد من إجراء هذا التغيير؟",
+      "body": "يُكتب هذا في ملف المواطن ويُسجَّل في سجل التدقيق.",
+      "becomes": "يصبح",
+      "save": "موافق — احفظ",
+      "cancel": "إلغاء",
+      "busy": "جارٍ التنفيذ…"
+    },
+    "buildings": {
+      "loadFailed": "تعذّر تحميل المبنيين.",
+      "loading": "جارٍ تحميل المبنيين…",
+      "code": "الرمز",
+      "name": "اسم المبنى",
+      "posted": "الرقم المدهون",
+      "parcel": "رقم العقار",
+      "zone": "القطاع",
+      "structure": "نوع المنشأة",
+      "condition": "الحالة الإنشائية",
+      "floors": "عدد الطوابق",
+      "basements": "عدد الأقبية",
+      "units": "عدد الوحدات",
+      "surveyed": "الوحدات الممسوحة",
+      "pin": "إحداثيات المدخل",
+      "createdAt": "تاريخ الإنشاء",
+      "notes": "ملاحظات",
+      "onParcel": "عقار {number}",
+      "openMatrix": "فتح مصفوفة الوحدات",
+      "verdict": "مبنيان متلاصقان على عقار واحد سؤال لا حكم — فالجيران الحقيقيون هنا يقفون بهذا القرب أيضاً. إن كانا مبنى واحداً فصحِّحه في محرِّر المباني، وإن كانا اثنين فعلِّم الملاحظة «تم الحل» مع السبب."
+    },
+    "errors": {
+      "required": "هذا الحقل مطلوب",
+      "phone": "رقم الهاتف غير صالح",
+      "nameShort": "الاسم قصير جداً",
+      "nameLong": "الاسم طويل جداً",
+      "nameCharacters": "الاسم يحتوي على رموز غير مسموحة"
+    }
   },
   "citizens": {
     "families": "إجمالي الأسر",
@@ -1431,6 +1998,11 @@
     "outsideTableUnits": "{count} وحدة خارج جدول الفئات"
   },
   "fees": {
+    "header": {
+      "issue": "إصدار رسم جديد",
+      "directCharge": "تكليف مباشر",
+      "more": "المزيد"
+    },
     "notices": {
       "title": "إشعارات الرسوم",
       "back": "عودة إلى الرسوم والمدفوعات",
@@ -2368,6 +2940,10 @@
     "saveNew": "حفظ كملف جديد"
   },
   "citizenForm": {
+    "prefillFailed": {
+      "case": "تعذّرت قراءة الحالة التي فُتح منها هذا التسجيل، فبدأ النموذج فارغاً. املأه يدوياً، أو أعد فتح الصفحة لتعبئة العنوان من الحالة.",
+      "building": "تعذّرت قراءة المبنى الذي فُتح منه هذا التسجيل، فبدأ النموذج فارغاً. املأه يدوياً، أو أعد فتح الصفحة لتعبئة العنوان من المبنى."
+    },
     "noPhone": {
       "label": "لا يملك رقم هاتف (حالات خاصة / كبار السن)",
       "note": "يُترك الرقمان أدناه فارغين، ويُعدّ الملف مكتملاً بدونهما. سجّل رقم أحد الأقارب في «رقم للتواصل» ليبقى للبلدية سبيل للوصول إلى هذا الشخص.",
@@ -3647,6 +4223,7 @@
     "unlinkedTotal": "مجموعها"
   },
   "buildingEditor": {
+    "cadastreUnchecked": "تعذّر التحقق من رقم العقار في المسح العقاري. يمكنك المتابعة والحفظ — راجع سند الملكية أولاً.",
     "deduplicated": {
       "title": "سبق أن حُفظ هذا المبنى",
       "description": "وصلت ضغطة سابقة إلى الخادم وضاع ردّها، فلم يُنشأ المبنى مرتين. ما حُفظ هو ما أرسلته تلك الضغطة: راجِع {code} في المصفوفة."
@@ -3924,6 +4501,8 @@
     }
   },
   "billReceipts": {
+    "recordNotFound": "تعذّر العثور على سجل الدفعة.",
+    "openFailed": "تعذّر فتح الوصل — يمكنك إصداره من ملف المواطن.",
     "title": "وصولات الفاتورة",
     "open": "وصولات الفاتورة",
     "loading": "جارٍ تحميل الوصولات…",
@@ -3989,6 +4568,12 @@
       "failed": "تعذّر تغيير كلمة المرور."
     },
     "ownAccount": {
+      "setupTitle": "إعداد تطبيق المصادقة",
+      "setupDescription": "أدخل كلمة المرور الحالية لإنشاء مفتاح أمان ورمز QR لتطبيقك.",
+      "reconfigureDescription": "أدخل كلمة المرور الحالية والرمز الظاهر الآن في تطبيقك. يبقى التطبيق الحالي صالحاً إلى أن يُؤكَّد التطبيق الجديد.",
+      "disableDescription": "سيؤدي هذا الإجراء إلى خفض مستوى أمان حسابك. أدخل كلمة المرور الحالية والرمز الظاهر الآن في تطبيقك. ستخرج كل جلسات هذا الحساب.",
+      "currentCode": "الرمز الحالي من تطبيق المصادقة",
+      "confirmSignsOut": "التفعيل يُخرج هذا الحساب من كل الأجهزة، وهذا الجهاز منها؛ سجّل الدخول من جديد بالرمز الجديد.",
       "loadFailedTitle": "تعذّر تحميل بيانات حسابك",
       "loadFailed": "لم تُحمَّل بيانات الحساب. تبقى إعدادات التحقق بخطوتين غير متاحة إلى أن تُحمَّل.",
       "retry": "إعادة المحاولة"
@@ -4163,12 +4748,75 @@
     }
   },
   "citizenImport": {
+    "steps": "خطوات الاستيراد",
     "possibleDuplicatesHeading": "صفوف تشبه أشخاصاً مسجّلين",
     "possibleDuplicatesNote": "ستُستورد وتبقى في «{status}» مع ملاحظة «{flag}»، ليتحقّق أحدٌ هل هو الشخص نفسه.",
     "resembles": "يشبه: {names}",
     "row": "صف {row}"
   },
   "cases": {
+    "columns": {
+      "notes": "ماذا حصل",
+      "property": "رقم العقار",
+      "status": "الحالة",
+      "revisit": "العودة {date}",
+      "loggedBy": "سجّلها",
+      "date": "التاريخ",
+      "actions": "إجراء"
+    },
+    "actions": {
+      "register": "تسجيل المواطن",
+      "registerBlocked": "الوحدة مسكونة ومسجَّلة: {who} — اربط الحالة به بدلاً من تسجيل مواطن جديد.",
+      "link": "ربط بمواطن",
+      "linkOccupied": "ربط بمواطن — على الوحدة: {who}",
+      "advance": "تقديم حالة المعاملة",
+      "schedule": "جدولة زيارة",
+      "resolve": "وضع علامة مُعالجة",
+      "reopen": "إعادة فتح",
+      "openMatrix": "فتح مصفوفة الوحدات",
+      "edit": "تعديل",
+      "delete": "حذف"
+    },
+    "queues": {
+      "label": "قوائم الحالات",
+      "all": "الكل",
+      "revisit": "إعادة زيارة",
+      "disputes": "رفض ونزاعات",
+      "notes": "ملاحظات"
+    },
+    "linking": {
+      "linked": "تم ربط الحالة ووضعها محلولة",
+      "recordedOnUnit": "سُجِّل على الوحدة: {names}",
+      "otherClosedToast": "وأُغلقت {count} حالة مفتوحة أخرى على هذه الوحدة",
+      "requestFailed": "تعذّر الطلب.",
+      "failRecorded": "سُجِّل على الوحدة: {names}.",
+      "failNotRecorded": "لم يُسجَّل {name}: {reason}",
+      "failCouldNotLink": "تعذّر ربط الحالة بـ{name}: {reason}",
+      "failNotAttempted": "لم يُحاوَل تسجيل: {names}.",
+      "failOtherClosed": "أُغلقت {count} حالة مفتوحة أخرى على هذه الوحدة.",
+      "failNowLinked": "الحالة الآن محلولة ومرتبطة بـ{name}: تسجيل شخص على وحدتها يُغلق حالاتها المفتوحة.",
+      "failNotLinked": "لم تُربط الحالة.",
+      "failRereadFailed": "تعذّرت إعادة قراءة الحالة — القائمة تُظهر هل رُبطت.",
+      "failStays": "من سُجِّل يبقى على الوحدة؛ الضغط على «ربط» من جديد يربطهم دون تسجيلهم مرة ثانية.",
+      "sessionEnded": "انتهت الجلسة.",
+      "stillSaving": "ما زال تعديل آخر على الحالة قيد الحفظ.",
+      "unlinked": "أُزيل الربط",
+      "unlinkedNobody": "لم يُخرَج أحد من الوحدة.",
+      "unlinkFailed": "تعذّر إلغاء الربط."
+    },
+    "unlink": {
+      "title": "إلغاء ربط الحالة؟",
+      "aCitizen": "مواطن",
+      "named": "لن تبقى الحالة باسم {name}.",
+      "stillResolved": "تبقى محلولة — أعد فتحها من القائمة إن كانت الزيارة ما زالت لازمة.",
+      "confirm": "إلغاء الربط",
+      "keep": "إبقاء الربط",
+      "working": "جارٍ التنفيذ…",
+      "withOccupants": "إلغاء الربط لا يُخرج أحداً من الوحدة {unit}. مسجَّل عليها الآن: {who}. يبقون على الوحدة وفي فواتيرهم.",
+      "withoutOccupants": "إلغاء الربط لا يغيّر من هو مسجَّل على الوحدة {unit}.",
+      "mistake": "إن سُجِّل أحدٌ عليها بالخطأ، أنهِ سجلّه من الوحدة نفسها.",
+      "openUnit": "فتح الوحدة"
+    },
     "editor": {
       "back": "رجوع إلى الحالات",
       "titleEdit": "تعديل الحالة",
@@ -4231,7 +4879,8 @@
         "emptySearch": "لا نتائج مطابقة لبحثك.",
         "loadError": "تعذّر تحميل الحالات.",
         "totalRows": "{count} حالة"
-      }
+      },
+      "truncated": "تُعرض أحدث {shown} حالة من أصل {total}."
     }
   },
   "feeExemptions": {
@@ -4302,6 +4951,7 @@
     "oldReference": "مرجع الدفاتر القديمة: {reference}",
     "groupTitle": "متأخرات سنوات سابقة",
     "groupYear": "متأخرات سنة {year}",
+    "groupLump": "رصيد إجمالي من سنوات سابقة",
     "groupHint": "رسوم سُجّلت في دفاتر البلدية قبل بدء النظام ولم تُسدَّد. تُسدَّد كأي فاتورة.",
     "cancelHint": "إذا أثبت المواطن أنه سدّدها من قبل، اذكر في السبب رقم الإيصال القديم وتاريخه.",
     "cancelPlaceholder": "مثلاً: سدّدها المواطن سابقاً، إيصال رقم 123 في دفتر 7 بتاريخ 2019/05/12"
@@ -4324,7 +4974,8 @@
       "counts": "المواطنون والأسطر",
       "countsValue": "{citizens} مواطناً، {lines} سطراً",
       "actions": "الإجراءات",
-      "import": "استيراد الملف"
+      "import": "استيراد الملف",
+      "truncated": "معروض أحدث {shown} دفعة من أصل {total}."
     },
     "import": {
       "heading": "استيراد ملف الدفعة",
@@ -4443,7 +5094,12 @@
       "cancel": "إلغاء",
       "busy": "جارٍ الحفظ…",
       "confirm": "إضافة السطر",
-      "failed": "تعذّر حفظ السطر."
+      "failed": "تعذّر حفظ السطر.",
+      "mode": "طريقة الإدخال",
+      "modeDetailed": "مفصّل (سنة ونوع رسم)",
+      "modeLump": "رصيد إجمالي",
+      "lumpHint": "مبلغ واحد يشمل الغرامات، بلا سنة ولا نوع رسم، لدين ضمن مهلة السنوات الخمس. يُسجَّل على آخر سنة قبل سنة بدء الفوترة. لا يجتمع مع أسطر مفصّلة للمواطن نفسه على رقم العقار نفسه.",
+      "refusedBecause": "لم يُقبل السطر:"
     },
     "issue": {
       "YEAR_INVALID": "السنة غير مقروءة: أربعة أرقام، مثل 2023",
@@ -4465,7 +5121,10 @@
       "DUPLICATE_IN_FILE": "السطر مكرّر في الملف نفسه",
       "DUPLICATE_LIVE_LINE": "هذا الدين مسجّل في دفعة أخرى",
       "DROP_NOT_A_LINE": "لا سطر في الملف بهذا الرقم ليُسقط",
-      "PRESCRIBED_SINCE_IMPORT": "مرّ عليه الزمن منذ الاستيراد: أعد الدفعة للمحضّر ليستوردها من جديد"
+      "PRESCRIBED_SINCE_IMPORT": "مرّ عليه الزمن منذ الاستيراد: أعد الدفعة للمحضّر ليستوردها من جديد",
+      "LUMP_SUM_YEAR_GIVEN": "الرصيد الإجمالي بلا سنة: اترك خانة السنة فارغة",
+      "LUMP_SUM_PENALTY": "الرصيد الإجمالي مبلغ واحد يشمل الغرامة: اترك خانة الغرامة فارغة",
+      "MIXED_WITH_LUMP_SUM": "لا يجتمع رصيد إجمالي وأسطر مفصّلة للمواطن نفسه على رقم العقار نفسه"
     },
     "review": {
       "link": "الاعتماد",
@@ -4530,7 +5189,8 @@
       "citizen": "ملف المواطن",
       "cancel": "تراجع",
       "busy": "جارٍ الربط…",
-      "done": "رُبط السطر بملف {name} ورُفعت فاتورته."
+      "done": "رُبط السطر بملف {name} ورُفعت فاتورته.",
+      "truncated": "معروض {shown} سطراً من أصل {total} بانتظار المطابقة. اربط ما ترى ثم حدّث الصفحة لعرض الباقي."
     },
     "settings": {
       "link": "الإعدادات",
@@ -4608,7 +5268,8 @@
       "colCounts": "المحتوى",
       "countsValue": "{citizens} ملفاً · {lines} سطراً",
       "colActions": "الإجراءات",
-      "sheet": "ورقة الدفعة"
+      "sheet": "ورقة الدفعة",
+      "batchesTruncated": "معروض أحدث {shown} دفعة معتمدة من أصل {total}."
     },
     "sheet": {
       "title": "ورقة دفعة متأخرات سنوات سابقة",
@@ -4655,6 +5316,7 @@
       "title": "أقسام الأخبار",
       "intro": "الأقسام التي تُصنَّف تحتها الأخبار. تظهر كأزرار تصفية في تطبيق Day3ati ولوحته: ما تضيفه هنا يظهر هناك، وما يُعدَّل هناك يظهر هنا.",
       "empty": "لا توجد أقسام بعد. أضف القسم الأول.",
+      "back": "عودة إلى الأخبار",
       "loadError": "تعذّر تحميل الأقسام.",
       "add": "إضافة قسم",
       "addTitle": "إضافة قسم",
@@ -4702,6 +5364,7 @@
       "title": "ناشرو الأخبار",
       "intro": "باسم من يُنشر الخبر: البلدية أو قسم أو لجنة أو جهة. الناشرون مشتركون مع تطبيق Day3ati ولوحته.",
       "empty": "لا يوجد ناشرون بعد. أضف الناشر الأول.",
+      "back": "عودة إلى الأخبار",
       "loadError": "تعذّر تحميل الناشرين.",
       "add": "إضافة ناشر",
       "addTitle": "إضافة ناشر",
@@ -4740,6 +5403,8 @@
       "title": "الأخبار",
       "intro": "اكتب أخبار البلدية وانشرها. تُحفظ الأخبار في Day3ati: ما تنشره هنا يظهر في تطبيق الأهالي، وما يُعدَّل في لوحة Day3ati يظهر هنا.",
       "empty": "لا توجد أخبار هنا بعد.",
+      "categoriesLink": "أقسام الأخبار",
+      "publishersLink": "ناشرو الأخبار",
       "loadError": "تعذّر تحميل الأخبار.",
       "loadMore": "عرض المزيد",
       "loadingMore": "جارٍ التحميل…",
@@ -5009,6 +5674,83 @@
       "name": "النوع",
       "units": "الوحدات",
       "actions": "إجراءات"
+    }
+  },
+  "mapScreen": {
+    "loading": "جارٍ تحضير الخريطة…",
+    "loadFailed": "تعذّر تحميل بيانات الخريطة.",
+    "backToDashboard": "رجوع إلى اللوحة"
+  },
+  "qualityOfficers": {
+    "loadFailed": "تعذّر تحميل الأرقام.",
+    "empty": "لا سجلات بعد. تظهر الأرقام بعد تسجيل أول سجل.",
+    "search": "ابحث باسم الموظف",
+    "disabled": "معطَّل",
+    "checksNone": "لا تحقق بعد",
+    "checksOf": "{differs} من {done}",
+    "returnedWaiting": "{count} بانتظار التصحيح",
+    "returnedApproved": "{count} معتمدة",
+    "findingsDuplicates": "{count} تكرار",
+    "findingsPhones": "{count} هاتف",
+    "findingsBuildings": "{count} مبانٍ",
+    "buildingsWithoutPin": "{count} بلا دبوس مدخل",
+    "buildingsBeside": "{count} أُنشئت رغم وجود منشأة",
+    "buildingsBesideNearest": "{count} أُنشئت رغم وجود منشأة (أقربها {metres} م)",
+    "columns": {
+      "officer": "الموظف",
+      "filed": "السجلات",
+      "checks": "تحقق ميداني وجد اختلافاً",
+      "returned": "أُعيدت للتصحيح",
+      "findings": "ملاحظات جودة مفتوحة",
+      "flagged": "سجلات فيها حقول غير مؤكَّدة",
+      "buildings": "مبانٍ أنشأها"
+    }
+  },
+  "inspectorEarnings": {
+    "quality": "جودة البيانات المسجَّلة",
+    "breakdown": {
+      "title": "توزيع العقارات والوحدات المسجلة",
+      "description": "تفصيل أنواع العقارات والوحدات التي مسحها هذا المفتش ميدانياً",
+      "type": "النوع",
+      "count": "العدد",
+      "houses": "بيوت مستقلة",
+      "apartments": "شقق سكنية",
+      "commercial": "محلات وعيادات ومكاتب",
+      "buildings": "مبانٍ كاملة",
+      "lands": "أراضٍ",
+      "tentsOther": "خيام وأخرى"
+    },
+    "tabs": {
+      "registrations": "سجل المسح الميداني",
+      "payouts": "الدفعات المستلمة"
+    },
+    "log": {
+      "title": "المعاملات والمواطنون المسجلون",
+      "empty": "لا تسجيلات بعد",
+      "emptyBody": "كل عقار أو وحدة يسجّلها هذا المفتش تظهر هنا وتضيف 1.00$ إلى رصيده.",
+      "citizen": "المواطن",
+      "reference": "الرقم المرجعي",
+      "status": "الحالة",
+      "date": "التاريخ",
+      "neighborhoods": "الأحياء",
+      "parcels": "أرقام العقارات",
+      "units": "وحدات محتسبة",
+      "earned": "العمولة",
+      "view": "عرض بالسجل",
+      "requiresReview": "يتطلب مراجعة",
+      "completed": "مكتمل"
+    },
+    "payouts": {
+      "title": "الدفعات المسجلة",
+      "description": "آخر الدفعات المسلّمة لهذا المفتش. السجل الكامل في صفحة سجل الدفعات.",
+      "open": "فتح سجل الدفعات",
+      "empty": "لا دفعات مسجلة",
+      "emptyBody": "لم يُسجَّل أي تسليم مبلغ لهذا المفتش حتى الآن.",
+      "amount": "المبلغ",
+      "receipt": "رقم الإيصال",
+      "paidOn": "تاريخ الدفع",
+      "recordedBy": "سُجّلت بواسطة",
+      "notes": "ملاحظات"
     }
   }
 }

@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { TriangleAlert } from 'lucide-react';
+import { normalizeArabic } from '@mechanization/shared-schemas';
 import {
   Dialog,
   DialogContent,
@@ -52,7 +53,11 @@ export function ConfirmDialog({
   busyLabel?: string;
   /** Red confirm button and red icon. Off for a merely irreversible action. */
   destructive?: boolean;
-  /** When set, Confirm stays disabled until this exact text is typed. */
+  /**
+   * When set, Confirm stays disabled until this text is typed. Compared through
+   * `normalizeArabic` on both sides (DES-3), so أ/إ/آ, ة/ه, ى/ي, the marks, the
+   * case and the spaces around it do not make a right answer wrong.
+   */
   requireText?: string;
   requireTextHint?: string;
   /**
@@ -71,25 +76,33 @@ export function ConfirmDialog({
   const [busy, setBusy] = React.useState(false);
   const [typed, setTyped] = React.useState('');
   const [failure, setFailure] = React.useState<string | null>(null);
+  // `busy` is React state: two clicks arriving before the first re-render
+  // both read it as false. The ref is checked and set synchronously, so the
+  // second click of a double-click sees it true even though no render has
+  // happened yet.
+  const inFlightRef = React.useRef(false);
 
   // Reset on close so re-opening never starts with the previous attempt's
-  // typed text or error still showing.
+  // typed text, error or in-flight flag still set.
   React.useEffect(() => {
     if (!open) {
       setTyped('');
       setFailure(null);
       setBusy(false);
+      inFlightRef.current = false;
     }
   }, [open]);
 
   const entered = typed.trim();
-  const blocked = confirmDisabled || (Boolean(requireText) && entered !== requireText);
+  const typedRight = !requireText || normalizeArabic(entered) === normalizeArabic(requireText);
+  const blocked = confirmDisabled || !typedRight;
   // Only a *wrong* entry is an error. An empty box is someone who has not
   // typed yet, and colouring it red reads as a rejection of nothing.
-  const mismatch = Boolean(requireText) && entered.length > 0 && entered !== requireText;
+  const mismatch = Boolean(requireText) && entered.length > 0 && !typedRight;
 
   const run = async (): Promise<void> => {
-    if (busy || blocked) return;
+    if (inFlightRef.current || blocked) return;
+    inFlightRef.current = true;
     setBusy(true);
     setFailure(null);
     try {
@@ -106,6 +119,8 @@ export function ConfirmDialog({
        */
       setFailure(error instanceof Error ? error.message : 'تعذّر إتمام العملية.');
       setBusy(false);
+    } finally {
+      inFlightRef.current = false;
     }
   };
 

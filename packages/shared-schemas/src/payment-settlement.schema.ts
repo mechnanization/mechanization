@@ -40,7 +40,7 @@ const money = (max: number) =>
  * official one, and a different rate for one payment stays a single-bill act
  * (`settlePaymentSchema`), where it is asked for with a reason.
  */
-export const bulkTenderSchema = z
+const bulkTenderSchema = z
   .object({
     // Bounded by the column (DECIMAL(14,2)), so an absurd figure is a 422, not a 500.
     local: money(999_999_999_999).default(0),
@@ -52,8 +52,6 @@ export const bulkTenderSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['local'], message: 'أدخل المبلغ المستلم' });
     }
   });
-
-export type BulkTender = z.infer<typeof bulkTenderSchema>;
 
 export const bulkSettlePaymentsSchema = z
   .object({
@@ -142,7 +140,7 @@ export interface BulkBill {
 }
 
 /** One ledger row the settlement will write. */
-export interface BulkRow {
+interface BulkRow {
   paymentId: string;
   currency: string;
   /**
@@ -178,7 +176,7 @@ export interface BulkPlan {
   exchangeRate: number | null;
 }
 
-export type BulkPlanResult = { ok: true; plan: BulkPlan } | { ok: false; refusal: BulkRefusal };
+type BulkPlanResult = { ok: true; plan: BulkPlan } | { ok: false; refusal: BulkRefusal };
 
 /** Half a pound for ليرة, a tenth of a cent otherwise — the ledger's own tolerance. */
 function toleranceFor(currency: string): number {

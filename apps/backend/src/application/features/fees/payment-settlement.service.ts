@@ -18,12 +18,14 @@ import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-re
 import { allocateDocumentNumber } from '../../common/document-number';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { AuditService } from '../audit/audit.service';
-import { isUniqueViolationOn } from '../treasury/retry-key';
+import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 import { TreasuryLedgerService } from '../treasury/treasury-ledger.service';
 import { ARREARS_LINE_SELECT, arrearsView } from './bill-arrears';
 import { officialRateFor } from './fees.service';
 import { assertLiveCollector } from './live-collector';
 import { PaymentLedgerService, type Tender } from './payment-ledger.service';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /** What the transaction decided, before the receipt is read back. */
 interface SettleOutcome {
@@ -94,7 +96,7 @@ export class PaymentSettlementService {
    * order. Every pair of resources is taken in the same order by every writer,
    * so none of them can deadlock against a settlement.
    */
-  async settle(input: BulkSettlePayments, actor: { id: string; role: string }): Promise<SettlementReceipt> {
+  async settle(input: BulkSettlePayments, actor: StaffActor): Promise<SettlementReceipt> {
     let outcome: SettleOutcome;
     try {
       outcome = await runInTenantTransaction(this.tenantContext, () => this.settleInTransaction(input, actor));
@@ -114,7 +116,7 @@ export class PaymentSettlementService {
     // For the caches that show these bills. A replayed retry changed nothing.
     if (!outcome.replayed) {
       for (const paymentId of outcome.paymentIds) {
-        this.events.emit('payment.reviewed', {
+        publish(this.events, EVENTS.PAYMENT_REVIEWED, {
           tenantSlug: this.tenantContext.tenantSlug,
           paymentId,
           citizenId: outcome.citizenId,
@@ -237,7 +239,7 @@ export class PaymentSettlementService {
 
   private async settleInTransaction(
     input: BulkSettlePayments,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<SettleOutcome> {
     const tx = this.db as Prisma.TransactionClient;
 
@@ -505,7 +507,7 @@ export class PaymentSettlementService {
         audit: (movement) => ({
           actorId: actor.id,
           actorType: 'STAFF',
-          actorRole: actor.role as never,
+          actorRole: actor.role,
           action: 'PAYMENT_CONFIRMED',
           entityType: 'Payment',
           entityId: row.paymentId,
@@ -548,7 +550,7 @@ export class PaymentSettlementService {
     await this.auditTrail.recordInTransaction({
       actorId: actor.id,
       actorType: 'STAFF',
-      actorRole: actor.role as never,
+      actorRole: actor.role,
       action: 'PAYMENT_BULK_SETTLED',
       entityType: 'PaymentSettlement',
       entityId: settlement.id,

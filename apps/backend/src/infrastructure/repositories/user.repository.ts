@@ -1,8 +1,9 @@
 import { citizenDisplayName } from '@mechanization/shared-schemas';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/tenant-client';
+import { isUniqueViolation, isUniqueViolationOn } from '../prisma/prisma-errors';
 import { StaffRole, User } from '../../domain/entities/user.entity';
-import { ConflictError } from '../../domain/errors/domain-error';
+import { ConflictError, NotFoundError } from '../../domain/errors/domain-error';
 import {
   CitizenChoice,
   DeletedStaffSummary,
@@ -43,6 +44,7 @@ export class PrismaUserRepository implements UserRepository {
       lastTotpStep: row.lastTotpStep,
       totpSecret: row.totpSecret,
       totpConfirmedAt: row.totpConfirmedAt,
+      totpPendingSecret: row.totpPendingSecret,
       totpLockedUntil: row.totpLockedUntil,
     });
   }
@@ -66,7 +68,8 @@ export class PrismaUserRepository implements UserRepository {
         lastTotpStep: row.lastTotpStep,
         totpSecret: row.totpSecret,
         totpConfirmedAt: row.totpConfirmedAt,
-      totpLockedUntil: row.totpLockedUntil,
+        totpPendingSecret: row.totpPendingSecret,
+        totpLockedUntil: row.totpLockedUntil,
       });
     }
 
@@ -231,16 +234,50 @@ export class PrismaUserRepository implements UserRepository {
     });
   }
 
-  /** Clears enrolment and secrets so the second factor is no longer requested. */
+  /** See the port: the confirmed factor is not touched. */
+  async savePendingTotpSecret(userId: string, secret: string): Promise<void> {
+    await this.db.user.updateMany({
+      where: { id: userId, kind: 'STAFF' },
+      data: { totpPendingSecret: secret },
+    });
+  }
+
+  /**
+   * One conditional write, so a confirmation racing a second enrolment either
+   * moves the secret it verified or nothing: the WHERE names that secret.
+   */
+  async promotePendingTotp(userId: string, secret: string): Promise<boolean> {
+    const { count } = await this.db.user.updateMany({
+      where: {
+        id: userId,
+        kind: 'STAFF',
+        OR: [
+          { totpPendingSecret: secret },
+          { totpPendingSecret: null, totpSecret: secret, totpConfirmedAt: null },
+        ],
+      },
+      data: {
+        totpSecret: secret,
+        totpConfirmedAt: new Date(),
+        totpPendingSecret: null,
+        tokenVersion: { increment: 1 },
+      },
+    });
+    return count > 0;
+  }
+
+  /** Clears enrolment and secrets so the second factor is no longer requested, and ends every session. */
   async disableTotp(userId: string): Promise<void> {
-    await this.db.user.update({
-      where: { id: userId },
+    await this.db.user.updateMany({
+      where: { id: userId, kind: 'STAFF' },
       data: {
         totpSecret: null,
         totpConfirmedAt: null,
+        totpPendingSecret: null,
         lastTotpStep: null,
         totpFailedAttempts: 0,
         totpLockedUntil: null,
+        tokenVersion: { increment: 1 },
       },
     });
   }
@@ -386,7 +423,10 @@ export class PrismaUserRepository implements UserRepository {
       select: { id: true },
     });
     if (existing) {
-      throw new ConflictError('هذا البريد الإلكتروني مستخدم بالفعل');
+      throw new ConflictError({
+        code: 'STAFF_EMAIL_TAKEN',
+        message: 'The email is taken by another staff account',
+      });
     }
 
     const row = await this.db.user.create({
@@ -397,7 +437,7 @@ export class PrismaUserRepository implements UserRepository {
         passwordHash: input.passwordHash,
         firstName: input.firstName,
         lastName: input.lastName,
-        role: input.role as never,
+        role: input.role,
       },
       select: { id: true },
     });
@@ -421,7 +461,10 @@ export class PrismaUserRepository implements UserRepository {
         select: { id: true },
       });
       if (clash) {
-        throw new ConflictError('هذا البريد الإلكتروني مستخدم بالفعل');
+        throw new ConflictError({
+          code: 'STAFF_EMAIL_TAKEN',
+          message: 'The email is taken by another staff account',
+        });
       }
     }
 
@@ -440,16 +483,13 @@ export class PrismaUserRepository implements UserRepository {
      */
     const revokes = Boolean(patch.role || patch.passwordHash);
 
-    await this.db.user.update({
-      where: { id },
-      data: {
-        ...(patch.email ? { email: patch.email.toLowerCase() } : {}),
-        ...(patch.passwordHash ? { passwordHash: patch.passwordHash } : {}),
-        ...(patch.firstName ? { firstName: patch.firstName } : {}),
-        ...(patch.lastName ? { lastName: patch.lastName } : {}),
-        ...(patch.role ? { role: patch.role as never } : {}),
-        ...(revokes ? { tokenVersion: { increment: 1 } } : {}),
-      },
+    await this.updateStaffRow(id, {
+      ...(patch.email ? { email: patch.email.toLowerCase() } : {}),
+      ...(patch.passwordHash ? { passwordHash: patch.passwordHash } : {}),
+      ...(patch.firstName ? { firstName: patch.firstName } : {}),
+      ...(patch.lastName ? { lastName: patch.lastName } : {}),
+      ...(patch.role ? { role: patch.role } : {}),
+      ...(revokes ? { tokenVersion: { increment: 1 } } : {}),
     });
   }
 
@@ -467,15 +507,12 @@ export class PrismaUserRepository implements UserRepository {
      * because something was wrong with it, and any session still outstanding
      * from before that decision should not come back with it.
      */
-    await this.db.user.update({
-      where: { id },
-      data: { isActive, tokenVersion: { increment: 1 } },
-    });
+    await this.updateStaffRow(id, { isActive, tokenVersion: { increment: 1 } });
   }
 
   /** Back on the staff list, still disabled: re-enabling is its own, separate decision. */
   async restoreStaff(id: string): Promise<void> {
-    await this.db.user.update({ where: { id }, data: { deletedAt: null } });
+    await this.updateStaffRow(id, { deletedAt: null });
   }
 
   async listDeletedStaff(): Promise<DeletedStaffSummary[]> {
@@ -508,25 +545,46 @@ export class PrismaUserRepository implements UserRepository {
    * `tokenVersion` is bumped so a session still open on it dies now.
    */
   async hideStaff(id: string): Promise<void> {
-    await this.db.user.update({
-      where: { id },
-      data: { deletedAt: new Date(), isActive: false, tokenVersion: { increment: 1 } },
-    });
+    await this.updateStaffRow(id, { deletedAt: new Date(), isActive: false, tokenVersion: { increment: 1 } });
+  }
+
+  /**
+   * The one way the staff writes above touch a row: `kind = 'STAFF'` is in the
+   * WHERE, not only in `StaffService`'s read before the call (audit SEC-11).
+   * `users` holds citizens too, so a caller that skipped or raced that read
+   * could otherwise rename, disable or hide a citizen. A row that is not a
+   * staff account is refused with `STAFF_NOT_FOUND` and nothing is written.
+   */
+  private async updateStaffRow(id: string, data: Prisma.UserUpdateManyMutationInput): Promise<void> {
+    const { count } = await this.db.user.updateMany({ where: { id, kind: 'STAFF' }, data });
+    if (count === 0) {
+      throw new NotFoundError({ code: 'STAFF_NOT_FOUND', message: `Staff user '${id}' was not found` });
+    }
   }
 
   /** Prisma error codes stop here — no layer above this one sees them. */
   private translate(error: unknown): unknown {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      const target = (error.meta?.target as string[] | undefined)?.join(', ') ?? 'value';
-      if (target.includes('referenceNumber')) {
+    if (isUniqueViolation(error)) {
+      if (isUniqueViolationOn(error, 'referenceNumber')) {
         // Astronomically unlikely (32^6 per prefix per month) but a silent
         // collision would hand one citizen another's tracking code.
-        return new ConflictError('تعذّر إنشاء رقم مرجعي فريد — يرجى المحاولة مرة أخرى');
+        return new ConflictError({
+          code: 'REFERENCE_NUMBER_GENERATION_FAILED',
+          message: 'Reference number collision',
+        });
       }
-      if (target.includes('email')) {
-        return new ConflictError('هذا البريد الإلكتروني مسجّل مسبقاً');
+      if (isUniqueViolationOn(error, 'email')) {
+        return new ConflictError({
+          code: 'EMAIL_TAKEN',
+          message: 'Unique violation on email',
+        });
       }
-      return new ConflictError('هذه الوثيقة مسجّلة مسبقاً لشخص آخر');
+      // Not every unique column is a document: the generic sentence, as the
+      // registration repository says it.
+      return new ConflictError({
+        code: 'RECORD_ALREADY_EXISTS',
+        message: 'Unique violation',
+      });
     }
     return error;
   }

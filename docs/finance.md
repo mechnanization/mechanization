@@ -517,7 +517,7 @@ bill — an amnesty, a debt too old to collect, one that cannot be collected. It
 الفاتورة»: that withdraws a bill issued by mistake, with nothing paid on it; a write-off ends a debt
 that was real, and a part-paid bill keeps its receipts.
 
-- **Route.** `POST fees/payments/:id/write-off` (`FeesService.writeOffBill`), `BILL_WRITE_OFF_ROLES`
+- **Route.** `POST fees/payments/:id/write-off` (`BillLifecycleService.writeOffBill`), `BILL_WRITE_OFF_ROLES`
   (the manager alone), body `writeOffBillSchema`: the reason (at least `ADJUSTMENT_REASON_MIN`, as a
   cancellation's), the council decision number and its date. The amount is never sent.
 - **The write.** Under the bill's row lock (`PaymentLedgerService.lockInvoices`), one `UPDATE` sets
@@ -651,9 +651,10 @@ they were split the same day. Each page links to the other.
 - **The register.** Income vouchers and expense vouchers in one list, newest first
   (`occurredAt`, then `createdAt`, then id), each line with its municipal day (Asia/Beirut) in a
   column of its own. The page is the filter bar and the list, nothing else (2026-10-12): the
-  day headings with their totals and the period's figures above the list were taken out, though
-  `GET treasury/movements` still returns `totals` and `days`. Cancelled vouchers never count
-  in any total. They are listed, struck through, only when asked for.
+  day headings with their totals and the period's figures above the list were taken out, and
+  `GET treasury/movements` stopped summing them on 2026-11-29 (audit PERF-02): it answers the lines
+  and `total`, the count of every match. Cancelled vouchers are listed, struck through, and
+  counted only when asked for.
 - **Filters**, in a bar at the top of the list. Period: this month (the default), last month,
   this year, last year, all, or a range. Then direction, wallet, a category (it needs a direction: income categories and
   expense bands are two tables), cancelled, and a search over the voucher number, the payer
@@ -1228,8 +1229,8 @@ required for closing. Printable.
   the treasury started, not money received that day: the report adds them to the
   opening balance, never to the receipts (art. 101 keeps the two apart). Opening +
   receipts − payments = closing still holds (`summariseDay`'s `opening`).
-- **One snapshot.** Every figure on the sheet is read in one `RepeatableRead`
-  transaction, as the wallet statement is, so a voucher or a recount committed
+- **One snapshot.** Every figure on the sheet is read in one `readInTenantSnapshot`
+  (Repeatable Read, read only; audit ARCH-06), as the wallet statement is, so a voucher or a recount committed
   while the report is read is on none of it rather than on half of it.
 
 ### 7.5 Whish and bank
@@ -1325,8 +1326,8 @@ inspectors who carry the cash; staff with no custody get an empty round.
 Rules for every migration: idempotent, schema-qualified guards, additive,
 `schema.prisma` kept in step with `map:` names, a plpgsql function pins
 `search_path`, every foreign key indexed. If a table holds or points at citizen
-data (a payer name may be a citizen), decide whether `BackupService` `TABLE_ORDER`
-must list it, and make sure `setup-claude-ro.sql` does not expose it.
+data (a payer name may be a citizen), make sure `setup-claude-ro.sql` does not
+expose it (the in-app backup and its `TABLE_ORDER` were deleted in DEAD-10).
 
 ---
 
@@ -1566,7 +1567,7 @@ pins is said.
   dates every registration through it, and 5,000 calls took about 0.3 s on this machine before and
   8 ms after (`lib/inspector-payouts.test.ts` counts the formatters built).
 - **One total owed across the portal** (P3, second round): «ملفّي» and «حسابي» showed the server's
-  `outstandingTotal` (`ReportingService.getCitizenProfile`), which counts a bill whose reported
+  `outstandingTotal` (`CitizenProfileService.getCitizenProfile`), which counts a bill whose reported
   transfer waits for a clerk; «الرسوم والمدفوعات» left it out, as it did on `develop`. So one citizen
   was told two totals. All three sum `citizenPaymentTotals` now, the payments page's rule, and list
   such a bill with its status; the pay dialog does not offer it either. The staff screens keep the
@@ -1695,7 +1696,7 @@ the recorder of a flagged exchange.
   - The page comes from a schema-qualified `UNION ALL` of the two voucher tables. The
     count, the per-currency sums and the day totals are built by one function, so they share
     one filter.
-  - Every read runs in one REPEATABLE READ transaction, so a voucher cancelled mid-read
+  - Every read runs in one `readInTenantSnapshot` (Repeatable Read, read only), so a voucher cancelled mid-read
     cannot appear when cancelled ones were not asked for.
   - `IncomeService` and `ExpensesService` gained `viewsByIds(tx, ids)`, and their lists are
     unchanged.
@@ -1949,7 +1950,7 @@ once after the fix.
   (`TREASURY_REQUEST_KEY_REUSED`) so the screen renews it.
 - A counter retry whose receipt has since been reversed is refused
   (`TRANSACTION_ALREADY_REVERSED`), not answered as recorded.
-- The statement reads its page and its sums in one repeatable-read snapshot, so a
+- The statement reads its page and its sums in one snapshot (`readInTenantSnapshot`), so a
   movement committed during the read cannot shift every running balance.
 - The collector page sums «collected» from his custody's ledger entries, so
   «collected − held» stays what he handed in after a refund paid from the safe.
@@ -1965,7 +1966,7 @@ out.
 
 - **Income vouchers** (§4): the retry key is bound to its act and a cancelled voucher's key
   is `INCOME_ALREADY_VOID`; a unique violation on the key is answered as a replay
-  (`retry-key.ts`); the lock order is the advisory lock, `config` (`FOR SHARE`),
+  (`isUniqueViolationOn`, `infrastructure/prisma/prisma-errors.ts`); the lock order is the advisory lock, `config` (`FOR SHARE`),
   `lockAccounts`, then the RV number; the go-live day is dated by `documentOccurredAt`
   with the go-live stamp (D5); a void takes the wallet's lock through `lockAccounts`; and
   0083's write-once trigger covers `income_vouchers`.

@@ -1,5 +1,6 @@
 import type { Prisma } from '../../../generated/tenant-client';
 import type { AuditService } from '../audit/audit.service';
+import { StaffActor } from '../../common/actor';
 
 /**
  * Cancels the request waiting on a bill that is now CANCELLED («إلغاء الفاتورة»,
@@ -11,7 +12,7 @@ import type { AuditService } from '../audit/audit.service';
  *
  * Two callers, both after the bill is CANCELLED — `citizen_requests_guard`
  * (0094) accepts a cancelled request with a bill only once that bill is:
- * - `FeesService.cancelBill`, behind its row lock on the bill, with the manager
+ * - `BillLifecycleService.cancelBill`, behind its row lock on the bill, with the manager
  *   as the actor;
  * - `CitizenRequestsService.reconcile`, with no actor (a SYSTEM row): it heals a
  *   request the first caller could not reach, and any already stranded.
@@ -31,7 +32,7 @@ import type { AuditService } from '../audit/audit.service';
 export async function cancelRequestOfCancelledBill(
   tx: Prisma.TransactionClient,
   audit: Pick<AuditService, 'recordInTransaction'>,
-  input: { billId: string; actor: { id: string; role: string } | null },
+  input: { billId: string; actor: StaffActor | null },
 ): Promise<{ requestId: string; requestNumber: string } | null> {
   const request = await tx.citizenRequest.findUnique({
     where: { citizenPaymentId: input.billId },
@@ -64,7 +65,7 @@ export async function cancelRequestOfCancelledBill(
 
   await audit.recordInTransaction({
     ...(input.actor
-      ? { actorId: input.actor.id, actorType: 'STAFF' as const, actorRole: input.actor.role as never }
+      ? { actorId: input.actor.id, actorType: 'STAFF' as const, actorRole: input.actor.role }
       : { actorId: null, actorType: 'SYSTEM' as const }),
     action: 'REQUEST_CANCELLED',
     entityType: 'CitizenRequest',

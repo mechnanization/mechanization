@@ -5,11 +5,15 @@ import { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-cl
 import { migrateTenantSchema } from '../../../infrastructure/prisma/tenant-migrator';
 import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
+import { inTenantScope } from '../../../infrastructure/context/in-tenant-scope.testing';
 import { CasesService } from '../cases/cases.service';
 import { PrismaCaseRepository } from '../../../infrastructure/repositories/case.repository';
 import { ReportingService } from '../reporting/reporting.service';
 import { BuildingsService } from './buildings.service';
 import { CensusSyncService } from './census-sync.service';
+import { OccupancyWritesService } from './occupancy-writes.service';
+import { UnitsService } from './units.service';
+import { UnitVisitsService } from './unit-visits.service';
 
 /**
  * The registration → census write path (P5-T1), against a real Postgres.
@@ -61,12 +65,15 @@ describeIfDb('CensusSyncService', () => {
   let ddl: Client;
   let db: TenantPrismaClient;
   let buildings: BuildingsService;
+  let unitsService: UnitsService;
+  let unitVisits: UnitVisitsService;
+  let occupancyWrites: OccupancyWritesService;
   let census: CensusSyncService;
   let cases: CasesService;
   let reporting: ReportingService;
   let officerId: string;
 
-  const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' });
+  const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' as const });
 
   beforeAll(async () => {
     ddl = new Client({ connectionString: TEST_DATABASE_URL });
@@ -97,7 +104,32 @@ describeIfDb('CensusSyncService', () => {
       events,
     );
 
-    buildings = new BuildingsService(context, cases, events);
+    // A real scope for the census writes, which run in `runInTenantTransaction` since audit ARCH-03.
+    const scoped = new TenantContextService();
+    buildings = inTenantScope(new BuildingsService(scoped, events), scoped, {
+      tenantId: 'tenant-census',
+      tenantSlug: 'census',
+      schemaName: SCHEMA,
+      prisma: db,
+    });
+    unitsService = inTenantScope(new UnitsService(scoped, events, buildings), scoped, {
+      tenantId: 'tenant-census',
+      tenantSlug: 'census',
+      schemaName: SCHEMA,
+      prisma: db,
+    });
+    unitVisits = inTenantScope(new UnitVisitsService(scoped, cases, events, buildings), scoped, {
+      tenantId: 'tenant-census',
+      tenantSlug: 'census',
+      schemaName: SCHEMA,
+      prisma: db,
+    });
+    occupancyWrites = inTenantScope(new OccupancyWritesService(scoped, cases, events, buildings, unitVisits), scoped, {
+      tenantId: 'tenant-census',
+      tenantSlug: 'census',
+      schemaName: SCHEMA,
+      prisma: db,
+    });
     census = new CensusSyncService(context, cases, events);
 
     /*
@@ -110,7 +142,7 @@ describeIfDb('CensusSyncService', () => {
       context,
       events,
       { get: async () => null, set: async () => undefined } as never,
-      { get: () => undefined } as never,
+      { getOrThrow: () => 60 } as never,
     );
 
     officerId = randomUUID();
@@ -122,7 +154,7 @@ describeIfDb('CensusSyncService', () => {
         email: `officer-${officerId}@census.gov.lb`,
         firstName: 'مفتش',
         lastName: 'ميداني',
-        role: 'FIELD_INSPECTOR',
+        role: 'FIELD_INSPECTOR' as const,
       },
     });
   }, SETUP_TIMEOUT_MS);
@@ -160,7 +192,7 @@ describeIfDb('CensusSyncService', () => {
       },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor, unitType: 'APARTMENT' },
       actor(),
@@ -609,7 +641,7 @@ describeIfDb('CensusSyncService', () => {
     const owner = await citizen('نجوى');
     const flat = units[0]!;
 
-    await buildings.confirmVacancy(
+    await unitVisits.confirmVacancy(
       flat.id,
       { basis: 'FIELD_INSPECTION', notes: 'الشقة مقفلة منذ سنة' },
       actor(),
@@ -650,7 +682,7 @@ describeIfDb('CensusSyncService', () => {
     const tenant = await citizen('رانيا');
     const flat = units[0]!;
 
-    await buildings.recordOccupancy(
+    await occupancyWrites.recordOccupancy(
       { unitId: flat.id, citizenId: tenant, role: 'TENANT' },
       actor(),
     );
@@ -686,7 +718,7 @@ describeIfDb('CensusSyncService', () => {
     const tenant = await citizen('هدى');
     const flat = units[0]!;
 
-    await buildings.recordOccupancy({ unitId: flat.id, citizenId: tenant, role: 'TENANT' }, actor());
+    await occupancyWrites.recordOccupancy({ unitId: flat.id, citizenId: tenant, role: 'TENANT' }, actor());
 
     const registrationId = await registrationFor({
       citizenId: landlord,
@@ -715,7 +747,7 @@ describeIfDb('CensusSyncService', () => {
     const flat = units[1]!;
 
     await db.unit.update({ where: { id: flat.id }, data: { unitStatus: null } });
-    await buildings.recordOccupancy({ unitId: flat.id, citizenId: tenant, role: 'TENANT' }, actor());
+    await occupancyWrites.recordOccupancy({ unitId: flat.id, citizenId: tenant, role: 'TENANT' }, actor());
 
     const registrationId = await registrationFor({
       citizenId: landlord,
@@ -785,7 +817,7 @@ describeIfDb('CensusSyncService', () => {
   */
   it('records a non-resident as tenant of a shop, and refuses them as tenant of a flat', async () => {
     const { building, units } = await surveyedBlock('SYNC-9D', 1);
-    const shop = await buildings.addUnit(building.id, { floor: 0, unitType: 'SHOP' }, actor());
+    const shop = await unitsService.addUnit(building.id, { floor: 0, unitType: 'SHOP' }, actor());
 
     const tenantId = randomUUID();
     await db.user.create({
@@ -803,7 +835,7 @@ describeIfDb('CensusSyncService', () => {
       data: { citizenId: tenantId, referenceNumber: `REG-${randomUUID().slice(0, 8)}` },
     });
 
-    const recorded = await buildings.recordOccupancy(
+    const recorded = await occupancyWrites.recordOccupancy(
       { unitId: shop.id, citizenId: tenantId, role: 'TENANT' },
       actor(),
     );
@@ -817,8 +849,8 @@ describeIfDb('CensusSyncService', () => {
     expect(card.units.map((unit) => unit.unitType)).toEqual(['SHOP']);
 
     await expect(
-      buildings.recordOccupancy({ unitId: units[0]!.id, citizenId: tenantId, role: 'TENANT' }, actor()),
-    ).rejects.toThrow('مسكن');
+      occupancyWrites.recordOccupancy({ unitId: units[0]!.id, citizenId: tenantId, role: 'TENANT' }, actor()),
+    ).rejects.toThrow(expect.objectContaining({ code: 'NON_RESIDENT_DWELLING_OCCUPANT' }));
     expect(
       await db.unitOccupancy.count({ where: { unitId: units[0]!.id, citizenId: tenantId } }),
     ).toBe(0);
@@ -830,7 +862,7 @@ describeIfDb('CensusSyncService', () => {
     const formCitizen = await citizen('رامي');
 
     // An officer walking the stairwell, before either person had a file.
-    await buildings.recordOccupancy(
+    await occupancyWrites.recordOccupancy(
       { unitId: units[1]!.id, citizenId: matrixCitizen, role: 'TENANT' },
       actor(),
     );
@@ -874,7 +906,7 @@ describeIfDb('CensusSyncService', () => {
       },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 1, unitType: 'INDEPENDENT_HOUSE' },
       actor(),
@@ -942,7 +974,7 @@ describeIfDb('CensusSyncService', () => {
 
   it('does not overwrite a finding that contradicts it', async () => {
     const { building, units } = await surveyedBlock('SYNC-14');
-    await buildings.logVisit({ unitId: units[0]!.id, outcome: 'DEMOLISHED' }, actor());
+    await unitVisits.logVisit({ unitId: units[0]!.id, outcome: 'DEMOLISHED' }, actor());
 
     const citizenId = await citizen('وسام');
     const registrationId = await registrationFor({
@@ -986,7 +1018,7 @@ describeIfDb('CensusSyncService', () => {
     'answers a door logged %s when the household is registered afterwards',
     async (outcome, parcelNumber) => {
       const { building, units } = await surveyedBlock(parcelNumber);
-      await buildings.logVisit({ unitId: units[0]!.id, outcome }, actor());
+      await unitVisits.logVisit({ unitId: units[0]!.id, outcome }, actor());
 
       const citizenId = await citizen('صباح');
       const registrationId = await registrationFor({
@@ -1094,7 +1126,7 @@ describeIfDb('CensusSyncService', () => {
       },
       actor(),
     );
-    const second = await buildings.generateUnits(
+    const second = await unitsService.generateUnits(
       secondBuilding.building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 2, unitType: 'APARTMENT' },
       actor(),

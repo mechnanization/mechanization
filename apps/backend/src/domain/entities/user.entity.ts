@@ -1,5 +1,6 @@
 import { citizenDisplayName } from '@mechanization/shared-schemas';
 import { AggregateRoot } from './aggregate-root.base';
+import { DOMAIN_EVENTS } from './domain-events';
 import { ForbiddenError, ValidationError } from '../errors/domain-error';
 
 export type UserKind = 'STAFF' | 'CITIZEN';
@@ -25,6 +26,8 @@ export interface StaffProps {
   lastTotpStep?: bigint | null;
   totpSecret?: string | null;
   totpConfirmedAt?: Date | null;
+  /** A secret an enrolment issued that no code has confirmed yet (0116); sign-in never reads it. */
+  totpPendingSecret?: string | null;
   /** While in the future, no code is checked for this account (0101). */
   totpLockedUntil?: Date | null;
 }
@@ -53,7 +56,7 @@ export interface CitizenProps {
  * "does this token's tenant match the URL's tenant" check existed twice — and a
  * check that exists twice is a check that eventually exists once.
  */
-export class User extends AggregateRoot {
+export class User extends AggregateRoot<typeof DOMAIN_EVENTS.USER_LOGGED_IN> {
   private constructor(
     readonly id: string,
     readonly kind: UserKind,
@@ -65,7 +68,10 @@ export class User extends AggregateRoot {
 
   static staff(props: StaffProps): User {
     if (!props.email.includes('@')) {
-      throw new ValidationError('A staff account requires a valid email');
+      throw new ValidationError({
+        code: 'STAFF_EMAIL_REQUIRED',
+        message: 'A staff account requires a valid email',
+      });
     }
     return new User(props.id, 'STAFF', props.tenantSlug, { ...props });
   }
@@ -125,6 +131,17 @@ export class User extends AggregateRoot {
     return (this.attrs.totpSecret as string | null | undefined) ?? undefined;
   }
 
+  /**
+   * The secret an enrolment is waiting to have confirmed (0116), else an
+   * unconfirmed `totpSecret` an enrolment started before 0116 left behind.
+   * Never the confirmed factor: that one signs in, this one does not yet.
+   */
+  get enrolmentSecret(): string | undefined {
+    const pending = this.attrs.totpPendingSecret as string | null | undefined;
+    if (pending) return pending;
+    return this.attrs.totpConfirmedAt ? undefined : this.totpSecret;
+  }
+
   /** As every screen names the file — «ورثة المرحوم …» for an estate (0076). */
   get fullName(): string {
     return citizenDisplayName({
@@ -137,9 +154,12 @@ export class User extends AggregateRoot {
 
   /**
    * SUPER_ADMIN holds the keys to every citizen's national ID number, residency
-   * status and documents in this municipality. The v1 spec called 2FA
-   * "optional to consider"; at that blast radius it is a requirement, enforced
-   * here so no login path can skip it.
+   * status and documents in this municipality, which is the case for making 2FA
+   * a requirement there. **Nothing reads this yet**: sign-in asks for a code
+   * from whoever has enrolled (`IdentityService.challengeTotp`), so an
+   * unenrolled SUPER_ADMIN signs in with a password alone. Whether it becomes
+   * mandatory, with an enrolment-only session, is Undecided (docs/security.md
+   * Known gaps).
    */
   get requiresTotp(): boolean {
     return this.kind === 'STAFF' && this.role === 'SUPER_ADMIN';
@@ -154,12 +174,15 @@ export class User extends AggregateRoot {
    */
   assertMayStartSession(): void {
     if (!this.isActive) {
-      throw new ForbiddenError('This account has been deactivated');
+      throw new ForbiddenError({
+        code: 'ACCOUNT_DEACTIVATED',
+        message: 'This account has been deactivated',
+      });
     }
   }
 
   recordLogin(context: { ip?: string; userAgent?: string }): void {
-    this.record('user.logged-in', {
+    this.record(DOMAIN_EVENTS.USER_LOGGED_IN, {
       userId: this.id,
       kind: this.kind,
       role: this.role,

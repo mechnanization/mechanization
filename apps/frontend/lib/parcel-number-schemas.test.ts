@@ -5,7 +5,6 @@ import {
   createBuildingSchema,
   createCaseSchema,
   createZoneSchema,
-  propertyNumberCheckSchema,
   propertyNumberField,
   updateCaseSchema,
 } from '@mechanization/shared-schemas';
@@ -19,10 +18,9 @@ import {
  * the lookups still compare digit-normalised for the rows saved before.
  */
 describe('a رقم العقار is saved in Latin digits', () => {
-  it('on a card, and on the blur check', () => {
+  it('on a card', () => {
     expect(propertyNumberField.parse(' ١٥٥٣ ')).toBe('1553');
     expect(propertyNumberField.parse('۱۵۵۳/٢')).toBe('1553/2');
-    expect(propertyNumberCheckSchema.parse({ propertyNumber: '١٥٥٣' }).propertyNumber).toBe('1553');
   });
 
   it('on a building, its shared parcels, a parcel correction and the parcel filter', () => {

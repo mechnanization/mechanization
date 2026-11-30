@@ -3,9 +3,12 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DAMAGE_LEVEL, calendarDayOf, type CreateDamageAssessmentInput } from '@mechanization/shared-schemas';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
-import { NotFoundError } from '../../common/exceptions';
-import type { DamageRecorded } from '../audit/audit.service';
+import { ConflictError, NotFoundError } from '../../common/exceptions';
+import { sameId } from '../../common/ids';
+import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 import type { DamageRow } from './building.types';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, publish, type DamageRecorded } from '../../common/events';
 
 /**
  * War-damage assessments — an append-only log, never a column.
@@ -51,8 +54,14 @@ export class DamageService {
    */
   async record(
     input: CreateDamageAssessmentInput,
-    actor: { id: string; role: string },
-  ): Promise<DamageRow> {
+    actor: StaffActor,
+  ): Promise<DamageRow & { replayed: boolean }> {
+    // A retry key (0117, SUBMIT-08) is answered before anything else: the reading it recorded is the answer.
+    if (input.clientRequestId) {
+      const earlier = await this.replayReading(input, actor);
+      if (earlier) return earlier;
+    }
+
     // The building the reading is filed under in the trail: its own, or the unit's.
     let buildingId = input.buildingId ?? null;
     let unitCode: string | null = null;
@@ -78,6 +87,7 @@ export class DamageService {
 
     const created = await this.db.damageAssessment.create({
       data: {
+        clientRequestId: input.clientRequestId ?? null,
         buildingId: input.buildingId ?? null,
         unitId: input.unitId ?? null,
         level: input.level,
@@ -91,13 +101,21 @@ export class DamageService {
         assessedById: actor.id,
       },
       include: { assessedBy: { select: { firstName: true, lastName: true } } },
+    }).catch(async (error: unknown) => {
+      // Two presses with one key racing: the loser's insert meets the unique index and is answered from the winner's row.
+      if (input.clientRequestId && isUniqueViolationOn(error, 'clientRequestId')) {
+        const raced = await this.replayReading(input, actor);
+        if (raced) return raced;
+      }
+      throw error;
     });
+    if ('replayed' in created) return created;
 
     /*
       Heard by the dashboard cache, and by the audit trail: a reading can hold
       or resume a flat's fees, so it is a row a resident can be shown.
     */
-    this.events.emit('damage.recorded', {
+    publish(this.events, EVENTS.DAMAGE_RECORDED, {
       tenantSlug: this.tenantContext.tenantSlug,
       assessmentId: created.id,
       buildingId: buildingId!,
@@ -111,7 +129,49 @@ export class DamageService {
       actorRole: actor.role,
     } satisfies DamageRecorded);
 
-    return toDamageRow(created);
+    return { ...toDamageRow(created), replayed: false };
+  }
+
+  /**
+   * The reading a retry key already recorded, or null (0117).
+   *
+   * A key names one observation: this inspector, this building or unit, this
+   * level, source, habitability, re-inspection day and these words, and the
+   * day it was assessed when one was sent. The same press again is answered
+   * with the first reading, `replayed`, and nothing is appended or emitted;
+   * anything else under the key is refused (`DAMAGE_REQUEST_KEY_REUSED`). A
+   * reading is never edited, so what it says is what was pressed.
+   */
+  private async replayReading(
+    input: CreateDamageAssessmentInput,
+    actor: StaffActor,
+  ): Promise<(DamageRow & { replayed: true }) | null> {
+    if (!input.clientRequestId) return null;
+    const earlier = await this.db.damageAssessment.findUnique({
+      where: { clientRequestId: input.clientRequestId },
+      include: { assessedBy: { select: { firstName: true, lastName: true } } },
+    });
+    if (!earlier) return null;
+    const sameRef = (a: string | null, b: string | undefined) => (a === null ? b === undefined : sameId(a, b));
+    const sameDay = (a: Date | null, b: Date | undefined) => (a === null ? b === undefined : a.getTime() === b?.getTime());
+    const same =
+      sameId(earlier.assessedById, actor.id) &&
+      sameRef(earlier.buildingId, input.buildingId) &&
+      sameRef(earlier.unitId, input.unitId) &&
+      earlier.level === input.level &&
+      earlier.source === input.source &&
+      earlier.habitable === (input.habitable ?? null) &&
+      sameDay(earlier.reinspectAt, input.reinspectAt) &&
+      earlier.observations === (input.observations?.trim() || null) &&
+      (!input.assessedAt || earlier.assessedAt.getTime() === input.assessedAt.getTime());
+    if (!same) {
+      throw new ConflictError({
+        code: 'DAMAGE_REQUEST_KEY_REUSED',
+        message: 'This request id already recorded another damage reading.',
+        details: { existingAssessmentId: earlier.id },
+      });
+    }
+    return { ...toDamageRow(earlier), replayed: true };
   }
 
   /**

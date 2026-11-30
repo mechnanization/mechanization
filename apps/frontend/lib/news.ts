@@ -35,19 +35,32 @@ export function newsName(name: NewsLocalizedName, locale: string): string {
 }
 
 /**
- * Whether the News screens should be offered at all: `false` only when Day3ati
- * says, for this municipality, that News is off (no village, or its village does
- * not list the module), and `undefined` while that is not known. Only an editor
- * can ask, and a failed read leaves it unknown: the rows stay, and each screen
- * says in words why it cannot load, rather than the menu hiding News because
- * Day3ati was slow. A reference read, kept for the session.
+ * Whether the «الأخبار» rows are offered: only when Day3ati has said, for this
+ * municipality, that News is on — a village linked to it and the module listed.
+ *
+ * Shut by default (the product owner's decision of 2026-11-30): a municipality
+ * not connected to the residents' app must not see a News row, and «not known
+ * yet» and «Day3ati could not be read» are not a yes. So the rows wait for the
+ * answer, and a municipality whose integration is unreachable loses them until
+ * it answers, rather than showing a menu entry that only leads to an error.
+ * The pages themselves stay reachable by their address and say why they cannot
+ * load (`canAccessPath` is still the role's).
+ */
+export function newsRowsShown(availability: Pick<NewsAvailability, 'enabled'> | undefined): boolean {
+  return availability?.enabled === true;
+}
+
+/**
+ * `newsRowsShown` for the signed-in editor, read once per session (a reference
+ * read). Only an editor asks; every other role is answered `false` without a
+ * request, as it never sees the rows anyway.
  */
 export function useNewsAvailability(
   tenant: string,
   base: string,
   token: string | null,
   role: string | undefined,
-): boolean | undefined {
+): boolean {
   const mayAsk = role !== undefined && hasRole(NEWS_EDITOR_ROLES, role);
   const query = useStaffQuery<NewsAvailability>({
     queryKey: ['news-availability', tenant],
@@ -59,7 +72,7 @@ export function useNewsAvailability(
     reference: true,
     errorMessage: '',
   });
-  return query.data?.enabled;
+  return newsRowsShown(query.data);
 }
 
 /** Categories, every one (switched-off ones too: this is the screen that switches them back on). */

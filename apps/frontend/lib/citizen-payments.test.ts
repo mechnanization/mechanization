@@ -125,7 +125,6 @@ describe('the portal screens read the per-bill rule from here', () => {
   const payDialog = read('components', 'citizen', 'pay-dialog.tsx');
   const myFile = read('app', '[tenant]', '[locale]', '(citizen)', 'my-file', 'page.tsx');
   const paymentsPage = read('app', '[tenant]', '[locale]', '(citizen)', 'payments', 'page.tsx');
-  const myAccount = read('app', '[tenant]', '[locale]', '(citizen)', 'my-account', 'page.tsx');
 
   it('the pay dialog asks for what is left, written in the page’s language', () => {
     expect(payDialog).toMatch(/<Money amount=\{payment\.remaining\}/);
@@ -154,12 +153,10 @@ describe('the portal screens read the per-bill rule from here', () => {
     counts a bill whose transfer waits for a clerk, while the payments page
     left that bill out — two totals for one citizen.
   */
-  it('«ملفّي» and «حسابي» sum what is owed with `citizenPaymentTotals`, as the payments page does', () => {
+  it('«ملفّي» sums what is owed with `citizenPaymentTotals`, as the payments page does («حسابي» is retired, PAGE-03)', () => {
     expect(myFile).toMatch(/citizenPaymentTotals\(payments\)/);
     expect(myFile).toMatch(/formatLbp\(totals\.outstanding, locale\)/);
     expect(myFile).toMatch(/formatLbp\(totals\.paid, locale\)/);
-    expect(myAccount).toMatch(/citizenPaymentTotals\(summary\?\.payments \?\? \[\]\)\.outstanding/);
-    expect(myAccount).toMatch(/amount=\{owed\}/);
   });
 
   it('no portal page reads the summary’s own owed or paid total', () => {
@@ -172,9 +169,19 @@ describe('the portal screens read the per-bill rule from here', () => {
     expect(readers).toEqual([]);
   });
 
-  it('«حسابي» shows what is left on a bill, and marks one whose transfer waits for a clerk', () => {
-    expect(myAccount).toMatch(/<Money amount=\{billFigure\(payment\)\}/);
-    expect(myAccount).not.toMatch(/amount=\{payment\.amount\}/);
-    expect(myAccount).toMatch(/isUnderReview\(payment\) \?/);
+  /*
+    SUBMIT-05 (cleanup sprint, 2026-11-23): the citizen's payment report and
+    the Whish checkout button had no guard at all — React's `busy` state is
+    set asynchronously, so a double-click or a stuck re-render could pass its
+    stale read before either commits. Each write is now guarded by a ref,
+    checked and set synchronously before the state that disables the button.
+  */
+  it('the payments page guards declarePayment and startWhishCheckout with a ref, checked before the state it also sets', () => {
+    expect(paymentsPage).toMatch(/decliningRef\.current\)\s*return;\s*\n\s*decliningRef\.current = true;\s*\n\s*setDeclaring\(true\)/);
+    expect(paymentsPage).toMatch(/payingOnlineRef\.current\)\s*return;\s*\n\s*payingOnlineRef\.current = paymentId;\s*\n\s*setPayingOnlineId\(paymentId\)/);
+  });
+
+  it('«ملفّي»’s own Whish checkout button is guarded the same way', () => {
+    expect(myFile).toMatch(/payingRef\.current\)\s*return;\s*\n\s*payingRef\.current = paymentId;\s*\n\s*setPayingId\(paymentId\)/);
   });
 });

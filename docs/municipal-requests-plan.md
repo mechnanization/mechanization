@@ -12,6 +12,9 @@
 > left: [§7](#7-what-was-built-2026-10-13). §1–§6 are the plan as reviewed against
 > `develop@5e8f5c3` on 2026-10-12; where a **Proposal** name differs from §7, §7 and the
 > code win.
+>
+> **Forms the manager defines** (a new kind of paper without a code change) are planned, not built, in
+> [request-forms-plan.md](request-forms-plan.md) (2026-11-21); it builds on D1–D10 here.
 
 A citizen asks the municipality for a paper — a براءة ذمة, a إفادة سكن, a lease
 registered — pays its fee, and collects the stamped paper at the counter. Staff
@@ -137,7 +140,7 @@ filed it differs. Either way, while online payment is paused (2026-10-13,
 
 - `apps/frontend/components/admin/finance/official-document.tsx` exports
   `useMunicipalLetterhead`, `LetterheadLines`, `LetterheadCrest`, `DocumentRow`,
-  `SignatureBlock`, `documentPrintCss` and `useAutoPrint`. A printed document is
+  `SignatureBlock` and `useAutoPrint`. A printed document is
   **its own page** (PRIM-28: `data-print-root`, `?print=1`), as
   `finance/income/[voucherId]/print` is.
 - The citizen portal is `app/[tenant]/[locale]/(citizen)/`: `my-file`,
@@ -465,7 +468,7 @@ migration ahead of the code that needs it).
   follows its bill on `payment.reviewed` and `payment.reversed`, and is reconciled again
   on every read — which also sends an unbilled request to review once its type is made free
   (D1: the fee in force when the bill is raised); a bill the manager cancels cancels its waiting
-  request in the same transaction (`FeesService.cancelBill` → `cancelRequestOfCancelledBill`,
+  request in the same transaction (`BillLifecycleService.cancelBill` → `cancelRequestOfCancelledBill`,
   decision of 2026-10-13, `0094`), and `reconcile` cancels any request still open on a cancelled bill — one a lost reversal left in review as well, which once went back to waiting on a bill nobody could pay; a request shows a fee only while it waits for its bill (the type's current fee), and `null` once it will never be billed; a request's fee is not raised on a file archived since it was filed (`FEE_CITIZEN_ARCHIVED`, as every fee since 2026-10-14; `raiseOneOffBill`); «دمج ملفين» moves a person's requests with them; a card or a
   flat a request names is never deleted (`PROPERTY_NAMED_BY_REQUEST`, `HAS_REQUESTS`). Rules in
   [apps/backend/CLAUDE.md](../apps/backend/CLAUDE.md) and [security.md](security.md).

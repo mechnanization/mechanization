@@ -40,7 +40,7 @@ export class TenantService {
    * Cached: `TenantMiddleware` calls this on every tenant-scoped request,
    * before anything else runs, against a table that only changes at
    * onboarding time — so an uncached lookup here taxes every single request
-   * with a round trip to the registry (hosted on Supabase) for data that is,
+   * with a round trip to the registry (the `public` schema) for data that is,
    * for practical purposes, static. `RedisCacheService` degrades to a no-op
    * when `REDIS_URL` is unset, so this is additive, same as the dashboard
    * cache. A newly onboarded tenant is never stale — a not-found slug is
@@ -105,10 +105,13 @@ export class TenantService {
   private async fetchAndCache(slug: string, key: string): Promise<Tenant> {
     const tenant = await this.tenants.findBySlug(slug);
     if (!tenant) {
-      throw new NotFoundError('Municipality', slug);
+      throw new NotFoundError({
+        code: 'TENANT_NOT_FOUND',
+        message: 'Tenant was not found',
+      });
     }
 
-    const ttl = this.config.get<number>('TENANT_CACHE_TTL_SECONDS') ?? 300;
+    const ttl = this.config.getOrThrow<number>('TENANT_CACHE_TTL_SECONDS');
     await this.cache.set(key, tenant.toProps(), ttl);
     // Kept without expiry, in this process only. It is the fallback for an
     // unreachable registry, so a TTL on it would remove the safety net at

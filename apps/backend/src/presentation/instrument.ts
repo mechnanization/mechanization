@@ -9,10 +9,9 @@
  * hearing about it. A module whose *import* is the call has the same meaning
  * under both, and is the pattern Sentry documents for exactly this reason.
  *
- * Both entry points import this first — `main.ts` for the long-lived process,
- * `serverless.ts` for the Vercel function. Anything that boots the Nest app
- * without importing it gets an app with no error reporting, silently, so a new
- * entry point needs this line as its first.
+ * `main.ts`, the one entry point, imports this first. Anything that boots the
+ * Nest app without importing it gets an app with no error reporting, silently,
+ * so a new entry point needs this line as its first.
  */
 import { initSentry } from './config/sentry';
 

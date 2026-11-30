@@ -8,7 +8,7 @@
 export const DAY3ATI_INTEGRATION = Symbol('DAY3ATI_INTEGRATION');
 
 /** The one role Day3ati accepts for a staff account today. */
-export type Day3atiStaffRole = 'news_editor';
+type Day3atiStaffRole = 'news_editor';
 
 /** Languages Day3ati speaks. Arabic is the required one. */
 export type Day3atiLanguage = 'ar' | 'en' | 'fr';

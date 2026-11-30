@@ -19,8 +19,13 @@ describe('isSchedulerEnabled', () => {
     expect(isSchedulerEnabled({})).toBe(true);
   });
 
-  it('still skips it on Vercel when nothing is set', () => {
-    expect(isSchedulerEnabled({ VERCEL: '1' })).toBe(false);
+  it('runs it whatever VERCEL says, now that the Vercel runtime is gone (DEAD-09)', () => {
+    /*
+      The default used to be `!VERCEL`, and a serverless instance answered the
+      jobs through `InternalCronController` instead. Both went; a host that
+      still injects VERCEL must not silently stop billing.
+    */
+    expect(isSchedulerEnabled({ VERCEL: '1' })).toBe(true);
   });
 
   it('treats an empty string as unset rather than as false', () => {
@@ -30,8 +35,8 @@ describe('isSchedulerEnabled', () => {
     expect(isSchedulerEnabled({ SCHEDULER_ENABLED: '   ' })).toBe(true);
   });
 
-  it('lets an explicit value override the platform in both directions', () => {
-    expect(isSchedulerEnabled({ VERCEL: '1', SCHEDULER_ENABLED: 'true' })).toBe(true);
+  it('lets an explicit value decide in both directions', () => {
+    expect(isSchedulerEnabled({ SCHEDULER_ENABLED: 'true' })).toBe(true);
     expect(isSchedulerEnabled({ SCHEDULER_ENABLED: 'false' })).toBe(false);
   });
 
@@ -66,8 +71,6 @@ describe('validateEnv — SCHEDULER_ENABLED', () => {
     NODE_ENV: 'development',
     DATABASE_URL: 'postgresql://u:p@localhost:5432/db?schema=public',
     DIRECT_URL: 'postgresql://u:p@localhost:5432/db',
-    SUPABASE_URL: 'https://example.supabase.co',
-    SUPABASE_SERVICE_ROLE_KEY: 'x'.repeat(40),
     JWT_SECRET: 'y'.repeat(40),
   };
 
@@ -124,8 +127,6 @@ describe('validateEnv — S3', () => {
     NODE_ENV: 'development',
     DATABASE_URL: 'postgresql://u:p@localhost:5432/db?schema=public',
     DIRECT_URL: 'postgresql://u:p@localhost:5432/db',
-    SUPABASE_URL: 'https://example.supabase.co',
-    SUPABASE_SERVICE_ROLE_KEY: 'x'.repeat(40),
     JWT_SECRET: 'y'.repeat(40),
   };
 
@@ -427,5 +428,26 @@ describe('validateEnv — Day3ati', () => {
     expect(() => validateEnv({ ...base, ...day3ati, [name]: 'not a url' })).toThrow(
       new RegExp(name),
     );
+  });
+});
+
+/*
+  DRY-07: a default lives in the schema and nowhere else, so the sender reads
+  `SMTP_PORT` with `getOrThrow` and must be handed 587 when it is unset.
+*/
+describe('validateEnv — SMTP_PORT', () => {
+  const base = {
+    NODE_ENV: 'development',
+    DATABASE_URL: 'postgresql://u:p@localhost:5432/db?schema=public',
+    DIRECT_URL: 'postgresql://u:p@localhost:5432/db',
+    JWT_SECRET: 'y'.repeat(40),
+  };
+
+  it('defaults to the submission port when none is configured', () => {
+    expect(validateEnv({ ...base }).SMTP_PORT).toBe(587);
+  });
+
+  it('reads a configured port as a number', () => {
+    expect(validateEnv({ ...base, SMTP_PORT: '465' }).SMTP_PORT).toBe(465);
   });
 });

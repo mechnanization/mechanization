@@ -1,4 +1,5 @@
 import type { EventEmitter2 } from '@nestjs/event-emitter';
+import { EVENTS, publish } from '../../common/events';
 
 /** Who is asking: their municipality, and the account Day3ati knows them by (our staff id). */
 export interface NewsActor {
@@ -18,7 +19,7 @@ export function emitNewsChanged(
   who: NewsActor,
   change: { action: string; entityType: string; entityId: string; after?: Record<string, unknown> },
 ): void {
-  events.emit('news.changed', {
+  publish(events, EVENTS.NEWS_CHANGED, {
     tenantSlug: who.tenantSlug,
     ...change,
     actorId: who.id,

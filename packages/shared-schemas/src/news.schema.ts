@@ -14,7 +14,7 @@ import { newsPublisherKindSchema, type NewsPublisherKind } from './enums';
 export const NEWS_MODULE_KEY = 'news';
 
 /** Why News is not available for a municipality, when it is not. */
-export type NewsUnavailableReason = 'NOT_CONFIGURED' | 'NOT_LINKED' | 'MODULE_OFF';
+type NewsUnavailableReason = 'NOT_CONFIGURED' | 'NOT_LINKED' | 'MODULE_OFF';
 
 /**
  * Whether News is on for the municipality: its Day3ati village lists the news
@@ -30,18 +30,15 @@ export const NEWS_NAME_MAX = 200;
 /** A category key's longest. Day3ati's rule is «lowercase, e.g. water-power»; its own refusal is the authority. */
 export const NEWS_CATEGORY_KEY_MAX = 64;
 /** A category key: lowercase letters and digits in groups joined by single hyphens. */
-export const NEWS_CATEGORY_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const NEWS_CATEGORY_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** An icon key's longest («a key from the app's icon set»; the set is Day3ati's). */
 export const NEWS_ICON_MAX = 64;
 /** Sort orders are Day3ati's int32; ours stay well inside it. */
-export const NEWS_SORT_ORDER_MAX = 1_000_000;
+const NEWS_SORT_ORDER_MAX = 1_000_000;
 
 /** The languages Day3ati speaks. Arabic is required on every name and is the fallback. */
 export const NEWS_LANGUAGE = ['ar', 'en', 'fr'] as const;
 export type NewsLanguage = (typeof NEWS_LANGUAGE)[number];
-
-/** `?lang=` on the News routes: the language the answer's own messages are written in. */
-export const newsLanguageQuerySchema = z.enum(NEWS_LANGUAGE);
 
 const requiredName = z
   .string({ error: 'الاسم بالعربية مطلوب' })
@@ -154,7 +151,7 @@ export const NEWS_FIELD_ERROR_CODES = {
   'news.file_too_large': 'file',
 } as const;
 
-export type NewsFieldErrorCode = keyof typeof NEWS_FIELD_ERROR_CODES;
+type NewsFieldErrorCode = keyof typeof NEWS_FIELD_ERROR_CODES;
 
 /** One entry of a refused form's `details`. `code` is set for the refusals above. */
 export interface NewsFieldError {

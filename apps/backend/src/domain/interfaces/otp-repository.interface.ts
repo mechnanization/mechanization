@@ -28,8 +28,6 @@ export interface OtpRepository {
   /** How many challenges were issued to this phone since `since` — the resend
    *  throttle, kept in Postgres because there is no Redis to hold it. */
   countRecent(phone: string, since: Date): Promise<number>;
-
-  deleteExpired(before: Date): Promise<number>;
 }
 
 /** Delivery adapter. Two routes so a single provider outage is not a login outage. */

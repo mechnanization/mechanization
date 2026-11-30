@@ -22,6 +22,12 @@ import { CasesService } from '../cases/cases.service';
 import { RegistrationService } from '../registration/registration.service';
 import { CitizensService } from './citizens.service';
 import { LandlordLinkService } from './landlord-link.service';
+import { OccupancyWritesService } from '../buildings/occupancy-writes.service';
+import { UnitVisitsService } from '../buildings/unit-visits.service';
+import { LandlordLinkQueueService } from './landlord-link-queue.service';
+import { LandlordUnlinkService } from './landlord-unlink.service';
+import { CitizenDuplicatesService } from './citizen-duplicates.service';
+import { CitizenImportService } from './citizen-import.service';
 
 /**
  * Filing on a citizen's file against a real Postgres: what a save, a new
@@ -44,11 +50,12 @@ describeIfDb('filing on a citizen file', () => {
   let db: TenantPrismaClient;
   let context: TenantContextService;
   let citizens: CitizensService;
+  let imports: CitizenImportService;
   let officerId: string;
 
   const within = <T>(work: () => Promise<T>): Promise<T> =>
     context.run({ tenantId: 'tenant-cf', tenantSlug: 'cf', schemaName: SCHEMA, prisma: db }, work);
-  const actor = () => ({ id: officerId, role: 'ADMINISTRATIVE_OFFICER' });
+  const actor = () => ({ id: officerId, role: 'ADMINISTRATIVE_OFFICER' as const });
 
   beforeAll(async () => {
     ddl = new Client({ connectionString: TEST_DATABASE_URL });
@@ -70,17 +77,25 @@ describeIfDb('filing on a citizen file', () => {
       { findById: async () => ({ id: officerId, kind: 'STAFF' }) } as never,
       events,
     );
-    const buildings = new BuildingsService(context, cases, events);
+    const buildings = new BuildingsService(context, events);
+    const unitVisits = new UnitVisitsService(context, cases, events, buildings);
+    const occupancyWrites = new OccupancyWritesService(context, cases, events, buildings, unitVisits);
+    const links = new LandlordLinkService(context, occupancyWrites, events, audit);
+    const duplicates = new CitizenDuplicatesService(context);
     citizens = new CitizensService(
       context,
       new RegistrationService(new PrismaRegistrationRepository(context), parcels, tenants as never, events),
       tenants as never,
       parcels,
       new CensusSyncService(context, cases, events),
-      new LandlordLinkService(context, buildings, events, audit),
+      links,
       events,
       audit,
+      new LandlordLinkQueueService(context, links),
+      new LandlordUnlinkService(context, links),
+      duplicates,
     );
+    imports = new CitizenImportService(citizens, duplicates);
 
     officerId = randomUUID();
     await db.user.create({
@@ -91,7 +106,7 @@ describeIfDb('filing on a citizen file', () => {
         email: `officer-${officerId}@cf.gov.lb`,
         firstName: 'موظف',
         lastName: 'البلدية',
-        role: 'ADMINISTRATIVE_OFFICER',
+        role: 'ADMINISTRATIVE_OFFICER' as const,
       },
     });
   }, SETUP_TIMEOUT_MS);
@@ -172,7 +187,7 @@ describeIfDb('filing on a citizen file', () => {
         } as never,
       });
     const importRows = (rows: ImportRow[], dryRun: boolean) =>
-      within(() => citizens.importMany({ tenantSlug: 'cf', rows, startRow: 2, dryRun, actor: actor() }));
+      within(() => imports.importMany({ tenantSlug: 'cf', rows, startRow: 2, dryRun, actor: actor() }));
 
     it('fails a row that is certainly somebody on file, by code, as the import would', async () => {
       const phone = mobile();

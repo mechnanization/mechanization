@@ -9,6 +9,10 @@ import type {
 } from '../../../domain/interfaces/case-repository.interface';
 import type { UserRepository } from '../../../domain/interfaces/user-repository.interface';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
+import { sameId } from '../../common/ids';
+import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 
 /**
  * The follow-up case types a unit can only usefully have one of at a time.
@@ -45,9 +49,9 @@ export class CasesService {
     caseId: string;
     before?: Record<string, unknown>;
     after?: Record<string, unknown>;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): void {
-    this.events.emit('case.changed', {
+    publish(this.events, EVENTS.CASE_CHANGED, {
       caseId: input.caseId,
       action: input.action,
       before: input.before,
@@ -57,13 +61,19 @@ export class CasesService {
     });
   }
 
-  async list(filter?: CaseListFilter): Promise<Case[]> {
-    return this.cases.findAll(filter);
+  /**
+   * One page of «الحالات», newest first (PAG-02). The controller clamps the
+   * page; the service's own reads of one flat's cases (`standingCase`, the
+   * settle hooks) stay on `findAll`, unpaged, because a page there would miss
+   * an open case.
+   */
+  async list(filter: CaseListFilter, page: { limit: number; offset: number }): Promise<{ items: Case[]; total: number }> {
+    return this.cases.findPage(filter, page);
   }
 
   async get(id: string): Promise<Case> {
     const found = await this.cases.findById(id);
-    if (!found) throw new NotFoundError('الحالة غير موجودة');
+    if (!found) throw new NotFoundError({ code: 'CASE_NOT_FOUND', message: `Case ${id} was not found` });
     return found;
   }
 
@@ -74,25 +84,86 @@ export class CasesService {
     return rows.find((row) => row.status === 'OPEN' || row.status === 'SCHEDULED') ?? null;
   }
 
-  /** An officer opening a case. Refuses a second open one of a one-per-door type. */
-  async create(input: CreateCaseInput, actor: { id: string; role: string }): Promise<Case> {
+  /**
+   * An officer opening a case. Refuses a second open one of a one-per-door type.
+   *
+   * A retry key (0117, SUBMIT-08) is answered before anything is judged: a
+   * retry of a press that opened a «تعذّر الوصول» would otherwise be refused as
+   * the second open one of its type, and the officer told the door already has
+   * a case they never saw opened. Two presses racing meet on the unique index,
+   * and the loser is answered from the winner's row.
+   */
+  async create(input: CreateCaseInput, actor: StaffActor): Promise<Case & { replayed: boolean }> {
+    if (input.clientRequestId) {
+      const earlier = await this.replayCase(input, actor);
+      if (earlier) return earlier;
+    }
     /*
       «تعارض في حالة الوحدة» is the status rule's (`settleUnit`): it opens one
       when a flat's records disagree and closes it when they stop. Opened by
       hand, it would be closed by the next save of the flat whatever it said.
     */
     if (input.caseType === 'STATUS_CONFLICT') {
-      throw new ValidationError('«تعارض في حالة الوحدة» يُفتح تلقائياً عند تعارض سجلات الوحدة — اختر نوعاً آخر', {
-        caseType: input.caseType,
+      throw new ValidationError({
+        code: 'CASE_TYPE_SET_BY_RULE',
+        message: 'STATUS_CONFLICT cases are opened by the unit status rule, never by hand',
+        details: { caseType: input.caseType },
       });
     }
     const standing = await this.standingCase(input);
     if (standing) {
-      throw new ConflictError('توجد حالة متابعة مفتوحة من النوع نفسه على هذه الوحدة — لم تُفتح حالة ثانية', {
-        existingCaseId: standing.id,
+      throw new ConflictError({
+        code: 'CASE_ALREADY_OPEN_ON_UNIT',
+        message: `An open case of type ${input.caseType} already stands on unit ${input.unitId}`,
+        details: { existingCaseId: standing.id },
       });
     }
-    return this.insert(input, actor);
+    try {
+      return { ...(await this.insert(input, actor)), replayed: false };
+    } catch (error) {
+      if (input.clientRequestId && isUniqueViolationOn(error, 'clientRequestId')) {
+        const raced = await this.replayCase(input, actor);
+        if (raced) return raced;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * The case a retry key already opened, or null (0117).
+   *
+   * A key names one act: this officer opening a case of this type, on this
+   * unit, building and reading, with these notes and this رقم العقار. The same
+   * press again is answered with the first case, `replayed`; anything else
+   * under the key is refused (`CASE_REQUEST_KEY_REUSED`, the first case's id in
+   * `details`), rather than answered with a case the officer did not ask for.
+   * A case edited, resolved or rescheduled since is still the one the key
+   * opened, but its fields no longer say what was pressed, so a retry after an
+   * edit of one of them is refused too: the screen sends the officer to the
+   * unit's cases, where the first one is.
+   */
+  private async replayCase(input: CreateCaseInput, actor: StaffActor): Promise<(Case & { replayed: true }) | null> {
+    if (!input.clientRequestId) return null;
+    const earlier = await this.cases.findByClientRequestId(input.clientRequestId);
+    if (!earlier) return null;
+    const sameRef = (a: string | null | undefined, b: string | null | undefined) =>
+      (a ?? null) === null ? (b ?? null) === null : sameId(a, b);
+    const same =
+      sameId(earlier.createdById, actor.id) &&
+      earlier.caseType === (input.caseType ?? 'GENERAL_NOTE') &&
+      sameRef(earlier.unitId, input.unitId) &&
+      sameRef(earlier.buildingId, input.buildingId) &&
+      sameRef(earlier.damageAssessmentId, input.damageAssessmentId) &&
+      earlier.notes === input.notes &&
+      (earlier.propertyNumber ?? null) === (input.propertyNumber ?? null);
+    if (!same) {
+      throw new ConflictError({
+        code: 'CASE_REQUEST_KEY_REUSED',
+        message: 'This request id already opened another case.',
+        details: { existingCaseId: earlier.id },
+      });
+    }
+    return { ...earlier, replayed: true };
   }
 
   /**
@@ -106,14 +177,14 @@ export class CasesService {
    */
   async openUnlessStanding(
     input: CreateCaseInput,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<{ case: Case; opened: boolean }> {
     const standing = await this.standingCase(input);
     if (standing) return { case: standing, opened: false };
     return { case: await this.insert(input, actor), opened: true };
   }
 
-  private async insert(input: CreateCaseInput, actor: { id: string; role: string }): Promise<Case> {
+  private async insert(input: CreateCaseInput, actor: StaffActor): Promise<Case> {
     const created = await this.cases.create({ ...input, createdById: actor.id });
 
     this.recordChange({
@@ -137,10 +208,10 @@ export class CasesService {
   async update(
     id: string,
     input: UpdateCaseInput,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<Case> {
     const existing = await this.cases.findById(id);
-    if (!existing) throw new NotFoundError('الحالة غير موجودة');
+    if (!existing) throw new NotFoundError({ code: 'CASE_NOT_FOUND', message: `Case ${id} was not found` });
 
     // Neither into the rule's review type nor out of it — see `create`.
     const retyped = (input as { caseType?: string }).caseType;
@@ -149,7 +220,11 @@ export class CasesService {
       retyped !== existing.caseType &&
       (retyped === 'STATUS_CONFLICT' || existing.caseType === 'STATUS_CONFLICT')
     ) {
-      throw new ValidationError('لا يمكن تغيير نوع «تعارض في حالة الوحدة» أو التحويل إليه', { caseType: retyped });
+      throw new ValidationError({
+        code: 'CASE_TYPE_RULE_LOCKED',
+        message: 'A case cannot be retyped into or out of STATUS_CONFLICT',
+        details: { caseType: retyped },
+      });
     }
 
     let patch: UpdateCaseInput = input;
@@ -158,8 +233,10 @@ export class CasesService {
       if (input.resolvedCitizenId) {
         const citizen = await this.users.findById(input.resolvedCitizenId);
         if (!citizen || citizen.kind !== 'CITIZEN') {
-          throw new ValidationError('المواطن غير موجود', {
-            resolvedCitizenId: input.resolvedCitizenId,
+          throw new ValidationError({
+            code: 'CITIZEN_NOT_FOUND',
+            message: `Citizen ${input.resolvedCitizenId} was not found`,
+            details: { resolvedCitizenId: input.resolvedCitizenId },
           });
         }
         /*
@@ -167,8 +244,10 @@ export class CasesService {
           into another — is not who a door visited today resolves to.
         */
         if (citizen.isActive === false) {
-          throw new ValidationError('هذا الملف معطّل أو مدموج في ملف آخر — اختر الملف النشط للشخص.', {
-            resolvedCitizenId: input.resolvedCitizenId,
+          throw new ValidationError({
+            code: 'CASE_CITIZEN_INACTIVE',
+            message: `Citizen ${input.resolvedCitizenId} is inactive or merged away`,
+            details: { resolvedCitizenId: input.resolvedCitizenId },
           });
         }
         patch = { ...input, status: 'RESOLVED' };
@@ -199,7 +278,7 @@ export class CasesService {
   /**
    * Closes the cases a newly-recorded occupancy has just answered.
    *
-   * Called from `BuildingsService.recordOccupancy`, because that is the moment
+   * Called from `OccupancyWritesService.recordOccupancy`, because that is the moment
    * the thing these cases were waiting on actually happened: a حالة on a flat
    * says «لم يتم الرد», and an occupancy on that flat says who lives there.
    * Leaving it open sends a second officer to a door the municipality has
@@ -218,7 +297,7 @@ export class CasesService {
   async resolveForUnit(
     unitId: string,
     citizenId: string,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<number> {
     const open = await this.cases.findAll({ unitId, status: 'OPEN' });
     const scheduled = await this.cases.findAll({ unitId, status: 'SCHEDULED' });
@@ -244,7 +323,7 @@ export class CasesService {
   /**
    * Closes the «شاغرة قيد التحقق» cases a confirmed vacancy has answered.
    *
-   * Called from `BuildingsService.confirmVacancy`, for `resolveForUnit`'s
+   * Called from `UnitVisitsService.confirmVacancy`, for `resolveForUnit`'s
    * reason and with `resolveForUnit`'s restraint: this is the moment the thing
    * that case was waiting on actually happened, and nothing else on the unit is
    * answered by it. A refused entry is still refused, a disputed ownership
@@ -255,7 +334,7 @@ export class CasesService {
    */
   async resolveVacancyCasesForUnit(
     unitId: string,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<number> {
     const open = await this.cases.findAll({ unitId, status: 'OPEN' });
     const scheduled = await this.cases.findAll({ unitId, status: 'SCHEDULED' });
@@ -279,9 +358,9 @@ export class CasesService {
     return resolved;
   }
 
-  async remove(id: string, actor: { id: string; role: string }): Promise<void> {
+  async remove(id: string, actor: StaffActor): Promise<void> {
     const existing = await this.cases.findById(id);
-    if (!existing) throw new NotFoundError('الحالة غير موجودة');
+    if (!existing) throw new NotFoundError({ code: 'CASE_NOT_FOUND', message: `Case ${id} was not found` });
 
     await this.cases.delete(id);
 

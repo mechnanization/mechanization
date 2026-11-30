@@ -35,7 +35,7 @@ export interface OwnerBillingRule {
 }
 
 /** One owner's part of a flat, as a fraction so nothing is lost to floats until the amount is rounded. */
-export interface OwnerShare {
+interface OwnerShare {
   /** The method that produced it — the effective one, after any fallback. */
   mode: OwnerBillingMode;
   numerator: number;
@@ -191,7 +191,7 @@ export function sharesOffDeed(rule: OwnerBillingRule): { total: number } | null 
 }
 
 /** The weight a share multiplies a unit by — 1 for a whole flat. */
-export function shareWeight(share: OwnerShare | null | undefined): number {
+export function shareWeight(share: Pick<OwnerShare, 'numerator' | 'denominator'> | null | undefined): number {
   return share ? share.numerator / share.denominator : 1;
 }
 

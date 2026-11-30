@@ -14,11 +14,12 @@ import type {
 } from '@mechanization/shared-schemas';
 import { Prisma } from '../../../generated/tenant-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
-import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
+import { readInTenantSnapshot, runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { AuditService } from '../audit/audit.service';
 import { TreasuryLedgerService } from './treasury-ledger.service';
+import { StaffActor } from '../../common/actor';
 
 /** The order a screen lists wallets in: the safe first, then Whish, then the rest. */
 const TYPE_ORDER: Record<string, number> = {
@@ -153,8 +154,10 @@ export class TreasuryService {
       from. Read separately, a movement committed between them was in the sum but
       not on the page, and every running balance on the statement was off by it.
     */
-    const { rows, total, atEnd } = await this.db.$transaction(
-      async (tx) => {
+    const { rows, total, atEnd } = await readInTenantSnapshot(
+      this.tenantContext,
+      async () => {
+        const tx = this.db as Prisma.TransactionClient;
         const rows = await tx.treasuryEntry.findMany({
           where: {
             accountId,
@@ -208,7 +211,6 @@ export class TreasuryService {
           : (total._sum.amount ?? new Prisma.Decimal(0));
         return { rows, total, atEnd };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
 
     const truncated = rows.length > limit;
@@ -255,7 +257,7 @@ export class TreasuryService {
    */
   async activate(
     input: ActivateTreasuryInput,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<ActivateTreasuryResult> {
     /*
       The singleton may not exist yet on a municipality that never opened
@@ -345,7 +347,7 @@ export class TreasuryService {
       await this.audit.recordInTransaction({
         actorId: actor.id,
         actorType: 'STAFF',
-        actorRole: actor.role as never,
+        actorRole: actor.role,
         action: 'TREASURY_ACTIVATED',
         entityType: 'Treasury',
         entityId: settings.id,
@@ -381,7 +383,7 @@ export class TreasuryService {
    */
   async createAccount(
     input: CreateTreasuryAccountInput,
-    actor: { id: string; role: string },
+    actor: StaffActor,
   ): Promise<TreasuryAccountView> {
     return runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Prisma.TransactionClient;
@@ -426,7 +428,7 @@ export class TreasuryService {
       await this.audit.recordInTransaction({
         actorId: actor.id,
         actorType: 'STAFF',
-        actorRole: actor.role as never,
+        actorRole: actor.role,
         action: 'TREASURY_ACCOUNT_CREATED',
         entityType: 'TreasuryAccount',
         entityId: created.id,

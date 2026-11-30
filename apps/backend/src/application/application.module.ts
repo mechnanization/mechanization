@@ -6,9 +6,12 @@ import { OtpCleanupJob } from './background-jobs/otp-cleanup.job';
 import { RecurringBillingJob } from './background-jobs/recurring-billing.job';
 import { StaffRefreshTokenCleanupJob } from './background-jobs/staff-refresh-token-cleanup.job';
 import { AuditService } from './features/audit/audit.service';
-import { BackupService } from './features/backup/backup.service';
+import { CadastreAssetsService } from './features/cadastre/cadastre-assets.service';
 import { CadastreImportService } from './features/cadastre/cadastre-import.service';
 import { BuildingsService } from './features/buildings/buildings.service';
+import { OccupancyWritesService } from './features/buildings/occupancy-writes.service';
+import { UnitsService } from './features/buildings/units.service';
+import { UnitVisitsService } from './features/buildings/unit-visits.service';
 import { CensusSyncService } from './features/buildings/census-sync.service';
 import { DamageService } from './features/buildings/damage.service';
 import { ParcelCorrectionService } from './features/buildings/parcel-correction.service';
@@ -22,7 +25,11 @@ import { UnitTypesService } from './features/buildings/unit-types.service';
 import { UnitCorrectionService } from './features/corrections/unit-correction.service';
 import { CasesService } from './features/cases/cases.service';
 import { CitizensService } from './features/citizens/citizens.service';
+import { CitizenDuplicatesService } from './features/citizens/citizen-duplicates.service';
+import { CitizenImportService } from './features/citizens/citizen-import.service';
 import { LandlordLinkService } from './features/citizens/landlord-link.service';
+import { LandlordUnlinkService } from './features/citizens/landlord-unlink.service';
+import { LandlordLinkQueueService } from './features/citizens/landlord-link-queue.service';
 import { TenancyService } from './features/citizens/tenancy.service';
 import { OwnershipService } from './features/citizens/ownership.service';
 import { CitizenMergeService } from './features/citizens/citizen-merge.service';
@@ -34,8 +41,13 @@ import { StaffPresenceService } from './features/identity/staff-presence.service
 import { StaffRefreshTokenService } from './features/identity/staff-refresh-token.service';
 import { RegistrationService } from './features/registration/registration.service';
 import { ReportingService } from './features/reporting/reporting.service';
+import { CitizenProfileService } from './features/reporting/citizen-profile.service';
 import { TenantService } from './features/tenant/tenant.service';
 import { FeesService } from './features/fees/fees.service';
+import { FeeNoticesService } from './features/fees/fee-notices.service';
+import { RecurringBillingService } from './features/fees/recurring-billing.service';
+import { BillLifecycleService } from './features/fees/bill-lifecycle.service';
+import { WhishCheckoutService } from './features/fees/whish-checkout.service';
 import { CorrectionBillsService } from './features/fees/correction-bills.service';
 import { ParcelDuesService } from './features/fees/parcel-dues.service';
 import { CitizenRequestsService } from './features/citizen-requests/citizen-requests.service';
@@ -82,6 +94,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
   ],
   providers: [
     TenantService,
+    CadastreAssetsService,
     IdentityService,
     OtpService,
     SessionRevocationService,
@@ -91,14 +104,23 @@ import { RecordReviewService } from './features/quality/record-review.service';
     DocumentService,
     AuditService,
     ReportingService,
+    CitizenProfileService,
     CadastreImportService,
     CitizensService,
+    CitizenDuplicatesService,
+    CitizenImportService,
     LandlordLinkService,
+    LandlordUnlinkService,
+    LandlordLinkQueueService,
     TenancyService,
 
     OwnershipService,
     CitizenMergeService,
     FeesService,
+    FeeNoticesService,
+    RecurringBillingService,
+    BillLifecycleService,
+    WhishCheckoutService,
     CorrectionBillsService,
     ParcelDuesService,
     PaymentLedgerService,
@@ -122,6 +144,9 @@ import { RecordReviewService } from './features/quality/record-review.service';
     ZonesService,
     CasesService,
     BuildingsService,
+    OccupancyWritesService,
+    UnitsService,
+    UnitVisitsService,
     CensusSyncService,
     DamageService,
     ParcelCorrectionService,
@@ -133,7 +158,6 @@ import { RecordReviewService } from './features/quality/record-review.service';
     BuildingTypesService,
     UnitTypesService,
     UnitCorrectionService,
-    BackupService,
     RecordReviewService,
     DataQualityService,
     OtpCleanupJob,
@@ -142,6 +166,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
   ],
   exports: [
     TenantService,
+    CadastreAssetsService,
     IdentityService,
     OtpService,
     SessionRevocationService,
@@ -150,14 +175,23 @@ import { RecordReviewService } from './features/quality/record-review.service';
     DocumentService,
     AuditService,
     ReportingService,
+    CitizenProfileService,
     CadastreImportService,
     CitizensService,
+    CitizenDuplicatesService,
+    CitizenImportService,
     LandlordLinkService,
+    LandlordUnlinkService,
+    LandlordLinkQueueService,
     TenancyService,
 
     OwnershipService,
     CitizenMergeService,
     FeesService,
+    FeeNoticesService,
+    RecurringBillingService,
+    BillLifecycleService,
+    WhishCheckoutService,
     CorrectionBillsService,
     ParcelDuesService,
     PaymentLedgerService,
@@ -181,6 +215,9 @@ import { RecordReviewService } from './features/quality/record-review.service';
     ZonesService,
     CasesService,
     BuildingsService,
+    OccupancyWritesService,
+    UnitsService,
+    UnitVisitsService,
     CensusSyncService,
     DamageService,
     ParcelCorrectionService,
@@ -192,7 +229,6 @@ import { RecordReviewService } from './features/quality/record-review.service';
     BuildingTypesService,
     UnitTypesService,
     UnitCorrectionService,
-    BackupService,
     RecordReviewService,
     DataQualityService,
     OtpCleanupJob,

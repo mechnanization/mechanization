@@ -51,7 +51,7 @@ export function isStaffOnline(
 }
 
 /** One account's presence, as `GET staff/presence` answers it. */
-export interface StaffPresenceItem {
+interface StaffPresenceItem {
   id: string;
   /** When this account last made a request (not a background poll); null if never since 0070. */
   lastSeenAt: string | null;

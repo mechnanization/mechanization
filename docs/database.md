@@ -1,6 +1,6 @@
 # Database
 
-Last verified against the code: `0111_unit_type_figures` (on `chore/migration-0110`): `unit_types.figureKey` and its CHECK, the 27 default types given their drawing, its row above, the numbering note and the next free number `0112`, applied with `pnpm db:deploy:local` and `unit-type-figures.integration.spec.ts` run on a throwaway Postgres 17, 2026-11-21; `0110_default_unit_types` (on `chore/migration-0109`): the 27 default unit types, their row above, the numbering note and the next free number `0111`, applied with `pnpm db:deploy:local` (both local tenants: 34 types, 7 system and 27 added, none missing an English name) and `unit-types-defaults.integration.spec.ts` run on a throwaway Postgres 17, 2026-11-21; `feat/unit-types` (on `chore/migration-0109`): `unit_types` in the backup (version 8) and its writers, 2026-11-21; `chore/migration-0109` (on `develop@90cebdc`): `0109_unit_types`, the unit types table and `units.unitTypeId`, their row and trigger above, the numbering note and the next free number `0110`, applied with `pnpm db:deploy:local` (both local tenants: 7 system types, every premises unit typed, no floor block typed, none disagreeing with its type's base) and `unit-types.integration.spec.ts` run on a throwaway Postgres 17, 2026-11-21; `chore/migration-0107-old-debts` (on `develop@abc8644`): `0107_arrears_enum_values` and `0108_arrears`, the old-debts tables, the «شطب» columns, their guards and rules above, the numbering note and the next free number `0109`, applied with `pnpm db:deploy:local` and `arrears.integration.spec.ts` run on a throwaway Postgres 17, 2026-11-21; `chore/migration-0103` updated onto `develop@e8bb71f`: the scanner's TRUNCATE rule narrowed to the trigger event and `TG_OP` only, so a dynamic `EXECUTE 'TRUNCATE …'` blocks again, and `withTruncateGuardsOff` keeps the work's own error when the aborted transaction refuses the ENABLEs, 2026-11-20; `chore/migration-0103` (on `chore/migration-0102@72f0974`): `0103_append_only_no_truncate`, TRUNCATE refused on the append-only and written-once tables, the scanner narrowed to the statement, the local reset tools switching the guards (`truncate-guards.mjs`), applied with `pnpm db:deploy:local` and its integration spec run on a throwaway Postgres 17, and the next free number `0104` (task S19), 2026-11-16; `chore/migration-0102` (on `chore/migration-0101@7466f6d`): `0102_one_off_charge_retry_key` and the next free number `0103`, 2026-11-15; `chore/migration-0101` (on `develop@e9e79ff`): `0101_totp_failure_counter` and the next free number `0102`, 2026-11-15; `chore/migration-0102` (on `chore/migration-0101@7466f6d`): `0102_one_off_charge_retry_key` and the next free number `0103`, 2026-11-15; `chore/migration-0101` (on `develop@e9e79ff`): `0101_totp_failure_counter` and the next free number `0102`, 2026-11-15; `feat/building-types` (on `feat/unit-fee-whitelist`): `building_types` in the backup (version 7) and its writer, 2026-11-16; `feat/unit-fee-whitelist` (on `chore/migration-0106`): `unit_fee_exemptions` in the backup (version 6) and its writer, 2026-11-16; `chore/migration-0106` (on `chore/migration-0105`): `0106_building_types`, the building types table, `buildings.buildingTypeId`, the system-row trigger, their numbering note, applied with `pnpm db:deploy:local` (every building of both local schemas typed by its own structure) and its suite run on a throwaway Postgres 17, 2026-11-16; `chore/migration-0105` (on `chore/migration-0104`): `0105_structure_type_public_institution` and its numbering note, applied with `pnpm db:deploy:local`, 2026-11-16; `chore/migration-0104` (on `develop@e9e79ff`): `0104_unit_fee_exemption_periods`, the exemption periods table and `units.feeExemptionValidUntil`, their rows above, the numbering note (0101–0103 held by open branches), applied with `pnpm db:deploy:local` (the backfill compared with the exempt units of both local schemas) and its suite run on a throwaway Postgres 17, 2026-11-16; `chore/migration-0098-0099`: `0100_fee_notice_scope` added beside `0098` and `0099`, and the next free number `0101`, 2026-10-28; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`, uncommitted): `0100_fee_notice_scope`, a notice's scope («من يشمل الإشعار»), its row in the fees table, its numbering note and the next free number, applied with `pnpm db:deploy:local` and the backend suites run on a throwaway Postgres 17, 2026-10-26; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`): the review of PRs #133–#138 — `0099`'s header corrections, the line `unitId` the recurring run reads (D8), the notice's row lock taken by the run and the cancel, the register's figures through the two indexes, 2026-10-26; `feat/tiered-fees-shared-bills` (on `feat/tiered-fees-matrix-engine@60b00e2`, uncommitted): `citizenId` nullable in Prisma, shared unit bills and their debtors written, the debtors table in the backup (version 5), 2026-10-23; `chore/migration-0098-0099` (on `develop@b2c18dd`, uncommitted): `0098_fee_basis_tiered_area` and `0099_tiered_fee_matrix`, tiered area fees and the shared unit bill, their rows in the fees table, their numbering note and the next free number, 2026-10-23; `feat/earnings-by-actor` (on `develop@149e458a`, uncommitted): `0096_building_unit_filed_by` and `0097_building_unit_filed_by_backfill`, who is paid for a unit line, their numbering note and the next free number, 2026-10-21; `chore/migration-0095` (on `develop@a7e62087`): `0095_unit_levels`, its row in the units billing facts and its numbering note, 2026-10-17; `fix/pr115-review` (PRs #123, #124 and #115 stacked on `develop@5e8f5c3`, each with its review fixes): a رقم العقار saved in Latin digits, digit-normalised lookups for older rows, where `P2002` is mapped; a foreign-key violation on a registration card, 2026-10-15; the finance audit migrations `0090`, `0091` and `0093`, their table rows, the enum release rule and `0091`'s header corrections against `chore/migration-0090-0091` (on `develop@5e8f5c3`) and the code of PR #120 (`fix/finance-audit-remediation@6169287`), 2026-10-13, rebased onto `develop@3211140`, 2026-10-15; `0092_citizen_requests` (municipal requests), shipped alone in `chore/migration-0092` (PR #121) ahead of the code and stacked on #120 with `0093` before it, 2026-10-13; and `feat/treasury-day-closing@c88c971` (`develop` with the reviewed treasury, #107/#108; PR #106, stage 5: the daily count, the day closing and the closed-day lock; PR #109, inspector payouts and decision D9; PR #111, transfers, exchange and wallets with `0088`; PR #112, bulk settlement with `0085`; each merged with its review fixes, and the cross-feature fixes) with the fixes of the final-stack review (uncommitted): `0089` (a paid commission payout written once, and the payout's retry key on its row), a back-dated outflow judged against every day's close, the count's wallet locks in id order, the migrator's lock note, 2026-10-11; the finance audit migrations `0090`, `0091` and `0093`, their table rows, the enum release rule and `0091`'s header corrections against `chore/migration-0090-0091` (on `develop@5e8f5c3`) and the code of PR #120 (`fix/finance-audit-remediation@6169287`), 2026-10-13; `0092_citizen_requests` and, from its review, `0094_citizen_request_guard`, the municipal requests tables, their guard, backup and numbering notes and `0092`'s header corrections, against `chore/migration-0092` rebased on `fix/finance-audit-remediation@9f7b12b` and the code of PR #122 (`fix/fees-page-ux@c28f437`), 2026-10-13; and, on `fix/fees-page-ux` rebased onto `chore/migration-0092@16473f0` (2026-10-13), the review of PR #122: a request cancelled with its bill (`cancelRequestOfCancelledBill`), a card or a flat a request names never deleted (`PROPERTY_NAMED_BY_REQUEST`, `HAS_REQUESTS`), request bills stamp `issuedById`, the API's log lines without query strings, and the isolation tests.
+Last verified against the code: `0118_property_entries_registration_index` (on `chore/migration-0117`): the index on `property_entries."registrationId"`, its numbering note and the next free number `0119`, applied with `pnpm db:deploy:local` and `tenant-schema-drift.integration.spec.ts` run on a throwaway Postgres 17, 2026-11-29; `0117_census_retry_keys` (on `chore/migration-0116`): `clientRequestId` on `cases`, `unit_visits` and `damage_assessments`, its numbering note and the next free number `0118`, applied with `pnpm db:deploy:local` and `tenant-schema-drift.integration.spec.ts` run on a throwaway Postgres 17, 2026-11-29; `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): the in-app backup and its `TABLE_ORDER` notes gone (DEAD-10), `dump-tenant.js` gone (DEAD-11), `system_settings.numberingSequences` and `backupSchedule` left with no reader or writer, their drop a later contract release (DEAD-12, DEAD-10); the generators' comment on `rhel-openssl-3.0.x` says why it stays (ARCH-31); no model or migration changed, 2026-11-29; `chore/cleanup-dead-01-05-15-17` (on `refactor/cleanup-arch-15-16-21-22-24`, #259): `loadTenantMigrations` and `TenantMigration` no longer exported from `tenant-migrator.ts`, and `OtpRepository.deleteExpired` deleted (DEAD-02, DEAD-16); no schema, migration or query changed, 2026-11-29; `refactor/cleanup-arch-15-16-21-22-24` (on `refactor/cleanup-arch-10-14-err-03`, #258): `tenant-schema-drift.integration.spec.ts` compares the tenant `schema.prisma` with what the migrations build, the drift it found listed as `KNOWN_DRIFT` (ARCH-24, ARCH-28); the comments on the pooler and `binaryTargets` brought up to the Lightsail database (ARCH-16), 2026-11-28; `refactor/cleanup-god-06-10` (on `refactor/cleanup-god-01-05-arch-03`, #253, with #198 merged in): `seed-census.ts` builds `UnitVisitsService` for the census's vacancies and visits (GOD-06), 2026-11-27; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): `seed-census.ts` runs the census inside a real tenant scope (ARCH-03 put the building writes on `runInTenantTransaction`); the methods named by their services after GOD-01 to GOD-05 (`FeeNoticesService`, `RecurringBillingService`, `BillLifecycleService`, `WhishCheckoutService`, `OccupancyWritesService`), 2026-11-27; `fix/cleanup-dry-07-11` (on `develop@5bf5856`): one tenant schema-name rule (`isTenantSchemaName`, `domain/value-objects/tenant-schema-name.ts`, and its pinned copy `scripts/db/tenant-schema-name.mjs`) used by `TenantPrismaFactory`, `tenantSchemaRef`, the migrator, `provision.mjs` and `dump-tenant.js` (DRY-10); `TenantRunner`; the transaction bounds named; `scripts/db/lib.mjs` and `provision.mjs`' reads that throw (DRY-11), 2026-11-27; `fix/cleanup-dry-02-06` (on `develop@5bf5856a`): one Prisma-error module (`prisma-errors.ts`), `buildingSuffixLockKey` through tagged `$executeRaw` (DRY-02, DRY-03), 2026-11-24; `0116_totp_pending_secret` (on `develop@5bf5856a`): `users.totpPendingSecret` for a second factor being set up, its numbering note and the next free number `0117`, applied with `pnpm db:deploy:local`, 2026-11-24; `0111_unit_type_figures` (on `chore/migration-0110`): `unit_types.figureKey` and its CHECK, the 27 default types given their drawing, its row above, the numbering note and the next free number `0112`, applied with `pnpm db:deploy:local` and `unit-type-figures.integration.spec.ts` run on a throwaway Postgres 17, 2026-11-21; `0110_default_unit_types` (on `chore/migration-0109`): the 27 default unit types, their row above, the numbering note and the next free number `0111`, applied with `pnpm db:deploy:local` (both local tenants: 34 types, 7 system and 27 added, none missing an English name) and `unit-types-defaults.integration.spec.ts` run on a throwaway Postgres 17, 2026-11-21; `feat/unit-types` (on `chore/migration-0109`): `unit_types` in the backup (version 8) and its writers, 2026-11-21; `chore/migration-0109` (on `develop@90cebdc`): `0109_unit_types`, the unit types table and `units.unitTypeId`, their row and trigger above, the numbering note and the next free number `0110`, applied with `pnpm db:deploy:local` (both local tenants: 7 system types, every premises unit typed, no floor block typed, none disagreeing with its type's base) and `unit-types.integration.spec.ts` run on a throwaway Postgres 17, 2026-11-21; `chore/migration-0107-old-debts` (on `develop@abc8644`): `0107_arrears_enum_values` and `0108_arrears`, the old-debts tables, the «شطب» columns, their guards and rules above, the numbering note and the next free number `0109`, applied with `pnpm db:deploy:local` and `arrears.integration.spec.ts` run on a throwaway Postgres 17, 2026-11-21; `chore/migration-0103` updated onto `develop@e8bb71f`: the scanner's TRUNCATE rule narrowed to the trigger event and `TG_OP` only, so a dynamic `EXECUTE 'TRUNCATE …'` blocks again, and `withTruncateGuardsOff` keeps the work's own error when the aborted transaction refuses the ENABLEs, 2026-11-20; `chore/migration-0103` (on `chore/migration-0102@72f0974`): `0103_append_only_no_truncate`, TRUNCATE refused on the append-only and written-once tables, the scanner narrowed to the statement, the local reset tools switching the guards (`truncate-guards.mjs`), applied with `pnpm db:deploy:local` and its integration spec run on a throwaway Postgres 17, and the next free number `0104` (task S19), 2026-11-16; `chore/migration-0102` (on `chore/migration-0101@7466f6d`): `0102_one_off_charge_retry_key` and the next free number `0103`, 2026-11-15; `chore/migration-0101` (on `develop@e9e79ff`): `0101_totp_failure_counter` and the next free number `0102`, 2026-11-15; `chore/migration-0102` (on `chore/migration-0101@7466f6d`): `0102_one_off_charge_retry_key` and the next free number `0103`, 2026-11-15; `chore/migration-0101` (on `develop@e9e79ff`): `0101_totp_failure_counter` and the next free number `0102`, 2026-11-15; `feat/building-types` (on `feat/unit-fee-whitelist`): `building_types` in the backup (version 7) and its writer, 2026-11-16; `feat/unit-fee-whitelist` (on `chore/migration-0106`): `unit_fee_exemptions` in the backup (version 6) and its writer, 2026-11-16; `chore/migration-0106` (on `chore/migration-0105`): `0106_building_types`, the building types table, `buildings.buildingTypeId`, the system-row trigger, their numbering note, applied with `pnpm db:deploy:local` (every building of both local schemas typed by its own structure) and its suite run on a throwaway Postgres 17, 2026-11-16; `chore/migration-0105` (on `chore/migration-0104`): `0105_structure_type_public_institution` and its numbering note, applied with `pnpm db:deploy:local`, 2026-11-16; `chore/migration-0104` (on `develop@e9e79ff`): `0104_unit_fee_exemption_periods`, the exemption periods table and `units.feeExemptionValidUntil`, their rows above, the numbering note (0101–0103 held by open branches), applied with `pnpm db:deploy:local` (the backfill compared with the exempt units of both local schemas) and its suite run on a throwaway Postgres 17, 2026-11-16; `chore/migration-0098-0099`: `0100_fee_notice_scope` added beside `0098` and `0099`, and the next free number `0101`, 2026-10-28; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`, uncommitted): `0100_fee_notice_scope`, a notice's scope («من يشمل الإشعار»), its row in the fees table, its numbering note and the next free number, applied with `pnpm db:deploy:local` and the backend suites run on a throwaway Postgres 17, 2026-10-26; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`): the review of PRs #133–#138 — `0099`'s header corrections, the line `unitId` the recurring run reads (D8), the notice's row lock taken by the run and the cancel, the register's figures through the two indexes, 2026-10-26; `feat/tiered-fees-shared-bills` (on `feat/tiered-fees-matrix-engine@60b00e2`, uncommitted): `citizenId` nullable in Prisma, shared unit bills and their debtors written, the debtors table in the backup (version 5), 2026-10-23; `chore/migration-0098-0099` (on `develop@b2c18dd`, uncommitted): `0098_fee_basis_tiered_area` and `0099_tiered_fee_matrix`, tiered area fees and the shared unit bill, their rows in the fees table, their numbering note and the next free number, 2026-10-23; `feat/earnings-by-actor` (on `develop@149e458a`, uncommitted): `0096_building_unit_filed_by` and `0097_building_unit_filed_by_backfill`, who is paid for a unit line, their numbering note and the next free number, 2026-10-21; `chore/migration-0095` (on `develop@a7e62087`): `0095_unit_levels`, its row in the units billing facts and its numbering note, 2026-10-17; `fix/pr115-review` (PRs #123, #124 and #115 stacked on `develop@5e8f5c3`, each with its review fixes): a رقم العقار saved in Latin digits, digit-normalised lookups for older rows, where `P2002` is mapped; a foreign-key violation on a registration card, 2026-10-15; the finance audit migrations `0090`, `0091` and `0093`, their table rows, the enum release rule and `0091`'s header corrections against `chore/migration-0090-0091` (on `develop@5e8f5c3`) and the code of PR #120 (`fix/finance-audit-remediation@6169287`), 2026-10-13, rebased onto `develop@3211140`, 2026-10-15; `0092_citizen_requests` (municipal requests), shipped alone in `chore/migration-0092` (PR #121) ahead of the code and stacked on #120 with `0093` before it, 2026-10-13; and `feat/treasury-day-closing@c88c971` (`develop` with the reviewed treasury, #107/#108; PR #106, stage 5: the daily count, the day closing and the closed-day lock; PR #109, inspector payouts and decision D9; PR #111, transfers, exchange and wallets with `0088`; PR #112, bulk settlement with `0085`; each merged with its review fixes, and the cross-feature fixes) with the fixes of the final-stack review (uncommitted): `0089` (a paid commission payout written once, and the payout's retry key on its row), a back-dated outflow judged against every day's close, the count's wallet locks in id order, the migrator's lock note, 2026-10-11; the finance audit migrations `0090`, `0091` and `0093`, their table rows, the enum release rule and `0091`'s header corrections against `chore/migration-0090-0091` (on `develop@5e8f5c3`) and the code of PR #120 (`fix/finance-audit-remediation@6169287`), 2026-10-13; `0092_citizen_requests` and, from its review, `0094_citizen_request_guard`, the municipal requests tables, their guard, backup and numbering notes and `0092`'s header corrections, against `chore/migration-0092` rebased on `fix/finance-audit-remediation@9f7b12b` and the code of PR #122 (`fix/fees-page-ux@c28f437`), 2026-10-13; and, on `fix/fees-page-ux` rebased onto `chore/migration-0092@16473f0` (2026-10-13), the review of PR #122: a request cancelled with its bill (`cancelRequestOfCancelledBill`), a card or a flat a request names never deleted (`PROPERTY_NAMED_BY_REQUEST`, `HAS_REQUESTS`), request bills stamp `issuedById`, the API's log lines without query strings, and the isolation tests.
 
 The rules for anything that reads or writes a database: the schemas, how to
 query them, how to change them, and how data may move between environments.
@@ -32,8 +32,15 @@ municipality's data. A tenant row without `provisionedAt` is not servable.
 
 Every citizen, staff, census, billing and audit table lives here, once per
 municipality. Isolation comes from the connection: `TenantPrismaFactory` sets
-`?schema=` on `DATABASE_URL`, and `TenantMiddleware` puts that client in the
-request scope. There is no `tenantId` column and no row-level security. One
+`?schema=` on `DATABASE_URL`, and `TenantRunner.runAsTenant` puts that client in
+the scope (for a request, from `TenantMiddleware`; for a job, per municipality).
+A schema name is interpolated wherever it is used, so every such place refuses a
+name that is not exactly `TenantSlug.schemaName` of a valid slug
+(`isTenantSchemaName`, `domain/value-objects/tenant-schema-name.ts`; the
+plain-node tools import the copy in `scripts/db/tenant-schema-name.mjs`, which
+`tenant-schema-name.spec.ts` pins to it). The rule is in the domain with no
+imports because the production migration runs the migrator under ts-node before
+`@mechanization/shared-schemas` is built. There is no `tenantId` column and no row-level security. One
 database role serves every tenant schema, so a SQL bug in one request can reach
 every municipality ([security.md](security.md)).
 
@@ -42,9 +49,9 @@ every municipality ([security.md](security.md)).
 | People | `users` (staff and citizens), `otp_challenges`, `staff_refresh_tokens` (0059: keyed hashes only, cascade with the user) | `IdentityService`, `OtpService`, `StaffService`, `CitizensService`, `StaffRefreshTokenService` |
 | Citizen register | `registrations`, `property_entries`, `building_units`, `documents`, `citizen_merges` | `RegistrationService`, `CitizensService`, `LandlordLinkService`, `OwnershipService`, `TenancyService`, `CitizenMergeService`, `DocumentService` |
 | Map | `parcels`, `zones` | `CadastreImportService`, `ZonesService` |
-| Building census | `buildings`, `building_code_aliases`, `units`, `unit_occupancies`, `unit_visits`, `unit_vacancy_confirmations`, `damage_assessments`, `unit_fee_exemptions` (0104: every exemption period of a unit — reason, note, «رقم قرار المجلس», optional last day, who granted and lifted it, when and why; one open period per unit by the partial unique index `unit_fee_exemptions_one_open_key`; the unit key RESTRICT, grantor and lifter SET NULL; backfilled with one open period per unit exempt when it ran; in `BackupService` `TABLE_ORDER` since snapshot version 6), `building_types` (0106: «أنواع المباني», the municipality's own list — a name in Arabic (unique) and English, the `StructureType` whose behaviour the type takes, the `defaultUnitType` its units start as, `isSystem`, `isActive`, `sortOrder`, who added it; one system row per `StructureType` inserted by the migration, whose `structureType` the trigger `building_types_system_rewrite` keeps fixed; never deleted, only deactivated; in `TABLE_ORDER` before `building` since snapshot version 7) and `buildings.buildingTypeId` (0106: the type a building was filed as, RESTRICT, nullable in this release and backfilled with the system row of each building's `structureType`; the server sets `structureType` from it), `unit_types` (0109: «أنواع الوحدات», the same pattern for units — a name in Arabic (unique) and English, the `baseType` (a `UnitType`, never `PILOTIS` or `EMPTY_FLOOR`, by CHECK) whose behaviour the type takes, `isSystem`, `isActive`, `sortOrder`, who added it; one system row per premises `UnitType` inserted by the migration, whose `baseType` the trigger `unit_types_system_rewrite` keeps fixed; never deleted, only deactivated; a custom type bills as its base, so fees, brackets and the census still read `units.unitType`; in `BackupService` `TABLE_ORDER` before `unit` since snapshot version 8) and `units.unitTypeId` (0109: the type a unit was filed as, RESTRICT, nullable in this release and backfilled with the system row of each premises unit's `unitType`; a floor block has none; the code that writes it sets `unitType` from the type's `baseType`, and no CHECK can compare the two) | `BuildingsService`, `CensusSyncService`, `DamageService`, `ParcelCorrectionService`, `UnitCorrectionService`, `FeeExemptionService` (`unit_fee_exemptions` and the unit's exemption columns), `BuildingTypesService` (`building_types`), `UnitTypesService` (`unit_types`, whose `figureKey` — 0111, plain text under `unit_types_figure_key_shape`, the key of the elevation's drawing for the type or NULL for its base's own front — the migration sets on the 27 default rows and no form writes; its 27 default rows 0110 inserts as ordinary rows — `isSystem` false, because `unit_types_system_base_key` allows one system row per base; `BuildingsService` writes `units.unitTypeId` through `resolveUnitType` in `create`, `generateUnits`, `addUnit` and `updateUnit`) |
+| Building census | `buildings`, `building_code_aliases`, `units`, `unit_occupancies`, `unit_visits`, `unit_vacancy_confirmations`, `damage_assessments`, `unit_fee_exemptions` (0104: every exemption period of a unit — reason, note, «رقم قرار المجلس», optional last day, who granted and lifted it, when and why; one open period per unit by the partial unique index `unit_fee_exemptions_one_open_key`; the unit key RESTRICT, grantor and lifter SET NULL; backfilled with one open period per unit exempt when it ran), `building_types` (0106: «أنواع المباني», the municipality's own list — a name in Arabic (unique) and English, the `StructureType` whose behaviour the type takes, the `defaultUnitType` its units start as, `isSystem`, `isActive`, `sortOrder`, who added it; one system row per `StructureType` inserted by the migration, whose `structureType` the trigger `building_types_system_rewrite` keeps fixed; never deleted, only deactivated) and `buildings.buildingTypeId` (0106: the type a building was filed as, RESTRICT, nullable in this release and backfilled with the system row of each building's `structureType`; the server sets `structureType` from it), `unit_types` (0109: «أنواع الوحدات», the same pattern for units — a name in Arabic (unique) and English, the `baseType` (a `UnitType`, never `PILOTIS` or `EMPTY_FLOOR`, by CHECK) whose behaviour the type takes, `isSystem`, `isActive`, `sortOrder`, who added it; one system row per premises `UnitType` inserted by the migration, whose `baseType` the trigger `unit_types_system_rewrite` keeps fixed; never deleted, only deactivated; a custom type bills as its base, so fees, brackets and the census still read `units.unitType`) and `units.unitTypeId` (0109: the type a unit was filed as, RESTRICT, nullable in this release and backfilled with the system row of each premises unit's `unitType`; a floor block has none; the code that writes it sets `unitType` from the type's `baseType`, and no CHECK can compare the two) | `BuildingsService`, `CensusSyncService`, `DamageService`, `ParcelCorrectionService`, `UnitCorrectionService`, `FeeExemptionService` (`unit_fee_exemptions` and the unit's exemption columns), `BuildingTypesService` (`building_types`), `UnitTypesService` (`unit_types`, whose `figureKey` — 0111, plain text under `unit_types_figure_key_shape`, the key of the elevation's drawing for the type or NULL for its base's own front — the migration sets on the 27 default rows and no form writes; its 27 default rows 0110 inserts as ordinary rows — `isSystem` false, because `unit_types_system_base_key` allows one system row per base; `BuildingsService` writes `units.unitTypeId` through `resolveUnitType` in `create`, `generateUnits`, `addUnit` and `updateUnit`) |
 | Cases | `cases` | `CasesService` |
-| Fees and money | `fee_notices` (`clientRequestId`, 0091: the issue wizard's retry key, unique, so a retried «إصدار» is answered with its notice instead of billing everyone twice; `matrixBrackets`, 0099: the bracket table of a `TIERED_AREA` notice (0098), present exactly under that basis and a non-empty array, by CHECK, its shape `feeMatrixSchema`; `scope`, 0100: «من يشمل الإشعار», the categories, حالة الوحدة values and kinds of file a notice reaches and the warnings the clerk confirmed, a JSON object by CHECK, its shape `feeNoticeScopeSchema`, NULL — and any key missing — the behaviour before it, read back by `scopeOf`), `citizen_payments` (`unitId`, 0099: set only on a **shared unit bill**, a `TIERED_AREA` unit charged to two or more citizens and billed once in full; such a bill has a NULL `citizenId` (CHECK `citizen_payments_citizen_or_unit`: a citizen or a unit, never both, never neither), always a `feeNoticeId`, and its own double-billing guard, the partial unique index `citizen_payments_unitId_feeNoticeId_periodKey_key`; the unit link is RESTRICT; every bill raised before 0099 has a citizen and no unit; `issuedById`, 0091: who raised the bill — the notice's issuer, the clerk of a one-off charge, or the staff member who started a recurring run; NULL for the scheduled run and for every bill raised before 0091; «إلغاء الفاتورة», 0090/0091: `paymentStatus` `CANCELLED` with `cancelledAt`, `cancelledById` and `cancellationReason`, all four together and only on a bill with `paidAmount` 0, by CHECK, the reason never blank, 0093; both user links RESTRICT), `citizen_payment_debtors` (0099: who may pay a shared unit bill, one row per citizen the bearer rule charged for the unit when the bill was raised, with their `OccupancyRole`; written at issue by `FeesService.writeBills`, for the bills that call inserted; moved by a merge and back by its undo (`sharedBillDebts` in the footprint); cascades with its bill, RESTRICT to `users`; in `BackupService` `TABLE_ORDER` since snapshot version 5; citizen data: it says who holds or lives in a unit), `payment_transactions` (`paidByCitizenId`, 0099: on a shared bill, the debtor the money came from, for the receipt, NULL elsewhere, RESTRICT, not indexed; `settlementId`, 0085: the settlement a row was taken in, NULL on a bill settled alone; `externalRef`, Whish only, compared as `lower(btrim(…))` through 0091's expression index so that one reference stands on one receipt), `payment_settlements` (0085: one press that settled several of one citizen's bills — the «BRC-» number, the notes, the change, the retry key), `billing_run_entries`, `whish_checkouts` (`state` `MISMATCHED`, 0090: a success callback for an amount other than the one quoted; nothing is credited), `system_settings`, `inspector_payouts` (`expenseVoucherId`, 0086: the «PV-» voucher that paid it once the treasury is live, unique, NULL before; a payout whose voucher is voided is not counted as paid, a filter both readers apply; a payout with a voucher is written once and never deleted, and the link is made at insert or never, 0089; `clientRequestId`, 0089: the dialog’s retry key, unique, on both paths, so a retried press is answered with its payout before go-live too) | `FeesService`, `PaymentLedgerService`, `PaymentSettlementService` (settlements; each bill through `PaymentLedgerService.recordIn`), `CorrectionBillsService`, `StaffService` (payouts; once live through `ExpensesService.recordCommission`) |
+| Fees and money | `fee_notices` (`clientRequestId`, 0091: the issue wizard's retry key, unique, so a retried «إصدار» is answered with its notice instead of billing everyone twice; `matrixBrackets`, 0099: the bracket table of a `TIERED_AREA` notice (0098), present exactly under that basis and a non-empty array, by CHECK, its shape `feeMatrixSchema`; `scope`, 0100: «من يشمل الإشعار», the categories, حالة الوحدة values and kinds of file a notice reaches and the warnings the clerk confirmed, a JSON object by CHECK, its shape `feeNoticeScopeSchema`, NULL — and any key missing — the behaviour before it, read back by `scopeOf`), `citizen_payments` (`unitId`, 0099: set only on a **shared unit bill**, a `TIERED_AREA` unit charged to two or more citizens and billed once in full; such a bill has a NULL `citizenId` (CHECK `citizen_payments_citizen_or_unit`: a citizen or a unit, never both, never neither), always a `feeNoticeId`, and its own double-billing guard, the partial unique index `citizen_payments_unitId_feeNoticeId_periodKey_key`; the unit link is RESTRICT; every bill raised before 0099 has a citizen and no unit; `issuedById`, 0091: who raised the bill — the notice's issuer, the clerk of a one-off charge, or the staff member who started a recurring run; NULL for the scheduled run and for every bill raised before 0091; «إلغاء الفاتورة», 0090/0091: `paymentStatus` `CANCELLED` with `cancelledAt`, `cancelledById` and `cancellationReason`, all four together and only on a bill with `paidAmount` 0, by CHECK, the reason never blank, 0093; both user links RESTRICT), `citizen_payment_debtors` (0099: who may pay a shared unit bill, one row per citizen the bearer rule charged for the unit when the bill was raised, with their `OccupancyRole`; written at issue by `FeeNoticesService.writeBills`, for the bills that call inserted; moved by a merge and back by its undo (`sharedBillDebts` in the footprint); cascades with its bill, RESTRICT to `users`; citizen data: it says who holds or lives in a unit), `payment_transactions` (`paidByCitizenId`, 0099: on a shared bill, the debtor the money came from, for the receipt, NULL elsewhere, RESTRICT, not indexed; `settlementId`, 0085: the settlement a row was taken in, NULL on a bill settled alone; `externalRef`, Whish only, compared as `lower(btrim(…))` through 0091's expression index so that one reference stands on one receipt), `payment_settlements` (0085: one press that settled several of one citizen's bills — the «BRC-» number, the notes, the change, the retry key), `billing_run_entries`, `whish_checkouts` (`state` `MISMATCHED`, 0090: a success callback for an amount other than the one quoted; nothing is credited), `system_settings`, `inspector_payouts` (`expenseVoucherId`, 0086: the «PV-» voucher that paid it once the treasury is live, unique, NULL before; a payout whose voucher is voided is not counted as paid, a filter both readers apply; a payout with a voucher is written once and never deleted, and the link is made at insert or never, 0089; `clientRequestId`, 0089: the dialog’s retry key, unique, on both paths, so a retried press is answered with its payout before go-live too) | `FeesService`, `PaymentLedgerService`, `PaymentSettlementService` (settlements; each bill through `PaymentLedgerService.recordIn`), `CorrectionBillsService`, `StaffService` (payouts; once live through `ExpensesService.recordCommission`) |
 | Review and quality | `record_reviews`, `quality_checks`, `data_quality_dismissals` | `RecordReviewService`, `DataQualityService` |
 | Audit | `audit_log_entries` | `AuditService`, `PrismaAuditRepository` |
 | Transfers (0078, 0084, 0088) | `treasury_transfers` (0084: `feeAmount` and `feeVoucherId`, the «PV-» voucher that books a fee, both set or both NULL; `moneyChangerName`, exchanges only; `backdateReason`; `requiresReview` and the review stamp `reviewedAt`/`reviewedById`/`reviewNote`, only on a flagged transfer, and in the write-once trigger's stamp list since 0088) and, on `system_settings`, `exchangeRateTolerancePercent` (default 3) and `largeExchangeThreshold` (default 1000) | `TransfersService` (the collector handover, internal transfers with their fee, exchanges, the review); `ExpensesService.recordTransferFee` writes the fee voucher |
@@ -53,7 +60,7 @@ every municipality ([security.md](security.md)).
 | Document numbers (0079) | `document_counters`, one row per (book, month) | `allocateDocumentNumbers` |
 | Daily count and closing (0082, 0087) | `treasury_day_closures` (one row per closed or reopened day; written once, 0087), `treasury_counts` (one count per wallet per day; linked only to its own day's closure, 0087) | `DayClosureService` (close, sweep, reopen), `DailyCountService` (counts) |
 | Treasury (0073, 0083, 0091) | `treasury_accounts`, `treasury_entries`, `system_settings.treasuryGoLiveAt`, `system_settings.urgentExpenseCeilingLbp` / `urgentExpenseCeilingUsd` (0083: the manager's ceiling on an accountant's urgent payment, `DECIMAL(14,2)`, NULL = none, CHECK NULL or > 0), and `system_settings.salaryUrgentCeilingLbp` / `salaryUrgentCeilingUsd` (0091: «سقف صرف الرواتب», the most an accountant may pay one staff member as a month's salary, typed and CHECKed as the urgent ceiling; set in `FeesService.updateSettings`) | `TreasuryService` (activation, reads), `TreasuryLedgerService` (entries; called from `PaymentLedgerService` inside its transaction) |
-| Municipal requests (0092, 0094) | `request_type_settings` (the manager's list: `enabled`, `feeAmount` in whole pounds, 0 for a free type, who set it), `citizen_requests` (the «REQ-» number, `channel`, the card and flat it is about, the status with its stamps by CHECK, `citizenPaymentId`: the fee's bill, unique; one open request per citizen, type and card; its life held by `citizen_requests_guard`, 0094) and `citizen_request_attachments` (the object's key in the private documents bucket, its sniffed type). Citizen data: `purpose`, `statement`, `clearanceSnapshot` and `rejectionReason` are free text about a person, and the attachments are identity copies and deeds. Every link to `users`, `property_entries`, `building_units` and `citizen_payments` is RESTRICT | `CitizenRequestsService`; `CitizenMergeService`, which moves a person's requests with them; `FeesService.cancelBill`, which cancels the request waiting on a bill it cancels (`cancelRequestOfCancelledBill`). A card or a flat a request names is never deleted: `CitizensService.update` refuses first (`PROPERTY_NAMED_BY_REQUEST`), a landlord-link undo keeps it (`HAS_REQUESTS`) |
+| Municipal requests (0092, 0094) | `request_type_settings` (the manager's list: `enabled`, `feeAmount` in whole pounds, 0 for a free type, who set it), `citizen_requests` (the «REQ-» number, `channel`, the card and flat it is about, the status with its stamps by CHECK, `citizenPaymentId`: the fee's bill, unique; one open request per citizen, type and card; its life held by `citizen_requests_guard`, 0094) and `citizen_request_attachments` (the object's key in the private documents bucket, its sniffed type). Citizen data: `purpose`, `statement`, `clearanceSnapshot` and `rejectionReason` are free text about a person, and the attachments are identity copies and deeds. Every link to `users`, `property_entries`, `building_units` and `citizen_payments` is RESTRICT | `CitizenRequestsService`; `CitizenMergeService`, which moves a person's requests with them; `BillLifecycleService.cancelBill`, which cancels the request waiting on a bill it cancels (`cancelRequestOfCancelledBill`). A card or a flat a request names is never deleted: `CitizensService.update` refuses first (`PROPERTY_NAMED_BY_REQUEST`), a landlord-link undo keeps it (`HAS_REQUESTS`) |
 | Old debts (0107, 0108) | `arrears_batches` (one import: DRAFT → SUBMITTED → APPROVED, returned to DRAFT, or DISCARDED; `controlTotal`; the export's retry key), `arrears_batch_citizens` (the citizens a template was exported for, each with its `rowKey`), `arrears_lines` (one debt: citizen or the name in the books, رقم العقار, unit, year, fee type, PRINCIPAL or PENALTY, amount in LBP, KEEP or DROP with a reason, `flags`; one live line per debt by the partial unique index `arrears_lines_one_live_key`), `arrears_control_totals` (the books' total per year; undecided, empty), `system_settings.arrearsCutoffYear`, `citizen_payments.arrearsLineId` (the line an «ARR-» bill was raised for, unique) and the «شطب» columns `citizen_payments.writtenOff*` / `writeOff*` with `PaymentStatus.WRITTEN_OFF`. Plan: [old-debts-plan.md](old-debts-plan.md) | nothing yet (tasks 4, 5 and 9) |
 | Ledger | `_tenant_migrations` (no Prisma model) | `migrateTenantSchema` |
 
@@ -156,7 +163,7 @@ staff member who created the line; an inspector earns $1 per distinct unit he fi
 whoever registered the citizen. NULL means the officer of the registration the card was filed on
 (`COALESCE("filedRegistrationId", "registrationId")`), which is how every line was read before the
 column existed and what a line filed with its registration still means. Every path that adds a line
-to an existing file sets it: the matrix and owner links through `BuildingsService.claimOnFile` (which
+to an existing file sets it: the matrix and owner links through `OccupancyWritesService.claimOnFile` (which
 requires it), and the edit form for the lines and cards a save adds. Read it through `filedByOf`, and
 load an officer's work through `creditedRegistrationsWhere`
 (`infrastructure/repositories/earnings-registrations.ts`), which also brings the files he only added
@@ -274,8 +281,7 @@ chain, so it reports an officer who worked all morning as last seen at eight.
   set, and its `DELETE`: the money is corrected by voiding the voucher. A link is made in the insert
   or never (setting `expenseVoucherId` on a payout without one is refused). A payout recorded before
   go-live (no voucher) is left alone, so deleting a staff account still cascades to his figure-only
-  payouts (`inspectorId`) and clears `recordedById` (SET NULL), and the in-app restore can still
-  replace them; a linked payout never meets either cascade, because its voucher names the same two
+  payouts (`inspectorId`) and clears `recordedById` (SET NULL); a linked payout never meets that cascade, because its voucher names the same two
   accounts (RESTRICT). A later migration that backfills a new column on `inspector_payouts` disables
   the trigger around its `UPDATE`. The same file adds `inspector_payouts.clientRequestId` (unique), the
   press's retry key on the payout row: a figure-only payout had nowhere to keep one, and a lost answer
@@ -355,8 +361,13 @@ order by 1, 2;
   `building_units` hangs off `property_entries`, then `registrations`, then
   `users`.
 - MUST treat `tenant/schema.prisma` as a claim, not a fact. Tenant migrations
-  are hand-written SQL, and nothing compares them with `schema.prisma`: not
-  Prisma, not CI.
+  are hand-written SQL. Since ARCH-24 (2026-11-28)
+  `tenant-schema-drift.integration.spec.ts` builds a schema with the real chain
+  and diffs it against `schema.prisma` in CI; what it finds today is listed in
+  its `KNOWN_DRIFT` (ARCH-28 in docs/code-quality.md: four foreign keys, three
+  indexes, seven column defaults and a timestamp type), so on those the model is
+  wrong. The check sees what Prisma models, never a CHECK, a trigger or a
+  function: those you still read from the database.
 - MUST re-read a count before acting on it if you read it earlier in the
   session. Facts go stale.
 - Where to query: the local database through
@@ -460,8 +471,53 @@ and fails intermittently with `42P01`.
   input, ever. Every current call site is parameterised.
 - Advisory-lock keys MUST include the schema:
   `pg_advisory_xact_lock(hashtext('<schema>:building-suffix:<parcel>'))`. Two
-  writers that must exclude each other MUST build the key identically
-  (`BuildingsService` and `ParcelCorrectionService` each build it today).
+  writers that must exclude each other MUST build the key with one function
+  (`buildingSuffixLockKey` in `buildings/suffix-lock-key.ts`, which
+  `BuildingsService.create` and `ParcelCorrectionService` both call), and take it
+  through tagged `$executeRaw`.
+
+### Measured plans of the list reads (audit PERF-03, 2026-11-29)
+
+The register's list reads, measured before any index was proposed. Nothing was read from staging or
+production (non-negotiable 4): the local Docker database's seeded `tenant_albazourieh` (`pnpm db:seed`,
+`db:seed:census`; Postgres 17.11): 1,509 citizens and registrations, 5,739 bills, 377 receipts, 5,320 units in
+1,541 buildings, 617 damage readings, 129 audit rows, 3 old-debt lines. Method: each reader was driven through
+the service itself, read-only, from a scratch Jest harness outside the repo; every `SELECT` Prisma sent was
+captured from its `query` event and run again as `EXPLAIN (ANALYZE, BUFFERS)` with its own parameters, warm
+cache. A candidate index was judged by building it inside the same transaction as the `EXPLAIN` and rolling
+back.
+
+| Reader | Statements | Sum of execution | Worst statement |
+|---|---|---|---|
+| `CitizensService.list`, first page of 50 | 2 | 27.7 ms (10.1 ms with the index below) | the page, 27.2 ms |
+| `CitizensService.list`, search «علي» | 2 | 29.1 ms (7.0 ms with the index) | the page, 28.6 ms |
+| `CitizensService.reviewQueue` | 2 | 9.7 ms | 6.0 ms |
+| `FeesService.listAllPayments`, first page / search | 8 / 9 | 9.9 / 14.9 ms | 6.3 ms |
+| `AuditService.query`, first page | 8 | 0.7 ms | 0.3 ms |
+| `unsurveyedUnits` («وحدات غير ممسوحة») | 2 | 53.5 ms | the page, 33.8 ms |
+| `reinspections` («بانتظار إعادة الكشف») | 2 | 130.7 ms | the count, 75.0 ms |
+| `ArrearsReportService.report` | 8 | 3.2 ms | 2.0 ms |
+
+What they say:
+
+- **`property_entries."registrationId"` has no index**, and nothing since `0001` made one. The register's
+  `propertyCount` (each listed citizen's open cards) joins on it per row, so every page scanned the whole table
+  once per citizen on it: 0.36 ms × 50 rows here, and it grows with the cards of the whole municipality, not the
+  page. With the index the same subplan is an index probe (0.006 ms a row). It earns its migration:
+  `0118_property_entries_registration_index`, in its own PR.
+- **The two census worklists cost what their shape costs, and grow with the units.** Both read every candidate
+  unit's current damage reading through a correlated `LIMIT 1` over `damage_assessments` (its own and its
+  building's), and both already probe `damage_assessments_unitId_assessedAt_idx` /
+  `_buildingId_assessedAt_idx`; no index shortens a probe per unit. Starting `reinspections` from the readings
+  that call for one (617 here, against 5,320 units) would bound it by readings instead. Logged as PERF-04
+  (docs/code-quality.md), not changed here.
+- **Everything else is index-backed where it matters**, and its sequential scans are on tables small enough that
+  the planner is right to prefer them (`fee_notices`, `system_settings`, the old-debt tables, `audit_log_entries`
+  at 129 rows). The audit's other inputs (the `findMany` calls without `take`, the queries inside loops in
+  `citizen-merge.service.ts`, `landlord-link.service.ts` and `owner-billing.service.ts`) are not list reads and
+  were not measured here.
+- Measure again with the same method before indexing anything else, and once a municipality's register is ten
+  times this seed: the audit log and the payments list are the ones whose tables grow fastest.
 
 ## Transactions and constraints
 
@@ -501,13 +557,16 @@ and fails intermittently with `42P01`.
   separate error classes, so `instanceof` against the wrong one is false. Per
   D-errors the error MUST carry a stable code the frontend can localise
   ([apps/backend/CLAUDE.md](../apps/backend/CLAUDE.md#error-codes)).
-- Where `P2002` is mapped today: `PrismaUserRepository.translate`,
-  `PrismaRegistrationRepository.translate`, inline in
-  `ParcelCorrectionService`, and through `isUniqueViolationOn`
-  (`application/features/treasury/retry-key.ts`) in the treasury's retry keys
-  and `CitizensService.update` (a passport number another file holds:
-  `CITIZEN_IDENTITY_DOC_TAKEN`, naming nobody, as the create path's
-  `translate` now does). No helper is shared by all of them.
+- A Prisma error code is matched in one place, `infrastructure/prisma/prisma-errors.ts`
+  (DRY-02, 2026-11-24): `isUniqueViolation` (any `P2002`), `isUniqueViolationOn(error, field)`
+  (`meta.target` as a field list or a constraint name), `foreignKeyViolated` (`P2003`, the constraint it
+  names) and `isSerializationFailure` (`P2034`),
+  all structural. The repositories' `translate`, the retry keys of the treasury, fees, staff and
+  requests, `CitizensService.update` (a passport number another file holds:
+  `CITIZEN_IDENTITY_DOC_TAKEN`, naming nobody), the old debts, the category writes, the parcel
+  correction and `UnitCorrectionService`'s busy check all ask it; nothing else spells `'P2002'`
+  or `'P2034'` (or `'P2003'`). `PrismaUserRepository.translate`'s fallback is the generic
+  «هذه البيانات مسجّلة مسبقاً», as the registration repository's.
 - A foreign-key violation (Prisma `P2003`) is a 500 unless mapped the same way.
   `PrismaRegistrationRepository.translate` maps the two a registration card can
   break — a building or a flat the register does not hold, which a queued
@@ -520,8 +579,7 @@ and fails intermittently with `42P01`.
 
 The code breaks these rules in known places: bare `$transaction` calls and
 `BuildingsService.atomic`, staff writes on `users` without `kind` in the
-`where`, the `PrismaUserRepository.translate` fallback text, advisory locks
-through `$executeRawUnsafe`, and the interpolated `SET` in
+`where`, and the interpolated `SET` in
 `migrate-all-tenants.ts`. Each is a row, with its fix, in
 [code-quality.md](code-quality.md#backend) and
 [Data and scripts](code-quality.md#data-and-scripts).
@@ -767,11 +825,11 @@ reads staging's history from `.env.staging` and nothing else, and
     `ACCESS EXCLUSIVE` locks on the tables it alters, but its two foreign keys also hold
     `SHARE ROW EXCLUSIVE` on `users` until it commits, so every write to `users` (a staff presence stamp
     included) waits for the file, for well under a second. And it says a recurring run's bills name
-    nobody, but a run a staff member starts (`POST fees/recurring/run`, `FeesService.runRecurringBilling`)
+    nobody, but a run a staff member starts (`POST fees/recurring/run`, `RecurringBillingService.runRecurringBilling`)
     names that staff member; only the scheduled run leaves `issuedById` NULL.
   - `0092`'s header is wrong on the stack in two places, and the file is not edited (it is applied). It
     says the fee's bill is raised only when the citizen goes to pay because «nothing on this branch can
-    cancel a bill». Since #120, below it, the manager's «إلغاء الفاتورة» (`FeesService.cancelBill`) can, and
+    cancel a bill». Since #120, below it, the manager's «إلغاء الفاتورة» (`BillLifecycleService.cancelBill`) can, and
     a request waiting on such a bill could then be neither paid, nor rejected or cancelled
     (`citizen_requests_cancelled_without_bill`), and held `citizen_requests_one_open_key` for ever.
     `0094` replaces that CHECK with its guard, and the code cancels the request with its bill (decision of
@@ -898,6 +956,27 @@ reads staging's history from `.env.staging` and nothing else, and
   the build before it never reads the column. It is plain text, not an enum, so a drawing added later is a
   code change and an `UPDATE`; a build that does not know a key draws the base's front. Needs 0110, which
   needs 0109. The next free number is `0112`.
+- `0116_totp_pending_secret` (audit SEC-02, the user's choice of 2026-11-24 to keep the confirmed second
+  factor until the new one is proved; checked on every remote branch the same day: `0112`–`0115` are held by
+  the open `feat/request-forms-*` and `chore/migration-0114` branches) ships alone in `chore/migration-0116`,
+  before the code. Additive: `users."totpPendingSecret"`, nullable text with no default, which an enrolment
+  writes and its confirmation moves into `totpSecret`; sign-in never reads it, and the build before it never
+  reads or writes it. As secret as `totpSecret`: every dump of `users` carries it. If a
+  request-forms migration merges after it, it is applied out of order (below). The next free number is `0117`.
+- `0117_census_retry_keys` (audit SUBMIT-07, D3-297; checked on every remote and local branch and worktree
+  2026-11-29: nothing above `0116`) ships alone in `chore/migration-0117`, stacked on `chore/migration-0116`,
+  before the code (SUBMIT-08). Additive: `clientRequestId`, a nullable uuid with a plain unique index, on
+  `cases`, `unit_visits` and `damage_assessments` — one id per press of the case, visit and damage forms, so a
+  retry after a lost answer finds the first row. Plain unique, not partial, as every `clientRequestId` since
+  `0066`: NULLs are distinct, and Prisma's `@unique` declares exactly this index, so the drift spec reads
+  nothing. `unit_occupancies` takes none (the user's decision of 2026-11-29): recording an occupancy is an
+  upsert on the open spell of (unit, citizen), so a retry already lands on the first row. The build before it
+  never reads or writes the columns. The next free number is `0118`.
+- `0118_property_entries_registration_index` (audit PERF-03, D3-357) ships alone in `chore/migration-0118`,
+  stacked on `chore/migration-0117`. Additive: `property_entries_registrationId_idx`, a plain b-tree on the foreign
+  key every read of a citizen's cards joins on, which no migration since `0001` had indexed. It is the one index the
+  plans of the list reads earned (§ Measured plans of the list reads, in the code PR): the register's page went from
+  27.7 ms to 10.1 ms on the local seed. The build before it never depends on it. The next free number is `0119`.
 - Before you pick a number, MUST list the migrations on every unmerged branch
   and open PR:
 
@@ -962,8 +1041,6 @@ These rules were broken once, at a cost: [incidents.md](incidents.md), entry 4.
 Deviations. Each is a row, with evidence and fix, in
 [security.md: Known gaps](security.md#known-gaps):
 
-- `apps/backend/backups/dump-tenant.js` (tracked) writes citizens, documents
-  and payments to a JSON file from `apps/backend/.env`, with no target guard.
 - `reissue-references` prints new login credentials with names and phone
   numbers to stdout, and its comment expects the run to be redirected to a
   file. Whether it should print them at all is **Undecided**.
@@ -1008,9 +1085,9 @@ Model: `0061_citizen_merges` (`CitizenMerge`).
 - Index every foreign-key column. A plain `CREATE INDEX IF NOT EXISTS` on a new,
   empty table is fine; the scanner only warns.
 - Any plpgsql function pins its `search_path`.
-- If the table holds or points at citizen data: decide whether `BackupService`
-  `TABLE_ORDER` must list it, and make sure `setup-claude-ro.sql` does not
-  expose it.
+- If the table holds or points at citizen data: make sure `setup-claude-ro.sql`
+  does not expose it. (There is no in-app backup to list it in since DEAD-10; the
+  pipeline's `pg_dump` carries every table.)
 
 ### Add an enum value
 
@@ -1046,6 +1123,9 @@ and goes through contract.
   `_prisma_migrations` holds the registry's history. **Unverified:** expected
   to report drift and offer to reset `public`; reasoned from the code, not run.
 - `pnpm db:generate` after changing `schema.prisma`.
+- Run `tenant-schema-drift.integration.spec.ts` on a throwaway Postgres 17
+  (below): it fails on a migration without its model change, a model change
+  without its migration, and a `KNOWN_DRIFT` entry the change fixed (take it out).
 
 ### Document numbering (migration 0079)
 
@@ -1151,61 +1231,31 @@ Rare: only `0001_init` exists.
 ## Undecided
 
 - **Transaction timeouts** (`maxWait` / `timeout`): Prisma's default 2 s / 5 s
-  (bare `$transaction`), 15 s / 30 s (`BuildingsService.atomic`), 15 s / 60 s
-  (`runInTenantTransaction`), 15 s / 120 s (`BackupService`). No standard is
-  set.
+  (bare `$transaction`), 15 s / 30 s (`APP_CONFIG.transactions.buildingWrite`,
+  `BuildingsService.atomic`), 15 s / 60 s (`TENANT_TRANSACTION_DEFAULTS`,
+  `runInTenantTransaction`), 15 s / 120 s (`APP_CONFIG.transactions.backupRestore`).
+  Named since DRY-08; no standard is set.
 - **Non-transactional migrations** for `CREATE INDEX CONCURRENTLY`.
 - **Failure mode of `migrateAllTenants`**: continue past a failed tenant (code)
   or stop (header).
-- **A schema drift check in CI** comparing `tenant/schema.prisma` with the SQL
-  migrations. Proposal only.
 - **A guard on `TEST_DATABASE_URL`** that refuses pinned databases, as
   `verify-restore.mjs` `assertThrowaway` does.
 - **Onboarding staging or production.** `scripts/db/provision.mjs` is a guarded
   wrapper around `tenant:provision`, but no package script or workflow runs it,
-  and production credentials never sit on a laptop. It also builds the schema
-  name from `--slug` before validating it, and its `inspect` turns read errors
-  into "absent" (`.catch(() => ({ rows: [] }))`).
-- **`BackupService` restore** aborts for any tenant with `payment_transactions`
-  rows (the append-only trigger fires through the cascade). Documented in its
-  own comment as a design decision. `payment_settlements` (0085) is not in
-  `TABLE_ORDER` either, for the same reason, and it names the citizen who paid.
-- **`BackupService` does not export the treasury tables:** `treasury_accounts`,
-  `treasury_entries` (0073), `expense_categories`, `expense_vouchers` (0074), `treasury_transfers`
-  (0078), `document_counters` (0079), `income_categories`, `income_vouchers` (0080),
-  `treasury_day_closures`, `treasury_counts` (0082) and `expense_requests` (0083) are not in
-  `TABLE_ORDER` (checked 2026-10-10).
-  - Their rows are append-only or written once, and RESTRICT-linked to `users`. So a restore,
-    which deletes users, aborts for any tenant that has activated its treasury, exactly as for
-    `payment_transactions`; even the opening balances carry the activating manager's id. A
-    restore would also meet the no-delete trigger on `treasury_day_closures`.
-  - A backup of such a tenant therefore does not contain its wallets, nor the documents that
-    explain them, nor its counts and closed days. The free-text payee and payer columns may
-    name a citizen.
-  - `inspector_payouts` *is* exported, and since `0086` carries `expenseVoucherId`. A non-NULL
-    link exists only once a voucher does, and such a tenant already cannot be restored, so the
-    column adds no new failure (the snapshot version is unchanged). Nor does `0089`: its
-    `clientRequestId` is one more nullable column (an older snapshot reads as NULL), and its
-    trigger refuses deleting a linked payout only — the restore empties the table, and a tenant
-    with a linked payout already fails on its voucher's RESTRICT; figure-only payouts are deleted
-    as before.
-  - The in-app restore is not reachable: `BackupController` is not registered
-    (`presentation.module.ts`), and disaster recovery is the `pg_dump` path, which discovers
-    schemas at run time and carries every table.
-  - **Undecided:** how the in-app backup should carry an append-only ledger and the vouchers
-    that explain it.
-- **`BackupService` does not export the municipal requests tables either** (0092):
-  `request_type_settings`, `citizen_requests` and `citizen_request_attachments` are not in
-  `TABLE_ORDER` (checked 2026-10-13).
-  - Every link from them to `users` is RESTRICT, and the restore deletes `users`: so it aborts for a
-    tenant with a single request, and for one whose manager has set a single request type
-    (`request_type_settings.updatedById`), money or not, as it does once the treasury is live. The
-    guard of 0094 refuses deleting a request too.
-  - A backup of such a tenant carries no requests, no request types and no keys to the identity
-    copies; disaster recovery is the `pg_dump` path, which carries them.
-  - **Undecided:** whether the in-app snapshot should carry them (a downloadable file would then hold
-    the citizens' free text and the keys to their identity copies), with the ledger question above.
-- **`dump-tenant.js`, the `reissue-references` CSV, the `claude_ro` views**:
+  and production credentials never sit on a laptop. Since DRY-10/11 it refuses
+  a `--slug` that is not a municipality slug before it resolves anything, and its
+  `inspect` reads "absent" only from a missing relation (`absentIfMissing`,
+  `scripts/db/lib.mjs`); any other read error stops it.
+- **The in-app backup** (`BackupService`, `BackupController` and the settings page that downloaded and
+  restored a snapshot) was deleted in DEAD-10 (decision U-11, 2026-11-29). It was unregistered, its
+  restore aborted for any tenant with a payment, a live treasury or a request (append-only rows
+  RESTRICT-linked to the `users` it deleted), and it carried none of those tables. Disaster recovery
+  is the `pg_dump` path, which discovers schemas at run time and carries every table.
+- **`system_settings.numberingSequences` and `system_settings.backupSchedule`** (0015) have no
+  reader or writer since DEAD-12 and DEAD-10 took them out of the settings contract (2026-11-29). They
+  stay in `schema.prisma` and the database until a later release drops them, in its own migration
+  PR, once a release without the code is live (non-negotiable 3); docs/code-quality.md has the row.
+- **The `reissue-references` CSV, the `claude_ro` views** (`dump-tenant.js` was deleted in DEAD-11):
   see [Moving data](#moving-data-between-environments).
 - **Database roles.** One role per environment runs both DDL and DML for every
   tenant schema ([security.md](security.md)).

@@ -14,7 +14,7 @@ import {
 } from '../../../domain/interfaces/otp-repository.interface';
 import { PhoneNumber } from '../../../domain/value-objects/phone-number.vo';
 import { ConflictError, UnauthorizedError, ValidationError } from '../../common/exceptions';
-import { APP_CONFIG } from '../../../presentation/config/app.config';
+import { APP_CONFIG } from '../../common/app.config';
 
 export interface OtpIssueResult {
   channel: OtpChannel;
@@ -34,6 +34,11 @@ export class OtpService {
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
     private readonly config: ConfigService,
   ) {}
+
+  /** Through `ConfigService` like every other setting (audit SEC-12); `NODE_ENV` is required by `envSchema`. */
+  private get isProduction(): boolean {
+    return this.config.get<string>('NODE_ENV') === 'production';
+  }
 
   /**
    * Whether a code is actually demanded of the citizen.
@@ -100,7 +105,10 @@ export class OtpService {
     const recent = await this.challenges.countRecent(phone.e164, hourAgo);
     if (recent >= APP_CONFIG.otp.maxPerHour) {
       // Protects the citizen from SMS-bombing and the municipality from the bill.
-      throw new ConflictError('تم إرسال عدد كبير من الرموز — يرجى المحاولة بعد ساعة');
+      throw new ConflictError({
+        code: 'OTP_TOO_MANY_SENT',
+        message: 'Too many codes sent in the last hour',
+      });
     }
 
     const code = String(randomInt(0, 10 ** APP_CONFIG.otp.codeLength)).padStart(
@@ -146,14 +154,15 @@ export class OtpService {
        * real, verifiable one. Production still fails loudly: there, a code
        * nobody received is a citizen locked out, not a convenience.
        */
-      if (process.env.NODE_ENV === 'production') {
-        throw new ConflictError(
-          'تعذّر إرسال الرمز حالياً. يرجى إعادة المحاولة، أو مراجعة البلدية لتسجيل طلبك.',
-        );
+      if (this.isProduction) {
+        throw new ConflictError({
+          code: 'OTP_SEND_FAILED',
+          message: 'The code could not be sent',
+        });
       }
 
       this.logger.warn(
-        `Continuing without SMS delivery (NODE_ENV=${process.env.NODE_ENV ?? 'development'}) — ` +
+        `Continuing without SMS delivery (NODE_ENV=${String(this.config.get<string>('NODE_ENV'))}) — ` +
           'the code is returned in the response as devCode.',
       );
     }
@@ -162,7 +171,7 @@ export class OtpService {
       channel,
       expiresAt,
       resendAvailableAt: new Date(Date.now() + APP_CONFIG.otp.resendCooldownSeconds * 1000),
-      devCode: process.env.NODE_ENV === 'production' ? undefined : code,
+      devCode: this.isProduction ? undefined : code,
     };
   }
 
@@ -181,12 +190,18 @@ export class OtpService {
     const challenge = await this.challenges.findActive(phone.e164);
 
     if (!challenge) {
-      throw new UnauthorizedError('الرمز غير صالح أو منتهي الصلاحية');
+      throw new UnauthorizedError({
+        code: 'OTP_CODE_EXPIRED',
+        message: 'No live code for this phone',
+      });
     }
 
     if (challenge.attempts >= APP_CONFIG.otp.maxAttempts) {
       await this.challenges.consume(challenge.id);
-      throw new UnauthorizedError('تم تجاوز عدد المحاولات — يرجى طلب رمز جديد');
+      throw new UnauthorizedError({
+        code: 'OTP_TOO_MANY_ATTEMPTS',
+        message: 'Too many attempts on this code',
+      });
     }
 
     const matches = await this.hasher.verify(code.trim(), challenge.codeHash);
@@ -195,7 +210,10 @@ export class OtpService {
       if (attempts >= APP_CONFIG.otp.maxAttempts) {
         await this.challenges.consume(challenge.id);
       }
-      throw new UnauthorizedError('الرمز غير صحيح');
+      throw new UnauthorizedError({
+        code: 'OTP_CODE_INCORRECT',
+        message: 'Wrong code',
+      });
     }
 
     // Single-use: a code that still works after login is a code worth stealing.
@@ -203,14 +221,12 @@ export class OtpService {
     return phone.e164;
   }
 
-  /** Scheduled cleanup — see application/background-jobs/. */
-  async pruneExpired(): Promise<number> {
-    return this.challenges.deleteExpired(new Date());
-  }
-
   assertDeliverable(): void {
-    if (!this.sms.hasFallback && process.env.NODE_ENV === 'production') {
-      throw new ValidationError('No fallback SMS route configured');
+    if (!this.sms.hasFallback && this.isProduction) {
+      throw new ValidationError({
+        code: 'SMS_FALLBACK_NOT_CONFIGURED',
+        message: 'No fallback SMS route configured',
+      });
     }
   }
 }

@@ -30,7 +30,6 @@ function build({ isLive, otpEnabled = true }: { isLive: boolean; otpEnabled?: bo
     incrementAttempts: unreachable('OtpRepository.incrementAttempts'),
     consume: unreachable('OtpRepository.consume'),
     countRecent: unreachable('OtpRepository.countRecent'),
-    deleteExpired: unreachable('OtpRepository.deleteExpired'),
   } satisfies OtpRepository;
   const sms = { send: unreachable('SmsSender.send'), hasFallback: false, isLive } satisfies SmsSender;
   const hasher = { hash: unreachable('hash'), verify: unreachable('verify') } satisfies PasswordHasher;

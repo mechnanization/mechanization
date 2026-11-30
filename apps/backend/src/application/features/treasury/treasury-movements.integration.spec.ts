@@ -370,54 +370,32 @@ describeIfDb('TreasuryMovementsService', () => {
     });
   });
 
-  describe('the figures', () => {
-    it('counts every match and sums each currency in and out, cancelled vouchers excluded', async () => {
+  describe('the count', () => {
+    it('counts every live match, and answers the lines and the count alone (PERF-02)', async () => {
       const result = await list();
       expect(result.total).toBe(10);
-      expect(result.totals).toEqual([
-        { currency: 'LBP', amountIn: 1_075_001, amountOut: 410_000 },
-        { currency: 'USD', amountIn: 250, amountOut: 50 },
-      ]);
+      // The per-currency and per-day sums no screen showed went in audit PERF-02.
+      expect(Object.keys(result).sort()).toEqual(['movements', 'total']);
     });
 
-    it('gives each listed day its whole totals, newest first', async () => {
-      const result = await list();
-      expect(result.days).toEqual([
-        {
-          day: D3,
-          totals: [
-            { currency: 'LBP', amountIn: 1_005_000, amountOut: 400_000 },
-            { currency: 'USD', amountIn: 50, amountOut: 20 },
-          ],
-        },
-        // I4 was cancelled: no LBP line on D2.
-        { day: D2, totals: [{ currency: 'USD', amountIn: 200, amountOut: 30 }] },
-        { day: D1, totals: [{ currency: 'LBP', amountIn: 70_000, amountOut: 10_000 }] },
-        { day: D0, totals: [{ currency: 'LBP', amountIn: 1, amountOut: 0 }] },
-      ]);
-    });
-
-    it('lists cancelled vouchers on request and still never counts them', async () => {
+    it('lists and counts cancelled vouchers on request', async () => {
       const result = await list({ includeVoid: 'true' });
       expect(keys(result)).toEqual(['I8', 'I2', 'E2', 'E1', 'I1', 'E3', 'I3', 'I4', 'E6', 'E4', 'I5', 'I9']);
       expect(result.total).toBe(12);
       const voided = result.movements.filter((movement) => movement.voucher.status === 'VOID');
       expect(voided.map((movement) => names.get(movement.voucher.id))).toEqual(['I4', 'E4']);
-      expect(result.totals).toEqual((await list()).totals);
-      expect(result.days).toEqual((await list()).days);
     });
 
-    it('counts a currency whose only matches are cancelled, with no line in the totals', async () => {
+    it('counts a match that is cancelled once cancelled ones are asked for', async () => {
       const result = await list({ includeVoid: 'true', direction: 'IN', categoryId: finesId, currency: 'LBP' });
       expect(keys(result)).toEqual(['I4']);
       expect(result.total).toBe(1);
-      expect(result.totals).toEqual([]);
-      expect(result.days).toEqual([{ day: D2, totals: [] }]);
+      expect((await list({ direction: 'IN', categoryId: finesId, currency: 'LBP' })).total).toBe(0);
     });
   });
 
   describe('the pages', () => {
-    it('splits the register across pages and keeps a split day whole on both', async () => {
+    it('splits the register across pages, each counting the whole', async () => {
       const first = await list({ pageSize: '3', page: '1' });
       const second = await list({ pageSize: '3', page: '2' });
       const third = await list({ pageSize: '3', page: '3' });
@@ -427,24 +405,6 @@ describeIfDb('TreasuryMovementsService', () => {
       expect([...keys(first), ...keys(second), ...keys(third), ...keys(fourth)]).toEqual(EVERY_LIVE);
       expect(keys(past)).toEqual([]);
       for (const page of [first, second, third, fourth, past]) expect(page.total).toBe(10);
-
-      const d3 = {
-        day: D3,
-        totals: [
-          { currency: 'LBP', amountIn: 1_005_000, amountOut: 400_000 },
-          { currency: 'USD', amountIn: 50, amountOut: 20 },
-        ],
-      };
-      // D3 runs over pages one and two; D2 over two and three. Each reads whole wherever it appears.
-      expect(first.days).toEqual([d3]);
-      expect(second.days).toEqual([d3, { day: D2, totals: [{ currency: 'USD', amountIn: 200, amountOut: 30 }] }]);
-      expect(third.days).toEqual([
-        { day: D2, totals: [{ currency: 'USD', amountIn: 200, amountOut: 30 }] },
-        { day: D1, totals: [{ currency: 'LBP', amountIn: 70_000, amountOut: 10_000 }] },
-      ]);
-      expect(past.days).toEqual([]);
-      // The totals are the filtered set's on every page.
-      expect(third.totals).toEqual(first.totals);
     });
 
     it('serves the last page the schema allows, and refuses one past it before any SQL', async () => {
@@ -452,7 +412,6 @@ describeIfDb('TreasuryMovementsService', () => {
       const last = await list({ page: '1000000', pageSize: '200' });
       expect(last.movements).toEqual([]);
       expect(last.total).toBe(10);
-      expect(last.days).toEqual([]);
       for (const page of ['1000001', '1e20', '99999999999999999999']) {
         expect(listTreasuryMovementsQuerySchema.safeParse({ page }).success).toBe(false);
       }
@@ -464,21 +423,10 @@ describeIfDb('TreasuryMovementsService', () => {
       const incoming = await list({ direction: 'IN' });
       expect(keys(incoming)).toEqual(['I8', 'I2', 'I1', 'I3', 'I5', 'I9']);
       expect(incoming.total).toBe(6);
-      expect(incoming.totals).toEqual([
-        { currency: 'LBP', amountIn: 1_075_001, amountOut: 0 },
-        { currency: 'USD', amountIn: 250, amountOut: 0 },
-      ]);
 
       const outgoing = await list({ direction: 'OUT' });
       expect(keys(outgoing)).toEqual(['E2', 'E1', 'E3', 'E6']);
-      expect(outgoing.totals).toEqual([
-        { currency: 'LBP', amountIn: 0, amountOut: 410_000 },
-        { currency: 'USD', amountIn: 0, amountOut: 50 },
-      ]);
-      expect(outgoing.days.find((day) => day.day === D3)?.totals).toEqual([
-        { currency: 'LBP', amountIn: 0, amountOut: 400_000 },
-        { currency: 'USD', amountIn: 0, amountOut: 20 },
-      ]);
+      expect(outgoing.total).toBe(4);
     });
 
     it('narrows both tables to one wallet', async () => {
@@ -496,7 +444,7 @@ describeIfDb('TreasuryMovementsService', () => {
     it('narrows both tables to one currency', async () => {
       const result = await list({ currency: 'USD' });
       expect(keys(result)).toEqual(['I2', 'E2', 'E3', 'I3']);
-      expect(result.totals).toEqual([{ currency: 'USD', amountIn: 250, amountOut: 50 }]);
+      expect(result.total).toBe(4);
     });
 
     it('reads from and to as Beirut days, both inclusive', async () => {
@@ -530,7 +478,7 @@ describeIfDb('TreasuryMovementsService', () => {
       expect(keys(await list({ search: '_' }))).toEqual(['I2']);
     });
 
-    it('applies every filter at once, to the figures as to the page', async () => {
+    it('applies every filter at once, to the count as to the page', async () => {
       const result = await list({ currency: 'LBP', from: D1, to: D3, search: 'ة' });
       /*
         LBP, D1 to D3, live, with «ة» in a searched column: I8 (متأخرة), E1 (محطة),
@@ -539,11 +487,6 @@ describeIfDb('TreasuryMovementsService', () => {
       */
       expect(keys(result)).toEqual(['I8', 'E1', 'I1', 'E6', 'I5']);
       expect(result.total).toBe(5);
-      expect(result.totals).toEqual([{ currency: 'LBP', amountIn: 1_075_000, amountOut: 410_000 }]);
-      expect(result.days).toEqual([
-        { day: D3, totals: [{ currency: 'LBP', amountIn: 1_005_000, amountOut: 400_000 }] },
-        { day: D1, totals: [{ currency: 'LBP', amountIn: 70_000, amountOut: 10_000 }] },
-      ]);
     });
   });
 
@@ -606,11 +549,6 @@ describeIfDb('TreasuryMovementsService', () => {
         ['A2', OCT_25],
         ['A1', OCT_24],
       ]);
-      expect(autumn.days).toEqual([
-        { day: OCT_26, totals: [{ currency: 'LBP', amountIn: 50_000, amountOut: 0 }] },
-        { day: OCT_25, totals: [{ currency: 'LBP', amountIn: 300, amountOut: 4_020 }] },
-        { day: OCT_24, totals: [{ currency: 'LBP', amountIn: 1, amountOut: 0 }] },
-      ]);
 
       const spring = await list({ from: MAR_28, to: MAR_30 });
       expect(dayOf(spring)).toEqual([
@@ -619,29 +557,27 @@ describeIfDb('TreasuryMovementsService', () => {
         ['B2', MAR_29],
         ['B1', MAR_28],
       ]);
-      expect(spring.days).toEqual([
-        { day: MAR_30, totals: [{ currency: 'LBP', amountIn: 9_000, amountOut: 0 }] },
-        { day: MAR_29, totals: [{ currency: 'LBP', amountIn: 70, amountOut: 800 }] },
-        { day: MAR_28, totals: [{ currency: 'LBP', amountIn: 0, amountOut: 6 }] },
-      ]);
     });
 
     it('reads a one-day range as that day’s 25 or 23 hours', async () => {
       const long = await list({ from: OCT_25, to: OCT_25 });
       expect(keys(long)).toEqual(['A4', 'A3', 'A2']);
-      expect(long.totals).toEqual([{ currency: 'LBP', amountIn: 300, amountOut: 4_020 }]);
+      expect(long.total).toBe(3);
 
       const short = await list({ from: MAR_29, to: MAR_29 });
       expect(keys(short)).toEqual(['B3', 'B2']);
-      expect(short.totals).toEqual([{ currency: 'LBP', amountIn: 70, amountOut: 800 }]);
+      expect(short.total).toBe(2);
     });
 
-    it('keeps the 25-hour day whole on a page that holds only part of it', async () => {
+    it('pages the 25-hour day like any other, each page counting the whole range', async () => {
       // Pages of two: A5, A4 | A3, A2 | A1. The second holds two of the 25th's three vouchers.
       const second = await list({ from: OCT_24, to: OCT_26, pageSize: '2', page: '2' });
       expect(keys(second)).toEqual(['A3', 'A2']);
       expect(second.total).toBe(5);
-      expect(second.days).toEqual([{ day: OCT_25, totals: [{ currency: 'LBP', amountIn: 300, amountOut: 4_020 }] }]);
+      expect(dayOf(second)).toEqual([
+        ['A3', OCT_25],
+        ['A2', OCT_25],
+      ]);
     });
   });
 });

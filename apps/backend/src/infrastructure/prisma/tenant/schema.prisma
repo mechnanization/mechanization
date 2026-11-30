@@ -13,8 +13,13 @@
 generator client {
   provider      = "prisma-client-js"
   output        = "../../../generated/tenant-client"
-  /// "native" is the local dev machine; "rhel-openssl-3.0.x" is Vercel's
-  /// Amazon Linux 2023 runtime. The query engine is a platform-specific binary,
+  /// "native" is the machine that runs `prisma generate`: a developer's, and the
+  /// ubuntu-latest runner that builds the Lightsail release (deploy-backend.yml),
+  /// whose engine the box loads. "rhel-openssl-3.0.x" was the retired Vercel
+  /// runtime's (Amazon Linux 2023); its files went in DEAD-09, and the target
+  /// stays until the box's own OS is confirmed (ARCH-31): if the box is not the
+  /// runner's platform, this is the engine it loads. The query
+  /// engine is a platform-specific binary,
   /// so a client generated without the deployment target loads fine at build
   /// time and then throws at the first query with "Query engine library for
   /// current platform could not be found".
@@ -106,6 +111,10 @@ model User {
   /// Base32 TOTP secret. Mandatory for SUPER_ADMIN before any session is issued.
   totpSecret      String?
   totpConfirmedAt DateTime?
+  /// A secret an enrolment issued that no code has confirmed yet (migration
+  /// 0116). Confirming moves it into `totpSecret`; until then the confirmed
+  /// factor above keeps signing in. Sign-in never reads it.
+  totpPendingSecret String?
 
   // ── Citizen-only ──
   /// NOT NULL with a default rather than nullable, so a filter excluding owner
@@ -837,6 +846,8 @@ model PropertyEntry {
   filedRegistrationId String?       @db.Uuid
   filedRegistration   Registration? @relation("CardFiledOn", fields: [filedRegistrationId], references: [id], onDelete: SetNull)
 
+  /// Every read of a citizen's cards joins on it (0118, audit PERF-03).
+  @@index([registrationId])
   @@index([propertyType])
   @@index([propertyNumber])
   @@index([latitude, longitude])
@@ -1754,6 +1765,11 @@ model UnitVisit {
 
   notes String?
 
+  /// One id per press of the visit log (0117, audit SUBMIT-07): a retry after a lost
+  /// answer finds this row instead of creating a second one. NULL on every row
+  /// written without one; NULLs are distinct, so they never collide.
+  clientRequestId String? @unique @db.Uuid
+
   createdAt DateTime @default(now())
 
   @@index([unitId, visitedAt])
@@ -1860,6 +1876,11 @@ model DamageAssessment {
   assessedById String? @db.Uuid
   assessedBy   User?   @relation("DamageAssessedBy", fields: [assessedById], references: [id])
 
+  /// One id per press of the damage form (0117, audit SUBMIT-07): a retry after a lost
+  /// answer finds this row instead of creating a second one. NULL on every row
+  /// written without one; NULLs are distinct, so they never collide.
+  clientRequestId String? @unique @db.Uuid
+
   createdAt DateTime @default(now())
 
   cases Case[]
@@ -1961,6 +1982,11 @@ model Case {
 
   createdById String? @db.Uuid
   createdBy   User?   @relation("CaseCreatedBy", fields: [createdById], references: [id])
+
+  /// One id per press of the case form (0117, audit SUBMIT-07): a retry after a lost
+  /// answer finds this row instead of creating a second one. NULL on every row
+  /// written without one; NULLs are distinct, so they never collide.
+  clientRequestId String? @unique @db.Uuid
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

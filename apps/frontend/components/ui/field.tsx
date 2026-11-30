@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useId } from 'react';
+import { useLocale } from 'next-intl';
 import { FileQuestion, PencilLine, ShieldQuestion, X } from 'lucide-react';
 import { isFlaggablePath, isUnestablished, type FieldFlag } from '@mechanization/shared-schemas';
 import { Label } from '@/components/ui/label';
@@ -98,15 +99,6 @@ export function FieldFocusProvider({
 /** Null outside the fourth step. For a control that is a field without being a `Field`. */
 export function useFieldFocus(): FieldFocus | null {
   return useContext(FieldFocusContext);
-}
-
-/** The flags as the wire wants them: an array, in the order fields appear. */
-export function flagsToArray(flags: ReadonlyMap<string, string>): FieldFlag[] {
-  return [...flags].map(([path, reason]) => ({
-    path,
-    reason,
-    kind: 'UNESTABLISHED' as const,
-  }));
 }
 
 /**
@@ -238,7 +230,10 @@ export function Field({
     deed in their hand, and correct it if it is wrong.
   */
   const unverifiedNote = path ? flagging?.unverified.get(path) : undefined;
-  const locale = flagging?.locale ?? 'ar';
+  // The citizen form's flagging context names its locale; every other form's `Field` reads the page's own,
+  // so an English screen says «(optional)» rather than falling back to Arabic (UX-15).
+  const pageLocale = useLocale();
+  const locale = flagging?.locale ?? pageLocale;
   const focus = useContext(FieldFocusContext);
   const outOfFocus = focus !== null && !(path && focus.paths.has(path));
 
@@ -266,7 +261,7 @@ export function Field({
         >
           <span>{label}</span>
           {required ? (
-            <span className="text-xs font-bold text-destructive" aria-label="حقل إلزامي">
+            <span className="text-xs font-bold text-destructive" aria-label={locale === 'en' ? 'Required field' : 'حقل إلزامي'}>
               *
             </span>
           ) : (

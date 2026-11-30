@@ -1,4 +1,4 @@
-import type { ErrorCode, ErrorKind, ErrorParams } from '@mechanization/shared-schemas';
+import type { BlockRefusal, ErrorCode, ErrorKind, ErrorParams } from '@mechanization/shared-schemas';
 
 /**
  * Domain errors are framework-free: no NestJS, no HTTP status codes. The
@@ -28,10 +28,10 @@ import type { ErrorCode, ErrorKind, ErrorParams } from '@mechanization/shared-sc
  * screen, so it must not carry a name, a phone number or a رقم مرجعي — those go
  * in `params` if the screen needs them.
  *
- * The older form, `new ConflictError('نص عربي', details)`, still compiles: its
- * message is what the screen shows, and its code is the error's kind. It is
- * kept only for the sites not yet converted, and `error-codes.ratchet.spec.ts`
- * fails if their number grows.
+ * The constructors still take a bare string as their first argument (its
+ * message would be what the screen shows, and its code the error's kind), but
+ * no throw site uses it since ARCH-14 (2026-11-28): `no-prose-throws.spec.ts`
+ * fails on one.
  */
 export interface DomainErrorInit {
   code: ErrorCode;
@@ -144,4 +144,13 @@ export class TenantNotProvisionedError extends DomainError {
   constructor(slug: string) {
     super({ code: 'TENANT_NOT_PROVISIONED', message: `Municipality '${slug}' has not been provisioned` });
   }
+}
+
+/**
+ * A block a preview showed, pressed anyway (ERR-04): a 409 with the block's own
+ * code and params, so the toast says what the preview said. The message names
+ * the code alone; a block's params can hold a name, which a log must not.
+ */
+export function refusedBy(refusal: BlockRefusal, details?: unknown): ConflictError {
+  return new ConflictError({ code: refusal.code, message: `Refused by a block: ${refusal.code}`, params: refusal.params, details });
 }

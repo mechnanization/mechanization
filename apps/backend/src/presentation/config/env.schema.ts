@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APP_CONFIG } from '../../application/common/app.config';
 
 /**
  * Accepted spellings for `SCHEDULER_ENABLED`. Anything outside this set is a
@@ -15,9 +16,10 @@ const FALSE_WORDS = new Set(['false', '0', 'no', 'off']);
  * loaded — before Nest has built an injector, and therefore before any
  * provider exists to ask.
  *
- * **Unset means "decide the way this repository always has":** run the
- * schedule unless `VERCEL` is set. That default is deliberate — shipping the
- * flag must not be the reason a municipality's billing quietly stops. Set it
+ * **Unset means on:** the schedule runs. That default is deliberate — shipping
+ * the flag must not be the reason a municipality's billing quietly stops, and
+ * since the Vercel runtime went (DEAD-09) the in-process schedule is the only
+ * thing that runs the jobs. Set it
  * explicitly the moment more than one long-lived backend process exists,
  * because two processes with in-process timers are two schedulers, and the
  * second one is not idempotent for free (OTP pruning is; billing is only
@@ -31,7 +33,7 @@ const FALSE_WORDS = new Set(['false', '0', 'no', 'off']);
 export function isSchedulerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const raw = env.SCHEDULER_ENABLED;
 
-  if (raw === undefined || raw.trim() === '') return !env.VERCEL;
+  if (raw === undefined || raw.trim() === '') return true;
 
   const value = raw.trim().toLowerCase();
   if (TRUE_WORDS.has(value)) return true;
@@ -54,7 +56,7 @@ function optionalWhenBlank<T extends z.ZodType>(schema: T) {
 }
 
 /** The Day3ati variables, which are configured together or not at all. */
-export const DAY3ATI_VARIABLES = [
+const DAY3ATI_VARIABLES = [
   'DAY3ATI_API_BASE_URL',
   'DAY3ATI_TOKEN_URL',
   'DAY3ATI_CLIENT_ID',
@@ -66,7 +68,7 @@ export const DAY3ATI_VARIABLES = [
  * on the first request that needs it — a JWT secret that is silently `undefined`
  * produces tokens anyone can forge.
  */
-export const envSchema = z
+const envSchema = z
   .object({
     /**
      * Required, with no default (security audit N-2, 2026-11-15).
@@ -87,28 +89,10 @@ export const envSchema = z
     }),
     PORT: z.coerce.number().int().positive().default(4000),
 
-    /** Pooled connection (pgbouncer) for application queries. */
+    /** The application's connection: the box's Postgres since September 2026, Supabase's pooler (pgbouncer) before. */
     DATABASE_URL: z.string().url(),
     /** Session-mode connection — migrations and DDL only. */
     DIRECT_URL: z.string().url(),
-
-    /**
-     * Nothing in a running backend reads these any more.
-     *
-     * Storage moved to S3 and staff authentication moved to `users.passwordHash`
-     * with bcrypt, so the three adapters that call `getOrThrow` on them are no
-     * longer bound in `InfrastructureModule` and are never constructed. They are
-     * optional rather than deleted because `pnpm seed` still uses them when
-     * present (it guards on them itself), and because the files are due to be
-     * removed outright once the cutover has been watched in production.
-     *
-     * Required until now, which meant a boot could fail for want of a credential
-     * to a service the process no longer talks to. That is the shape of guard
-     * §8.7 is about, so it goes rather than lingering as reassurance.
-     */
-    SUPABASE_URL: z.string().url().optional(),
-    SUPABASE_SERVICE_ROLE_KEY: z.string().min(20).optional(),
-    SUPABASE_STORAGE_BUCKET: z.string().min(1).optional(),
 
     /**
      * S3. Citizen identity documents live here now, and the cadastre geojson
@@ -171,7 +155,8 @@ export const envSchema = z
      * feature that has a working manual substitute.
      */
     SMTP_HOST: z.string().min(1).optional(),
-    SMTP_PORT: z.coerce.number().int().positive().max(65535).optional(),
+    /** 587, the submission port (STARTTLS); 465 is implicit TLS. */
+    SMTP_PORT: z.coerce.number().int().positive().max(65535).default(587),
     SMTP_USER: z.string().min(1).optional(),
     SMTP_PASSWORD: z.string().min(1).optional(),
     /** RFC 5322 from-address, e.g. `بلدية البازورية <noreply@example.lb>`. */
@@ -337,15 +322,6 @@ export const envSchema = z
     QUALITY_CACHE_TTL_SECONDS: z.coerce.number().int().nonnegative().default(180),
 
     /**
-     * Shared secret for the Vercel Cron endpoints. Optional so a local or
-     * Docker deployment — where `ScheduleModule` still runs the jobs in
-     * process — does not need it; `InternalCronController` refuses to run
-     * anything when it is unset, so leaving it out closes the route rather
-     * than opening it.
-     */
-    CRON_SECRET: z.string().min(16).optional(),
-
-    /**
      * Bearer token Prometheus presents on `GET /metrics`. Unset means the
      * route answers 404. `MetricsController` explains why this cannot be left
      * to nginx. Long enough that it has to be generated rather than chosen:
@@ -361,8 +337,8 @@ export const envSchema = z
      * happened to inject a variable — invisible on any host that does not, and
      * unanswerable from the repository. It is now stated.
      *
-     * Leaving it unset keeps the old behaviour exactly (`!VERCEL`), so nothing
-     * stops running the day this ships. `isSchedulerEnabled` above is the one
+     * Leaving it unset runs the schedule, so nothing stops running when the
+     * Vercel runtime goes (DEAD-09). `isSchedulerEnabled` above is the one
      * place that reads it; the entry here exists so a misspelt value fails the
      * boot with every other environment problem rather than on its own.
      */
@@ -400,13 +376,27 @@ export const envSchema = z
     TZ: z.string().optional(),
 
     /**
+     * pm2's number for this process of a multi-instance app, from 0. Set by
+     * pm2, never by hand; read by `main.ts` to warn that `/metrics` counts one
+     * process only.
+     */
+    NODE_APP_INSTANCE: z.string().optional(),
+
+    /**
      * Absolute URLs this service hands to third parties (the Whish callback and
-     * the browser return URL). Localhost defaults are fine on a developer's
-     * machine and useless in a deployment, where the API and the portal are on
-     * separate origins.
+     * the browser return URL, `FeesController.whishCheckout`). Built from
+     * configuration and never from the request: a caller-supplied return URL is
+     * an open redirect, and a caller-supplied callback URL would let anyone aim
+     * the provider's "payment succeeded" message at a server they control.
+     * Localhost defaults are fine on a developer's machine and useless in a
+     * deployment, where the API and the portal are on separate origins. The
+     * API's default is this process's own port, filled in after the object is
+     * parsed (the `transform` at the end), so it is read with `getOrThrow`
+     * like every default (audit SEC-12: `APP_CONFIG` read both from
+     * `process.env` at import).
      */
     PUBLIC_API_URL: z.string().url().optional(),
-    PUBLIC_PORTAL_URL: z.string().url().optional(),
+    PUBLIC_PORTAL_URL: z.string().url().default('http://localhost:3000'),
 
     /**
      * The portal's origins, comma-separated. Credentialed: the staff refresh
@@ -531,7 +521,7 @@ export const envSchema = z
         code: z.ZodIssueCode.custom,
         path: [env.SMTP_HOST ? 'MAIL_FROM' : 'SMTP_HOST'],
         message:
-          'SMTP_HOST and MAIL_FROM must be set together — with only one of them the mail sender stays disabled and password resets silently keep going through Supabase',
+          'SMTP_HOST and MAIL_FROM must be set together — with only one of them the mail sender stays disabled and every password reset email is refused',
       });
     }
 
@@ -657,7 +647,12 @@ export const envSchema = z
      * that point the keys mean something, and a deploy without them is once
      * again a mistake worth refusing to start over.
      */
-  });
+  })
+  // The API's own address defaults to this process's port, which only the parsed object knows.
+  .transform((env) => ({
+    ...env,
+    PUBLIC_API_URL: env.PUBLIC_API_URL ?? `http://localhost:${env.PORT}/${APP_CONFIG.apiPrefix}`,
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 

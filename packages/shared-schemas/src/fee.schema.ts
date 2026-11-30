@@ -23,8 +23,16 @@ import { canSpanLevels, levelFactorsSchema, unitLevels, unitLevelsField } from '
  * 499999.99999.
  */
 
+/**
+ * A page of `GET /fees/notices`: the default and the most one request may ask
+ * for (PAG-04). Ours. «إشعارات الرسوم» asks for the most until it pages on the
+ * server (PAG-05), and says «عرض N من M» when there are more.
+ */
+export const FEE_NOTICES_PAGE_DEFAULT = 50;
+export const FEE_NOTICES_PAGE_MAX = 200;
+
 export const FEE_FREQUENCY = ['ONCE', 'MONTHLY', 'HALF_YEARLY', 'ANNUALLY'] as const;
-export const feeFrequencySchema = z.enum(FEE_FREQUENCY, {
+const feeFrequencySchema = z.enum(FEE_FREQUENCY, {
   error: 'دورية الرسم مطلوبة',
 });
 export type FeeFrequency = (typeof FEE_FREQUENCY)[number];
@@ -40,41 +48,14 @@ export type FeeFrequency = (typeof FEE_FREQUENCY)[number];
 export const CURRENCY_CODES = ['LBP', 'USD', 'EUR'] as const;
 export type CurrencyCode = (typeof CURRENCY_CODES)[number];
 
-/** The documents this portal issues a reference number for. */
-export const SEQUENCE_KEYS = [
-  'invoice',
-  'serviceOrder',
-  'permit',
-  'taxReceipt',
-  'refund',
-] as const;
-export type SequenceKey = (typeof SEQUENCE_KEYS)[number];
-
-/** One document type's reference format, as stored and as sent. */
-export interface NumberingSequence {
-  prefix: string;
-  nextNumber: number;
-  padding: number;
-}
-
-/** When automatic backups should run. Read by no scheduler yet. */
-export interface BackupSchedule {
-  frequency: 'off' | 'daily' | 'weekly' | 'monthly';
-  timeOfDay: string;
-  dayOfWeek: number;
-  dayOfMonth: number;
-  keepCopies: number;
-}
-
-export const FEE_TARGET_TYPE = [
+const FEE_TARGET_TYPE = [
   'ALL_CITIZENS',
   'BUILDING_CATEGORY',
   'INDIVIDUAL_CITIZEN',
 ] as const;
-export const feeTargetTypeSchema = z.enum(FEE_TARGET_TYPE, {
+const feeTargetTypeSchema = z.enum(FEE_TARGET_TYPE, {
   error: 'الفئة المستهدفة مطلوبة',
 });
-export type FeeTargetType = (typeof FEE_TARGET_TYPE)[number];
 
 /**
  * `CANCELLED` (migration 0090): a bill the manager withdrew before any money was
@@ -87,7 +68,6 @@ export type FeeTargetType = (typeof FEE_TARGET_TYPE)[number];
  * that treats "not PAID" as owed must leave it out, as it leaves out CANCELLED.
  */
 export const PAYMENT_STATUS = ['UNPAID', 'PENDING_REVIEW', 'PAID', 'OVERDUE', 'CANCELLED', 'WRITTEN_OFF'] as const;
-export const paymentStatusSchema = z.enum(PAYMENT_STATUS);
 export type PaymentStatus = (typeof PAYMENT_STATUS)[number];
 
 /**
@@ -146,7 +126,7 @@ export const FEE_TARGET_CATEGORY = [
     `STRUCTURAL_UNIT_TYPE` and out of this list, for the same reason.
   */
 ] as const;
-export const feeTargetCategorySchema = z.enum(FEE_TARGET_CATEGORY);
+const feeTargetCategorySchema = z.enum(FEE_TARGET_CATEGORY);
 export type FeeTargetCategory = (typeof FEE_TARGET_CATEGORY)[number];
 
 /**
@@ -177,7 +157,7 @@ export type FeeTargetCategory = (typeof FEE_TARGET_CATEGORY)[number];
  * why every notice written before this existed keeps billing exactly as it did.
  */
 export const FEE_BASIS = ['FLAT', 'PER_UNIT', 'PER_AREA', 'TIERED_AREA'] as const;
-export const feeBasisSchema = z.enum(FEE_BASIS).default('FLAT');
+const feeBasisSchema = z.enum(FEE_BASIS).default('FLAT');
 export type FeeBasis = (typeof FEE_BASIS)[number];
 
 /**
@@ -227,7 +207,7 @@ export type FeeBasis = (typeof FEE_BASIS)[number];
  * مؤجرة, which is the only honest mechanism available. See §12.
  */
 export const FEE_BEARER = ['OCCUPANT', 'OWNER'] as const;
-export const feeBearerSchema = z.enum(FEE_BEARER).default('OCCUPANT');
+const feeBearerSchema = z.enum(FEE_BEARER).default('OCCUPANT');
 export type FeeBearer = (typeof FEE_BEARER)[number];
 
 /**
@@ -255,7 +235,7 @@ export type FeeBearer = (typeof FEE_BEARER)[number];
  * القيمة التأجيرية or النظافة on an empty unit, and exempts no status the
  * bearer charges and no file by where its holder lives.
  */
-export const FEE_SCOPE_WARNING = [
+const FEE_SCOPE_WARNING = [
   /** شاغرة or قيد الإنجاز ticked under OCCUPANT: an occupancy fee on a unit nobody occupies. */
   'UNOCCUPIED_CHARGED',
   /** A status the bearer charges left unticked: less is collected than the law levies. */
@@ -349,7 +329,7 @@ export type FeeNoticeScope = z.infer<typeof feeNoticeScopeSchema>;
  * It is also the answer to the only question that matters at the counter,
  * which nobody could answer before: «ليش عليّ هالمبلغ؟»
  */
-export const feeAssessmentLineSchema = z.object({
+const feeAssessmentLineSchema = z.object({
   /** رقم العقار the unit sits on, when it has one. */
   propertyNumber: z.string().nullable(),
   propertyType: z.string(),
@@ -596,7 +576,7 @@ export const feeMatrixBracketSchema = z
 export type FeeMatrixBracket = z.infer<typeof feeMatrixBracketSchema>;
 
 /** The most rows one table may hold. A sanity bound: nine categories over three level counts is 27. */
-export const FEE_MATRIX_MAX_BRACKETS = 100;
+const FEE_MATRIX_MAX_BRACKETS = 100;
 
 /**
  * A TIERED_AREA notice's whole table.
@@ -648,7 +628,6 @@ export const feeMatrixSchema = z
       }
     }
   });
-export type FeeMatrix = z.infer<typeof feeMatrixSchema>;
 
 /**
  * The table split into its scales: one per (unit type, level count) a bracket
@@ -685,7 +664,7 @@ export function bracketScales<B extends Pick<FeeMatrixBracket, 'unitTypes' | 'le
  *
  * The last two are gaps in the record or the table, never priced by guess.
  */
-export type BracketMiss = 'NOT_IN_TABLE' | 'NO_AREA' | 'NO_BRACKET';
+type BracketMiss = 'NOT_IN_TABLE' | 'NO_AREA' | 'NO_BRACKET';
 
 /**
  * The bracket one unit falls in, or why it falls in none.
@@ -975,7 +954,7 @@ export type FeeNoticeDuplicate = z.infer<typeof feeNoticeDuplicateSchema>;
 
 /**
  * What the preview answers: what issuing this notice now would bill, read by
- * the same path the issue takes (`FeesService.planNotice`) and written nowhere.
+ * the same path the issue takes (`FeeNoticesService.planNotice`) and written nowhere.
  *
  * `expectedRevenue` is the citizens' own bills plus the shared unit bills, in
  * whole pounds. `brackets` is empty under every basis but TIERED_AREA, where it
@@ -1227,43 +1206,14 @@ export const systemSettingsSchema = z.object({
    */
   levelFactors: levelFactorsSchema.optional(),
 
-  // ── Configuration held as documents ───────────────────────────────────
-  /**
-   * Validated per document type rather than accepted as free-form JSON: this
-   * lands in a `jsonb` column, and a column that accepts any shape is one every
-   * later reader has to defend itself against.
-   */
-  numberingSequences: z
-    .record(
-      z.enum(SEQUENCE_KEYS),
-      z.object({
-        prefix: z
-          .string()
-          .trim()
-          .max(16)
-          .regex(/^[A-Z0-9-]*$/, 'البادئة تقبل الحروف اللاتينية والأرقام والشرطات فقط'),
-        nextNumber: z.number().int().min(1, 'الرقم التالي يجب أن يكون أكبر من صفر').max(1e12),
-        padding: z.number().int().min(1).max(12, 'خانات التصفير يجب أن تكون بين 1 و12'),
-      }),
-    )
-    .optional(),
-
-  backupSchedule: z
-    .object({
-      frequency: z.enum(['off', 'daily', 'weekly', 'monthly']),
-      /** `HH:mm`, 24-hour. */
-      timeOfDay: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'الوقت غير صالح'),
-      /** 0 = Sunday, matching `Date.getDay()`. */
-      dayOfWeek: z.number().int().min(0).max(6),
-      /**
-       * Capped at 28, not 31: a rule that fires on the 31st silently skips five
-       * months of the year, and a backup that does not run in February is the
-       * kind of gap discovered only when it is needed.
-       */
-      dayOfMonth: z.number().int().min(1).max(28),
-      keepCopies: z.number().int().min(1).max(365),
-    })
-    .optional(),
+  /*
+    `numberingSequences` and `backupSchedule` were retired (DEAD-12 and
+    DEAD-10, decisions U-14 and U-11 of 2026-11-29): nothing had read the
+    first since 0079 (every number is `allocateDocumentNumbers`' fixed
+    `DOCUMENT_PREFIX`), and no scheduler ever read the second. Their columns
+    stay until a later contract release drops them; a body that still sends
+    either has it stripped by this object, never written.
+  */
 });
 
 export type SystemSettingsInput = z.infer<typeof systemSettingsSchema>;
@@ -1552,7 +1502,7 @@ export type CancelBill = z.infer<typeof cancelBillSchema>;
  * A billing period as `periodKeyFor` writes it: «2026-07», «2026-H2», «2026»,
  * or «ONCE» for a one-off notice.
  */
-export const periodKeySchema = z
+const periodKeySchema = z
   .string()
   .regex(/^(ONCE|\d{4}(-(0[1-9]|1[0-2]|H[12]))?)$/, 'فترة غير صالحة');
 
