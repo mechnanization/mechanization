@@ -1,4 +1,4 @@
-import { fileChanges, highImpactChanges, isEmptyChange, type EditableFileView } from './file-changes';
+import { fileChanges, highImpactChanges, type EditableFileView } from './file-changes';
 
 const file = (over: Partial<EditableFileView> = {}): EditableFileView => ({
   residence: 'HOUSEHOLD',
@@ -53,7 +53,9 @@ describe('fileChanges', () => {
   it('treats a blank and an absent value as the same answer', () => {
     const before = file();
     const after = file({ personal: { ...before.personal, identityDocNumber: null } });
-    expect(isEmptyChange(fileChanges(before, after))).toBe(true);
+    const changes = fileChanges(before, after);
+    expect(changes.changed).toEqual([]);
+    expect(changes.cards).toEqual([]);
   });
 
   it('matches cards by id and summarises what happened to each', () => {

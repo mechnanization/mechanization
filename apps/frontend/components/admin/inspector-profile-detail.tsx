@@ -43,6 +43,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatItem, StatStrip } from '@/components/ui/stat-strip';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { ActionTooltip } from '@/components/ui/tooltip';
+import { navLabel } from '@/components/admin/nav';
 
 const TABS = ['registrations', 'payouts'] as const;
 
@@ -149,7 +150,7 @@ export function InspectorProfileDetail({
       <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <PageHeader
           icon={BadgeDollarSign}
-          title={isAr ? 'لوحة أرباح المفتش الميداني' : 'Inspector earnings'}
+          title={navLabel('earnings', isAr ? 'ar' : 'en')}
         />
         <Card>
           <CardContent className="p-0">
@@ -395,14 +396,14 @@ export function InspectorProfileDetail({
             />
             <BreakdownTile
               icon={Store}
-              tone="text-purple-600 bg-purple-500/10 dark:bg-purple-500/20"
+              tone="text-identity-2 bg-identity-2/10"
               value={data.breakdown.commercial}
               label={isAr ? 'محلات وعيادات ومكاتب' : 'Commercial units'}
               locale={locale}
             />
             <BreakdownTile
               icon={Building}
-              tone="text-indigo-600 bg-indigo-500/10 dark:bg-indigo-500/20"
+              tone="text-identity-10 bg-identity-10/10"
               value={data.breakdown.buildings}
               label={isAr ? 'مبانٍ كاملة' : 'Buildings'}
               locale={locale}

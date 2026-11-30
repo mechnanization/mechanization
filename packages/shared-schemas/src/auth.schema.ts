@@ -40,6 +40,25 @@ export const totpEnrolmentSchema = z.object({
   token: z.string().trim().regex(/^\d{6}$/, 'رمز التحقق مكوّن من 6 أرقام'),
 });
 
+/**
+ * Re-authentication for a change to one's own second factor: starting an
+ * enrolment (`staff/totp/enrol`) or switching it off (`staff/totp/disable`).
+ * Audit SEC-02: a stolen session alone could remove 2FA and enrol its own.
+ *
+ * The password always. The code from the authenticator in use only while one
+ * is confirmed, which the server knows and this schema does not: it refuses a
+ * missing code then with `TOTP_CODE_REQUIRED`.
+ */
+export const totpReauthSchema = z.object({
+  currentPassword: z.string().min(1, 'يرجى إدخال كلمة المرور الحالية للتأكيد'),
+  totpToken: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'رمز التحقق مكوّن من 6 أرقام')
+    .optional(),
+});
+export type TotpReauth = z.infer<typeof totpReauthSchema>;
+
 // ────────────────────────────  Citizens  ────────────────────────────
 
 /*
@@ -86,14 +105,14 @@ export const verifyOtpSchema = z.object({
 });
 
 /** Returned when one phone belongs to several household members. */
-export const citizenChoiceSchema = z.object({
+const citizenChoiceSchema = z.object({
   id: z.string().guid(),
   displayName: z.string(),
   identityDocLastDigits: z.string(),
 });
 
 /** Returned instead of a session when one phone belongs to several people. */
-export const disambiguationSchema = z.object({
+const disambiguationSchema = z.object({
   status: z.literal('CHOOSE_PROFILE'),
   phone: z.string(),
   choices: z.array(citizenChoiceSchema),
@@ -102,7 +121,7 @@ export const disambiguationSchema = z.object({
 // ────────────────────────────  Shared  ────────────────────────────
 
 /** The single session shape, whichever way the user signed in. */
-export const sessionSchema = z.object({
+const sessionSchema = z.object({
   accessToken: z.string(),
   supabaseAccessToken: z.string().optional(),
   expiresIn: z.string(),
@@ -116,7 +135,7 @@ export const sessionSchema = z.object({
 export type Session = z.infer<typeof sessionSchema>;
 
 /** Password was right; the second factor is still outstanding. */
-export const totpRequiredSchema = z.object({ status: z.literal('TOTP_REQUIRED') });
+const totpRequiredSchema = z.object({ status: z.literal('TOTP_REQUIRED') });
 
 /** Either a session or the TOTP challenge — `status` is the discriminant. */
 export const staffLoginResponseSchema = z.union([sessionSchema, totpRequiredSchema]);
@@ -201,12 +220,23 @@ export const changeEmailSchema = z.object({
 export type ChangeEmail = z.infer<typeof changeEmailSchema>;
 
 /**
+ * «إرسال رابط إعادة التعيين» from «أمان الحساب»: the page the link should open.
+ * The API keeps it only when it is on the portal's own origin (`resetLink`), so
+ * it is a bounded string here and judged there (audit SEC-03: the body was read
+ * raw).
+ */
+export const sendResetPasswordEmailSchema = z.object({
+  redirectTo: z.string().trim().max(2048).optional(),
+});
+export type SendResetPasswordEmail = z.infer<typeof sendResetPasswordEmailSchema>;
+
+/**
  * Setting a new password from the link in a "send-reset-password-email".
  *
- * `accessToken` is the Supabase recovery session token Supabase's own
- * `/auth/v1/verify` redirect appends to the landing page's URL fragment —
- * proof the link's owner passed Supabase's own OTP check, not a password the
- * server can verify on its own the way `changePasswordSchema` does.
+ * `accessToken` is the token the API signed into the link it mailed, read from
+ * the link's fragment (`password-reset-link`, task S14): it names the account
+ * and expires, so it is not a password the server checks the way
+ * `changePasswordSchema` does.
  */
 export const confirmPasswordResetSchema = z.object({
   accessToken: z.string().min(1, 'رابط إعادة التعيين غير صالح أو منتهي الصلاحية'),

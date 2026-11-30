@@ -61,6 +61,10 @@ import { Skeleton } from './skeleton';
 import { scrollElementToTop } from '@/lib/scroll-to-top';
 import { cn } from '@/lib/utils';
 
+import type { DataTableLabels } from '@/lib/ui-labels';
+
+export type { DataTableLabels } from '@/lib/ui-labels';
+
 declare module '@tanstack/react-table' {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface ColumnMeta<TData, TValue> {
@@ -168,50 +172,6 @@ function fillTemplate(
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
     key in values ? String(values[key]) : match,
   );
-}
-
-export interface DataTableLabels {
-  searchAriaLabel: string;
-  searchPlaceholder: string;
-  clearSearch: string;
-  /**
-   * The key that runs the search, shown inside the box while a typed term is
-   * still uncommitted. Defaults to «Enter».
-   *
-   * The box commits on Enter rather than as you type (see `SearchField`),
-   * which is defensible and completely invisible: a clerk
-   * types a name, nothing moves, and the reasonable conclusion is that search
-   * is broken. This is the label that says otherwise.
-   */
-  searchHint?: string;
-  /** Template with a `{term}` placeholder, for the applied-search pill. */
-  searchApplied?: string;
-  empty: string;
-  emptySearch: string;
-  /** Optional second line: what would put a row here. */
-  emptyHint?: string;
-  /** Optional second line for a search that matched nothing. */
-  emptySearchHint?: string;
-  loadError: string;
-  retry: string;
-  previous: string;
-  next: string;
-  /** Template with a `{current}` and `{total}` placeholder. */
-  pageOf: string;
-  rowsPerPage: string;
-  /** Template with a `{count}` placeholder. */
-  totalRows: string;
-  sortAscending: string;
-  sortDescending: string;
-  sortNone: string;
-  /** The columns menu. Omit the three and the menu is not rendered at all. */
-  columns?: string;
-  columnsHint?: string;
-  resetColumns?: string;
-  /** Label for filter toggle button, e.g. "الفلاتر" / "Filters" */
-  filters?: string;
-  /** Label for clearing filters, e.g. "مسح الفلاتر" / "Clear filters" */
-  clearFilters?: string;
 }
 
 export interface DataTableProps<TData, TValue = unknown> {
@@ -323,7 +283,13 @@ export interface DataTableProps<TData, TValue = unknown> {
    */
   initialHiddenColumns?: readonly string[];
 
-  /** Renders an expandable sub-row's content (e.g. an evidence gallery). */
+  /**
+   * Renders an expandable sub-row's content (e.g. an evidence gallery).
+   *
+   * Drawn under the row in the table and, below `sm`, at the foot of its card, so a
+   * control that expands a row works at every width. The caller supplies that
+   * control (a button in a cell calling `row.toggleExpanded()`).
+   */
   renderSubRow?: (row: Row<TData>) => React.ReactNode;
   getRowCanExpand?: (row: Row<TData>) => boolean;
 
@@ -348,11 +314,13 @@ function MobileCards<TData>({
   loading,
   columnCount,
   pageSize,
+  renderSubRow,
 }: {
   rows: Row<TData>[];
   loading: boolean;
   columnCount: number;
   pageSize: number;
+  renderSubRow?: (row: Row<TData>) => React.ReactNode;
 }): React.JSX.Element {
   /*
    * A column with no header text is an action column — the row's edit and
@@ -429,7 +397,7 @@ function MobileCards<TData>({
             ) : null}
 
             {actionCells.length > 0 ? (
-              <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t pt-3 [&_button]:size-9">
+              <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t pt-3 [&_button]:min-h-9 [&_button]:min-w-9">
                 {actionCells.map((cell) => (
                   <React.Fragment key={cell.id}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -437,6 +405,9 @@ function MobileCards<TData>({
                 ))}
               </div>
             ) : null}
+
+            {/* An expanded row's content, under the card's own footer (the table draws it under the row). */}
+            {renderSubRow && row.getIsExpanded() ? <div className="mt-3 border-t pt-3">{renderSubRow(row)}</div> : null}
           </div>
         );
       })}
@@ -950,6 +921,7 @@ export function DataTable<TData, TValue = unknown>({
             loading={loading && rows.length === 0}
             columnCount={columnCount}
             pageSize={pagination.pageSize}
+            renderSubRow={renderSubRow}
           />
         </div>
 

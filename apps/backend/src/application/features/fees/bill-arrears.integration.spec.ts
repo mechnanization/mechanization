@@ -1,3 +1,4 @@
+import type { StaffRole } from '../../../domain/entities/user.entity';
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -10,12 +11,15 @@ import { PrismaAuditRepository } from '../../../infrastructure/repositories/audi
 import { AuditService } from '../audit/audit.service';
 import { ArrearsBatchService } from '../arrears/arrears-batch.service';
 import { ArrearsService } from '../arrears/arrears.service';
-import { ReportingService } from '../reporting/reporting.service';
+import { CitizenProfileService } from '../reporting/citizen-profile.service';
 import { TreasuryLedgerService } from '../treasury/treasury-ledger.service';
 import { citizenArrears } from './bill-arrears';
 import { FeesService } from './fees.service';
 import { PaymentLedgerService } from './payment-ledger.service';
 import { PaymentSettlementService } from './payment-settlement.service';
+import { StaffActor } from '../../common/actor';
+import { feeServices } from './fee-services.testing';
+import type { BillLifecycleService } from './bill-lifecycle.service';
 
 /**
  * An old debt's bill on every read of a bill (old debts task 10,
@@ -45,11 +49,12 @@ describeIfDb('old-debt bills on every read of a bill', () => {
   let db: TenantPrismaClient;
   let context: TenantContextService;
   let fees: FeesService;
-  let reporting: ReportingService;
+  let billLifecycle: BillLifecycleService;
+  let profiles: CitizenProfileService;
   let settlements: PaymentSettlementService;
 
   const ids = { accountant: randomUUID(), manager: randomUUID() };
-  const MANAGER = { id: ids.manager, role: 'SUPER_ADMIN' };
+  const MANAGER: StaffActor = { id: ids.manager, role: 'SUPER_ADMIN' };
   const citizenId = randomUUID();
   let currentBillId: string;
   let principalBillId: string;
@@ -75,8 +80,8 @@ describeIfDb('old-debt bills on every read of a bill', () => {
       set: jest.fn().mockResolvedValue(undefined),
       invalidatePrefix: jest.fn().mockResolvedValue(undefined),
     } as never;
-    fees = new FeesService(context, { emit: jest.fn() } as unknown as EventEmitter2, {} as never, cache, payments, audit);
-    reporting = new ReportingService(context, new EventEmitter2(), cache, { get: () => undefined } as never);
+    ({ fees, billLifecycle } = feeServices(context, { emit: jest.fn() } as unknown as EventEmitter2, {} as never, cache, payments, audit));
+    profiles = new CitizenProfileService(context, cache, { getOrThrow: () => 60 } as never);
     settlements = new PaymentSettlementService(context, new EventEmitter2(), payments, audit, ledger);
     const importer = new ArrearsService(context, audit);
     const batches = new ArrearsBatchService(context, audit, importer, new EventEmitter2());
@@ -84,17 +89,17 @@ describeIfDb('old-debt bills on every read of a bill', () => {
     await db.user.createMany({
       data: [
         { id: citizenId, kind: 'CITIZEN', tenantSlug: 'arrears-bill', firstName: 'أمل', lastName: 'حداد', phone: '71123456' },
-        ...[
+        ...([
           [ids.accountant, 'ACCOUNTANT'],
           [ids.manager, 'SUPER_ADMIN'],
-        ].map(([id, role]) => ({
+        ] as Array<[string, StaffRole]>).map(([id, role]) => ({
           id: id!,
           kind: 'STAFF' as const,
           tenantSlug: 'arrears-bill',
           email: `${role!.toLowerCase()}-${id}@arrears-bill.gov.lb`,
           firstName: role!,
           lastName: 'البلدية',
-          role: role as never,
+          role,
         })),
       ],
     });
@@ -202,7 +207,7 @@ describeIfDb('old-debt bills on every read of a bill', () => {
 
   describe('the citizen’s file (`getCitizenProfile`), and what the portal makes of it', () => {
     it('gives staff the line with the old reference, and the portal the same line without it', async () => {
-      const profile = (await scoped(() => reporting.getCitizenProfile(citizenId)))!;
+      const profile = (await scoped(() => profiles.getCitizenProfile(citizenId)))!;
       const staffView = profile.payments.find((bill) => bill.id === principalBillId)!;
       expect(staffView.arrears).toMatchObject({ year: LAST, oldReference: OLD_REFERENCE });
 
@@ -215,7 +220,7 @@ describeIfDb('old-debt bills on every read of a bill', () => {
     });
 
     it('carries none on a bill the system raised', async () => {
-      const profile = (await scoped(() => reporting.getCitizenProfile(citizenId)))!;
+      const profile = (await scoped(() => profiles.getCitizenProfile(citizenId)))!;
       expect(profile.payments.find((bill) => bill.id === currentBillId)!.arrears).toBeNull();
     });
   });
@@ -250,7 +255,7 @@ describeIfDb('old-debt bills on every read of a bill', () => {
       expect(paid.paymentStatus).toBe('PAID');
       const receipt = await db.paymentTransaction.findFirstOrThrow({ where: { paymentId: otherFeeBillId, reversalOfId: null } });
 
-      await scoped(() => fees.reverseTransaction({ transactionId: receipt.id, note: 'وصل بالخطأ', actor: MANAGER }));
+      await scoped(() => billLifecycle.reverseTransaction({ transactionId: receipt.id, note: 'وصل بالخطأ', actor: MANAGER }));
 
       const again = await scoped(() => fees.getPaymentById(otherFeeBillId));
       // Owed again, and past its due date (31 December of its year): OVERDUE is derived on read.
@@ -261,7 +266,7 @@ describeIfDb('old-debt bills on every read of a bill', () => {
 
     it('cancels it on a reason that cites the old receipt, and keeps the line on the cancelled bill', async () => {
       const reason = 'سدّده المواطن سابقاً: إيصال رقم 123 في دفتر 7 بتاريخ 2019/05/12';
-      await scoped(() => fees.cancelBill(penaltyBillId, reason, MANAGER));
+      await scoped(() => billLifecycle.cancelBill(penaltyBillId, reason, MANAGER));
 
       const cancelled = await scoped(() => fees.getPaymentById(penaltyBillId));
       expect(cancelled).toMatchObject({ paymentStatus: 'CANCELLED', cancellationReason: reason, remaining: 0 });

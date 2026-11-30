@@ -1,6 +1,6 @@
 # Deploying to Vercel
 
-Last verified against the code: `feat/shorter-staff-sessions` (on `develop@9ec12ec`), 2026-10-04.
+Last verified against the code: `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): the backend's Vercel files, `InternalCronController` and `CRON_SECRET` deleted, `SCHEDULER_ENABLED` unset meaning on (DEAD-09, decision U-10 of 2026-11-29); §3 and §4 rewritten for it, 2026-11-29; `fix/cleanup-sec-04-06-07-09-12` (on `refactor/cleanup-god-11-13-pag-06-07`, #255): the rate-limit caveat, now that the throttle counts in Redis when `REDIS_URL` is set (SEC-04), 2026-11-28; `fix/cleanup-dry-02-06` (on `develop@5bf5856a`): the Sentry redaction rules live once, in shared-schemas (DRY-05), 2026-11-24; `feat/shorter-staff-sessions` (on `develop@9ec12ec`), 2026-10-04.
 
 > **This doc now covers the frontend (the portal) only.** The API runs on AWS
 > Lightsail under pm2, deployed by `.github/workflows/deploy-backend.yml` on
@@ -8,8 +8,8 @@ Last verified against the code: `feat/shorter-staff-sessions` (on `develop@9ec12
 > No workflow deploys the backend to Vercel. Sections that describe the API on
 > Vercel are marked **Retired** and kept for history; do not follow them. The
 > backend's Vercel files (`apps/backend/vercel.json`, `apps/backend/api/index.js`,
-> `presentation/serverless.ts`) are still tracked. **Undecided:** whether to
-> delete them.
+> `apps/backend/public/index.html`, `presentation/serverless.ts`) and the cron
+> routes they scheduled were deleted in DEAD-09 (decision U-10, 2026-11-29).
 >
 > The Vercel projects are configured outside this repository. Project names
 > below are as last recorded (**Unverified**).
@@ -32,8 +32,8 @@ for Preview, never once for both. Rule:
 
 ## 1. Create the API project (Retired)
 
-**Retired.** The API is not deployed to Vercel any more. This section records
-how it was. Its env table scoped every variable to Production and Preview
+**Retired.** The API is not deployed to Vercel any more, and the files this
+section relied on were deleted in DEAD-09. It records how it was. Its env table scoped every variable to Production and Preview
 together, which was the cause of incident 5. On Lightsail the
 API reads its variables from the server's `.env`; the variable names are
 validated in `apps/backend/src/presentation/config/env.schema.ts`.
@@ -119,57 +119,43 @@ redeploy; changing `CORS_ORIGINS` needs a pm2 reload of the API.
 
 ---
 
-## 3. How the backend runs as a function (Retired)
+## 3. How the backend ran as a function (Retired, deleted)
 
-**Retired.** Nothing deploys the backend this way now. Kept for history and
-for whoever decides whether to delete these files.
+**Retired and deleted.** `apps/backend/api/index.js` was the entry Vercel invoked:
+it required the compiled `presentation/serverless.ts`, which booted the Nest app
+once per warm instance and handed the platform its Express instance, and
+`vercel.json` rewrote every path to it. All three, and the placeholder
+`public/index.html`, were deleted in DEAD-09 (decision U-10 of 2026-11-29); the
+API has one entry point, `presentation/main.ts`, under pm2 on Lightsail.
 
-`apps/backend/api/index.js` is the entry point Vercel invoked. It requires the
-compiled `presentation/serverless.ts` from `dist`, which boots the Nest app
-once per warm instance and hands back the Express instance the platform then
-calls.
-
-Two details that are easy to undo by accident:
-
-- **`api/index.js` is JavaScript, and thin, on purpose.** Vercel compiles files
-  under `api/` with esbuild, which strips types without emitting the decorator
-  metadata Nest's injector reads at runtime. Pointing that file at TypeScript
-  sources produces an app whose every constructor argument is `undefined`. The
-  real build is `nest build` (tsc, `emitDecoratorMetadata`); the entry file only
-  requires its output, via a static path the dependency tracer can follow.
-- **`binaryTargets` includes `rhel-openssl-3.0.x`** in both Prisma schemas. The
-  query engine is a platform-specific binary; without the deployment target the
-  build succeeds and the first query fails.
-
-The rewrite in `vercel.json` sends everything the filesystem does not answer to
-that one function. The app keeps its own `api/v1` global prefix, so the live
-routes are unchanged from local: `https://<api>/api/v1/health`.
+`binaryTargets` still lists `rhel-openssl-3.0.x` (Amazon Linux) in both Prisma
+schemas. It was that target's, and it stays until the Lightsail box's OS is
+confirmed (ARCH-31 in the cleanup audit): the release's client is generated on an
+ubuntu runner, and if the box runs another platform this is the engine it loads.
 
 ---
 
 ## 4. Scheduled jobs
 
-This section is about the API, wherever it runs. On Lightsail the API is a
-long-lived process, so the "one long-lived process" row below applies, and the
-Vercel cron schedule is **Retired**. Every process that boots with
-`SCHEDULER_ENABLED` unset registers the jobs, including the deploy's port-4001
-candidate ([gotchas.md](gotchas.md#every-process-owns-the-schedule-unless-told-otherwise)).
+This section is about the API, wherever it runs. The jobs (`OtpCleanupJob`,
+`RecurringBillingJob`, `StaffRefreshTokenCleanupJob`) run on the in-process
+`@Cron` schedule, and only there: the HTTP routes that let Vercel Cron reach
+them (`GET /api/v1/internal/cron/*`, `InternalCronController`, behind
+`CRON_SECRET`) were deleted with the Vercel runtime in DEAD-09. A value of
+`CRON_SECRET` left on a host is stripped by `envSchema` and read by nothing.
 
 `ScheduleModule` is registered only when `isSchedulerEnabled()` says so
-(`app.module.ts` → `presentation/config/env.schema.ts`). On Vercel it must not
-be: the instance holding the timer is torn down moments after the response, so a
-registered `@Cron` would never fire while looking perfectly healthy in the logs.
+(`app.module.ts` → `presentation/config/env.schema.ts`).
 
-**`SCHEDULER_ENABLED` decides it.** Unset falls back to the rule this repository
-used before the flag existed — run the schedule unless `VERCEL` is set — so a
-Vercel deployment needs nothing, and no existing deployment changes behaviour by
-upgrading. Set it explicitly anywhere `VERCEL` is *not* the thing that makes the
-answer true:
+**`SCHEDULER_ENABLED` decides it, and unset means on.** It used to fall back to
+"run unless `VERCEL` is set"; since DEAD-09 it reads no platform variable. Every
+process that boots with it unset registers the jobs, including the deploy's
+port-4001 candidate ([gotchas.md](gotchas.md#every-process-owns-the-schedule-unless-told-otherwise)),
+so set it explicitly:
 
 | Where | Value | Why |
 | --- | --- | --- |
-| Vercel | unset (or `false`) | The platform sets `VERCEL`; timers cannot fire there anyway. `crons` below is the schedule. |
-| One long-lived process (container, VM) | `true` | It owns the schedule. Say so rather than relying on the absence of a variable. |
+| One long-lived process | `true` | It owns the schedule. Say so rather than relying on the absence of a variable. |
 | Every further replica | `false` | Two processes with in-process timers are two schedulers. See `open-decisions.md` §5. |
 | `pnpm dev` | `false` is recommended | `apps/backend/.env` points at the developer's own local database, and a 02:00 billing run changes the data under whatever is being tested. The local `.env` in `database-environments.md` §0.1 sets it. |
 
@@ -186,39 +172,6 @@ is set to anything else. The reason the decorators name a zone at all:
 `getUTCMonth`, so a job firing at 02:00 Beirut on the 1st runs at 23:00 UTC on
 the last day of the previous month and computes the **previous** period's key.
 Daily repetition hid that as "a day late", never as an error.
-
-The two jobs are also reachable over HTTP, through `InternalCronController`.
-**Retired:** `apps/backend/vercel.json` scheduled them on Vercel, as below. The
-file is still tracked, and it schedules the OTP prune daily (`0 1 * * *`), not
-hourly as this table said:
-
-| Job | Route | Schedule |
-| --- | --- | --- |
-| OTP challenge prune | `GET /api/v1/internal/cron/otp-cleanup` | hourly |
-| Recurring billing | `GET /api/v1/internal/cron/recurring-billing` | daily, 02:00 UTC |
-
-A third job, the staff refresh-token prune, has a route of its own —
-`GET /api/v1/internal/cron/staff-refresh-cleanup`, daily at 03:00 UTC in-process
-— and deliberately **no** `vercel.json` entry. The route exists for parity with
-these two; see §8.
-
-Vercel sends `Authorization: Bearer $CRON_SECRET` on every invocation. **The
-routes refuse to run at all when `CRON_SECRET` is unset** — a missing variable
-closes the door rather than opening it, because these walk every municipality
-and issue invoices.
-
-Two caveats:
-
-- **Hobby plans** allow two cron jobs and run each once a day regardless of the
-  expression. The OTP prune becoming daily is tolerable (challenges expire in
-  five minutes and are checked on use); billing is daily by design.
-- **02:00 UTC is 05:00 in Beirut** in summer. Vercel cron expressions are UTC.
-
-Docker and `pnpm dev` keep the in-process schedule by default, and the endpoints
-are simply an extra way in. Note what that default means in practice: it is the
-*absence* of `VERCEL`, so it is true on every host that is not Vercel —
-including a developer's laptop pointed at staging. That is what
-`SCHEDULER_ENABLED` is for.
 
 ---
 
@@ -243,11 +196,12 @@ anywhere: the import now uploads its layers through `CadastreStorage`
 2. **Uploads are capped at ~4.5 MB** by the platform's request-body limit,
    below `APP_CONFIG.cadastre.maxFileSizeBytes` (15 MB). Document uploads are
    well under it; a cadastre KMZ may not be. See (1).
-3. **Rate limiting is per instance.** `ThrottlerModule` stores counters in
-   memory, so the effective limit is roughly `configured × concurrent
-   instances` — the staff-login and OTP limits are the ones that matter. A
-   shared store (Redis) is the fix; until then, treat the numbers in
-   `APP_CONFIG.throttle` as a floor, not a ceiling.
+3. **Rate limiting is per instance without Redis.** The throttle counts in
+   Redis when `REDIS_URL` is set (`RedisThrottlerStorage`, SEC-04); unset, each
+   instance counts in memory, so the effective limit is roughly `configured ×
+   concurrent instances` — the staff-login and OTP limits are the ones that
+   matter. Without Redis, treat the numbers in `APP_CONFIG.throttle` as a floor,
+   not a ceiling.
 4. **Cold starts are slow.** A cold instance boots the whole Nest graph and
    connects the registry Prisma client before it answers anything — expect a
    couple of seconds on the first request after idle.
@@ -396,8 +350,9 @@ So both SDKs are configured to drop, before anything leaves:
 Everything that does go out is passed through a redaction pass that strips
 UUIDs, رقم مرجعي values (which are login credentials), runs of six or more
 digits, JWTs, email addresses and the `Key (col)=(value)` detail Postgres
-appends to a unique violation. The rules live in `sentry-redaction.ts` in each
-app and are covered by `sentry-redaction.spec.ts` on the API side.
+appends to a unique violation. The rules live once, in `sentry-redaction.ts` in
+`@mechanization/shared-schemas`, and are covered by the API's `sentry-redaction.spec.ts`
+for both apps' calls.
 
 What is kept is the municipality slug, the route shape and the correlation id —
 enough to triage, and enough to match a citizen quoting an error reference at a
@@ -633,10 +588,7 @@ defence against guessing. Like every limit here it is per process (§5.3).
 
 `StaffRefreshTokenCleanupJob` deletes rows past their session cap in every
 municipality, daily at 03:00 UTC, wherever the in-process scheduler runs (§4 —
-`SCHEDULER_ENABLED`). `GET /api/v1/internal/cron/staff-refresh-cleanup` runs the
-same prune behind `CRON_SECRET`, for parity with the other two jobs. It is not in
-`vercel.json`: Vercel is retired, and a Hobby plan's two cron jobs were taken
-anyway. If the prune never ran, nothing would be wrong but the table's size —
+`SCHEDULER_ENABLED`); its HTTP route went with the others in DEAD-09. If the prune never ran, nothing would be wrong but the table's size —
 an expired row is refused on sight.
 
 `staff_refresh_tokens.userId` is `ON DELETE CASCADE` from `users`. Deleting a

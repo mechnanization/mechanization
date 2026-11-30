@@ -26,12 +26,15 @@ import {
   ForbiddenError,
   NotFoundError,
   UnauthorizedError,
+  ValidationError,
 } from '../../common/exceptions';
-import { APP_CONFIG } from '../../../presentation/config/app.config';
+import { APP_CONFIG } from '../../common/app.config';
 import { OtpService } from './otp.service';
 import { SessionRevocationService } from './session-revocation.service';
 import { sessionSignOptions, verifySessionToken } from './session-token';
 import { IssuedRefreshToken, StaffRefreshTokenService } from './staff-refresh-token.service';
+import { EVENTS, publish } from '../../common/events';
+import type { DOMAIN_EVENTS, DomainEvent } from '../../../domain/entities/domain-events';
 
 /**
  * Compared against when a staff row has no `passwordHash`, so that a sign-in
@@ -289,7 +292,10 @@ export class IdentityService {
     if (!user || !passwordMatches) {
       // Same sentence as a wrong password, deliberately: distinguishing them
       // turns this route into a way to enumerate which emails hold accounts.
-      throw new UnauthorizedError('بيانات الدخول غير صحيحة');
+      throw new UnauthorizedError({
+        code: 'LOGIN_CREDENTIALS_INVALID',
+        message: 'Staff sign-in refused',
+      });
     }
 
     // Refuses a deactivated account
@@ -298,7 +304,10 @@ export class IdentityService {
     if (user.tenantSlug !== input.tenantSlug) {
       // A staff row from another municipality reaching this schema means the
       // factory handed out the wrong client. Refuse rather than proceed.
-      throw new UnauthorizedError('بيانات الدخول غير صحيحة');
+      throw new UnauthorizedError({
+        code: 'LOGIN_CREDENTIALS_INVALID',
+        message: 'Staff sign-in refused',
+      });
     }
 
     /**
@@ -331,7 +340,7 @@ export class IdentityService {
 
     await this.users.markLoggedIn(user.id);
     user.recordLogin(input.context);
-    this.publish(user.pullEvents(), input.tenantSlug);
+    this.publishLogins(user.pullEvents(), input.tenantSlug);
 
     const session = this.issueSession({
       id: user.id,
@@ -392,14 +401,20 @@ export class IdentityService {
     try {
       claims = this.jwt.verify(token, { secret: this.resetSigningKey() });
     } catch {
-      throw new UnauthorizedError('رابط إعادة التعيين غير صالح أو منتهي الصلاحية');
+      throw new UnauthorizedError({
+        code: 'PASSWORD_RESET_LINK_INVALID',
+        message: 'The reset token is not valid',
+      });
     }
 
     // Belt and braces. Nothing else is signed with this key today, so this can
     // only fire if something later starts using it — at which point a token
     // minted for that purpose must not be spendable here.
     if (claims.purpose !== RESET_PURPOSE || !claims.sub || typeof claims.tokenVersion !== 'number') {
-      throw new UnauthorizedError('رابط إعادة التعيين غير صالح أو منتهي الصلاحية');
+      throw new UnauthorizedError({
+        code: 'PASSWORD_RESET_LINK_INVALID',
+        message: 'The reset token is not valid',
+      });
     }
 
     return {
@@ -483,10 +498,12 @@ export class IdentityService {
    * answering it with the same `UnauthorizedError` a wrong code gets would
    * leave the client unable to tell "ask for a code" from "you got it wrong".
    *
-   * Enforcement follows enrolment rather than role for everyone except
-   * SUPER_ADMIN. An AUDITOR who has set up an authenticator is asked for it —
-   * having enrolled, being able to sign in without it is precisely the defect
-   * this closes.
+   * Enforcement follows enrolment rather than role, for every role:
+   * SUPER_ADMIN included, since nothing here reads `User.requiresTotp`
+   * (whether a SUPER_ADMIN must enrol is Undecided, docs/security.md Known
+   * gaps). An AUDITOR who has set up an authenticator is asked for it — having
+   * enrolled, being able to sign in without it is precisely the defect this
+   * closes.
    */
   private async challengeTotp(
     user: User,
@@ -538,7 +555,7 @@ export class IdentityService {
       if (countFailures) {
         const { lockedUntil } = await this.users.recordTotpFailure(user.id, APP_CONFIG.totp, now);
         if (lockedUntil) {
-          this.events.emit('staff.changed', {
+          publish(this.events, EVENTS.STAFF_CHANGED, {
             action: 'TOTP_LOCKED_OUT',
             tenantSlug: user.tenantSlug,
             staffId: user.id,
@@ -581,23 +598,71 @@ export class IdentityService {
     };
   }
 
-  /** Enrolment: hands back the otpauth:// URI for the authenticator app. */
+  /**
+   * The staff account behind a session, for a change to its own second factor.
+   * `SESSION_INVALID`, as `staffSelf` answers: a session that names no staff
+   * account has nothing to change.
+   */
+  private async ownStaffAccount(userId: string): Promise<User> {
+    const user = await this.users.findById(userId);
+    if (!user || user.kind !== 'STAFF') {
+      throw new UnauthorizedError({
+        code: 'SESSION_INVALID',
+        message: 'The session names no staff account',
+      });
+    }
+    return user;
+  }
+
+  /**
+   * Re-authentication before a change to one's own second factor (audit
+   * SEC-02): the session alone is not enough, or a stolen one could remove the
+   * factor and enrol its own. The password always; and while a factor is
+   * confirmed, a current code from it too, accepted once and counted toward the
+   * lockout like a sign-in's — someone holding the session and the password
+   * still needs the device.
+   */
+  private async reauthenticate(
+    user: User,
+    input: { currentPassword: string; totpToken?: string },
+  ): Promise<void> {
+    const match = await this.hasher.verify(input.currentPassword, user.passwordHash ?? ABSENT_PASSWORD_HASH);
+    if (!match || !user.passwordHash) throw currentPasswordIncorrect();
+
+    const secret = user.totpSecret;
+    if (!user.hasConfirmedTotp || !secret) return;
+    if (!input.totpToken) {
+      throw new ValidationError({
+        code: 'TOTP_CODE_REQUIRED',
+        message: 'A confirmed second factor needs its current code to change',
+      });
+    }
+    await this.acceptTotpCode(user, secret, input.totpToken, { countFailures: true });
+  }
+
+  /**
+   * Enrolment: hands back the otpauth:// URI for the authenticator app.
+   *
+   * The new secret waits beside the factor in use (`totpPendingSecret`, 0116):
+   * until a code from the new app confirms it, the old one still signs in, so a
+   * staff member who stops halfway keeps their second factor. Asks for the
+   * password, and the current code while a factor is confirmed (`reauthenticate`).
+   */
   async beginTotpEnrolment(
     userId: string,
     tenantSlug: string,
+    input: { currentPassword: string; totpToken?: string },
   ): Promise<{ secret: string; keyUri: string }> {
-    const user = await this.users.findById(userId);
-    if (!user || user.kind !== 'STAFF') {
-      throw new NotFoundError('Staff user', userId);
-    }
+    const user = await this.ownStaffAccount(userId);
+    await this.reauthenticate(user, input);
 
     const secret = this.totp.generateSecret();
-    await this.users.saveTotpSecret(user.id, secret);
+    await this.users.savePendingTotpSecret(user.id, secret);
 
     // Recorded because issuing a new second factor is exactly the step an
     // account takeover needs, and the trail is the only place that would show
     // it happening. The secret itself is never part of the payload.
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'TOTP_ENROLLED',
       tenantSlug,
       staffId: user.id,
@@ -612,21 +677,35 @@ export class IdentityService {
   }
 
   /**
-   * Confirms enrolment only after the admin proves the app produces valid codes.
+   * Confirms enrolment only after the admin proves the app produces valid codes,
+   * then makes the new secret the account's factor in place of the old one.
    *
    * The code is burned like a sign-in's, so the one typed here cannot then be
-   * used to sign in while it is still valid.
+   * used to sign in while it is still valid. Every session the account holds
+   * ends (`tokenVersion`), this one included, as a password change ends them:
+   * the factor that guarded them is not the one in force any more.
    */
   async confirmTotpEnrolment(userId: string, token: string): Promise<void> {
-    const user = await this.users.findById(userId);
-    if (!user || !user.totpSecret) {
-      throw new NotFoundError('TOTP enrolment', userId);
+    const user = await this.ownStaffAccount(userId);
+    const secret = user.enrolmentSecret;
+    if (!secret) {
+      throw new ConflictError({
+        code: 'TOTP_ENROLMENT_NOT_STARTED',
+        message: 'No enrolment is waiting to be confirmed',
+      });
     }
-    await this.acceptTotpCode(user, user.totpSecret, token, { countFailures: false });
+    await this.acceptTotpCode(user, secret, token, { countFailures: false });
 
-    await this.users.confirmTotp(user.id);
+    if (!(await this.users.promotePendingTotp(user.id, secret))) {
+      // Another enrolment replaced this one between the read and the write.
+      throw new ConflictError({
+        code: 'TOTP_ENROLMENT_CHANGED',
+        message: 'The enrolment was started again since this code was shown',
+      });
+    }
+    await this.revocation.forget(user.id);
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'TOTP_CONFIRMED',
       tenantSlug: user.tenantSlug,
       staffId: user.id,
@@ -636,28 +715,22 @@ export class IdentityService {
   }
 
   /**
-   * Disable TOTP enrolment for a staff user.
+   * Disable TOTP enrolment for a staff user: the password always, and the
+   * current code while a factor is confirmed (`reauthenticate`). Every session
+   * the account holds ends, this one included.
    */
   async disableTotp(
     userId: string,
     tenantSlug: string,
-    currentPassword?: string,
+    input: { currentPassword: string; totpToken?: string },
   ): Promise<void> {
-    const user = await this.users.findById(userId);
-    if (!user || user.kind !== 'STAFF') {
-      throw new NotFoundError('Staff user', userId);
-    }
-
-    if (currentPassword && user.passwordHash) {
-      const match = await this.hasher.verify(currentPassword, user.passwordHash);
-      if (!match) {
-        throw currentPasswordIncorrect();
-      }
-    }
+    const user = await this.ownStaffAccount(userId);
+    await this.reauthenticate(user, input);
 
     await this.users.disableTotp(user.id);
+    await this.revocation.forget(user.id);
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'TOTP_DISABLED',
       tenantSlug,
       staffId: user.id,
@@ -678,7 +751,10 @@ export class IdentityService {
   ): Promise<void> {
     const user = await this.users.findById(userId);
     if (!user || user.kind !== 'STAFF' || !user.passwordHash) {
-      throw new NotFoundError('Staff user', userId);
+      throw new NotFoundError({
+        code: 'STAFF_NOT_FOUND',
+        message: 'Staff was not found',
+      });
     }
 
     const match = await this.hasher.verify(currentPassword, user.passwordHash);
@@ -695,7 +771,7 @@ export class IdentityService {
     // `StaffService` has always done this; this path never did.
     await this.revocation.forget(user.id);
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_PASSWORD_CHANGED',
       tenantSlug,
       staffId: user.id,
@@ -716,7 +792,10 @@ export class IdentityService {
   ): Promise<{ email: string }> {
     const user = await this.users.findById(userId);
     if (!user || user.kind !== 'STAFF' || !user.passwordHash) {
-      throw new NotFoundError('Staff user', userId);
+      throw new NotFoundError({
+        code: 'STAFF_NOT_FOUND',
+        message: 'Staff was not found',
+      });
     }
 
     const match = await this.hasher.verify(currentPassword, user.passwordHash);
@@ -731,12 +810,15 @@ export class IdentityService {
 
     const existing = await this.users.findStaffByEmail(nextEmail);
     if (existing) {
-      throw new ConflictError('البريد الإلكتروني مستخدم بالفعل من قبل موظف آخر');
+      throw new ConflictError({
+        code: 'STAFF_EMAIL_TAKEN',
+        message: 'The email is taken by another staff account',
+      });
     }
 
     await this.users.updateStaff(user.id, { email: nextEmail });
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_EMAIL_CHANGED',
       tenantSlug,
       staffId: user.id,
@@ -772,13 +854,17 @@ export class IdentityService {
   ): Promise<{ message: string }> {
     const user = await this.users.findById(userId);
     if (!user || user.kind !== 'STAFF' || !user.email) {
-      throw new NotFoundError('Staff user', userId);
+      throw new NotFoundError({
+        code: 'STAFF_NOT_FOUND',
+        message: 'Staff was not found',
+      });
     }
 
     if (!this.email.isConfigured) {
-      throw new ConflictError(
-        'إعادة تعيين كلمة المرور بالبريد غير مُفعّلة — يرجى مراجعة مسؤول النظام لتعيين كلمة مرور جديدة',
-      );
+      throw new ConflictError({
+        code: 'PASSWORD_RESET_EMAIL_DISABLED',
+        message: 'Password reset by email is not configured',
+      });
     }
 
     const link = this.resetLink(this.signResetToken(user), redirectTo);
@@ -818,7 +904,10 @@ export class IdentityService {
     // expired link. Saying "no such account" or "this account is deactivated"
     // turns a public endpoint into a way to ask questions about staff.
     if (!user || user.kind !== 'STAFF' || !user.isActive) {
-      throw new UnauthorizedError('رابط إعادة التعيين غير صالح أو منتهي الصلاحية');
+      throw new UnauthorizedError({
+        code: 'PASSWORD_RESET_LINK_INVALID',
+        message: 'The reset token is not valid',
+      });
     }
 
     /**
@@ -830,7 +919,10 @@ export class IdentityService {
      * this needs no storage: the account itself remembers.
      */
     if ((user.tokenVersion ?? 0) !== claims.tokenVersion) {
-      throw new UnauthorizedError('رابط إعادة التعيين غير صالح أو منتهي الصلاحية');
+      throw new UnauthorizedError({
+        code: 'PASSWORD_RESET_LINK_INVALID',
+        message: 'The reset token is not valid',
+      });
     }
 
     const passwordHash = await this.hasher.hash(newPassword);
@@ -840,7 +932,7 @@ export class IdentityService {
     // password, and that attacker's session is live right now.
     await this.revocation.forget(user.id);
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action: 'STAFF_PASSWORD_CHANGED',
       tenantSlug: user.tenantSlug,
       staffId: user.id,
@@ -887,14 +979,17 @@ export class IdentityService {
       citizen?.phone != null && normalisePhone(citizen.phone) === normalisePhone(input.phone);
 
     if (!citizen || !phoneMatches) {
-      throw new UnauthorizedError('الرقم المرجعي أو رقم الهاتف غير صحيح');
+      throw new UnauthorizedError({
+        code: 'CITIZEN_SIGN_IN_INVALID',
+        message: 'Citizen sign-in refused',
+      });
     }
 
     citizen.assertMayStartSession();
 
     await this.users.markLoggedIn(citizen.id);
     citizen.recordLogin(input.context);
-    this.publish(citizen.pullEvents(), input.tenantSlug);
+    this.publishLogins(citizen.pullEvents(), input.tenantSlug);
 
     return this.issueSession({
       id: citizen.id,
@@ -927,14 +1022,17 @@ export class IdentityService {
     const citizen = await this.users.findCitizenByReference(input.referenceNumber);
 
     if (!citizen) {
-      throw new UnauthorizedError('الرقم المرجعي غير صحيح');
+      throw new UnauthorizedError({
+        code: 'REFERENCE_NUMBER_INCORRECT',
+        message: 'Citizen sign-in refused',
+      });
     }
 
     citizen.assertMayStartSession();
 
     await this.users.markLoggedIn(citizen.id);
     citizen.recordLogin(input.context);
-    this.publish(citizen.pullEvents(), input.tenantSlug);
+    this.publishLogins(citizen.pullEvents(), input.tenantSlug);
 
     return this.issueSession({
       id: citizen.id,
@@ -985,7 +1083,10 @@ export class IdentityService {
     const candidates = await this.users.findCitizensByPhone(phone);
 
     if (candidates.length === 0) {
-      throw new NotFoundError('لا يوجد طلب مسجّل بهذا الرقم');
+      throw new NotFoundError({
+        code: 'REGISTRATION_NUMBER_NOT_FOUND',
+        message: 'No registration under this number',
+      });
     }
 
     if (candidates.length > 1 && !input.citizenId) {
@@ -997,19 +1098,25 @@ export class IdentityService {
     // The chosen id must be one the OTP actually covered — otherwise a valid
     // code for one phone would authenticate any citizen whose id was guessed.
     if (!candidates.some((candidate) => candidate.id === chosenId)) {
-      throw new UnauthorizedError('اختيار غير صالح');
+      throw new UnauthorizedError({
+        code: 'CITIZEN_CHOICE_INVALID',
+        message: 'The chosen citizen is not among the matches',
+      });
     }
 
     const user = await this.users.findById(chosenId);
     if (!user) {
-      throw new NotFoundError('Citizen', chosenId);
+      throw new NotFoundError({
+        code: 'CITIZEN_NOT_FOUND',
+        message: 'Citizen was not found',
+      });
     }
 
     user.assertMayStartSession();
 
     await this.users.markLoggedIn(user.id);
     user.recordLogin(input.context);
-    this.publish(user.pullEvents(), input.tenantSlug);
+    this.publishLogins(user.pullEvents(), input.tenantSlug);
 
     return this.issueSession({
       id: user.id,
@@ -1243,7 +1350,7 @@ export class IdentityService {
   ): void {
     if (user.kind !== 'STAFF' || !user.role) return;
 
-    this.events.emit('staff.changed', {
+    publish(this.events, EVENTS.STAFF_CHANGED, {
       action,
       tenantSlug,
       staffId: user.id,
@@ -1359,10 +1466,9 @@ export class IdentityService {
     };
   }
 
-  private publish(events: ReturnType<typeof Array.prototype.slice>, tenantSlug: string): void {
-    for (const event of events as Array<{ name: string; payload: Record<string, unknown> }>) {
-      this.events.emit(event.name, { ...event.payload, tenantSlug });
-    }
+  /** The sign-ins a `User` recorded, each stamped with the municipality it happened in. */
+  private publishLogins(events: readonly DomainEvent<typeof DOMAIN_EVENTS.USER_LOGGED_IN>[], tenantSlug: string): void {
+    for (const event of events) publish(this.events, event.name, { ...event.payload, tenantSlug });
   }
 }
 

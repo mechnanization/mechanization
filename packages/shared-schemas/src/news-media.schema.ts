@@ -27,14 +27,14 @@ const PHOTO_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp',
 const PHOTO_EXTENSIONS: readonly string[] = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'];
 
 export const NEWS_MEDIA_KIND = ['image', 'pdf', 'audio'] as const;
-export type NewsMediaKind = (typeof NEWS_MEDIA_KIND)[number];
+type NewsMediaKind = (typeof NEWS_MEDIA_KIND)[number];
 
 /** A photo is `processing` for a moment after it is sent, then `ready`, or `failed` after two retries. */
 export const NEWS_MEDIA_STATUS = ['processing', 'ready', 'failed'] as const;
-export type NewsMediaStatus = (typeof NEWS_MEDIA_STATUS)[number];
+type NewsMediaStatus = (typeof NEWS_MEDIA_STATUS)[number];
 
 /** Why a file the browser holds cannot be sent: not a kind Day3ati takes, or over its size. */
-export type NewsFileProblem = 'unsupported' | 'tooLarge';
+type NewsFileProblem = 'unsupported' | 'tooLarge';
 
 /**
  * What can be told about a file before it is sent, from what the browser knows

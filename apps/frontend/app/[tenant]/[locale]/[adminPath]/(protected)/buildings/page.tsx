@@ -26,6 +26,7 @@ import {
   buildingTypeName,
   DAMAGE_LEVEL,
   getLabels,
+  municipalToday,
   STRUCTURE_TYPE,
   SURVEY_STATUS,
   isImpairedDamage,
@@ -40,7 +41,7 @@ import {
   type BuildingLedgerRow,
   type ZoneSummary,
 } from '@/lib/api-client';
-import { loadSession } from '@/lib/session';
+import { useStaffSession } from '@/lib/use-staff-session';
 import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { useTableLabels } from '@/lib/use-table-labels';
@@ -60,6 +61,7 @@ import { buildCsv, downloadCsv } from '@/lib/csv';
 import { cn } from '@/lib/utils';
 import { CENSUS_WRITE_ROLES, hasRole } from '@/lib/staff-roles';
 import { buildingTypeLabel, useBuildingTypes } from '@/lib/building-types';
+import { navLabel } from '@/components/admin/nav';
 
 /**
  * سجل المباني — the census ledger.
@@ -131,22 +133,12 @@ export default function BuildingsPage({
   const queryClient = useQueryClient();
   const tTypes = useTranslations('buildingTypes');
 
-  const [token, setToken] = useState<string | null>(null);
-  const [role, setRole] = useState<string | null>(null);
+  const { token, user: staffUser } = useStaffSession(tenant, base);
+  const role = staffUser?.role || null;
 
   // «أنواع المباني» (0106): every type, so a building whose type was switched off is still named.
   const typesQuery = useBuildingTypes(tenant, base, token, { includeInactive: true, errorMessage: tTypes('loadError') });
   const types = useMemo(() => typesQuery.data ?? [], [typesQuery.data]);
-
-  useEffect(() => {
-    const session = loadSession(tenant);
-    if (!session || session.user.kind !== 'STAFF') {
-      router.replace(`${base}/login`);
-      return;
-    }
-    setToken(session.accessToken);
-    setRole(session.user.role ?? null);
-  }, [tenant, base, router]);
 
   // An allow-list (`CENSUS_WRITE_ROLES`): every other role sees the census and does not edit it.
   const canWrite = hasRole(CENSUS_WRITE_ROLES, role);
@@ -354,7 +346,7 @@ export default function BuildingsPage({
         logApiError(caught);
         const message =
           caught instanceof ApiRequestError
-            ? caught.payload.message
+            ? caught.message
             : en
               ? 'Could not delete the building.'
               : 'تعذّر حذف المبنى.';
@@ -476,7 +468,7 @@ export default function BuildingsPage({
         row.notes ?? '',
       ]);
 
-      const stamp = new Date().toISOString().slice(0, 10);
+      const stamp = municipalToday();
       downloadCsv(`building-census-${tenant}-${stamp}.csv`, buildCsv(header, rows));
 
       toast.success(
@@ -491,7 +483,7 @@ export default function BuildingsPage({
       logApiError(caught);
       toast.error(en ? 'Could not export the census' : 'تعذّر تصدير سجل المباني', {
         description:
-          caught instanceof ApiRequestError ? caught.payload.message : undefined,
+          caught instanceof ApiRequestError ? caught.message : undefined,
       });
     } finally {
       setExporting(false);
@@ -656,10 +648,11 @@ export default function BuildingsPage({
               >
                 <div
                   className={cn(
-                    'h-full rounded-full transition-all',
+                    // `scaleX` from the reading start, not `width`: only transform and opacity animate (MOT-4).
+                    'h-full w-full origin-left rounded-full transition-transform duration-300 ease-out motion-reduce:transition-none rtl:origin-right',
                     percent === 100 ? 'bg-success' : percent > 0 ? 'bg-primary' : 'bg-transparent',
                   )}
-                  style={{ width: `${percent}%` }}
+                  style={{ transform: `scaleX(${percent / 100})` }}
                 />
               </div>
               {unitsTotal === 0 ? (
@@ -778,7 +771,7 @@ export default function BuildingsPage({
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         icon={Building2}
-        title={en ? 'Building Census' : 'سجل المباني'}
+        title={navLabel('buildings', locale)}
 
         actions={
           <>

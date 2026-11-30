@@ -1,43 +1,36 @@
 'use client';
 
-import { use, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { Skeleton } from '@/components/ui/skeleton';
+import { use } from 'react';
+import { ClipboardCheck } from 'lucide-react';
+import { navLabel } from '@/components/admin/nav';
+import { QualityScreen } from '@/components/admin/quality/quality-screen';
+import { QualityTabs } from '@/components/admin/quality/quality-tabs';
 
 /**
- * «مراجعة الجودة» was one page with four tabs; it is four pages now.
+ * «الجودة» — what the register can tell is probably wrong, and the second pair
+ * of eyes on what officers record: four screens as the tabs of one page
+ * (NAV-03, decided 2026-11-25, open-decisions §25).
  *
- * This address stays as a forward rather than a 404. It is what the sidebar
- * pointed at until this change, so it is in browser histories and in at least
- * one bookmark, and a link that silently became nothing is worse than one that
- * still lands somewhere sensible.
- *
- * «السجلات» is the destination because it is the one with a queue: the other
- * three are things you go and look at, that one is work waiting to be done.
+ * «اعتماد السجلات» (`?tab=reviews`, the first) is the queue a reviewer works;
+ * «الملاحظات» what the register itself says is wrong, recomputed on every read;
+ * «التحقق الميداني» a share of each officer's records re-checked on the ground;
+ * «حسب الموظف» the work beside its quality, and nothing about pay. They were
+ * four rows and four pages under `/quality/…`, which forward here with their
+ * query strings kept. `QualityScreen` is the one role gate (`QUALITY_REVIEWER_ROLES`):
+ * an officer's own side of it is on «أرباحي والمسح الميداني».
  */
-export default function QualityIndexPage({
+export default function QualityPage({
   params,
 }: {
   params: Promise<{ tenant: string; locale: string; adminPath: string }>;
 }): React.JSX.Element {
   const { tenant, locale, adminPath } = use(params);
-  const router = useRouter();
-
-  useEffect(() => {
-    // `replace`, so Back does not land on the address that just forwarded.
-    router.replace(`/${tenant}/${locale}/${adminPath}/quality/reviews`);
-  }, [tenant, locale, adminPath, router]);
 
   return (
-    <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="flex items-center gap-3">
-        <Skeleton className="size-11 rounded-xl" />
-        <div className="space-y-2">
-          <Skeleton className="h-7 w-56" />
-          <Skeleton className="h-4 w-80" />
-        </div>
-      </div>
-      <Skeleton className="h-64 rounded-xl" />
-    </div>
+    <QualityScreen tenant={tenant} locale={locale} adminPath={adminPath} icon={ClipboardCheck} title={navLabel('quality', locale)}>
+      {({ token, base, role }) => (
+        <QualityTabs tenant={tenant} base={base} locale={locale} token={token} role={role} />
+      )}
+    </QualityScreen>
   );
 }

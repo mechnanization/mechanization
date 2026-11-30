@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
 import {
   DAY3ATI_INTEGRATION,
   type Day3atiIntegration,
@@ -7,6 +6,7 @@ import {
 import { USER_REPOSITORY } from '../../../domain/interfaces/base-repository.interface';
 import type { UserRepository } from '../../../domain/interfaces/user-repository.interface';
 import { applyStaffSync, planStaffSync } from './staff-sync';
+import { EVENTS, OnAppEvent } from '../../common/events';
 
 interface StaffChangedEvent {
   tenantSlug: string;
@@ -43,7 +43,7 @@ export class Day3atiStaffSyncService {
     @Inject(USER_REPOSITORY) private readonly users: UserRepository,
   ) {}
 
-  @OnEvent('staff.changed')
+  @OnAppEvent(EVENTS.STAFF_CHANGED)
   onStaffChanged(event: StaffChangedEvent): Promise<void> {
     return this.sync(event);
   }

@@ -1,31 +1,29 @@
 'use client';
 
-import { use, useEffect, useState } from 'react';
+import { use, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Building2,
   Coins,
-  Hash,
   Map as MapIcon,
   Settings as SettingsIcon,
   ShieldCheck,
-  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
-import { loadSession } from '@/lib/session';
+import { useStaffSession } from '@/lib/use-staff-session';
+import { hasRole, SETTINGS_ROLES } from '@/lib/staff-roles';
 import { param, useUrlState } from '@/lib/use-url-state';
 import { settingsCopy, type SettingsCopy } from '@/lib/settings-i18n';
 import { PageHeader } from '@/components/ui/page-header';
 import { ProfileSection } from '@/components/admin/settings/profile-section';
 import { FinanceSection } from '@/components/admin/settings/finance-section';
-import { NumberingSection } from '@/components/admin/settings/numbering-section';
-import { UsersSection } from '@/components/admin/settings/users-section';
 import { CadastreSection } from '@/components/admin/settings/cadastre-section';
 import { SettingsTabs } from '@/components/admin/settings/settings-ui';
 import { Skeleton } from '@/components/ui/skeleton';
+import { navLabel } from '@/components/admin/nav';
 
-const SECTION_IDS = ['profile', 'finance', 'numbering', 'cadastre', 'users'] as const;
+const SECTION_IDS = ['profile', 'finance', 'cadastre'] as const;
 type SectionId = (typeof SECTION_IDS)[number];
 
 interface SectionDef {
@@ -37,17 +35,15 @@ interface SectionDef {
 /**
  * The settings sections, in the order a municipality sets them up.
  *
- * No backup section: backups are taken on the AWS side, and the page that
- * downloaded and restored snapshots from here is withdrawn until it is rebuilt
- * on top of them. `BackupSection` is kept, unrendered, for that rebuild; its
- * endpoints are unregistered in `PresentationModule`.
+ * No backup section (backups are the pipeline's, on the AWS side; the in-app
+ * snapshot page was deleted in DEAD-10) and no «تسلسل الترقيم» (nothing read
+ * it since 0079; retired in DEAD-12). An old `?tab=numbering` link opens the
+ * profile, `URL_STATE`'s default.
  */
 const SECTIONS: SectionDef[] = [
   { id: 'profile', icon: Building2, label: (copy) => copy.nav.profile },
   { id: 'finance', icon: Coins, label: (copy) => copy.nav.finance },
-  { id: 'numbering', icon: Hash, label: (copy) => copy.nav.numbering },
   { id: 'cadastre', icon: MapIcon, label: (copy) => copy.nav.cadastre },
-  { id: 'users', icon: UsersRound, label: (copy) => copy.nav.users },
 ];
 
 /**
@@ -74,21 +70,15 @@ export default function SettingsPage({
   const base = `/${tenant}/${locale}/${adminPath}`;
   const copy = settingsCopy(locale);
 
-  const [token, setToken] = useState<string | null>(null);
+  const staff = useStaffSession(tenant, base);
+  // SUPER_ADMIN's alone: anyone else is sent to the dashboard and given no token meanwhile.
+  const isAdmin = staff.user === null ? null : hasRole(SETTINGS_ROLES, staff.user.role);
+  const token = isAdmin ? staff.token : null;
   const [{ tab: active }, setUrl] = useUrlState(URL_STATE);
 
   useEffect(() => {
-    const session = loadSession(tenant);
-    if (!session || session.user.kind !== 'STAFF') {
-      router.replace(`${base}/login`);
-      return;
-    }
-    if (session.user.role !== 'SUPER_ADMIN') {
-      router.replace(`${base}/dashboard`);
-      return;
-    }
-    setToken(session.accessToken);
-  }, [tenant, base, router]);
+    if (isAdmin === false) router.replace(`${base}/dashboard`);
+  }, [isAdmin, base, router]);
 
   if (!token) {
     return (
@@ -113,7 +103,7 @@ export default function SettingsPage({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <PageHeader
           icon={SettingsIcon}
-          title={copy.page.title}
+          title={navLabel('settings', locale)}
         />
 
         {/* Quick link to personal account security */}
@@ -145,14 +135,8 @@ export default function SettingsPage({
           {active === 'finance' ? (
             <FinanceSection tenant={tenant} token={token} locale={locale} copy={copy} />
           ) : null}
-          {active === 'numbering' ? (
-            <NumberingSection tenant={tenant} token={token} copy={copy} />
-          ) : null}
           {active === 'cadastre' ? (
             <CadastreSection tenant={tenant} token={token} copy={copy} />
-          ) : null}
-          {active === 'users' ? (
-            <UsersSection tenant={tenant} token={token} copy={copy} />
           ) : null}
         </div>
       </div>

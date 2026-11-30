@@ -10,12 +10,18 @@ import { PrismaCaseRepository } from '../../../infrastructure/repositories/case.
 import { CasesService } from '../cases/cases.service';
 import { BuildingsService } from '../buildings/buildings.service';
 import { CensusSyncService } from '../buildings/census-sync.service';
-import { FeesService } from '../fees/fees.service';
 import { LandlordLinkService } from './landlord-link.service';
 import { OwnershipService } from './ownership.service';
 import { AuditService } from '../audit/audit.service';
 import { PrismaAuditRepository } from '../../../infrastructure/repositories/audit.repository';
 import { TenancyService } from './tenancy.service';
+import { StaffActor } from '../../common/actor';
+import { feeServices } from '../fees/fee-services.testing';
+import type { FeeNoticesService } from '../fees/fee-notices.service';
+import { OccupancyWritesService } from '../buildings/occupancy-writes.service';
+import { UnitsService } from '../buildings/units.service';
+import { UnitVisitsService } from '../buildings/unit-visits.service';
+import { LandlordUnlinkService } from './landlord-unlink.service';
 
 /**
  * Ending an ownership, against a real Postgres.
@@ -40,16 +46,20 @@ describeIfDb('OwnershipService', () => {
   let db: TenantPrismaClient;
   let context: TenantContextService;
   let buildings: BuildingsService;
+  let unitsService: UnitsService;
+  let unitVisits: UnitVisitsService;
+  let occupancyWrites: OccupancyWritesService;
   let census: CensusSyncService;
   let links: LandlordLinkService;
+  let unlinks: LandlordUnlinkService;
   let ownership: OwnershipService;
   /** The same service with an audit trail that refuses every write. */
   let failingOwnership: OwnershipService;
   let tenancy: TenancyService;
-  let fees: FeesService;
+  let feeNotices: FeeNoticesService;
   let officerId: string;
 
-  const actor = () => ({ id: officerId, role: 'SUPER_ADMIN' });
+  const actor = (): StaffActor => ({ id: officerId, role: 'SUPER_ADMIN' });
   const within = <T>(work: () => Promise<T>): Promise<T> =>
     context.run({ tenantId: 'tenant-ownership', tenantSlug: 'ownership', schemaName: SCHEMA, prisma: db }, work);
 
@@ -67,21 +77,25 @@ describeIfDb('OwnershipService', () => {
       { findById: async () => ({ id: officerId, kind: 'CITIZEN' }) } as never,
       events,
     );
-    buildings = new BuildingsService(context, cases, events);
+    buildings = new BuildingsService(context, events);
+    unitsService = new UnitsService(context, events, buildings);
+    unitVisits = new UnitVisitsService(context, cases, events, buildings);
+    occupancyWrites = new OccupancyWritesService(context, cases, events, buildings, unitVisits);
     census = new CensusSyncService(context, cases, events);
     links = new LandlordLinkService(
       context,
-      buildings,
+      occupancyWrites,
       events,
       new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never),
     );
+    unlinks = new LandlordUnlinkService(context, links);
     const audit = new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never);
-    ownership = new OwnershipService(context, buildings, cases, links, events, audit);
-    failingOwnership = new OwnershipService(context, buildings, cases, links, events, {
+    ownership = new OwnershipService(context, unitVisits, cases, links, events, audit, occupancyWrites, unlinks);
+    failingOwnership = new OwnershipService(context, unitVisits, cases, links, events, {
       recordChangeInTransaction: () => Promise.reject(new Error('audit insert refused')),
-    } as never);
-    tenancy = new TenancyService(context, buildings, cases, links, events, ownership, audit);
-    fees = new FeesService(
+    } as never, occupancyWrites, unlinks);
+    tenancy = new TenancyService(context, unitVisits, cases, links, events, ownership, audit, occupancyWrites, unlinks);
+    ({ feeNotices } = feeServices(
       context,
       events,
       {} as never,
@@ -93,7 +107,7 @@ describeIfDb('OwnershipService', () => {
       {} as never,
       // AuditService: these tests never reach a payment.
       {} as never,
-    );
+    ));
 
     officerId = randomUUID();
     await db.user.create({
@@ -133,7 +147,7 @@ describeIfDb('OwnershipService', () => {
         { parcelNumber, structureType: 'RESIDENTIAL_BUILDING', lifecycleStatus: 'IN_USE', floorsCount: 1 },
         actor(),
       );
-      const { units } = await buildings.generateUnits(
+      const { units } = await unitsService.generateUnits(
         building.id,
         { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor, unitType: 'APARTMENT' },
         actor(),
@@ -195,7 +209,7 @@ describeIfDb('OwnershipService', () => {
       dueDate: '2026-12-31',
     } as CreateFeeNotice;
     try {
-      const issued = await within(() => fees.issue(notice, actor()));
+      const issued = await within(() => feeNotices.issue(notice, actor()));
       const invoice = await db.citizenPayment.findFirst({ where: { citizenId, feeNoticeId: issued.noticeId } });
       return Number(invoice?.amount ?? 0);
     } catch {

@@ -7,6 +7,8 @@ import {
   type UnitStatusFacts,
 } from '@mechanization/shared-schemas';
 import type { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, type AppEvent } from '../../common/events';
 
 /**
  * «حالة الوحدة», kept in step with who is recorded in the flat — the database
@@ -42,10 +44,7 @@ export type UnitStatusDb = Pick<
 >;
 
 /** An audit event the caller emits — after its transaction commits, when it has one. */
-export interface UnitStatusEvent {
-  channel: 'building.changed' | 'case.changed';
-  payload: Record<string, unknown>;
-}
+export type UnitStatusEvent = AppEvent<typeof EVENTS.BUILDING_CHANGED | typeof EVENTS.CASE_CHANGED>;
 
 export interface UnitStatusFactsRow extends UnitStatusFacts {
   unitId: string;
@@ -233,7 +232,7 @@ export async function unitsUnderReview(
 async function resolveReviews(
   db: UnitStatusDb,
   open: ReadonlyArray<{ id: string; status: string }>,
-  input: { unitId: string; actor: { id: string; role: string }; via: string },
+  input: { unitId: string; actor: StaffActor; via: string },
   reason: string,
 ): Promise<{ count: number; events: UnitStatusEvent[] }> {
   const events: UnitStatusEvent[] = [];
@@ -251,7 +250,7 @@ async function resolveReviews(
     if (resolved.count === 0) continue;
     count += 1;
     events.push({
-      channel: 'case.changed',
+      channel: EVENTS.CASE_CHANGED,
       payload: {
         caseId: row.id,
         action: 'CASE_RESOLVED',
@@ -287,7 +286,7 @@ export async function settleUnit(
   input: {
     unitId: string;
     tenantSlug: string | undefined;
-    actor: { id: string; role: string };
+    actor: StaffActor;
     /** Which action this settles after — goes in the audit row. */
     via: string;
   },
@@ -327,7 +326,7 @@ export async function settleUnit(
       data: { unitStatus: settled.status as never },
     });
     events.push({
-      channel: 'building.changed',
+      channel: EVENTS.BUILDING_CHANGED,
       payload: {
         tenantSlug: input.tenantSlug,
         action: 'UNIT_UPDATED',
@@ -383,10 +382,11 @@ export async function settleUnit(
           orderBy: { createdAt: 'desc' },
         });
         caseOpened = true;
-        events.push({
-          channel: 'case.changed',
+        // Always found: it was inserted just above, in this transaction.
+        if (created) events.push({
+          channel: EVENTS.CASE_CHANGED,
           payload: {
-            caseId: created?.id,
+            caseId: created.id,
             action: 'CASE_CREATED',
             after: { caseType: 'STATUS_CONFLICT', unitCode: facts.unitCode, conflicts: settled.conflicts, via: input.via },
             actorId: input.actor.id,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   ArrowLeft,
@@ -22,6 +22,7 @@ import { buildCitizenTemplate, downloadCsv, parseCitizenCsv } from '@/lib/csv';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { FileInput } from '@/components/ui/file-input';
 import {
   Dialog,
   DialogContent,
@@ -40,9 +41,9 @@ function rowError(result: CitizenImportRowResult): string | undefined {
 }
 
 const STEPS = [
-  { id: 'file', step: '١', title: 'الملف', icon: Upload },
-  { id: 'review', step: '٢', title: 'المراجعة', icon: ClipboardList },
-  { id: 'result', step: '٣', title: 'النتيجة', icon: CheckCircle2 },
+  { id: 'file', step: '1', title: 'الملف', icon: Upload },
+  { id: 'review', step: '2', title: 'المراجعة', icon: ClipboardList },
+  { id: 'result', step: '3', title: 'النتيجة', icon: CheckCircle2 },
 ] as const;
 
 /**
@@ -81,12 +82,17 @@ export function ImportCitizensDialog({
   const [parseError, setParseError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [importing, setImporting] = useState(false);
+  // SUBMIT-04: `checking` and `importing` is React state, set asynchronously, so a double-click can pass
+  // its stale read. The ref is checked and set first, and released when the write settles.
+  const checkingRef = useRef(false);
+  const importingRef = useRef(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [preview, setPreview] = useState<CitizenImportResult | null>(null);
   const [outcome, setOutcome] = useState<CitizenImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const fileInputId = useId();
   const t = useTranslations('citizenImport');
+  const tCommon = useTranslations('common');
   const locale = useLocale();
   const labels = getLabels(locale);
 
@@ -122,6 +128,8 @@ export function ImportCitizensDialog({
 
   /** Step 1 → 2: ask the server what would happen, without writing. */
   async function check() {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
     setChecking(true);
     setProgress({ done: 0, total: rows.length });
     setError(null);
@@ -138,6 +146,7 @@ export function ImportCitizensDialog({
       setError(caught instanceof Error ? caught.message : 'تعذّر فحص الملف.');
     } finally {
       setChecking(false);
+      checkingRef.current = false;
     }
   }
 
@@ -153,6 +162,8 @@ export function ImportCitizensDialog({
    * every row of the file against what actually happened to it.
    */
   async function run() {
+    if (importingRef.current) return;
+    importingRef.current = true;
     setImporting(true);
     setProgress({ done: 0, total: rows.length });
     setError(null);
@@ -177,6 +188,7 @@ export function ImportCitizensDialog({
       );
     } finally {
       setImporting(false);
+      importingRef.current = false;
     }
   }
 
@@ -189,7 +201,7 @@ export function ImportCitizensDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        closeLabel="إغلاق"
+        closeLabel={tCommon('close')}
         className="flex max-h-[88dvh] flex-col gap-0 p-0 sm:max-w-2xl"
       >
         <DialogHeader className="shrink-0 space-y-3 border-b p-6 text-start">
@@ -203,7 +215,7 @@ export function ImportCitizensDialog({
             </DialogDescription>
           </div>
 
-          <ol className="flex items-center gap-1" aria-label="خطوات الاستيراد">
+          <ol className="flex items-center gap-1" aria-label={t('steps')}>
             {STEPS.map((step, position) => {
               const isActive = position === stepIndex;
               const behind = position < stepIndex;
@@ -301,37 +313,16 @@ export function ImportCitizensDialog({
                 </Button>
               </div>
 
-              <input
-                ref={fileInput}
-                type="file"
+              <FileInput
+                id={fileInputId}
                 accept=".csv,text/csv"
-                className="sr-only"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
+                onSelect={(files) => {
+                  const file = files[0];
                   if (file) void readFile(file);
-                  // Cleared so re-picking the *same* file after a fix still
-                  // fires `change` — the value is unchanged otherwise.
-                  event.target.value = '';
                 }}
+                label={fileName ? 'اختر ملفاً آخر' : 'اختر ملف CSV'}
+                hint={fileName ? `${fileName} — ${rows.length} صف` : 'أو اسحب الملف إلى هنا'}
               />
-
-              <button
-                type="button"
-                onClick={() => fileInput.current?.click()}
-                className="flex w-full flex-col items-center gap-2 rounded-lg border-2 border-dashed p-8 text-center transition-colors hover:border-primary hover:bg-accent/40"
-              >
-                <Upload className="size-8 text-muted-foreground" aria-hidden />
-                <span className="font-medium">
-                  {fileName ? 'اختر ملفاً آخر' : 'اختر ملف CSV'}
-                </span>
-                {fileName ? (
-                  <span className="text-sm text-muted-foreground">
-                    {fileName} — {rows.length} صف
-                  </span>
-                ) : (
-                  <span className="text-sm text-muted-foreground">أو اسحب الملف إلى هنا</span>
-                )}
-              </button>
 
               {parseError ? (
                 <Alert variant="destructive" live="alert">
@@ -347,13 +338,10 @@ export function ImportCitizensDialog({
               ) : null}
 
               {unknownHeaders.length > 0 ? (
-                <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
-                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-                  <span>
-                    أعمدة غير معروفة سيتم تجاهلها:{' '}
-                    <span className="font-semibold">{unknownHeaders.join('، ')}</span>
-                  </span>
-                </p>
+                <Alert variant="warning">
+                  أعمدة غير معروفة سيتم تجاهلها:{' '}
+                  <span className="font-semibold">{unknownHeaders.join('، ')}</span>
+                </Alert>
               ) : null}
 
               <details className="rounded-lg border">
@@ -369,7 +357,7 @@ export function ImportCitizensDialog({
                       <span className="font-medium">
                         {column.header}
                         {column.always ? (
-                          <span className="ms-1 text-destructive" aria-label="إلزامي">
+                          <span className="ms-1 text-destructive" aria-label={tCommon('required')}>
                             *
                           </span>
                         ) : null}
@@ -441,10 +429,9 @@ export function ImportCitizensDialog({
                   </p>
                 </div>
               ) : (
-                <p className="flex items-start gap-2 rounded-lg border border-success/40 bg-success/5 p-3 text-sm">
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+                <Alert variant="success">
                   كل الصفوف صالحة.
-                </p>
+                </Alert>
               )}
 
               {resemblingRows.length > 0 ? (
@@ -489,13 +476,10 @@ export function ImportCitizensDialog({
 
               {outcome.failed > 0 ? (
                 <div className="space-y-2">
-                  <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
-                    <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-                    <span>
-                      {outcome.failed} صف لم يُستورد رغم اجتيازه الفحص — غالباً لتكرار رقم وثيقة
-                      موجود مسبقاً.
-                    </span>
-                  </p>
+                  <Alert variant="warning">
+                    {outcome.failed} صف لم يُستورد رغم اجتيازه الفحص — غالباً لتكرار رقم وثيقة
+                    موجود مسبقاً.
+                  </Alert>
                   <ul className="divide-y overflow-hidden rounded-lg border">
                     {outcome.results
                       .filter((result) => !result.ok)

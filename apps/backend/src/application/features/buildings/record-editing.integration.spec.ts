@@ -5,10 +5,12 @@ import { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-cl
 import { migrateTenantSchema } from '../../../infrastructure/prisma/tenant-migrator';
 import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
+import { inTenantScope } from '../../../infrastructure/context/in-tenant-scope.testing';
 import { CasesService } from '../cases/cases.service';
 import { PrismaCaseRepository } from '../../../infrastructure/repositories/case.repository';
 import { BuildingsService } from './buildings.service';
 import { CensusSyncService } from './census-sync.service';
+import { UnitsService } from './units.service';
 
 /**
  * Correcting a building, a unit or a citizen's cards without leaving the
@@ -30,10 +32,11 @@ describeIfDb('record editing', () => {
   let ddl: Client;
   let db: TenantPrismaClient;
   let buildings: BuildingsService;
+  let unitsService: UnitsService;
   let census: CensusSyncService;
   let officerId: string;
 
-  const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' });
+  const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' as const });
 
   beforeAll(async () => {
     ddl = new Client({ connectionString: TEST_DATABASE_URL });
@@ -57,7 +60,20 @@ describeIfDb('record editing', () => {
       { findById: async () => ({ id: officerId, kind: 'CITIZEN' }) } as never,
       events,
     );
-    buildings = new BuildingsService(context, cases, events);
+    // A real scope for the census writes, which run in `runInTenantTransaction` since audit ARCH-03.
+    const scoped = new TenantContextService();
+    buildings = inTenantScope(new BuildingsService(scoped, events), scoped, {
+      tenantId: 'tenant-editing',
+      tenantSlug: 'editing',
+      schemaName: SCHEMA,
+      prisma: db,
+    });
+    unitsService = inTenantScope(new UnitsService(scoped, events, buildings), scoped, {
+      tenantId: 'tenant-editing',
+      tenantSlug: 'editing',
+      schemaName: SCHEMA,
+      prisma: db,
+    });
     census = new CensusSyncService(context, cases, events);
 
     officerId = randomUUID();
@@ -69,7 +85,7 @@ describeIfDb('record editing', () => {
         email: `officer-${officerId}@editing.gov.lb`,
         firstName: 'مفتش',
         lastName: 'ميداني',
-        role: 'FIELD_INSPECTOR',
+        role: 'FIELD_INSPECTOR' as const,
       },
     });
   }, SETUP_TIMEOUT_MS);
@@ -94,7 +110,7 @@ describeIfDb('record editing', () => {
       { parcelNumber, structureType: 'RESIDENTIAL_BUILDING', lifecycleStatus: 'IN_USE', floorsCount: 3 },
       actor(),
     );
-    const { units } = await buildings.generateUnits(
+    const { units } = await unitsService.generateUnits(
       building.id,
       { kind: 'uniform', fromFloor: 0, toFloor: 2, unitsPerFloor: 1, unitType },
       actor(),
@@ -140,7 +156,7 @@ describeIfDb('record editing', () => {
     it('refuses a count that leaves units outside the building, naming them', async () => {
       const { building } = await block('EDIT-F1');
 
-      await expect(buildings.update(building.id, { floorsCount: 2 }, actor())).rejects.toThrow(/0201/);
+      await expect(buildings.update(building.id, { floorsCount: 2 }, actor())).rejects.toThrow(expect.objectContaining({ code: 'BUILDING_FLOORS_EXCLUDE_UNITS', params: expect.objectContaining({ unitCodes: '0201' }) }));
 
       const stored = await db.building.findUniqueOrThrow({ where: { id: building.id } });
       expect(stored.floorsCount).toBe(3);
@@ -148,7 +164,7 @@ describeIfDb('record editing', () => {
 
     it('accepts it once the units on the removed floor are gone', async () => {
       const { building, units } = await block('EDIT-F2');
-      await buildings.deleteUnit(units[2]!.id, actor());
+      await unitsService.deleteUnit(units[2]!.id, actor());
 
       const updated = await buildings.update(building.id, { floorsCount: 2 }, actor());
       expect(updated.floorsCount).toBe(2);
@@ -167,7 +183,7 @@ describeIfDb('record editing', () => {
     it('grows the building so the unit stays on the matrix', async () => {
       const { building, units } = await block('EDIT-M1');
 
-      const moved = await buildings.updateUnit(units[2]!.id, { floor: 5 }, actor());
+      const moved = await unitsService.updateUnit(units[2]!.id, { floor: 5 }, actor());
 
       expect(moved.unitCode).toBe('0501');
       const stored = await db.building.findUniqueOrThrow({ where: { id: building.id } });
@@ -181,8 +197,8 @@ describeIfDb('record editing', () => {
       const tenantId = await citizen('سامي', 'NON_RESIDENT_OWNER');
       await db.unitOccupancy.create({ data: { unitId: units[0]!.id, citizenId: tenantId, role: 'TENANT' } });
 
-      await expect(buildings.updateUnit(units[0]!.id, { unitType: 'APARTMENT' }, actor())).rejects.toThrow(
-        /سامي تجربة/,
+      await expect(unitsService.updateUnit(units[0]!.id, { unitType: 'APARTMENT' }, actor())).rejects.toThrow(
+        expect.objectContaining({ code: 'NON_RESIDENT_TENANT_ON_DWELLING', params: expect.objectContaining({ names: 'سامي تجربة' }) }),
       );
       const stored = await db.unit.findUniqueOrThrow({ where: { id: units[0]!.id } });
       expect(stored.unitType).toBe('SHOP');
@@ -199,8 +215,8 @@ describeIfDb('record editing', () => {
         occupancyType: 'TENANT',
       });
 
-      await expect(buildings.updateUnit(units[0]!.id, { unitType: 'APARTMENT' }, actor())).rejects.toThrow(
-        /رامي تجربة/,
+      await expect(unitsService.updateUnit(units[0]!.id, { unitType: 'APARTMENT' }, actor())).rejects.toThrow(
+        expect.objectContaining({ code: 'NON_RESIDENT_TENANT_ON_DWELLING', params: expect.objectContaining({ names: 'رامي تجربة' }) }),
       );
     });
 
@@ -209,7 +225,7 @@ describeIfDb('record editing', () => {
       const tenantId = await citizen('هادي', 'NON_RESIDENT_OWNER');
       await db.unitOccupancy.create({ data: { unitId: units[0]!.id, citizenId: tenantId, role: 'TENANT' } });
 
-      const updated = await buildings.updateUnit(units[0]!.id, { unitType: 'OFFICE' }, actor());
+      const updated = await unitsService.updateUnit(units[0]!.id, { unitType: 'OFFICE' }, actor());
       expect(updated.unitType).toBe('OFFICE');
     });
 
@@ -218,7 +234,7 @@ describeIfDb('record editing', () => {
       const tenantId = await citizen('فادي');
       await db.unitOccupancy.create({ data: { unitId: units[0]!.id, citizenId: tenantId, role: 'TENANT' } });
 
-      const updated = await buildings.updateUnit(units[0]!.id, { unitType: 'APARTMENT' }, actor());
+      const updated = await unitsService.updateUnit(units[0]!.id, { unitType: 'APARTMENT' }, actor());
       expect(updated.unitType).toBe('APARTMENT');
     });
 
@@ -228,8 +244,8 @@ describeIfDb('record editing', () => {
       await db.unitOccupancy.create({ data: { unitId: units[0]!.id, citizenId: ownerId, role: 'OWNER' } });
 
       await expect(
-        buildings.updateUnit(units[0]!.id, { unitStatus: 'OWNER_OCCUPIED' }, actor()),
-      ).rejects.toThrow(/مسكن موسمي/);
+        unitsService.updateUnit(units[0]!.id, { unitStatus: 'OWNER_OCCUPIED' }, actor()),
+      ).rejects.toThrow(expect.objectContaining({ code: 'OWNER_OCCUPIED_BY_NON_RESIDENT' }));
     });
   });
 

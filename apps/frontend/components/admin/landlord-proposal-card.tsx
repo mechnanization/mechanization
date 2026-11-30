@@ -30,6 +30,7 @@ import {
   type LinkBlock,
   type LinkOutcome,
 } from '@/lib/api-client';
+import { blockText } from '@/lib/api-errors';
 import { compareNames, type NameMatch } from '@/lib/landlord-display';
 import { nameLight, phoneLight } from '@/lib/landlord-status';
 import { MatchLightLabel } from '@/components/admin/match-light';
@@ -183,7 +184,7 @@ export function LandlordProposalCard({
       toast.error(en ? 'The owner was not linked' : 'لم يتم ربط المالك', {
         description:
           caught instanceof ApiRequestError
-            ? caught.payload.message
+            ? caught.message
             : en
               ? 'Check the connection and try again.'
               : 'تحقّق من الاتصال وحاول مرة أخرى.',
@@ -210,7 +211,7 @@ export function LandlordProposalCard({
     } catch (caught) {
       logApiError(caught);
       toast.error(en ? 'Could not record the answer.' : 'تعذّر تسجيل الإجابة.', {
-        description: caught instanceof ApiRequestError ? caught.payload.message : undefined,
+        description: caught instanceof ApiRequestError ? caught.message : undefined,
       });
     } finally {
       inFlight.current = false;
@@ -904,7 +905,7 @@ export function BlockNotice({
         <p className="text-sm font-semibold text-warning">
           {en ? 'This card cannot be linked yet' : 'لا يمكن ربط هذه البطاقة بعد'}
         </p>
-        <p className="text-sm leading-relaxed">{block.message}</p>
+        <p className="text-sm leading-relaxed">{blockText(block, locale)}</p>
         {href ? (
           <Link
             href={href}
@@ -992,7 +993,7 @@ export function useLandlordResolutions({
       } catch (caught) {
         logApiError(caught);
         toast.error(en ? 'Could not undo it.' : 'تعذّر التراجع.', {
-          description: caught instanceof ApiRequestError ? caught.payload.message : undefined,
+          description: caught instanceof ApiRequestError ? caught.message : undefined,
         });
       } finally {
         undoInFlight.current.delete(id);

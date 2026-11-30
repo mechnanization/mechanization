@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
@@ -11,7 +11,6 @@ import {
   Lock,
   Mail,
   QrCode,
-  ScrollText,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -32,6 +31,7 @@ import {
 import {
   passwordChangeIssues,
   signInAfterPasswordChange,
+  signInAfterSecondFactorChange,
   type PasswordChangeIssues,
 } from '@/lib/password-change';
 import { clearSession } from '@/lib/session';
@@ -39,7 +39,6 @@ import { QRCodeSVG } from 'qrcode.react';
 import type { SettingsCopy } from '@/lib/settings-i18n';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { CellTag } from '@/components/ui/cell-tag';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -54,37 +53,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/states';
 import { useToast } from '@/components/ui/toast';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
   AlignedFieldGrid,
-  ScrollableTable,
   SettingsCard,
   SettingsField,
 } from './settings-ui';
 import { cn } from '@/lib/utils';
-
-/**
- * Illustrative login rows.
- *
- * Deliberately flagged as a sample in the interface above them, and
- * deliberately not plausible-looking as *this* municipality's data — a fake
- * security log that reads as real is worse than no log, because the one thing
- * an administrator does with this table is decide whether someone else has
- * been in the account. Timestamps are relative to render so the table never
- * shows a frozen date that suggests the log stopped updating.
- */
-const SAMPLE_ROWS = [
-  { minutesAgo: 12, ip: '192.0.2.14', device: 'Chrome · Windows', location: 'Tyre, LB', ok: true },
-  { minutesAgo: 320, ip: '192.0.2.14', device: 'Safari · iPhone', location: 'Tyre, LB', ok: true },
-  { minutesAgo: 1450, ip: '198.51.100.7', device: 'Firefox · Linux', location: 'Beirut, LB', ok: false },
-  { minutesAgo: 2880, ip: '192.0.2.14', device: 'Chrome · Windows', location: 'Tyre, LB', ok: true },
-] as const;
 
 export function SecuritySection({
   tenant,
@@ -100,6 +73,7 @@ export function SecuritySection({
   /** `/{tenant}/{locale}/{adminPath}` — where the reset-password link lands. */
   base: string;
 }) {
+  const tCommon = useTranslations('common');
   const toast = useToast();
   const router = useRouter();
   const tAuth = useTranslations('auth');
@@ -151,12 +125,20 @@ export function SecuritySection({
   // 2FA Security Challenge Modals
   const [disableModalOpen, setDisableModalOpen] = useState(false);
   const [disablePassword, setDisablePassword] = useState('');
+  const [disableCode, setDisableCode] = useState('');
   const [disabling2FA, setDisabling2FA] = useState(false);
   const [disableError, setDisableError] = useState<string | null>(null);
 
   const [reconfigureModalOpen, setReconfigureModalOpen] = useState(false);
   const [reconfigurePassword, setReconfigurePassword] = useState('');
-  const [reconfiguring2FA, setReconfiguring2FA] = useState(false);
+  /** The code from the app in use, asked only while a factor is confirmed (SEC-02). */
+  const [reconfigureCode, setReconfigureCode] = useState('');
+  // SUBMIT-04: the buttons' `disabled` state is React state, set asynchronously, so a double-click can pass
+  // its stale read. The ref is checked and set first, and released when the write settles.
+  const emailChangeRef = useRef(false);
+  const confirming2FARef = useRef(false);
+  const disablingRef = useRef(false);
+  const reconfiguringRef = useRef(false);
   const [reconfigureError, setReconfigureError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -196,18 +178,26 @@ export function SecuritySection({
     passwordFormWasOpen.current = showPasswordForm;
   }, [showPasswordForm]);
 
-  const dateFormat = useMemo(
-    () =>
-      new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'ar-LB-u-nu-latn', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }),
-    [locale],
-  );
+  /**
+   * Signs out after a change that ended every session of the account, this
+   * one included (the second factor confirmed or removed: SEC-02), the way the
+   * header does it: the server first, then this browser whatever the server
+   * answered, and on to sign-in with the reason.
+   */
+  const endSessionAndGo = async (target: string) => {
+    try {
+      await logoutStaff(tenant, token);
+    } catch {
+      // The session is over either way.
+    }
+    clearSession(tenant);
+    router.replace(target);
+  };
 
   const handleSendEmailChange = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEmail || !emailPassword || sendingEmailChange) return;
+    if (!newEmail || !emailPassword || sendingEmailChange || emailChangeRef.current) return;
+    emailChangeRef.current = true;
     setEmailError(null);
     setSendingEmailChange(true);
 
@@ -242,6 +232,7 @@ export function SecuritySection({
       }
     } finally {
       setSendingEmailChange(false);
+      emailChangeRef.current = false;
     }
   };
 
@@ -702,37 +693,20 @@ export function SecuritySection({
                 variant={is2FAEnabled ? 'outline' : 'default'}
                 size="sm"
                 disabled={enrolling2FA || !selfKnown}
-                onClick={async () => {
-                  if (is2FAEnabled) {
-                    if (show2FASetup) {
-                      setShow2FASetup(false);
-                    } else {
-                      setReconfigureModalOpen(true);
-                      setReconfigureError(null);
-                      setReconfigurePassword('');
-                    }
-                  } else {
-                    if (show2FASetup) {
-                      setShow2FASetup(false);
-                    } else {
-                      try {
-                        setEnrolling2FA(true);
-                        const res = await beginStaffTotpEnrolment(tenant, token);
-                        setTotpSecret(res.secret);
-                        setTotpKeyUri(res.keyUri);
-                        setShow2FASetup(true);
-                      } catch (caught) {
-                        logApiError(caught);
-                        toast.error(
-                          locale === 'en'
-                            ? 'Failed to generate authenticator secret'
-                            : 'تعذّر إنشاء مفتاح المصادقة',
-                        );
-                      } finally {
-                        setEnrolling2FA(false);
-                      }
-                    }
+                onClick={() => {
+                  if (show2FASetup) {
+                    setShow2FASetup(false);
+                    return;
                   }
+                  /*
+                    Through the confirmation dialog either way (SEC-02): the
+                    server asks for the password before it issues a secret, and
+                    for the current code too while a factor is confirmed.
+                  */
+                  setReconfigureModalOpen(true);
+                  setReconfigureError(null);
+                  setReconfigurePassword('');
+                  setReconfigureCode('');
                 }}
               >
                 {enrolling2FA ? (
@@ -763,6 +737,7 @@ export function SecuritySection({
                     setDisableModalOpen(true);
                     setDisableError(null);
                     setDisablePassword('');
+                    setDisableCode('');
                   }}
                 >
                   {locale === 'en' ? 'Disable' : 'إلغاء'}
@@ -790,7 +765,7 @@ export function SecuritySection({
                       />
                     )}
                   </div>
-                  <span className="text-xs font-semibold text-slate-700">
+                  <span className="text-xs font-semibold text-foreground">
                     {locale === 'en' ? 'Scan with Authenticator' : 'امسح بتطبيق المصادقة'}
                   </span>
                 </div>
@@ -872,23 +847,12 @@ export function SecuritySection({
                     type="button"
                     disabled={totpCode.length !== 6 || confirming2FA || !totpSecret}
                     onClick={async () => {
-                      if (totpCode.length !== 6 || confirming2FA) return;
+                      if (totpCode.length !== 6 || confirming2FA || confirming2FARef.current) return;
+                      confirming2FARef.current = true;
                       setConfirming2FA(true);
                       setTotpConfirmError(null);
                       try {
                         await confirmStaffTotpEnrolment(tenant, token, { token: totpCode });
-                        setIs2FAEnabled(true);
-                        setShow2FASetup(false);
-                        setTotpCode('');
-                        toast.success(
-                          locale === 'en' ? '2FA Protected' : 'تم تفعيل التحقق بخطوتين',
-                          {
-                            description:
-                              locale === 'en'
-                                ? 'Your account is now protected with two-factor authentication.'
-                                : 'تم تفعيل التحقق بخطوتين لحسابك بنجاح وحماية الحساب.',
-                          },
-                        );
                       } catch (caught) {
                         logApiError(caught);
                         // A code already used, or a lockout, is said in the server's
@@ -896,16 +860,22 @@ export function SecuritySection({
                         // wrong code, as it did.
                         const msg =
                           caught instanceof ApiRequestError &&
-                          (caught.code === 'TOTP_CODE_REUSED' || caught.code === 'TOTP_LOCKED')
+                          (caught.code === 'TOTP_CODE_REUSED' ||
+                            caught.code === 'TOTP_LOCKED' ||
+                            caught.code === 'TOTP_ENROLMENT_NOT_STARTED' ||
+                            caught.code === 'TOTP_ENROLMENT_CHANGED')
                             ? caught.message
                             : locale === 'en'
                               ? 'Invalid verification code. Please check the 6-digit code in your app and try again.'
                               : 'رمز التحقق غير صحيح. يرجى التأكد من الرمز والمحاولة مجدداً.';
                         setTotpConfirmError(msg);
                         toast.error(msg);
-                      } finally {
                         setConfirming2FA(false);
+                        confirming2FARef.current = false;
+                        return;
                       }
+                      // Every session of the account ended, this one included; the button stays busy until the page moves.
+                      await endSessionAndGo(signInAfterSecondFactorChange(base, 'on'));
                     }}
                   >
                     {confirming2FA ? (
@@ -935,6 +905,8 @@ export function SecuritySection({
                   </Button>
                 </div>
 
+                <p className="text-xs text-muted-foreground">{tAccount('confirmSignsOut')}</p>
+
                 {totpConfirmError && (
                   <p className="text-xs text-destructive font-medium mt-1">
                     {totpConfirmError}
@@ -946,97 +918,41 @@ export function SecuritySection({
         </div>
       </SettingsCard>
 
-      {/* Login History */}
-      <SettingsCard
-        icon={ScrollText}
-        title={copy.security.historyHeading}
-        hint={copy.security.historyHint}
-        actions={<Badge variant="soft-warning">{copy.security.historySample}</Badge>}
-      >
-        <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
-          {copy.security.historySampleHint}
-        </p>
-
-        <ScrollableTable minWidth="46rem">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{copy.security.colWhen}</TableHead>
-                <TableHead>{copy.security.colIp}</TableHead>
-                <TableHead>{copy.security.colDevice}</TableHead>
-                <TableHead>{copy.security.colLocation}</TableHead>
-                <TableHead>{copy.security.colResult}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {SAMPLE_ROWS.map((row) => (
-                <TableRow key={`${row.ip}-${row.minutesAgo}`}>
-                  <TableCell className="whitespace-nowrap">
-                    {dateFormat.format(new Date(Date.now() - row.minutesAgo * 60_000))}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    <bdi dir="ltr">{row.ip}</bdi>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <bdi dir="ltr">{row.device}</bdi>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <bdi dir="ltr">{row.location}</bdi>
-                  </TableCell>
-                  <TableCell>
-                    <CellTag tone={row.ok ? 'success' : 'destructive'}>
-                      {row.ok ? copy.security.resultSuccess : copy.security.resultFailed}
-                    </CellTag>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </ScrollableTable>
-      </SettingsCard>
-
       {/* Security Confirmation: Disable 2FA Modal */}
       <Dialog open={disableModalOpen} onOpenChange={setDisableModalOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent closeLabel={tCommon('close')} className="sm:max-w-md">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              if (disablingRef.current) return;
               if (!disablePassword || disabling2FA) {
                 setDisableError(locale === 'en' ? 'Password is required' : 'كلمة المرور مطلوبة');
                 return;
               }
+              disablingRef.current = true;
               setDisabling2FA(true);
               setDisableError(null);
               try {
-                await disableStaffTotp(tenant, token, { currentPassword: disablePassword });
-                setIs2FAEnabled(false);
-                setShow2FASetup(false);
-                setTotpCode('');
-                setDisableModalOpen(false);
-                setDisablePassword('');
-                toast.info(
-                  locale === 'en' ? '2FA Disabled' : 'تم إيقاف التحقق بخطوتين',
-                  {
-                    description:
-                      locale === 'en'
-                        ? 'Two-factor authentication has been turned off for this account.'
-                        : 'تم إيقاف التحقق بخطوتين لهذا الحساب.',
-                  },
-                );
+                await disableStaffTotp(tenant, token, {
+                  currentPassword: disablePassword,
+                  totpToken: disableCode || undefined,
+                });
               } catch (caught) {
                 logApiError(caught);
+                // The API's own words: a wrong password, a missing or wrong code, a lockout.
                 const msg =
-                  caught instanceof ApiRequestError && caught.status === 401
-                    ? locale === 'en'
-                      ? 'Incorrect password. Please try again.'
-                      : 'كلمة المرور غير صحيحة.'
+                  caught instanceof ApiRequestError
+                    ? caught.message
                     : locale === 'en'
                       ? 'Failed to disable 2FA'
                       : 'تعذّر إيقاف التحقق بخطوتين';
                 setDisableError(msg);
-              } finally {
                 setDisabling2FA(false);
+                disablingRef.current = false;
+                return;
               }
+              // Every session of the account ended, this one included; the form stays locked until the page moves.
+              await endSessionAndGo(signInAfterSecondFactorChange(base, 'off'));
             }}
           >
             <DialogHeader>
@@ -1049,9 +965,7 @@ export function SecuritySection({
                     {locale === 'en' ? 'Disable Two-Factor Authentication' : 'إلغاء تفعيل التحقق بخطوتين'}
                   </DialogTitle>
                   <DialogDescription className="mt-1">
-                    {locale === 'en'
-                      ? 'Disabling 2FA lowers your account security. Please confirm your current password to proceed.'
-                      : 'سيؤدي هذا الإجراء إلى خفض مستوى أمان حسابك. يرجى تأكيد كلمة المرور للمتابعة.'}
+                    {tAccount('disableDescription')}
                   </DialogDescription>
                 </div>
               </div>
@@ -1077,6 +991,23 @@ export function SecuritySection({
                   required
                 />
               </SettingsField>
+              <SettingsField label={tAccount('currentCode')} htmlFor="disable-2fa-code">
+                <Input
+                  id="disable-2fa-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  dir="ltr"
+                  maxLength={6}
+                  value={disableCode}
+                  onChange={(e) => {
+                    setDisableCode(e.target.value.replace(/\D/g, ''));
+                    setDisableError(null);
+                  }}
+                  placeholder="000 000"
+                  className="text-center font-mono tracking-[0.35em]"
+                  required
+                />
+              </SettingsField>
             </div>
 
             <DialogFooter className="gap-2 sm:gap-0">
@@ -1087,6 +1018,7 @@ export function SecuritySection({
                 onClick={() => {
                   setDisableModalOpen(false);
                   setDisablePassword('');
+                  setDisableCode('');
                   setDisableError(null);
                 }}
               >
@@ -1109,23 +1041,31 @@ export function SecuritySection({
 
       {/* Security Confirmation: Reconfigure 2FA Modal */}
       <Dialog open={reconfigureModalOpen} onOpenChange={setReconfigureModalOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent closeLabel={tCommon('close')} className="sm:max-w-md">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!reconfigurePassword || reconfiguring2FA) {
+              if (reconfiguringRef.current) return;
+              if (!reconfigurePassword || enrolling2FA) {
                 setReconfigureError(locale === 'en' ? 'Password is required' : 'كلمة المرور مطلوبة');
                 return;
               }
-              setReconfiguring2FA(true);
+              reconfiguringRef.current = true;
+              setEnrolling2FA(true);
               setReconfigureError(null);
               try {
-                const res = await beginStaffTotpEnrolment(tenant, token);
+                const res = await beginStaffTotpEnrolment(tenant, token, {
+                  currentPassword: reconfigurePassword,
+                  totpToken: is2FAEnabled ? reconfigureCode || undefined : undefined,
+                });
                 setTotpSecret(res.secret);
                 setTotpKeyUri(res.keyUri);
                 setShow2FASetup(true);
                 setReconfigureModalOpen(false);
                 setReconfigurePassword('');
+                setReconfigureCode('');
+                setTotpCode('');
+                setTotpConfirmError(null);
                 toast.info(
                   locale === 'en' ? 'Ready to configure' : 'جاهز لإعادة الضبط',
                   {
@@ -1137,17 +1077,17 @@ export function SecuritySection({
                 );
               } catch (caught) {
                 logApiError(caught);
+                // The API's own words: a wrong password, a missing or wrong code, a lockout.
                 const msg =
-                  caught instanceof ApiRequestError && caught.status === 401
-                    ? locale === 'en'
-                      ? 'Incorrect password. Please try again.'
-                      : 'كلمة المرور غير صحيحة.'
+                  caught instanceof ApiRequestError
+                    ? caught.message
                     : locale === 'en'
                       ? 'Failed to reconfigure'
                       : 'تعذّر إعادة الضبط';
                 setReconfigureError(msg);
               } finally {
-                setReconfiguring2FA(false);
+                setEnrolling2FA(false);
+                reconfiguringRef.current = false;
               }
             }}
           >
@@ -1158,12 +1098,14 @@ export function SecuritySection({
                 </div>
                 <div>
                   <DialogTitle>
-                    {locale === 'en' ? 'Reconfigure Authenticator App' : 'إعادة ضبط تطبيق المصادقة'}
+                    {is2FAEnabled
+                      ? locale === 'en'
+                        ? 'Reconfigure Authenticator App'
+                        : 'إعادة ضبط تطبيق المصادقة'
+                      : tAccount('setupTitle')}
                   </DialogTitle>
                   <DialogDescription className="mt-1">
-                    {locale === 'en'
-                      ? 'Confirm your password to generate a new authentication secret and QR code.'
-                      : 'أدخل كلمة المرور الحالية لتوليد مفتاح أمان جديد ورمز QR للربط.'}
+                    {is2FAEnabled ? tAccount('reconfigureDescription') : tAccount('setupDescription')}
                   </DialogDescription>
                 </div>
               </div>
@@ -1189,23 +1131,43 @@ export function SecuritySection({
                   required
                 />
               </SettingsField>
+              {is2FAEnabled ? (
+                <SettingsField label={tAccount('currentCode')} htmlFor="reconfigure-2fa-code">
+                  <Input
+                    id="reconfigure-2fa-code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    dir="ltr"
+                    maxLength={6}
+                    value={reconfigureCode}
+                    onChange={(e) => {
+                      setReconfigureCode(e.target.value.replace(/\D/g, ''));
+                      setReconfigureError(null);
+                    }}
+                    placeholder="000 000"
+                    className="text-center font-mono tracking-[0.35em]"
+                    required
+                  />
+                </SettingsField>
+              ) : null}
             </div>
 
             <DialogFooter className="gap-2 sm:gap-0">
               <Button
                 type="button"
                 variant="ghost"
-                disabled={reconfiguring2FA}
+                disabled={enrolling2FA}
                 onClick={() => {
                   setReconfigureModalOpen(false);
                   setReconfigurePassword('');
+                  setReconfigureCode('');
                   setReconfigureError(null);
                 }}
               >
                 {locale === 'en' ? 'Cancel' : 'إلغاء'}
               </Button>
-              <Button type="submit" disabled={reconfiguring2FA}>
-                {reconfiguring2FA ? (
+              <Button type="submit" disabled={enrolling2FA}>
+                {enrolling2FA ? (
                   <>
                     <Loader2 className="me-2 size-4 animate-spin" />
                     {locale === 'en' ? 'Unlocking…' : 'جارٍ التأكيد…'}

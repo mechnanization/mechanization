@@ -2,8 +2,14 @@
 
 Last verified against the code: `develop@8742c5b`, 2026-10-03; the two tiered-fees rows
 (the routing table and the docs table), `fix/fee-wizard-review`, 2026-10-26; the majors line
-(zod 4) on `fix/dependency-audit`, 2026-10-28; the two old-debts rows, `docs/old-debts-plan`,
-2026-11-21. Code wins: where a
+(zod 4) on `fix/dependency-audit`, 2026-10-28; `jsdom` (tests only) on `chore/test-renderer-jsdom`, 2026-11-24; the two old-debts rows, `docs/old-debts-plan`,
+2026-11-21; the `lint:unused` command and definition-of-done lines, `fix/cleanup-sec-10-dead-18-dry-01`,
+2026-11-24; the frontend-shell row's Sentry path (the scrubber moved to shared-schemas),
+`fix/cleanup-dry-02-06`, 2026-11-24; the release line in Git (CI before the migration),
+`fix/cleanup-sec-04-06-07-09-12`, 2026-11-28; the Commands table (the shared-schemas tests, `pnpm check:parity`, Node from `.nvmrc`),
+`refactor/cleanup-arch-15-16-21-22-24`, 2026-11-28; the package-script row rechecked (DEAD-01, DEAD-03: no command here changed),
+`chore/cleanup-dead-01-05-15-17`, 2026-11-29; the package-script row rechecked again (DEAD-08: `@supabase/supabase-js` out of the backend; no command here changed),
+`chore/cleanup-dead-08-12`, 2026-11-29; the two request-forms rows, `docs/request-forms-plan`, 2026-11-21. Code wins: where a
 doc and the code disagree, the code is the fact and the doc is the bug.
 
 A multi-tenant registration system for Lebanese municipalities: the citizen
@@ -32,7 +38,7 @@ This file is the hub. Every rule has one home, and this file links to it.
   comes from the system of record or the user, never from a plausible guess.
 - **Cite, don't recall.** Your memory of a library API is a guess. These are the
   majors in use: Next 15, React 18, NestJS 10, Prisma 5, Tailwind 3,
-  tailwind-merge 3, zod 4, next-intl 4, TanStack Query 5. Training data is full
+  tailwind-merge 3, zod 4, next-intl 4, TanStack Query 5, jsdom 31 (tests only). Training data is full
   of Prisma 7, Tailwind 4 and React 19, and most zod examples are still zod 3.
   Read the types or source in `node_modules` before you rely on an API.
 - **Read before you infer.** A Prisma model can drift from the database, and a
@@ -80,13 +86,15 @@ Every command below is a `package.json` script. Run them from the repo root.
 
 | Purpose | Command |
 |---|---|
-| Install | `pnpm install --frozen-lockfile` |
+| Install (Node from `.nvmrc`, 24) | `pnpm install --frozen-lockfile` |
 | Build shared schemas (consumers read `dist/`) | `pnpm --filter @mechanization/shared-schemas build` |
 | Generate both Prisma clients | `pnpm db:generate` |
 | Local DB + Redis + both apps | `pnpm start` (Docker required) |
 | Both apps against the local DB | `pnpm dev` |
 | Lint, typecheck | `pnpm lint`, `pnpm typecheck` |
-| Tests: backend (DB suites skip without `TEST_DATABASE_URL`), frontend, DB tooling | `pnpm --filter @mechanization/backend test`, `pnpm --filter @mechanization/frontend test`, `pnpm db:test` |
+| Unused files, exports and dependencies (knip, held to `scripts/knip-baseline.json`) | `pnpm lint:unused` |
+| Tests: shared schemas, backend (DB suites skip without `TEST_DATABASE_URL`), frontend, DB tooling | `pnpm --filter @mechanization/shared-schemas test`, `pnpm --filter @mechanization/backend test`, `pnpm --filter @mechanization/frontend test`, `pnpm db:test` |
+| The two copies of the security overrides, and the Node major everywhere it is written, agree | `pnpm check:parity` |
 | Production build check without touching `.next` | `pnpm build:check` |
 | Env files and targets, no network | `pnpm db:check` |
 | Pending migrations (`local`, `staging`, `production`) | `pnpm db:status:<target>` |
@@ -111,6 +119,7 @@ Every command below is a `package.json` script. Run them from the repo root.
 | Money: wallets, income, expenses, transfers, the daily count (الخزينة) | [docs/finance.md](docs/finance.md) |
 | Buildings, units, numbering, war damage; duplicate citizens and «دمج ملفين» | [docs/building-census-plan.md](docs/building-census-plan.md); [docs/citizen-duplicates.md](docs/citizen-duplicates.md) |
 | Municipal requests and certificates (براءة ذمة, إفادات, the request queue, the portal's «طلباتي») | [docs/municipal-requests-plan.md](docs/municipal-requests-plan.md) |
+| Request forms: a form the manager defines instead of a code change (the builder, versions, answers, linked fields) | [docs/request-forms-plan.md](docs/request-forms-plan.md); its open questions in [docs/open-decisions.md](docs/open-decisions.md) §29 |
 | Fees by area bracket (`TIERED_AREA`), the shared unit bill, the notice preview, stopping and cancelling a notice | [docs/fees-system-rearchitecture-specification.md](docs/fees-system-rearchitecture-specification.md) |
 | Old debts «متأخرات سنوات سابقة»: the template, the import, approval, «للمطابقة», «شطب» | [docs/old-debts-plan.md](docs/old-debts-plan.md) |
 | Open product and legal decisions | [docs/open-decisions.md](docs/open-decisions.md) |
@@ -157,6 +166,8 @@ Every command below is a `package.json` script. Run them from the repo root.
 ## Definition of done
 
 - `pnpm typecheck` passes, and so does `pnpm lint` (warnings are allowed, errors are not).
+- `pnpm lint:unused` reports no new unused code. Never add to its baseline by hand; when you delete
+  something it lists, run `pnpm lint:unused --update`.
 - The tests of every package you touched pass, against the same baseline as
   before. If you changed `scripts/db`, `pnpm db:test` passes too. If you changed
   `packages/shared-schemas`, rebuild it before testing its consumers.
@@ -190,10 +201,10 @@ Docs, tests, lockfiles and generated files never trigger it.
 | A shared schema, enum or label | `packages/shared-schemas/src/**` | [packages/shared-schemas/CLAUDE.md](packages/shared-schemas/CLAUDE.md) |
 | A UI primitive | `apps/frontend/components/ui/**` | [docs/ui-ux-standards.md](docs/ui-ux-standards.md), [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md) |
 | A design token or the theme | `apps/frontend/app/globals.css`, `apps/frontend/tailwind.config.ts` | [DESIGN.md](DESIGN.md), [docs/ui-ux-standards.md](docs/ui-ux-standards.md) |
-| Frontend shell: middleware, Next config, i18n, session, API client, offline store, service worker, Sentry | `apps/frontend/middleware.ts`, `apps/frontend/next.config.mjs`, `apps/frontend/i18n/**`, `apps/frontend/lib/{api-client,session,use-staff-session,use-staff-query,sentry-redaction,sentry-options,offline-db,offline-sync}.ts`, `apps/frontend/public/sw.js`, `apps/frontend/instrumentation*.ts`, `apps/frontend/sentry.*.config.ts` | [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [docs/security.md](docs/security.md) |
+| Frontend shell: middleware, Next config, i18n, session, API client, offline store, service worker, Sentry | `apps/frontend/middleware.ts`, `apps/frontend/next.config.mjs`, `apps/frontend/i18n/**`, `apps/frontend/lib/{api-client,session,use-staff-session,use-staff-query,sentry-options,offline-db,offline-sync}.ts`, `packages/shared-schemas/src/sentry-redaction.ts`, `apps/frontend/public/sw.js`, `apps/frontend/instrumentation*.ts`, `apps/frontend/sentry.*.config.ts` | [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [docs/security.md](docs/security.md) |
 | A backend script: seed, provision, staff, reissue, the tenant migrator loop | `apps/backend/src/scripts/**` | [docs/database.md](docs/database.md), [docs/database-environments.md](docs/database-environments.md), [README.md](README.md) |
 | Vercel project config | `apps/*/vercel.json` | [docs/deploy-vercel.md](docs/deploy-vercel.md) |
-| A package script, workspace or toolchain config | `package.json`, `apps/*/package.json`, `packages/*/package.json`, `pnpm-workspace.yaml`, `eslint.config.mjs`, `tsconfig.base.json`, `docker-compose.yml`, `**/Dockerfile`, `.dockerignore` | [CLAUDE.md](CLAUDE.md), [README.md](README.md), [apps/backend/CLAUDE.md](apps/backend/CLAUDE.md), [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [packages/shared-schemas/CLAUDE.md](packages/shared-schemas/CLAUDE.md) |
+| A package script, workspace or toolchain config | `package.json`, `apps/*/package.json`, `packages/*/package.json`, `pnpm-workspace.yaml`, `.nvmrc`, `eslint.config.mjs`, `tsconfig.base.json`, `docker-compose.yml`, `**/Dockerfile`, `.dockerignore` | [CLAUDE.md](CLAUDE.md), [README.md](README.md), [apps/backend/CLAUDE.md](apps/backend/CLAUDE.md), [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [packages/shared-schemas/CLAUDE.md](packages/shared-schemas/CLAUDE.md) |
 | A CI or deploy workflow | `.github/workflows/**` | [docs/database-environments.md](docs/database-environments.md), [CLAUDE.md](CLAUDE.md) |
 | The Stop hook or project settings | `.claude/hooks/**`, `.claude/settings.json` | [CLAUDE.md](CLAUDE.md) |
 | A security gap fixed or found | — | [docs/security.md](docs/security.md): remove or add its row in the gaps table |
@@ -201,6 +212,7 @@ Docs, tests, lockfiles and generated files never trigger it.
 | A new trap found | — | [docs/gotchas.md](docs/gotchas.md) |
 | The treasury: wallets, ledger, vouchers, payment hooks | `apps/backend/src/application/features/treasury/**` | [docs/finance.md](docs/finance.md), [apps/backend/CLAUDE.md](apps/backend/CLAUDE.md) |
 | Citizen requests and certificates | `apps/backend/src/application/features/citizen-requests/**` | [docs/municipal-requests-plan.md](docs/municipal-requests-plan.md) |
+| Request forms (admin-defined forms for requests) | `apps/backend/src/application/features/request-forms/**` | [docs/request-forms-plan.md](docs/request-forms-plan.md) |
 | Fees by area bracket and the shared unit bill | `apps/backend/src/application/features/fees/tiered-area.ts`, `apps/backend/src/application/features/fees/shared-bill-view.ts` | [docs/fees-system-rearchitecture-specification.md](docs/fees-system-rearchitecture-specification.md) |
 | Old debts (arrears) | `apps/backend/src/application/features/arrears/**` | [docs/old-debts-plan.md](docs/old-debts-plan.md) |
 | A staff role, a user kind, or a user-facing capability added or removed | — | [PRODUCT.md](PRODUCT.md) |
@@ -215,8 +227,9 @@ Docs, tests, lockfiles and generated files never trigger it.
   `chore/migration-NNNN` PR, holding the SQL and `schema.prisma`, merged
   before the feature PR. Details: [docs/database.md](docs/database.md#migrations).
 - PRs target `develop`. A release is a PR from `develop` to `main`, and it needs
-  one human approval. Pushing to `main` migrates production and then deploys
-  the API.
+  one human approval. Pushing to `main` runs CI and the dependency audit, then
+  migrates production, then deploys the API (`deploy-backend.yml`); a red check
+  stops it before the migration.
 - Commit messages follow Conventional Commits with a scope:
   `fix(landlord-links): …`, `feat(cases): …`, `chore(db): …`. Cite rule IDs
   (`COL-4`, `PRIM-3`) when a commit applies one.

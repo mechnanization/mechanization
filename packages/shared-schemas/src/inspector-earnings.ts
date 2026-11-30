@@ -76,10 +76,10 @@ export const COMMISSION_RATE = 1.0;
  * generated client — the value is compared as text, exactly as migrations 0052
  * and 0054 compare unit types.
  */
-export const UNEARNED_END_REASON = 'RECORDED_IN_ERROR';
+const UNEARNED_END_REASON = 'RECORDED_IN_ERROR';
 
 /** The columns of a unit row this rule reads. */
-export type EarningsUnit = {
+type EarningsUnit = {
   id: string;
   unitId: string | null;
   unitType: string | null;
@@ -89,7 +89,7 @@ export type EarningsUnit = {
 };
 
 /** The columns of a property entry this rule reads. */
-export type EarningsPropertyEntry = {
+type EarningsPropertyEntry = {
   endReason: string | null;
   units: readonly EarningsUnit[];
 };

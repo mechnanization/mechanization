@@ -1,5 +1,11 @@
 {
   "common": {
+    "listSeparator": ", ",
+    "closeMenu": "Close menu",
+    "menu": "Menu",
+    "openInWhatsapp": "Open in WhatsApp",
+    "parcelsMap": "Parcels map",
+    "republic": "Lebanese Republic",
     "sharedUnitBill": "Shared unit {building} / {unit} — people registered: {count}",
     "sharedBillReceipts": "Bill receipts",
     "appName": "Municipal Register",
@@ -52,22 +58,74 @@
     "directionOnly": "Direction only",
     "errorBody": "An unexpected error occurred. Try again, and if it keeps happening contact the municipality.",
     "errorReference": "Error reference",
+    "errorHome": "Back to the home page",
     "refreshFailed": "The page could not be refreshed — what is shown is the last read"
   },
+  "quality": {
+    "tabsLabel": "Quality sections",
+    "tabs": {
+      "reviews": "Record approval",
+      "findings": "Findings",
+      "checks": "Field re-checks",
+      "officers": "By officer"
+    }
+  },
+  "fieldWorklists": {
+    "tabsLabel": "Worklists",
+    "tabs": {
+      "unsurveyed": "Unsurveyed units",
+      "reinspections": "Awaiting re-inspection"
+    }
+  },
+  "access": {
+    "title": "This page is not for your role",
+    "registerCitizen": "Your role reads the register but does not add to it. You can read it from this page.",
+    "feeCorrections": "Your role does not read the bills affected by corrections. Your work is on the fees page.",
+    "fieldWorklists": "Your role has no field worklists. The building register is open to you."
+  },
   "nav": {
-    "registry": "Registry",
-    "land": "Land & Cadastre",
-    "system": "System",
-    "dashboard": "Dashboard",
-    "citizens": "Citizens",
-    "fees": "Fees & Payments",
-    "payments": "Transactions Log",
-    "map": "Map",
-    "zones": "Zones",
-    "appearance": "Appearance",
-    "audit": "Activity Log",
-    "settings": "Municipality Settings",
-    "staff": "Staff"
+    "items": {
+      "dashboard": "Dashboard",
+      "earnings": "Field survey earnings",
+      "myRound": "My round",
+      "citizens": "Citizen register",
+      "incompleteFiles": "Incomplete files",
+      "ownerLinks": "Owner links",
+      "requests": "Requests & certificates",
+      "buildings": "Building census",
+      "map": "Cadastral map",
+      "zones": "Zones",
+      "fieldWorklists": "Field worklists",
+      "cases": "Cases",
+      "fees": "Fees & billing",
+      "payments": "Payment operations",
+      "parcelDues": "Owed on a parcel",
+      "collectors": "Collectors & handover",
+      "treasury": "Treasury balances",
+      "movements": "Income & expenses",
+      "transactions": "Transactions",
+      "transfers": "Transfers & exchange",
+      "dailyClose": "Daily count & close",
+      "quality": "Quality",
+      "audit": "Audit log",
+      "news": "News",
+      "settings": "Settings",
+      "staff": "Staff management",
+      "registerCitizen": "Register a citizen",
+      "feeCorrections": "Bills affected by corrections",
+      "newsCategories": "News categories",
+      "newsPublishers": "News publishers",
+      "account": "Account security"
+    },
+    "groups": {
+      "citizens": "Citizens",
+      "buildings": "Buildings & land",
+      "fieldWork": "Field work",
+      "fees": "Fees & collection",
+      "treasury": "Treasury",
+      "review": "Review & audit",
+      "system": "System"
+    }
   },
   "auth": {
     "staffLoginTitle": "Staff Sign-in",
@@ -112,7 +170,11 @@
       "heading": "Sign in to your account",
       "help": "Forgot your password or unable to sign in? Contact your system administrator.",
       "passwordChangedTitle": "Password changed",
-      "passwordChangedBody": "Every session of this account was signed out, on this device and any other. Sign in with the new password."
+      "passwordChangedBody": "Every session of this account was signed out, on this device and any other. Sign in with the new password.",
+      "secondFactorOnTitle": "Two-factor authentication is on",
+      "secondFactorOnBody": "Every session of this account was signed out, on this device and any other. Sign in with your password and the code from your authenticator app.",
+      "secondFactorOffTitle": "Two-factor authentication is off",
+      "secondFactorOffBody": "Every session of this account was signed out, on this device and any other. Sign in with your password."
     }
   },
   "citizen": {
@@ -138,6 +200,34 @@
     "propertiesSummary": "Registered Properties & Units",
     "invoicesSummary": "Invoices & Demands",
     "askAtMunicipality": "Visit the municipality with your ID card and a clerk will look it up."
+  },
+  "zones": {
+    "deleted": {
+      "title": "Zone deleted",
+      "description": "{name} — its {count} parcels now have no zone."
+    }
+  },
+  "themeToggle": {
+    "group": "Interface theme",
+    "theme": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "cycle": "Theme: {mode}. Press to switch.",
+    "cycleTitle": "Theme: {mode} — press to switch",
+    "systemResolved": "System ({mode})"
+  },
+  "errorState": {
+    "title": "Could not load the data",
+    "offlineTitle": "No connection",
+    "retry": "Try again"
+  },
+  "pager": {
+    "pages": "Pages",
+    "previous": "Previous page",
+    "next": "Next page",
+    "position": "Page {current} of {total}",
+    "range": "{first}–{last} of {total}"
   },
   "table": {
     "search": "Search…",
@@ -345,13 +435,40 @@
     "UNIT_STATUS_AFTER_EXIT_REQUIRED": "Set the unit’s status after the occupant leaves.",
     "NON_RESIDENT_OWNER_CANNOT_OCCUPY": "The owner of unit {unitCode} is not a household in the town (living elsewhere, an estate or a body), so they cannot be recorded as living there. Choose “Vacant” or “I don’t know”.",
     "OCCUPANCY_CHANGED_CONCURRENTLY": "This occupancy just changed. Refresh the page.",
+    "LANDLORD_LINK_NOT_OPEN": "This owner-link claim is no longer open: it was linked or dismissed, the tenancy ended, or the number no longer matches a registered citizen.",
+    "LANDLORD_LINK_NOT_ON_SURVEY": "The tenant’s card is not linked to a building in the building register. Open the tenant’s file and link the card to the building and its unit first.",
+    "LANDLORD_LINK_NO_UNITS": "The tenant’s card does not say which unit they live in. Open the tenant’s file and choose their unit in the building first.",
+    "LANDLORD_LINK_UNIT_VACANT": "Unit{hasUnit, select, yes { {unitCode}} other {}} is confirmed vacant, and the tenant’s card says they live in it. Check the unit in the building’s matrix first.",
+    "LANDLORD_LINK_OWNER_NO_FILE": "This citizen has no file the property can be added to.",
+    "LANDLORD_LINK_OWNER_CARD_UNLINKED": "This owner recorded the same property on their file without linking it to the building register. Link their card to the building first, so the property is not counted twice.",
+    "LANDLORD_LINK_OWNER_OCCUPIES_UNIT": "This citizen is recorded as a tenant or occupant of unit{hasUnit, select, yes { {unitCode}} other {}} itself, so they cannot be recorded as its owner.",
+    "LANDLORD_LINK_UNIT_OWNED_BY_OTHER": "Unit{hasUnit, select, yes { {unitCode}} other {}} has an owner in the building register{hasOwners, select, yes { ({owners})} other {}} and this citizen is not among its owners. If they co-own it, record them as an owner on the unit first; otherwise correct the unit on the tenant’s card.",
+    "LANDLORD_LINK_RECONCILE_FAILED": "The linked owner’s property could not be updated — save again, or check the link from the tenant’s file.",
     "UNIT_CORRECTION_PREVIEW_STALE": "This unit’s data changed since you opened the preview. Review the new preview, then confirm again.",
     "UNIT_CONFIRM_CODE_MISMATCH": "The code you typed does not match the unit’s code.",
     "UNIT_CORRECTION_UNVERIFIED": "The result of the deletion could not be verified, so the whole operation was cancelled and nothing changed.",
     "UNIT_CORRECTION_BUSY": "The unit or one of the citizens’ files is being edited right now. Try again in a moment.",
     "UNIT_NOT_FOUND": "This unit could not be found.",
+    "UNIT_CORRECTION_DAMAGE_ASSESSMENT": "Cannot delete: this unit has {count, plural, one {# damage assessment} other {# damage assessments}}. An assessment is a compensation document and is never deleted with the unit.",
+    "UNIT_CORRECTION_LINK_NAMES_OTHER_UNITS": "Cannot delete: {name}’s link to the owner also covers other units. Unlink it from their file first.",
+    "UNIT_CORRECTION_UNREADABLE_LANDLORD_LINK": "Cannot delete: {name}’s link to the owner could not be read, so it cannot be reverted safely.",
+    "CASE_NOT_FOUND": "This case could not be found.",
+    "CASE_TYPE_SET_BY_RULE": "«Unit status conflict» cases open by themselves when a unit’s records disagree — choose another type.",
+    "CASE_TYPE_RULE_LOCKED": "A case cannot be changed to or from «Unit status conflict».",
+    "CASE_ALREADY_OPEN_ON_UNIT": "An open follow-up case of the same type already stands on this unit — no second case was opened.",
+    "CASE_CITIZEN_INACTIVE": "This file is disabled or merged into another — choose the person’s active file.",
     "DUPLEX_MERGE_NO_UPPER": "There is no flat directly above unit {unitCode} in the same columns to merge with.",
     "DUPLEX_MERGE_BLOCKED": "The two units cannot be merged as a duplex: {reason}",
+    "DUPLEX_MERGE_NOT_FLATS": "The two units cannot be merged as a duplex: only flats are merged as a duplex; a house’s storeys are set in «Levels of this home».",
+    "DUPLEX_MERGE_TOO_MANY_LEVELS": "The two units cannot be merged as a duplex: a home spans at most {max} levels.",
+    "DUPLEX_MERGE_OTHER_HOUSEHOLD": "The two units cannot be merged as a duplex: {name} is recorded in the upper unit but not in the lower one in the same capacity — it may be another household.",
+    "DUPLEX_MERGE_CARD_WITHOUT_LOWER": "The two units cannot be merged as a duplex: {name}’s file names the upper unit but not the lower one.",
+    "DUPLEX_MERGE_STANDING_VACANCY": "The two units cannot be merged as a duplex: the upper unit has a standing vacancy confirmation: lift it first.",
+    "DUPLEX_MERGE_BILLING_DIFFERS": "The two units cannot be merged as a duplex: the two units are billed differently (an exemption or a co-owner method).",
+    "DUPLEX_MERGE_AREA_UNKNOWN": "The two units cannot be merged as a duplex: one unit has no area recorded: enter the area of the whole home.",
+    "DUPLEX_MERGE_DAMAGE_ASSESSMENT": "The two units cannot be merged as a duplex: the upper unit has {count, plural, one {# damage assessment} other {# damage assessments}}, which are never deleted.",
+    "DUPLEX_MERGE_LINK_NAMES_OTHER_UNITS": "The two units cannot be merged as a duplex: {name}’s link to the owner covers other units: unlink it first.",
+    "DUPLEX_MERGE_UNREADABLE_LANDLORD_LINK": "The two units cannot be merged as a duplex: {name}’s link to the owner could not be read.",
     "UNIT_LEVELS_NOT_DWELLING": "Unit {unitCode} is not a home — only flats and houses can be duplexes or triplexes. Bring it back to one level before changing its type.",
     "UNIT_LEVELS_BLOCKED": "Home {unitCode} cannot rise to floor {floor}: unit {blockedBy} is drawn in the same columns. If it is the upper level of this same home, ask for “Merge as duplex”.",
     "UNIT_LEVELS_MAX": "Home {unitCode} cannot span more than {max} levels.",
@@ -387,6 +504,22 @@
     "MERGE_NOT_FOUND": "This merge could not be found.",
     "MERGE_ABSORBED_CHANGED": "The file being merged changed during the merge (something new was recorded on it). Reopen the preview and try again.",
     "CITIZEN_MERGED_AWAY": "This file was merged into the file of {name}{hasReference, select, yes { ({reference})} other {}}. Use that file. A system administrator can undo the merge to separate them.",
+    "MERGE_SAME_FILE": "A file cannot be merged into itself.",
+    "MERGE_FILE_INACTIVE": "One of the two files is disabled. Re-enable it from its page first, then merge — a disabled file is not billed, and merging it could bill again what was stopped on purpose.",
+    "MERGE_FILE_ALREADY_MERGED": "One of the two files has been merged into another file. Open the file it was merged into and merge from there.",
+    "MERGE_PERSON_AND_BODY": "An estate’s or a body’s file is never merged with a person’s, nor an estate with a body. If one was recorded as the wrong kind, correct the file’s kind from its page first.",
+    "MERGE_ROLE_CONFLICT_ON_CARDS": "{hasLabel, select, yes {{label}} other {A property}}: one file records the person as {keptRole, select, OWNER {owner} TENANT {tenant} FREE_OCCUPANT {occupant by permission} other {occupant}} and the other as {otherRole, select, OWNER {owner} TENANT {tenant} FREE_OCCUPANT {occupant by permission} other {occupant}}. Correct the wrong card in its file first, then merge.",
+    "MERGE_ROLE_CONFLICT_ON_UNITS": "{hasLabel, select, yes {{label}} other {A property}}: the building register records the person as {keptRole, select, OWNER {owner} TENANT {tenant} FREE_OCCUPANT {occupant by permission} other {occupant}} on one file and as {otherRole, select, OWNER {owner} TENANT {tenant} FREE_OCCUPANT {occupant by permission} other {occupant}} on the other. Correct the unit in the building’s matrix first, then merge.",
+    "MERGE_LINK_WROTE_CARD": "{hasLabel, select, yes {{label}} other {A property}}: the copy on the file being merged was written by linking a tenant to their owner. Undo that link from the tenant’s file first, then merge, then link again to the file that stays.",
+    "MERGE_LINK_WROTE_OCCUPANCY": "{hasLabel, select, yes {{label}} other {A property}}: the occupancy of this unit on the file being merged was written by linking a tenant to their owner. Undo that link first, then merge, then link again.",
+    "MERGE_SELF_LINK": "A card on one file records the other file’s person as its owner ({hasProperty, select, yes {{property}} other {no property number}}) — after the merge the person would rent from themselves. Undo that link on the card first.",
+    "MERGE_TOO_MANY_CARDS": "The merged file would carry {count} cards; the limit is {max}. End the finished cards on one of the files first.",
+    "MERGE_ESTATE_HAS_TENANCY": "The file that stays is an estate, which only owns, and the other file carries a tenancy or a home ({hasProperty, select, yes {{property}} other {no property number}}). Whoever lives in or rents a place keeps their own file.",
+    "MERGE_KEPT_FILE_NOT_RESIDENT": "The file that stays is «{keptKind, select, INSTITUTION {a body or waqf} other {not resident in the town}}», and the other file carries a card saying the person lives in the town ({hasProperty, select, yes {{property}} other {no property number}}). Keep the other file instead, or correct the file’s kind first.",
+    "UNMERGE_ALREADY_UNDONE": "This merge has already been undone.",
+    "UNMERGE_MERGED_AGAIN": "The file that stayed was itself merged later into {name}’s file{hasReference, select, yes { ({reference})} other {}}. Undo that merge first.",
+    "UNMERGE_UNKNOWN_FORMAT": "This merge was recorded in a format this version does not know — it cannot be undone automatically.",
+    "UNMERGE_CHANGED_SINCE": "One of the two files (or something the merge moved) has changed since the merge, so an automatic undo could erase that change. Correct the file by hand, or ask the system administration for a correction.",
     "OWNER_NAME_REQUIRED": "Enter the property owner’s name.",
     "LANDLORD_PHONE_REQUIRED": "Enter the landlord’s phone number.",
     "LOCATION_INCOMPLETE": "A location needs both a latitude and a longitude.",
@@ -521,10 +654,15 @@
     "CITIZEN_IDENTITY_DOC_TAKEN": "This document number is already recorded for someone else in the register. Check the number.",
     "CITIZEN_FILE_ARCHIVED": "This person's file is archived, so nothing new is filed on it — no card, no flat, no sale. Restore it first («Restore from the archive» on the citizens register), then try again.",
     "STAFF_CURRENT_PASSWORD_INCORRECT": "The current password is incorrect.",
+    "STAFF_NOT_FOUND": "This staff account was not found. Refresh the page and try again.",
     "TOTP_CODE_INVALID": "The verification code is incorrect. Check the code in your authenticator app.",
     "TOTP_CODE_REUSED": "This code has already been used. Wait for your authenticator app to show a new one, then enter it.",
     "TOTP_LOCKED": "Too many wrong verification codes, so codes are not being checked for this account. {minutes, plural, one {Try again in a minute.} other {Try again in {minutes} minutes.}}",
+    "TOTP_CODE_REQUIRED": "Enter the current code from your authenticator app to confirm this change.",
+    "TOTP_ENROLMENT_NOT_STARTED": "No authenticator setup is in progress. Start the setup again.",
+    "TOTP_ENROLMENT_CHANGED": "The setup was started again since this code was shown. Scan the new code, then enter the code it gives.",
     "CITIZEN_OTP_UNAVAILABLE": "Signing in with a code sent to your phone is not available yet. Sign in with your reference number, or visit the municipality.",
+    "ROUTE_ACCESS_UNDECLARED": "You do not have permission to do this.",
     "NEWS_FORBIDDEN": "Your role is not allowed to do this in News. Ask the municipality administrator.",
     "NEWS_NOT_A_MEMBER": "Your account does not have News access. Ask the municipality administrator to give your account the right role.",
     "NEWS_MODULE_DISABLED": "News is not switched on for this municipality.",
@@ -550,6 +688,7 @@
     "ARREARS_CUTOFF_NOT_SET": "No billing start year is set yet, so no old debts can be imported. The system administrator sets it in Settings.",
     "ARREARS_YEAR_NOT_BEFORE_CUTOFF": "{year} is not before the billing start year ({cutoffYear}): the system bills it, so it cannot be entered as an old debt.",
     "ARREARS_LINE_DUPLICATE": "This debt is already recorded in another batch: the same citizen, property number, unit, year and fee type.",
+    "ARREARS_LINE_MODE_CONFLICT": "This file's debts on this property number are entered the other way: a lump sum and itemised lines never sit on one property.",
     "ARREARS_BATCH_NOT_DRAFT": "This batch is no longer a draft ({status}), so it cannot be changed or submitted.",
     "ARREARS_APPROVER_IS_PREPARER": "Whoever prepared a batch does not approve it. Another administrator approves it.",
     "ARREARS_CONTROL_TOTAL_MISMATCH": "The pages' total ({controlTotal, number}) is not the total of the batch's lines ({linesTotal, number}). Check the pages or the file, then submit again.",
@@ -570,9 +709,139 @@
     "ARREARS_LINE_REFUSED": "The line does not pass the checks. Correct its details.",
     "ARREARS_LINE_PRESCRIBED": "This debt is prescribed, so it is not entered and no bill is raised for it.",
     "ARREARS_LINE_REQUEST_REUSED": "This request was already used for another line. Start a new line.",
-    "ARREARS_CUTOFF_LOCKED": "An old-debts batch has been approved, so the billing start year can no longer change (it stays {cutoffYear})."
+    "ARREARS_CUTOFF_LOCKED": "An old-debts batch has been approved, so the billing start year can no longer change (it stays {cutoffYear}).",
+    "REQUEST_BODY_INVALID": "Some of the data entered is missing or not valid.",
+    "TENANT_NOT_FOUND": "This municipality could not be found.",
+    "TENANT_NOT_ACCEPTING": "This municipality is not accepting requests at the moment.",
+    "TENANT_REGISTRY_INCONSISTENT": "This municipality’s registry entry is inconsistent. Contact the system administrator.",
+    "TENANT_SLUG_LENGTH": "A municipality’s identifier is {min} to {max} characters long.",
+    "TENANT_SLUG_CHARACTERS": "A municipality’s identifier holds only lowercase letters, digits and single hyphens.",
+    "LOGIN_CREDENTIALS_INVALID": "The sign-in details are incorrect.",
+    "PASSWORD_RESET_LINK_INVALID": "This reset link is not valid or has expired.",
+    "PASSWORD_RESET_EMAIL_DISABLED": "Password reset by email is not switched on. Ask the system administrator to set a new password.",
+    "CITIZEN_SIGN_IN_INVALID": "The reference number or the phone number is incorrect.",
+    "REFERENCE_NUMBER_INCORRECT": "The reference number is incorrect.",
+    "REGISTRATION_NUMBER_NOT_FOUND": "No registration is recorded under this number.",
+    "CITIZEN_CHOICE_INVALID": "That choice is not valid.",
+    "ACCOUNT_DEACTIVATED": "This account has been deactivated.",
+    "STAFF_ONLY_ACTION": "This action is for municipality staff only.",
+    "ROLE_NOT_PERMITTED": "You do not have permission to do this.",
+    "INSPECTOR_PROFILE_FORBIDDEN": "You do not have permission to view this inspector’s profile.",
+    "STAFF_NOT_FOUND": "This staff member could not be found.",
+    "DELETED_STAFF_NOT_FOUND": "No deleted account has this id.",
+    "STAFF_EMAIL_TAKEN": "Another staff member already uses this email address.",
+    "EMAIL_TAKEN": "This email address is already registered.",
+    "STAFF_EMAIL_REQUIRED": "A staff account needs a valid email address.",
+    "STAFF_SELF_ROLE_CHANGE": "You cannot change your own role.",
+    "STAFF_SELF_DEACTIVATE": "You cannot deactivate your own account.",
+    "STAFF_SELF_DELETE": "You cannot delete your own account.",
+    "STAFF_DELETE_HAS_PENDING_EARNINGS": "This account cannot be deleted: it is owed {amount} $ in commissions not yet paid. Pay them from «Earnings and payouts», then delete it.",
+    "STAFF_ACCOUNT_DELETED": "This account is deleted. Restore it first if it is owed anything.",
+    "OTP_TOO_MANY_SENT": "Too many codes have been sent. Try again in an hour.",
+    "OTP_SEND_FAILED": "The code could not be sent just now. Try again, or visit the municipality to file your request.",
+    "OTP_CODE_EXPIRED": "This code is not valid or has expired.",
+    "OTP_TOO_MANY_ATTEMPTS": "Too many attempts. Ask for a new code.",
+    "OTP_CODE_INCORRECT": "The code is incorrect.",
+    "SMS_FALLBACK_NOT_CONFIGURED": "No fallback text-message route is configured.",
+    "INSPECTOR_PAYOUT_NOTHING_OWED": "Nothing is owed to this inspector.",
+    "INSPECTOR_PAYOUT_EXCEEDS_OWED": "The amount is more than the balance owed ({owed}$).",
+    "INSPECTOR_PAYOUT_OVER_OWED": "The amount is more than the balance owed.",
+    "PAYOUT_DATE_INVALID": "The payment date is not valid.",
+    "BUILDING_ID_ON_OTHER_PARCEL": "The id sent belongs to a building on parcel {existingParcel}, not parcel {parcel}.",
+    "BUILDING_DUPLICATE_ON_PARCEL": "{count, plural, =1 {A building is} other {{count} buildings are}} already recorded on parcel {parcel}. Make sure this is a different structure before going on.",
+    "BUILDING_FLOORS_EXCLUDE_UNITS": "Building {buildingCode} cannot lose those floors: {count, plural, =1 {unit} other {units}} {unitCodes}{more, plural, =0 {} other { and {more} more}} would be outside them. Delete them from the unit matrix or move them to a remaining floor first.",
+    "BUILDING_EDITED_SINCE_OPENED": "{hasEditor, select, yes {{editor} edited this building after you opened it. Open it again to see their changes before saving.} other {This building was edited after you opened it. Open it again to see the changes before saving.}}",
+    "BUILDING_DELETE_HAS_OCCUPANCIES": "This building cannot be deleted: {count} current occupancies stand on its units. End them first.",
+    "BUILDING_DELETE_HAS_PAST_OCCUPANCIES": "A building people lived in cannot be deleted: its units hold {count} past occupancies, and deleting it erases who lived there. Edit the building or set it to «Demolished» instead, and if the parcel number is wrong use «Correct the parcel number».",
+    "HOUSE_WITH_SEVERAL_UNITS": "Building {buildingCode} cannot be an «Independent house» with {count} units: a house is one home. Choose «Residential building» to record several units.",
+    "UNIT_STATUS_EMPTY_HAS_OCCUPANTS": "Unit {unitCode} cannot be recorded as {status, select, UNDER_CONSTRUCTION {under construction} other {vacant}}: {count} registered tenants or occupants live there. End their occupancy first.",
+    "UNIT_STATUS_OWNER_SIDE_HAS_OCCUPANTS": "Unit {unitCode} cannot be recorded as {status, select, SEASONAL {a seasonal home} other {owner-occupied}}: {count} registered tenants or occupants live there, and both would be charged the occupancy fee. End their occupancy first, or choose «Rented» / «Occupied free of charge».",
+    "UNIT_VACANT_HAS_OCCUPANTS": "Unit {unitCode} cannot be recorded as vacant: {count} registered tenants or occupants live there. End their occupancy first.",
+    "UNIT_SEASONAL_NOT_VACANT": "Unit {unitCode} cannot be recorded as vacant: it is a seasonal home, and its owners being away does not make it vacant. Record the vacancy declaration in its seasonal details, or link the owner again as «Vacant» if they no longer come.",
+    "NON_RESIDENT_DWELLING_OCCUPANT": "Unit {unitCode} is a home, and a non-resident is not recorded as the tenant or occupant of a home. Whoever rents a home and lives in it is filed as a household; if the unit is not used as a home, correct its type.",
+    "OWNER_DOES_NOT_LIVE_THERE": "{residence, select, ESTATE {The deceased does not live in unit {unitCode}. If the family lives there, choose «Occupied free of charge» and file one of them as a household; otherwise «Rented» or «Vacant».} INSTITUTION {A body does not live in home {unitCode}. Choose the status of whoever occupies it («Rented», «Occupied free of charge») or «Vacant».} other {A non-resident does not live in unit {unitCode}. Choose «Seasonal home» if they come in some seasons, or «Vacant».}}",
+    "NON_RESIDENT_TENANT_ON_DWELLING": "Unit {unitCode} cannot become a home: {names} {count, plural, =1 {is recorded on it as tenant or occupant, and their file is not} other {are recorded on it as tenants or occupants, and their files are not}} a resident household (a non-resident, an estate or a body), which does not rent a home. If they really live there, correct the file to «Resident household»; if they have left, end the tenancy first.",
+    "OWNER_OCCUPIED_BY_NON_RESIDENT": "Unit {unitCode} cannot be recorded as «Owner-occupied»: its owner is not a household living in the town (a non-resident, an estate or a body). Choose «Seasonal home» (for a non-resident), «Occupied free of charge» or «Vacant», or correct the owner’s file if they live there.",
+    "STRUCTURAL_UNIT_NO_OCCUPANT": "Unit {unitCode} is {unitType, select, PILOTIS {a pilotis (columns) floor} EMPTY_FLOOR {an empty floor} other {a structural level}}: nobody is recorded on it. Choose a unit on another floor, or correct the unit’s type if it is divided and in use.",
+    "STRUCTURAL_UNIT_NO_VACANCY": "Unit {unitCode} is {unitType, select, PILOTIS {a pilotis (columns) floor} EMPTY_FLOOR {an empty floor} other {a structural level}}: it takes no vacancy confirmation, since it is neither a home nor premises anyone occupies.",
+    "STRUCTURAL_UNIT_NO_STATUS": "{unitType, select, PILOTIS {A pilotis (columns) floor} EMPTY_FLOOR {An empty floor} other {A structural level}} is neither a home nor premises: it takes no occupancy status.",
+    "UNIT_STRUCTURAL_CONVERSION_BLOCKED": "Unit {unitCode} cannot become {unitType, select, PILOTIS {a pilotis (columns) floor} EMPTY_FLOOR {an empty floor} other {a structural level}}: {occupancies, plural, =0 {} other {{occupancies} current occupants are recorded on it}}{hasBoth, select, yes {, and } other {}}{cardLinks, plural, =0 {} other {{cardLinks} property cards are linked to it}}. {occupancies, plural, =0 {Remove the links} other {End the occupancy}} first.",
+    "UNIT_VACANCY_STANDING": "Unit {unitCode} has been confirmed vacant since {since}. Recording who occupies it ends the vacancy confirmation.",
+    "UNIT_VACANCY_ALREADY_CONFIRMED": "Unit {unitCode} has already been confirmed vacant since {since}.",
+    "UNIT_NO_STANDING_VACANCY": "Unit {unitCode} has no standing vacancy confirmation.",
+    "VACANCY_END_BEFORE_CONFIRMATION": "The date is before the vacancy was confirmed ({since}).",
+    "UNIT_VACANCY_USE_CONFIRMATION": "To confirm unit {unitCode} vacant, use «Confirm vacancy»: its basis is recorded and it can be undone later.",
+    "UNIT_VACANCY_CONFIRMED_EDIT": "Unit {unitCode} is confirmed vacant. Undo the vacancy confirmation first, then change its status.",
+    "VISIT_REPEATED": "You recorded a visit with the same outcome to this unit {minutes, plural, one {a minute} other {{minutes} minutes}} ago. If this is a new attempt, confirm it before recording.",
+    "MATRIX_UNIT_LEFT_BUILDING": "One of the units is no longer in this building. Open it again to see the current matrix.",
+    "UNIT_GENERATION_TOO_MANY": "The number of units to generate ({requested}) is more than the limit of {max}.",
+    "UNIT_PLAN_ABOVE_TOP_FLOOR": "The plan’s top floor ({topFloor}) is above the building’s floor count ({floorsCount}). Change the floor count or lower the range of floors.",
+    "UNIT_SAME_TYPE_ON_FLOOR": "{count, plural, =1 {A unit} other {{count} units}} of the same type {count, plural, =1 {is} other {are}} already on this floor ({unitCodes}). Make sure this is a different unit before going on.",
+    "UNIT_SEQUENCE_TAKEN": "Unit number {sequence} already exists on this floor.",
+    "UNIT_POSITION_TAKEN": "Position {position} is taken by another unit.",
+    "UNIT_SPAN_BLOCKED": "Unit {unitCode} cannot be widened over unit {blockedBy}: columns {startCol}–{endCol} are not empty.",
+    "UNIT_DELETE_HAS_OCCUPANCIES": "Unit {unitCode} cannot be deleted: {count} current occupancies stand on it. End them first.",
+    "UNIT_DELETE_HAS_PAST_OCCUPANCIES": "Unit {unitCode} cannot be deleted: it holds {count} past occupancies, and deleting it erases who lived there. Correct the unit instead.",
+    "UNIT_DELETE_HAS_CARDS": "Unit {unitCode} cannot be deleted: {count} property cards in the citizen register point to it. Remove the link from the citizen’s file first.",
+    "UNIT_DELETE_HAS_DAMAGE": "Unit {unitCode} cannot be deleted: it has {count} damage assessments, which are compensation records and are never deleted with the unit.",
+    "UNIT_DELETE_HAS_VISITS": "Unit {unitCode} cannot be deleted: {count} field visits are recorded on it. Correct the unit instead.",
+    "UNIT_DELETE_HAS_VACANCIES": "Unit {unitCode} cannot be deleted: {count} vacancy confirmations are recorded on it, and they exempt it from occupancy fees. Undo the confirmation as «Recorded in error» if the unit never existed.",
+    "PROPERTY_CANNOT_HAVE_UNITS": "This kind of property ({propertyType}) is not divided into units.",
+    "PROPERTY_BUILDING_NEEDS_UNIT": "A building needs at least one unit.",
+    "PROPERTY_UNIT_TYPE_REQUIRED": "Unit {unit}: the unit type is required.",
+    "PROPERTY_UNIT_FLOOR_REQUIRED": "Unit {unit}: the floor is required.",
+    "PROPERTY_UNIT_AREA_REQUIRED": "Unit {unit}: the area is required.",
+    "PROPERTY_HOUSE_AREA_REQUIRED": "A house needs its area.",
+    "PROPERTY_HOUSE_NO_FLOOR": "A standalone house has no floor.",
+    "PROPERTY_HOUSE_TYPE_ONLY": "A standalone house can only be of the «Independent house» type.",
+    "PROPERTY_LAND_TYPE_REQUIRED": "Land needs its land type.",
+    "PROPERTY_LAND_AREA_REQUIRED": "Land needs its area.",
+    "PROPERTY_LAND_SHARES_REQUIRED": "Land needs its share count.",
+    "PROPERTY_LAND_NO_BUILDING_DETAILS": "Land carries no building details.",
+    "PROPERTY_TENT_LOCATION_REQUIRED": "A tent needs a description of where it stands.",
+    "PROPERTY_TENT_NO_BUILDING_DETAILS": "A tent carries no building details.",
+    "REFERENCE_NUMBER_GENERATION_FAILED": "A unique reference number could not be generated. Try again.",
+    "RECORD_ALREADY_EXISTS": "These details are already recorded.",
+    "PHONE_NUMBER_INVALID": "The phone number is not valid.",
+    "REFERENCE_NUMBER_INVALID": "The reference number is not valid.",
+    "REGISTRATION_NOT_FOUND": "This record could not be found.",
+    "REVIEW_OWN_RECORD": "You cannot review a record you created yourself: another staff member reviews it.",
+    "RECORD_ALREADY_RETURNED": "This record has already been returned to its officer and is waiting to be corrected.",
+    "QUALITY_CHECK_NOT_FOUND": "This check could not be found.",
+    "QUALITY_CHECK_DONE": "This check has already been done.",
+    "QUALITY_CHECK_ASSIGN_TO_FILER": "A check is not assigned to the staff member who created the record.",
+    "QUALITY_CHECK_STAFF_INACTIVE": "This staff member does not exist or is not active.",
+    "QUALITY_CHECK_ROLE_CANNOT_CHECK": "This staff member’s role cannot record a check’s result. Assign it to a field officer or a reviewer.",
+    "QUALITY_CHECK_OWN_RECORD": "You cannot check a record you created yourself.",
+    "QUALITY_CHECK_ASSIGNED_TO_OTHER": "This check is assigned to another staff member.",
+    "QUALITY_ALREADY_DISMISSED": "This finding is already marked «Not a problem».",
+    "QUALITY_DISMISSAL_NOT_FOUND": "This finding is not marked «Not a problem».",
+    "DOCUMENT_TOO_MANY_FILES": "Too many files.",
+    "DOCUMENT_UNEXPECTED_FILE": "Unexpected file: {field}.",
+    "DOCUMENT_PROPERTY_NOT_IN_REQUEST": "File {field} is attached to a property that is not in this request.",
+    "DOCUMENT_NOT_FOUND": "This file could not be found.",
+    "DOCUMENT_NEEDS_PROPERTY": "This document ({type}) must be attached to a specific property.",
+    "IDENTITY_DOCUMENT_ON_PROPERTY": "An identity document belongs to the person, not a property.",
+    "DOCUMENT_TYPE_UNSUPPORTED": "This file type is not supported. Attach a photo or a PDF.",
+    "DOCUMENT_EMPTY": "The file is empty.",
+    "DOCUMENT_TOO_LARGE": "The file is too large: the limit is {maxMb} MB.",
+    "CADASTRE_FILE_MISSING": "No GeoJSON file was attached.",
+    "CADASTRE_FILE_NOT_JSON": "The file is not valid JSON.",
+    "CADASTRE_FILE_NOT_FEATURE_COLLECTION": "The file must be a GeoJSON FeatureCollection.",
+    "CADASTRE_FILE_EMPTY": "No valid parcels or boundary were found in the file.",
+    "ZONE_CODE_TAKEN": "Sector code \"{code}\" is already in use.",
+    "ZONE_PARCELS_NOT_IN_REGISTRY": "{count, plural, =1 {Parcel {parcels} is} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} are}} not in the municipality’s land register.",
+    "ZONE_PARCELS_OUTSIDE_BOUNDARY": "{count, plural, =1 {Parcel {parcels} lies} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} lie}} outside the municipality’s approved boundary and cannot be added to the sector.",
+    "ZONE_PARCELS_IN_OTHER_ZONE": "{count, plural, =1 {Parcel {parcels} is} other {Parcels {parcels}{more, plural, =0 {} other { and {more} more}} are}} already in sector \"{zoneName}\".",
+    "CASE_REQUEST_KEY_REUSED": "This operation’s identifier already opened a different case. Check the unit’s cases before saving again: saving again opens a new, separate case.",
+    "VISIT_REQUEST_KEY_REUSED": "This operation’s identifier already logged a different visit. Check the unit’s visits before saving again: saving again logs a new, separate visit.",
+    "DAMAGE_REQUEST_KEY_REUSED": "This operation’s identifier already recorded a different damage reading. Check the damage history before saving again: saving again records a new, separate reading."
   },
   "damage": {
+    "readFailed": {
+      "title": "The damage records could not be read",
+      "message": "The building's condition log did not load, so it may look undamaged when it is not. Try again before relying on this page."
+    },
     "level": "Damage level",
     "source": "Source",
     "habitable": {
@@ -678,7 +947,7 @@
     }
   },
   "reviewQueue": {
-    "title": "Requires review",
+    "title": "Incomplete files",
     "wholeRegister": "Whole register",
     "waiting": "Waiting for review",
     "loadError": "Could not load the review queue.",
@@ -704,7 +973,292 @@
     }
   },
   "recordReview": {
-    "pages": "Pages of records"
+    "pages": "Pages of records",
+    "loadFailed": "Could not load the review queue.",
+    "loading": "Loading records…",
+    "saveFailed": "The decision was not saved.",
+    "filters": {
+      "state": "Review state",
+      "officer": "Filed by",
+      "everyone": "Everyone",
+      "flagged": "Unverified fields only"
+    },
+    "tabs": {
+      "TO_REVIEW": "To review",
+      "RETURNED": "With officers",
+      "APPROVED": "Approved"
+    },
+    "empty": {
+      "TO_REVIEW": "Nothing waiting for review",
+      "RETURNED": "No record is with an officer",
+      "APPROVED": "No approved records yet",
+      "toReviewBody": "Every filed record has been looked at."
+    },
+    "state": {
+      "NEW": "New",
+      "CORRECTED": "Corrected — needs review",
+      "CHANGED": "Edited since approval",
+      "RETURNED": "With the officer",
+      "APPROVED": "Approved"
+    },
+    "card": {
+      "filedBy": "Filed by",
+      "unknown": "unknown",
+      "filedOn": "Filed on",
+      "lastEdited": "Last edited",
+      "recordRef": "Record ref.",
+      "mother": "Mother",
+      "household": "Household",
+      "householdCount": "{count}",
+      "residence": "Residence",
+      "properties": "Properties",
+      "noProperty": "none on this record",
+      "property": "Property",
+      "propertyNumbered": "Property {number}",
+      "type": "Type",
+      "occupancy": "Occupancy",
+      "parcel": "Parcel",
+      "building": "Building",
+      "units": "Units",
+      "unitCount": "{count}",
+      "area": "Area",
+      "areaValue": "{area} m²",
+      "unconfirmed": "Fields left unconfirmed",
+      "note": "Officer’s note"
+    },
+    "history": {
+      "title": "Review history ({count})",
+      "approved": "Approved",
+      "returned": "Returned",
+      "unknown": "unknown",
+      "corrected": "Corrected",
+      "waiting": "Waiting on the officer"
+    },
+    "actions": {
+      "fill": "Fill in the gaps",
+      "return": "Return to the officer",
+      "returned": "Returned to the officer",
+      "approve": "Approve",
+      "approveAgain": "Approve again",
+      "approved": "Record approved"
+    },
+    "returnForm": {
+      "fields": "What needs correcting?",
+      "reason": "What should the officer do?",
+      "placeholder": "e.g. the phone is the landlord’s — visit and record the occupant’s own number",
+      "cancel": "Cancel",
+      "send": "Send back"
+    }
+  },
+  "qualityChecks": {
+    "loadFailed": "Could not load the checks.",
+    "loading": "Loading…",
+    "saveFailed": "Not saved.",
+    "sample": {
+      "from": "Records filed from",
+      "to": "to",
+      "share": "Share of each officer’s records (%)",
+      "draw": "Draw a sample",
+      "drawn": "{count} record(s) added to the sample",
+      "covered": "The sample already covers this period",
+      "drawFailed": "Could not draw a sample."
+    },
+    "status": {
+      "OPEN": "To check",
+      "DONE": "Checked"
+    },
+    "empty": {
+      "OPEN": "No open checks",
+      "DONE": "No completed checks yet",
+      "openBody": "Draw a sample from a period above."
+    },
+    "card": {
+      "type": "Type",
+      "occupancy": "Occupancy",
+      "parcel": "Parcel",
+      "building": "Building",
+      "units": "Units",
+      "matches": "Matches the record",
+      "differs": "Differs from the record",
+      "assignedTo": "Assigned to",
+      "anyone": "Anyone but the filer",
+      "assigned": "Assignment saved",
+      "record": "Record what you found",
+      "recorded": "Check recorded",
+      "forName": "For {name}",
+      "unassigned": "Unassigned",
+      "filedBy": "Filed by"
+    },
+    "answer": {
+      "matches": "What I found matches the record",
+      "differs": "Something is different",
+      "notes": "What did you find on the ground?",
+      "cancel": "Cancel",
+      "save": "Save"
+    }
+  },
+  "qualityFindings": {
+    "loadFailed": "Could not load the findings.",
+    "saveFailed": "Not saved.",
+    "reopened": "Reopened",
+    "markedResolved": "Marked resolved",
+    "resolved": "Resolved",
+    "back": "Back to quality findings",
+    "severity": {
+      "HIGH": "Look now",
+      "MEDIUM": "Worth checking",
+      "LOW": "A gap to fill"
+    },
+    "table": {
+      "search": "Search findings",
+      "searchPlaceholder": "Search by record, reference number or officer…",
+      "searchApplied": "Search: \"{term}\"",
+      "empty": "Nothing to look at.",
+      "emptyHint": "No duplicate records, copied numbers or contradictions were found in the register.",
+      "emptySearch": "No finding matches your search.",
+      "emptySearchHint": "Try the record’s name, its reference number, or the officer who filed it.",
+      "loadError": "Failed to load the findings.",
+      "rowsPerPage": "Rows per page",
+      "totalRows": "{count} findings",
+      "resetColumns": "Reset to default",
+      "filters": "Filters",
+      "clearFilters": "Clear filters"
+    },
+    "columns": {
+      "finding": "Finding",
+      "detail": "What was found",
+      "records": "Records",
+      "officers": "Filed by",
+      "at": "Last change",
+      "actions": "Action"
+    },
+    "filters": {
+      "all": "All",
+      "showResolved": "Show resolved"
+    },
+    "gone": {
+      "title": "This finding is no longer in the queue.",
+      "body": "Either the record was corrected, or somebody marked it resolved."
+    },
+    "unitReview": {
+      "body": "Apply the unit-status rule to every flat: statuses follow who is registered inside, and each flat whose records still disagree gets a review case. Its occupancy fee is held until the case is settled.",
+      "run": "Review unit statuses",
+      "running": "Reviewing…",
+      "done": "{checked} flats checked — {changed} statuses corrected, {opened} review cases opened, {closed} closed. {pending} still under review.",
+      "failed": "The review could not run."
+    },
+    "actions": {
+      "compare": "Compare",
+      "open": "Open the record",
+      "details": "View details",
+      "reopen": "Reopen",
+      "resolve": "Resolved",
+      "closesByFixing": "Closes by fixing the record itself."
+    },
+    "dialog": {
+      "cancel": "Cancel",
+      "title": "Mark as resolved",
+      "description": "This clears the finding from the queue and stores your reason against it.",
+      "explanation": "Findings are recomputed on every read — a record you actually correct leaves the queue on its own. Use this for the ones that are not a problem: two genuine neighbours, two cousins on one household phone.",
+      "reason": "Why is this settled?",
+      "placeholder": "e.g. two separate houses, different families",
+      "minimum": "At least four characters.",
+      "confirm": "Mark resolved"
+    },
+    "details": {
+      "lastChange": "Last change to these records",
+      "filedBy": "Filed by",
+      "howCloses": "How it closes",
+      "closesEither": "By correcting the record, or by marking it resolved with a reason.",
+      "closesByFixingOnly": "Only by correcting the record itself.",
+      "records": "The records this is about",
+      "citizen": "Citizen",
+      "structure": "Structure",
+      "correctFile": "Correct the file",
+      "editStructure": "Edit the structure",
+      "markedResolved": "Marked resolved — ",
+      "related": "Other findings on the same records",
+      "noneRelated": "Nothing else the register can find is wrong with these records.",
+      "open": "Open"
+    }
+  },
+  "qualityCompare": {
+    "oneRecord": "This finding names a single record, so there is nothing to set against it.",
+    "marks": {
+      "differs": "Differs: ",
+      "notAsked": "Not asked on one record: "
+    },
+    "summary": {
+      "conflicts": "Fields that disagree:",
+      "gaps": "Asked on one record only:"
+    },
+    "rows": {
+      "fullName": "Full name",
+      "reference": "Reference number",
+      "fileType": "File type",
+      "household": "Household (living / registered)",
+      "properties": "Properties on file",
+      "registeredAt": "Filed on",
+      "recordState": "Record state",
+      "active": "Active",
+      "deactivated": "Deactivated"
+    },
+    "citizens": {
+      "loadFailed": "Could not load the two records.",
+      "loading": "Loading both records…",
+      "reviewOnly": "Your role reviews records but does not change them. Open either file to have an administrative officer correct it.",
+      "openFile": "Open the file",
+      "mergeBody": "If these are one person, merge them: the file registered first stays, everything the other holds moves onto it, and the other is deactivated. It can be undone while neither file changes.",
+      "merge": "Merge the two files",
+      "mergeElsewhere": "If this is one person, an administrator can merge the two files from this screen. Until then, correct whichever record is wrong.",
+      "merged": "The two files were merged."
+    },
+    "edit": {
+      "edit": "Edit",
+      "save": "Save",
+      "cancel": "Cancel",
+      "openFailed": "Could not open this record for editing.",
+      "saved": "The record was corrected.",
+      "reason": "Corrected while comparing two records in quality review: {field}",
+      "changed": "This file changed after you opened it. Both records have been read again: check them, then press «Edit» to correct.",
+      "changedBy": "{name} changed this file after you opened it. Both records have been read again: check them, then press «Edit» to correct."
+    },
+    "confirm": {
+      "title": "Save this change?",
+      "body": "This writes to the citizen’s file and is recorded in the audit trail.",
+      "becomes": "becomes",
+      "save": "Save",
+      "cancel": "Cancel",
+      "busy": "Working…"
+    },
+    "buildings": {
+      "loadFailed": "Could not load the two structures.",
+      "loading": "Loading both structures…",
+      "code": "Code",
+      "name": "Name",
+      "posted": "Number painted on it",
+      "parcel": "Parcel",
+      "zone": "Sector",
+      "structure": "Structure",
+      "condition": "Condition",
+      "floors": "Floors",
+      "basements": "Basements",
+      "units": "Units",
+      "surveyed": "Units surveyed",
+      "pin": "Entrance pin",
+      "createdAt": "Created on",
+      "notes": "Notes",
+      "onParcel": "Parcel {number}",
+      "openMatrix": "Open the matrix",
+      "verdict": "Two structures metres apart on one parcel are a question, not a verdict — genuine neighbours stand that close here too. If they are one structure, correct it in the building editor; if they are two, mark this resolved with the reason."
+    },
+    "errors": {
+      "required": "This field is required",
+      "phone": "The phone number is not valid",
+      "nameShort": "The name is too short",
+      "nameLong": "The name is too long",
+      "nameCharacters": "The name has characters that are not allowed"
+    }
   },
   "citizens": {
     "families": "Total families",
@@ -1431,6 +1985,11 @@
     "outsideTableUnits": "{count} outside the bracket table"
   },
   "fees": {
+    "header": {
+      "issue": "Issue New Fee",
+      "directCharge": "Direct Charge",
+      "more": "More"
+    },
     "notices": {
       "title": "Fee notices",
       "back": "Back to Fees & billing",
@@ -2368,6 +2927,10 @@
     "saveNew": "Save as a new record"
   },
   "citizenForm": {
+    "prefillFailed": {
+      "case": "The case this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the case.",
+      "building": "The building this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the building."
+    },
     "noPhone": {
       "label": "Does not have a phone number (elderly / special cases)",
       "note": "The two numbers below are left empty, and the record counts as complete without them. Give a relative’s number under «Contact number» so the municipality can still reach this person.",
@@ -3647,6 +4210,7 @@
     "unlinkedTotal": "Their total"
   },
   "buildingEditor": {
+    "cadastreUnchecked": "The parcel number could not be checked against the cadastre. You can still continue and save — verify the deed records first.",
     "deduplicated": {
       "title": "This building was already saved",
       "description": "An earlier press reached the server but its answer was lost, so nothing was created twice. What was saved is what that press sent: check {code} on the matrix."
@@ -3924,6 +4488,8 @@
     }
   },
   "billReceipts": {
+    "recordNotFound": "The payment record could not be found.",
+    "openFailed": "The receipt could not be opened — you can issue it from the citizen's file.",
     "title": "Receipts on this bill",
     "open": "Bill receipts",
     "loading": "Loading the receipts…",
@@ -3989,6 +4555,12 @@
       "failed": "Could not change the password."
     },
     "ownAccount": {
+      "setupTitle": "Set up an authenticator app",
+      "setupDescription": "Confirm your current password to create a secret key and QR code for your app.",
+      "reconfigureDescription": "Confirm your current password and the code your app shows now. The app you use now keeps working until the new one is confirmed.",
+      "disableDescription": "Disabling 2FA lowers your account security. Confirm your current password and the code your app shows now. Every session of this account will be signed out.",
+      "currentCode": "Current code from your authenticator app",
+      "confirmSignsOut": "Activating signs this account out everywhere, this device included; sign in again with the new code.",
       "loadFailedTitle": "Could not read your account",
       "loadFailed": "The account details did not load. Two-factor settings stay unavailable until they do.",
       "retry": "Retry"
@@ -4163,12 +4735,75 @@
     }
   },
   "citizenImport": {
+    "steps": "Import steps",
     "possibleDuplicatesHeading": "Rows that resemble someone already on file",
     "possibleDuplicatesNote": "These will be imported and held at “{status}” with “{flag}”, for someone to check whether it is the same person.",
     "resembles": "Resembles: {names}",
     "row": "Row {row}"
   },
   "cases": {
+    "columns": {
+      "notes": "What happened",
+      "property": "Property ID",
+      "status": "Status",
+      "revisit": "Revisit {date}",
+      "loggedBy": "Logged By",
+      "date": "Date",
+      "actions": "Actions"
+    },
+    "actions": {
+      "register": "Register Citizen",
+      "registerBlocked": "Someone already lives on this unit, registered: {who} — link the case to them instead.",
+      "link": "Link to Citizen",
+      "linkOccupied": "Link to a citizen — on this unit: {who}",
+      "advance": "Advance status",
+      "schedule": "Schedule a revisit",
+      "resolve": "Mark resolved",
+      "reopen": "Reopen",
+      "openMatrix": "Open the unit matrix",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "queues": {
+      "label": "Case queues",
+      "all": "All",
+      "revisit": "Revisit",
+      "disputes": "Refusals & disputes",
+      "notes": "Notes"
+    },
+    "linking": {
+      "linked": "Case linked and resolved",
+      "recordedOnUnit": "recorded on the unit: {names}",
+      "otherClosedToast": "{count, plural, one {# other open case on this unit was closed too} other {# other open cases on this unit were closed too}}",
+      "requestFailed": "The request failed.",
+      "failRecorded": "Recorded on the unit: {names}.",
+      "failNotRecorded": "Not recorded: {name} — {reason}",
+      "failCouldNotLink": "Could not link the case to {name}: {reason}",
+      "failNotAttempted": "Not attempted: {names}.",
+      "failOtherClosed": "{count, plural, one {# other open case on this unit was closed.} other {# other open cases on this unit were closed.}}",
+      "failNowLinked": "The case is now resolved and linked to {name}: recording someone on its unit closes the unit's open cases.",
+      "failNotLinked": "The case is not linked.",
+      "failRereadFailed": "The case could not be re-read — the list shows whether it is linked.",
+      "failStays": "Whoever was recorded stays on the unit; pressing \"Link\" again links them without recording them twice.",
+      "sessionEnded": "Your session has ended.",
+      "stillSaving": "Another change to this case is still being saved.",
+      "unlinked": "Link removed",
+      "unlinkedNobody": "Nobody was taken off the unit.",
+      "unlinkFailed": "Could not remove the link."
+    },
+    "unlink": {
+      "title": "Unlink this case?",
+      "aCitizen": "a citizen",
+      "named": "The case will no longer name {name}.",
+      "stillResolved": "It stays marked resolved — reopen it from the list if the visit still needs making.",
+      "confirm": "Unlink",
+      "keep": "Keep the link",
+      "working": "Working…",
+      "withOccupants": "Unlinking does not take anyone off unit {unit}. Recorded on it now: {who}. They stay on the unit and on their bills.",
+      "withoutOccupants": "Unlinking does not change who is recorded on unit {unit}.",
+      "mistake": "If someone was recorded on it by mistake, end their record from the unit.",
+      "openUnit": "Open the unit"
+    },
     "editor": {
       "back": "Back to Cases",
       "titleEdit": "Edit Case",
@@ -4231,7 +4866,8 @@
         "emptySearch": "No results match your search.",
         "loadError": "Failed to load cases.",
         "totalRows": "{count} cases"
-      }
+      },
+      "truncated": "Showing the latest {shown} of {total} cases."
     }
   },
   "feeExemptions": {
@@ -4302,6 +4938,7 @@
     "oldReference": "Old ledger reference: {reference}",
     "groupTitle": "Arrears from previous years",
     "groupYear": "Arrears of {year}",
+    "groupLump": "Lump sum from previous years",
     "groupHint": "Fees recorded in the municipality’s books before the system began and never paid. Paid like any bill.",
     "cancelHint": "If the citizen shows they already paid, cite the old receipt number and its date in the reason.",
     "cancelPlaceholder": "e.g. paid earlier by the citizen, receipt 123 in book 7 dated 12/05/2019"
@@ -4324,7 +4961,8 @@
       "counts": "Citizens and lines",
       "countsValue": "{citizens} citizens, {lines} lines",
       "actions": "Actions",
-      "import": "Import the file"
+      "import": "Import the file",
+      "truncated": "Showing the latest {shown} of {total} batches."
     },
     "import": {
       "heading": "Import the batch’s file",
@@ -4443,7 +5081,12 @@
       "cancel": "Cancel",
       "busy": "Saving…",
       "confirm": "Add the line",
-      "failed": "Could not save the line."
+      "failed": "Could not save the line.",
+      "mode": "How it is entered",
+      "modeDetailed": "Itemised (year and fee type)",
+      "modeLump": "Lump sum",
+      "lumpHint": "One amount, penalties included, with no year or fee type, for a debt inside the five-year period. It is filed under the last year before billing began. It never sits beside itemised lines for the same citizen on the same property number.",
+      "refusedBecause": "The line was not accepted:"
     },
     "issue": {
       "YEAR_INVALID": "The year cannot be read: four digits, such as 2023",
@@ -4465,7 +5108,10 @@
       "DUPLICATE_IN_FILE": "The line is repeated in the same file",
       "DUPLICATE_LIVE_LINE": "This debt is already recorded in another batch",
       "DROP_NOT_A_LINE": "There is no line at this row to drop",
-      "PRESCRIBED_SINCE_IMPORT": "Past prescription since the import: return the batch so its preparer imports it again"
+      "PRESCRIBED_SINCE_IMPORT": "Past prescription since the import: return the batch so its preparer imports it again",
+      "LUMP_SUM_YEAR_GIVEN": "A lump sum has no year: leave the year cell empty",
+      "LUMP_SUM_PENALTY": "A lump sum is one amount with the penalty in it: leave the penalty cell empty",
+      "MIXED_WITH_LUMP_SUM": "A lump sum and itemised lines never sit together for the same citizen on the same property number"
     },
     "review": {
       "link": "Approval",
@@ -4530,7 +5176,8 @@
       "citizen": "Citizen file",
       "cancel": "Go back",
       "busy": "Linking…",
-      "done": "The line was linked to {name}’s file and its bill raised."
+      "done": "The line was linked to {name}’s file and its bill raised.",
+      "truncated": "Showing {shown} of {total} lines waiting to be matched. Link these, then refresh to see the rest."
     },
     "settings": {
       "link": "Settings",
@@ -4608,7 +5255,8 @@
       "colCounts": "Contents",
       "countsValue": "{citizens} files · {lines} lines",
       "colActions": "Actions",
-      "sheet": "Batch sheet"
+      "sheet": "Batch sheet",
+      "batchesTruncated": "Showing the latest {shown} of {total} approved batches."
     },
     "sheet": {
       "title": "Old-debts batch sheet",
@@ -4655,6 +5303,7 @@
       "title": "News categories",
       "intro": "The categories articles are filed under. They appear as filter chips in the Day3ati app and dashboard: what you add here shows up there, and the other way round.",
       "empty": "No categories yet. Add the first one.",
+      "back": "Back to News",
       "loadError": "Could not load the categories.",
       "add": "Add a category",
       "addTitle": "Add a category",
@@ -4702,6 +5351,7 @@
       "title": "News publishers",
       "intro": "Who an article is published as: the municipality, a department, a committee or an organization. Publishers are shared with the Day3ati app and dashboard.",
       "empty": "No publishers yet. Add the first one.",
+      "back": "Back to News",
       "loadError": "Could not load the publishers.",
       "add": "Add a publisher",
       "addTitle": "Add a publisher",
@@ -4740,6 +5390,8 @@
       "title": "News articles",
       "intro": "Write and publish the municipality news. Articles are kept on Day3ati: what you publish here appears in the residents app, and what is edited in the Day3ati dashboard appears here.",
       "empty": "No articles here yet.",
+      "categoriesLink": "News categories",
+      "publishersLink": "News publishers",
       "loadError": "Could not load the articles.",
       "loadMore": "Load more",
       "loadingMore": "Loading…",

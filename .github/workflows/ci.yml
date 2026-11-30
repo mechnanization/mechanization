@@ -3,11 +3,19 @@ name: CI
 # Every push to a branch and every PR into main. The audit job in particular
 # only earns its keep if it runs on the branch, before review — an advisory
 # discovered after merge is a second piece of work, not a gate.
+#
+# Called too, by `deploy-backend.yml`, as the first job of every production
+# deploy (SEC-09): both jobs here must pass before production is migrated.
+# Called, it is passed no secret, and it needs none.
 on:
   push:
     branches: ['**']
   pull_request:
     branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,7 +24,8 @@ concurrency:
 env:
   # Every Prisma command needs these to be *parseable*, not reachable: the
   # generators read the datasource block, and `validateEnv` runs at boot rather
-  # than at build. Nothing in CI connects to a database.
+  # than at build. Nothing connects to them: the one database CI uses is the
+  # throwaway Postgres service below, through `TEST_DATABASE_URL`.
   DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
   DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
 
@@ -51,24 +60,33 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         # Version comes from the root `packageManager` field, so CI and a
         # developer's machine cannot drift onto different resolvers — which is
         # how a lockfile ends up rewritten by whoever installed last.
         with:
           run_install: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install
         # Frozen: CI must fail on a lockfile that does not match the manifests
         # rather than quietly resolving something else and testing that.
         run: pnpm install --frozen-lockfile
+
+      - name: Config parity
+        # The two copies of the security overrides (package.json for pnpm 9,
+        # pnpm-workspace.yaml for pnpm 10) and the Node major (.nvmrc, which the
+        # workflows read, against `engines` and the Dockerfiles' ARG). No build
+        # needed, so it fails in seconds (ARCH-21, ARCH-24). The schema against
+        # the migrations is checked in "Test (backend)", which has the database:
+        # tenant-schema-drift.integration.spec.ts.
+        run: pnpm check:parity
 
       - name: Build shared schemas
         # The backend and the frontend both import it as a workspace package;
@@ -79,17 +97,32 @@ jobs:
         run: pnpm --filter @mechanization/backend prisma:generate
 
       - name: Database target guard
-        # `scripts/db/targets.mjs` is what decides which Supabase project a
-        # migration lands in. It has no runtime dependency to break, so the only
-        # way it regresses is an edit — which is exactly what CI is for. Runs
+        # Every `scripts/db/*.test.mjs`: above all `targets.mjs`, which decides
+        # which database a migration lands in, and beside it the destructive-SQL
+        # and truncate guards, the migration state, the schema-name rule and the
+        # shared helpers. They have no runtime dependency to break, so the only
+        # way they regress is an edit — which is exactly what CI is for. Runs
         # before lint because a broken guard invalidates every deploy below it.
         run: pnpm db:test
 
       - name: Lint
         run: pnpm lint
 
+      - name: Unused files, exports and dependencies
+        # knip over every workspace (knip.jsonc), failing on anything not in
+        # scripts/knip-baseline.json: what was unused on 2026-11-24 passes until
+        # DEAD-14…16 delete it, and nothing new may join it (DEAD-18). After the
+        # Prisma generate above, so the backend's imports of its clients resolve.
+        run: pnpm lint:unused
+
       - name: Typecheck
         run: pnpm typecheck
+
+      - name: Test (shared-schemas)
+        # The package's own specs (vitest, src/**/*.test.ts): the money and date
+        # rules, the settlement plan, the payout policy, the arrears refinements
+        # (ARCH-22). Pure logic, no database.
+        run: pnpm --filter @mechanization/shared-schemas test
 
       - name: Test (backend)
         env:
@@ -117,13 +150,13 @@ jobs:
     name: dependency audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install

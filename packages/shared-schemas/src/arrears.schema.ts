@@ -5,7 +5,6 @@ import {
   arrearsComponentSchema,
   type ArrearsBatchStatus,
   type ArrearsComponent,
-  type ArrearsLineDecision,
 } from './enums';
 import { ADJUSTMENT_REASON_MIN } from './cash-policy';
 import { hasAtMostTwoDecimals } from './money-amount';
@@ -43,15 +42,44 @@ export const ARREARS_FEE_TYPE = [
   'SEWER_SIDEWALK_CONSTRUCTION',
   'CLEANING',
   'OTHER',
+  'LUMP_SUM',
 ] as const;
-export const arrearsFeeTypeSchema = z.enum(ARREARS_FEE_TYPE, { error: 'اختر نوع الرسم' });
+const arrearsFeeTypeSchema = z.enum(ARREARS_FEE_TYPE, { error: 'اختر نوع الرسم' });
 export type ArrearsFeeType = z.infer<typeof arrearsFeeTypeSchema>;
+
+/**
+ * «رصيد إجمالي» (the user's decision of 2026-11-23): a debt whose years and fees
+ * the books do not itemise, entered as one amount, penalties included. The
+ * accountant types no year and no penalty; the municipality enters a lump only
+ * for debt inside the prescription period, so the server dates it to the last
+ * year before the cutoff (`arrearsLumpSumYear`), which keeps the cutoff check,
+ * the bill's period and the report working unchanged. A citizen's debts on one
+ * رقم العقار are all lump or all itemised, never both (`MIXED_WITH_LUMP_SUM`).
+ */
+export const ARREARS_LUMP_SUM_FEE_TYPE = 'LUMP_SUM' satisfies ArrearsFeeType;
+
+/** True for a «رصيد إجمالي» line. Takes the stored text too: the column is not an enum. */
+export function isArrearsLumpSum(feeType: string | null | undefined): boolean {
+  return feeType === ARREARS_LUMP_SUM_FEE_TYPE;
+}
+
+/** The year a lump sum is filed under: the last year before the cutoff. */
+export function arrearsLumpSumYear(cutoffYear: number): number {
+  return cutoffYear - 1;
+}
+
+/** How a citizen's debts on one رقم العقار are entered: itemised by year and fee, or one lump. */
+export type ArrearsLineMode = 'DETAILED' | 'LUMP';
+
+export function arrearsLineMode(feeType: string): ArrearsLineMode {
+  return isArrearsLumpSum(feeType) ? 'LUMP' : 'DETAILED';
+}
 
 /** Decision 14: a debt older than this many years is dropped («مرور الزمن»). */
 export const ARREARS_PRESCRIPTION_YEARS = 5;
 
 /** Old debts are LBP at face value (decision 13). */
-export const ARREARS_CURRENCY = 'LBP';
+const ARREARS_CURRENCY = 'LBP';
 
 /** The most citizens one template is exported for. */
 export const ARREARS_EXPORT_MAX_CITIZENS = 200;
@@ -60,13 +88,13 @@ export const ARREARS_EXPORT_MAX_CITIZENS = 200;
 export const ARREARS_IMPORT_MAX_ROWS = 2000;
 
 /** The most one line may carry: `arrears_lines.amount` is `DECIMAL(14,2)`. */
-export const ARREARS_AMOUNT_MAX = 999_999_999_999.99;
+const ARREARS_AMOUNT_MAX = 999_999_999_999.99;
 
 /** Free text on a line or a batch. */
-export const ARREARS_TEXT_MAX = 500;
+const ARREARS_TEXT_MAX = 500;
 
 /** The oldest year a line may name (CHECK `arrears_lines_year_range`). */
-export const ARREARS_YEAR_MIN = 1900;
+const ARREARS_YEAR_MIN = 1900;
 
 // ──────────────────────────────  template  ──────────────────────────────
 
@@ -96,7 +124,7 @@ export const ARREARS_TEMPLATE_COLUMN_KEYS = [
 ] as const;
 export type ArrearsTemplateColumnKey = (typeof ARREARS_TEMPLATE_COLUMN_KEYS)[number];
 
-export interface ArrearsTemplateColumn {
+interface ArrearsTemplateColumn {
   key: ArrearsTemplateColumnKey;
   /** The Arabic header in the template's first row. */
   header: string;
@@ -111,7 +139,7 @@ export const ARREARS_TEMPLATE_COLUMNS: readonly ArrearsTemplateColumn[] = [
   { key: 'fullName', header: 'الاسم الكامل', hint: 'كما في الدفتر لشخص غير موجود في القالب', filledBy: 'EXPORT' },
   { key: 'propertyNumber', header: 'رقم العقار', hint: 'إلزامي', filledBy: 'EXPORT' },
   { key: 'unitCode', header: 'رمز الوحدة', hint: 'اختياري', filledBy: 'EXPORT' },
-  { key: 'year', header: 'السنة', hint: 'سنة الدين، قبل سنة بدء الفوترة', filledBy: 'ACCOUNTANT' },
+  { key: 'year', header: 'السنة', hint: 'سنة الدين، قبل سنة بدء الفوترة. اتركها فارغة للرصيد الإجمالي', filledBy: 'ACCOUNTANT' },
   {
     key: 'feeType',
     header: 'نوع الرسم',
@@ -119,17 +147,12 @@ export const ARREARS_TEMPLATE_COLUMNS: readonly ArrearsTemplateColumn[] = [
     filledBy: 'ACCOUNTANT',
   },
   { key: 'feeTypeNote', header: 'وصف الرسم الآخر', hint: 'إلزامي إذا كان النوع «رسم آخر»', filledBy: 'ACCOUNTANT' },
-  { key: 'principal', header: 'الأصل (ل.ل)', hint: 'المبلغ المستحق من الرسم', filledBy: 'ACCOUNTANT' },
-  { key: 'penalty', header: 'الغرامة (ل.ل)', hint: 'كما في الدفتر فقط، لا تُحتسب', filledBy: 'ACCOUNTANT' },
+  { key: 'principal', header: 'الأصل (ل.ل)', hint: 'المبلغ المستحق من الرسم، أو الرصيد الإجمالي كله', filledBy: 'ACCOUNTANT' },
+  { key: 'penalty', header: 'الغرامة (ل.ل)', hint: 'كما في الدفتر فقط، لا تُحتسب. لا غرامة مع الرصيد الإجمالي', filledBy: 'ACCOUNTANT' },
   { key: 'oldReference', header: 'المرجع في الدفتر', hint: 'رقم الصفحة أو الإيصال', filledBy: 'ACCOUNTANT' },
   { key: 'dueDate', header: 'تاريخ الاستحقاق', hint: 'اختياري، YYYY-MM-DD أو DD/MM/YYYY', filledBy: 'ACCOUNTANT' },
   { key: 'note', header: 'ملاحظة', hint: 'اختياري', filledBy: 'ACCOUNTANT' },
 ];
-
-/** Header → key, for whatever order the accountant's file comes back in. */
-export const ARREARS_HEADER_TO_KEY: Readonly<Record<string, ArrearsTemplateColumnKey>> = Object.fromEntries(
-  ARREARS_TEMPLATE_COLUMNS.map((column) => [column.header, column.key]),
-);
 
 /** One row of the file, as the browser read it: cells by column key, as typed. */
 export type ArrearsTemplateCells = Partial<Record<ArrearsTemplateColumnKey, string>>;
@@ -240,7 +263,8 @@ export const arrearsSingleLineSchema = z
     sourceName: text(200).optional(),
     propertyNumber: text(50).transform((value) => normalizeDigits(value)),
     unitCode: text(50).optional(),
-    year: z.number(typeError({ required: 'اكتب السنة', invalid: 'السنة رقم' })).int().min(ARREARS_YEAR_MIN).max(2100),
+    /** Required for an itemised line; never sent for a lump sum, which the server dates. */
+    year: z.number(typeError({ invalid: 'السنة رقم' })).int().min(ARREARS_YEAR_MIN).max(2100).optional(),
     feeType: arrearsFeeTypeSchema,
     feeTypeNote: text(200).optional(),
     component: arrearsComponentSchema,
@@ -264,6 +288,16 @@ export const arrearsSingleLineSchema = z
     }
     if (value.feeType === 'OTHER' && !value.feeTypeNote) {
       ctx.addIssue({ code: 'custom', path: ['feeTypeNote'], message: 'اكتب وصف الرسم' });
+    }
+    if (isArrearsLumpSum(value.feeType)) {
+      if (value.year !== undefined) {
+        ctx.addIssue({ code: 'custom', path: ['year'], message: 'الرصيد الإجمالي بلا سنة' });
+      }
+      if (value.component !== 'PRINCIPAL') {
+        ctx.addIssue({ code: 'custom', path: ['component'], message: 'الرصيد الإجمالي مبلغ واحد، الغرامة ضمنه' });
+      }
+    } else if (value.year === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['year'], message: 'اكتب السنة' });
     }
   });
 export type ArrearsSingleLineInput = z.infer<typeof arrearsSingleLineSchema>;
@@ -304,7 +338,11 @@ export interface BillWriteOffView {
  * «ARR-» bill. The bill's own number is its `invoiceNumber`.
  */
 export interface BillArrearsView {
-  /** The debt's year, which is also the bill's `periodKey`. */
+  /**
+   * The debt's year, which is also the bill's `periodKey`. On a «رصيد إجمالي»
+   * (`LUMP_SUM`) it is the last year before the cutoff, not the debt's own: a
+   * screen names a lump without it (`isArrearsLumpSum`).
+   */
   year: number;
   feeType: ArrearsFeeType;
   /** What «رسم آخر» was, when `feeType` is `OTHER`. */
@@ -363,6 +401,10 @@ export const ARREARS_LINE_ISSUE = [
   'DUPLICATE_IN_FILE',
   'DUPLICATE_LIVE_LINE',
   'DROP_NOT_A_LINE',
+  // «رصيد إجمالي»: no year and no penalty on it, and never beside itemised lines on one رقم العقار.
+  'LUMP_SUM_YEAR_GIVEN',
+  'LUMP_SUM_PENALTY',
+  'MIXED_WITH_LUMP_SUM',
   // At approval: a kept line is older than the prescription period now (decision 14).
   'PRESCRIBED_SINCE_IMPORT',
 ] as const;
@@ -370,7 +412,7 @@ export type ArrearsLineIssue = (typeof ARREARS_LINE_ISSUE)[number];
 
 /** What becomes of a line: kept, dropped (by prescription or the accountant), waiting for a file, or refused. */
 export const ARREARS_LINE_VERDICT = ['KEEP', 'DROP', 'UNMATCHED', 'REFUSED'] as const;
-export type ArrearsLineVerdictStatus = (typeof ARREARS_LINE_VERDICT)[number];
+type ArrearsLineVerdictStatus = (typeof ARREARS_LINE_VERDICT)[number];
 
 /** What the preview flags on a line for the accountant (`arrears_lines.flags`). */
 export interface ArrearsLineFlags {
@@ -490,6 +532,35 @@ export interface ArrearsBatchReview {
   bills: { count: number; amount: number; citizens: number };
 }
 
+/**
+ * A page of `GET arrears/batches` and of `GET arrears/lines/unmatched`: the default and
+ * the most one request may ask for (audit PAG-06). Each default is the cut the list
+ * made before it was paged, so a screen that sends no page sees what it saw; the
+ * answer's `total` is how many there are, and the screen says «معروض N من أصل M»
+ * when that is more. Before, the 201st batch and the 1,001st line disappeared with
+ * nothing said, and a clerk working «للمطابقة» could not know lines were missing.
+ */
+export const ARREARS_BATCHES_PAGE_DEFAULT = 200;
+export const ARREARS_BATCHES_PAGE_MAX = 500;
+export const ARREARS_UNMATCHED_PAGE_DEFAULT = 1000;
+export const ARREARS_UNMATCHED_PAGE_MAX = 1000;
+/** The approved batches «تقرير المتأخرات» lists; `ArrearsReport.approvedBatchCount` counts them all. */
+export const ARREARS_REPORT_BATCHES_MAX = 200;
+
+/** `GET arrears/batches`, newest first. */
+export interface ArrearsBatchPage {
+  items: ArrearsBatchView[];
+  /** Every batch, not only this page's. */
+  total: number;
+}
+
+/** `GET arrears/lines/unmatched`, by year. */
+export interface ArrearsUnmatchedPage {
+  items: ArrearsUnmatchedLine[];
+  /** Every line waiting, not only this page's. */
+  total: number;
+}
+
 /** A «للمطابقة» line of an approved batch, waiting to be linked to a file (`GET arrears/lines/unmatched`). */
 export interface ArrearsUnmatchedLine {
   id: string;
@@ -607,8 +678,10 @@ export interface ArrearsReport {
   years: ArrearsReportYear[];
   coverage: ArrearsReportCoverage;
   collections: ArrearsReportCollection[];
-  /** The approved batches, newest first. */
+  /** The approved batches, newest first: the latest `ARREARS_REPORT_BATCHES_MAX`. */
   batches: ArrearsReportBatch[];
+  /** Every approved batch, so the report says when `batches` is not all of them (PAG-06). */
+  approvedBatchCount: number;
   /** The rows summed. */
   totals: Omit<ArrearsReportRow, 'year' | 'feeType'>;
 }
@@ -648,13 +721,13 @@ export function arrearsReportBalances(row: Pick<ArrearsReportRow, 'billed' | 'co
 // ──────────────────────────  reading a row  ──────────────────────────
 
 /** One debt a row holds: its principal, or its penalty. */
-export interface ParsedArrearsLine {
+interface ParsedArrearsLine {
   component: ArrearsComponent;
   amount: number;
 }
 
 /** A row read, before anything is asked of the register. */
-export type ParsedArrearsRow =
+type ParsedArrearsRow =
   | {
       /** No year and no amount: checked, nothing owed (when it has a row key). */
       kind: 'BLANK';
@@ -666,7 +739,8 @@ export type ParsedArrearsRow =
       fullName: string | null;
       propertyNumber: string;
       unitCode: string | null;
-      year: number;
+      /** Null only on a «رصيد إجمالي» row: the server dates it (`arrearsLumpSumYear`). */
+      year: number | null;
       feeType: ArrearsFeeType;
       feeTypeNote: string | null;
       dueDate: string | null;
@@ -729,6 +803,10 @@ export function parseArrearsFeeType(raw: string): ArrearsFeeType | null {
  * principal and a penalty on one row are two lines. A zero is no line, so a row
  * whose only amounts are zero is blank too, year or not; a year with both amount
  * cells empty is refused (`AMOUNT_REQUIRED`), since it may be a figure left out.
+ *
+ * A «رصيد إجمالي» row (`LUMP_SUM`) is one amount in the principal cell: its year
+ * cell stays empty (`LUMP_SUM_YEAR_GIVEN`) and so does its penalty cell, the
+ * penalties being in the amount (`LUMP_SUM_PENALTY`). Its `year` comes back null.
  */
 export function parseArrearsRow(cells: ArrearsTemplateCells): ParsedArrearsRow {
   const issues: { column: ArrearsTemplateColumnKey; issue: ArrearsLineIssue }[] = [];
@@ -767,8 +845,19 @@ export function parseArrearsRow(cells: ArrearsTemplateCells): ParsedArrearsRow {
     return issues.length > 0 ? { kind: 'INVALID', rowKey, fullName, issues } : { kind: 'BLANK', rowKey };
   }
 
+  let feeType: ArrearsFeeType | null = null;
+  if (feeTypeCell === null) issues.push({ column: 'feeType', issue: 'FEE_TYPE_REQUIRED' });
+  else {
+    feeType = parseArrearsFeeType(feeTypeCell);
+    if (feeType === null) issues.push({ column: 'feeType', issue: 'FEE_TYPE_UNKNOWN' });
+  }
+  const lump = isArrearsLumpSum(feeType);
+
   let year: number | null = null;
-  if (yearCell === null) issues.push({ column: 'year', issue: 'YEAR_REQUIRED' });
+  if (lump) {
+    if (yearCell !== null) issues.push({ column: 'year', issue: 'LUMP_SUM_YEAR_GIVEN' });
+    if (amounts.some((line) => line.component === 'PENALTY')) issues.push({ column: 'penalty', issue: 'LUMP_SUM_PENALTY' });
+  } else if (yearCell === null) issues.push({ column: 'year', issue: 'YEAR_REQUIRED' });
   else {
     const folded = normalizeDigits(yearCell);
     if (/^\d{4}$/.test(folded) && Number(folded) >= ARREARS_YEAR_MIN && Number(folded) <= 2100) year = Number(folded);
@@ -777,12 +866,6 @@ export function parseArrearsRow(cells: ArrearsTemplateCells): ParsedArrearsRow {
 
   if (amounts.length === 0 && !amountIssues) issues.push({ column: 'principal', issue: 'AMOUNT_REQUIRED' });
 
-  let feeType: ArrearsFeeType | null = null;
-  if (feeTypeCell === null) issues.push({ column: 'feeType', issue: 'FEE_TYPE_REQUIRED' });
-  else {
-    feeType = parseArrearsFeeType(feeTypeCell);
-    if (feeType === null) issues.push({ column: 'feeType', issue: 'FEE_TYPE_UNKNOWN' });
-  }
   const feeTypeNote = cell(cells, 'feeTypeNote');
   if (feeType === 'OTHER' && feeTypeNote === null) issues.push({ column: 'feeTypeNote', issue: 'FEE_TYPE_NOTE_REQUIRED' });
 
@@ -795,7 +878,7 @@ export function parseArrearsRow(cells: ArrearsTemplateCells): ParsedArrearsRow {
 
   if (rowKey === null && rowKeyCell === null && fullName === null) issues.push({ column: 'fullName', issue: 'NAME_REQUIRED' });
 
-  if (issues.length > 0 || year === null || feeType === null || propertyCell === null) {
+  if (issues.length > 0 || (year === null && !lump) || feeType === null || propertyCell === null) {
     return { kind: 'INVALID', rowKey, fullName, issues };
   }
   return {
@@ -814,17 +897,3 @@ export function parseArrearsRow(cells: ArrearsTemplateCells): ParsedArrearsRow {
   };
 }
 
-/** Cells by column key, from a row keyed by the template's Arabic headers. Unknown headers are dropped. */
-export function arrearsCellsFromHeaders(row: Readonly<Record<string, string>>): ArrearsTemplateCells {
-  const cells: ArrearsTemplateCells = {};
-  for (const [header, value] of Object.entries(row)) {
-    const key = ARREARS_HEADER_TO_KEY[header.trim()];
-    if (key) cells[key] = value;
-  }
-  return cells;
-}
-
-/** The line decision a verdict lands as in `arrears_lines`. Refused and unmatched lines are not decisions. */
-export function arrearsDecisionOf(status: ArrearsLineVerdictStatus): ArrearsLineDecision | null {
-  return status === 'KEEP' || status === 'UNMATCHED' ? 'KEEP' : status === 'DROP' ? 'DROP' : null;
-}

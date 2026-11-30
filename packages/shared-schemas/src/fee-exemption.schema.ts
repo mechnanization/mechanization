@@ -54,10 +54,9 @@ export function feeExemptionEndedOn(
 
 /** Which periods the whitelist lists: the ones standing, or the ones lifted. */
 export const FEE_EXEMPTION_LIST_STATUS = ['OPEN', 'LIFTED'] as const;
-export type FeeExemptionListStatus = (typeof FEE_EXEMPTION_LIST_STATUS)[number];
 
 /** The whitelist's ceiling on a page number, so the offset the server binds stays a number Postgres reads. */
-export const FEE_EXEMPTION_LIST_MAX_PAGE = 1_000_000;
+const FEE_EXEMPTION_LIST_MAX_PAGE = 1_000_000;
 
 /**
  * `GET fee-exemptions` — the whitelist, searched on the server by unit code,
@@ -84,7 +83,7 @@ export const feeExemptionUnitLookupSchema = z.object({
 export type FeeExemptionUnitLookup = z.infer<typeof feeExemptionUnitLookupSchema>;
 
 /** A staff member as the list names them. */
-export interface FeeExemptionStaffRef {
+interface FeeExemptionStaffRef {
   id: string;
   name: string;
 }
@@ -112,7 +111,7 @@ export interface FeeExemptionHolder {
 }
 
 /** The unit and building a period belongs to. */
-export interface FeeExemptionUnitRef {
+interface FeeExemptionUnitRef {
   unitId: string;
   unitCode: string;
   /** «<building code>-<unit code>». */

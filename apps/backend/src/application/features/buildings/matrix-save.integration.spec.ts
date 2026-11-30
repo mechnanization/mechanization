@@ -7,10 +7,9 @@ import { migrateTenantSchema } from '../../../infrastructure/prisma/tenant-migra
 import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { PrismaAuditRepository } from '../../../infrastructure/repositories/audit.repository';
-import { PrismaCaseRepository } from '../../../infrastructure/repositories/case.repository';
 import { AuditService } from '../audit/audit.service';
-import { CasesService } from '../cases/cases.service';
 import { BuildingsService } from './buildings.service';
+import { UnitsService } from './units.service';
 
 /**
  * The building editor's save, all or nothing, against a real Postgres.
@@ -29,14 +28,15 @@ const describeIfDb = TEST_DATABASE_URL ? describe : describe.skip;
 jest.setTimeout(60_000);
 const SETUP_TIMEOUT_MS = 240_000;
 
-describeIfDb('BuildingsService.saveMatrix', () => {
+describeIfDb('UnitsService.saveMatrix', () => {
   let ddl: Client;
   let db: TenantPrismaClient;
   let context: TenantContextService;
   let buildings: BuildingsService;
+  let unitsService: UnitsService;
   let officerId: string;
 
-  const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' });
+  const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' as const });
   const within = <T>(work: () => Promise<T>): Promise<T> =>
     context.run({ tenantId: 'tenant-matrix', tenantSlug: 'matrix', schemaName: SCHEMA, prisma: db }, work);
   const pause = () => new Promise((resolve) => setTimeout(resolve, 400));
@@ -52,12 +52,8 @@ describeIfDb('BuildingsService.saveMatrix', () => {
     const events = new EventEmitter2();
     const audit = new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never);
     events.on('building.changed', (payload) => audit.onBuildingChanged(payload));
-    const cases = new CasesService(
-      new PrismaCaseRepository(context),
-      { findById: async () => ({ id: officerId, kind: 'CITIZEN' }) } as never,
-      events,
-    );
-    buildings = new BuildingsService(context, cases, events);
+    buildings = new BuildingsService(context, events);
+    unitsService = new UnitsService(context, events, buildings);
 
     officerId = randomUUID();
     await db.user.create({
@@ -68,7 +64,7 @@ describeIfDb('BuildingsService.saveMatrix', () => {
         email: `officer-${officerId}@matrix.gov.lb`,
         firstName: 'موظف',
         lastName: 'تجربة',
-        role: 'FIELD_INSPECTOR',
+        role: 'FIELD_INSPECTOR' as const,
       },
     });
   }, SETUP_TIMEOUT_MS);
@@ -86,7 +82,7 @@ describeIfDb('BuildingsService.saveMatrix', () => {
         { parcelNumber, structureType: 'RESIDENTIAL_BUILDING', lifecycleStatus: 'IN_USE', floorsCount: 2, acknowledgedDuplicates: true } as never,
         actor(),
       );
-      await buildings.generateUnits(
+      await unitsService.generateUnits(
         created.id,
         { kind: 'uniform', fromFloor: 0, toFloor: 1, unitsPerFloor: 2, unitType: 'APARTMENT' },
         actor(),
@@ -96,7 +92,7 @@ describeIfDb('BuildingsService.saveMatrix', () => {
     });
 
   const save = (id: string, body: Record<string, unknown>) =>
-    within(() => buildings.saveMatrix(id, saveBuildingMatrixSchema.parse(body), actor()));
+    within(() => unitsService.saveMatrix(id, saveBuildingMatrixSchema.parse(body), actor()));
 
   it('removes the top floor, retypes a flat, adds one and lowers the floor count, in one save', async () => {
     const { id, units } = await building('MX-1');
@@ -167,10 +163,10 @@ describeIfDb('BuildingsService.saveMatrix', () => {
   it('refuses a unit that is not this building’s, and a screen somebody saved over', async () => {
     const first = await building('MX-4');
     const other = await building('MX-5');
-    await expect(save(first.id, { building: {}, remove: [other.units[0]!.id] })).rejects.toThrow(/لم تعد في هذا المبنى/);
+    await expect(save(first.id, { building: {}, remove: [other.units[0]!.id] })).rejects.toThrow(expect.objectContaining({ code: 'MATRIX_UNIT_LEFT_BUILDING' }));
     await expect(
       save(first.id, { building: { name: 'x' }, expectedUpdatedAt: new Date(Date.now() - 86_400_000).toISOString() }),
-    ).rejects.toThrow(/بعد أن فتحتَه/);
+    ).rejects.toThrow(expect.objectContaining({ code: 'BUILDING_EDITED_SINCE_OPENED' }));
   });
 
   it('lets only one of two saves from the same screen through, even at the same moment', async () => {
@@ -184,6 +180,6 @@ describeIfDb('BuildingsService.saveMatrix', () => {
 
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     const refused = results.find((result) => result.status === 'rejected') as PromiseRejectedResult;
-    expect(String(refused.reason)).toMatch(/بعد أن فتحتَه/);
+    expect(refused.reason).toMatchObject({ code: 'BUILDING_EDITED_SINCE_OPENED' });
   });
 });

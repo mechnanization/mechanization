@@ -1,0 +1,468 @@
+{
+  "$comment": "Unused code knip found before DEAD-18 (2026-11-24), allowed until DEAD-14…16 delete it. Written by `pnpm lint:unused --update`; never add to it by hand.",
+  "findings": {
+    "apps/backend/package.json": {
+      "devDependencies": [
+        "@types/express-serve-static-core"
+      ]
+    },
+    "apps/backend/src/application/features/quality/record-review.service.ts": {
+      "types": [
+        "QueuePage"
+      ]
+    },
+    "apps/backend/src/presentation/controllers/auth.controller.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/controllers/cadastre.controller.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/controllers/metrics.controller.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/decorators/current-user.decorator.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/filters/domain-exception.filter.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/guards/jwt-auth.guard.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/guards/roles.guard.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/guards/trusted-origin.guard.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/metrics.module.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/middleware/correlation-id.middleware.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/middleware/http-metrics.middleware.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/backend/src/presentation/middleware/tenant.middleware.ts": {
+      "unlisted": [
+        "express"
+      ]
+    },
+    "apps/frontend/components/admin/building-map-layer.ts": {
+      "exports": [
+        "DAMAGE_COLORS",
+        "SURVEY_COLORS",
+        "matchColor"
+      ]
+    },
+    "apps/frontend/components/admin/building-unit-forms.tsx": {
+      "exports": [
+        "FOLLOW_UP_CASE",
+        "VISIT_OUTCOMES",
+        "livingOccupants"
+      ],
+      "types": [
+        "CellVariant"
+      ]
+    },
+    "apps/frontend/components/admin/citizen-form.tsx": {
+      "exports": [
+        "phoneFromSearchTerm",
+        "toPayloadProperty"
+      ]
+    },
+    "apps/frontend/components/admin/citizen-picker.tsx": {
+      "exports": [
+        "pickedCitizen"
+      ]
+    },
+    "apps/frontend/components/admin/complete-record-dialog.tsx": {
+      "exports": [
+        "RecordCompletionBody"
+      ]
+    },
+    "apps/frontend/components/admin/fee-exemptions/fee-exemption-form.tsx": {
+      "exports": [
+        "EMPTY_FEE_EXEMPTION_DRAFT",
+        "grantInput"
+      ]
+    },
+    "apps/frontend/components/admin/fee-exemptions/fee-exemption-unit-card.tsx": {
+      "exports": [
+        "invalidateFeeExemptions"
+      ]
+    },
+    "apps/frontend/components/admin/fees/notice-review.tsx": {
+      "types": [
+        "EditableStep"
+      ]
+    },
+    "apps/frontend/components/admin/finance/wallet-icon.ts": {
+      "exports": [
+        "WALLET_ICON"
+      ]
+    },
+    "apps/frontend/components/admin/landlord-proposal-card.tsx": {
+      "exports": [
+        "BlockNotice"
+      ]
+    },
+    "apps/frontend/components/admin/link-case-citizen-dialog.tsx": {
+      "types": [
+        "CaseLinkRole"
+      ]
+    },
+    "apps/frontend/components/admin/parcel-pin-picker.tsx": {
+      "exports": [
+        "FALLBACK_CENTER",
+        "MAP_LOAD_TIMEOUT_MS",
+        "PIN_COLOR",
+        "SATELLITE_STYLE",
+        "labelPointCache",
+        "outlineCache"
+      ]
+    },
+    "apps/frontend/components/admin/payment-receipt.tsx": {
+      "exports": [
+        "describeTender"
+      ],
+      "types": [
+        "RecordedTender"
+      ]
+    },
+    "apps/frontend/components/admin/property-illustrations.tsx": {
+      "exports": [
+        "occupiedColumns",
+        "runsWhere",
+        "structureLook",
+        "unitKind"
+      ]
+    },
+    "apps/frontend/components/admin/quality/finding-actions.tsx": {
+      "exports": [
+        "actionFor",
+        "fixHref"
+      ]
+    },
+    "apps/frontend/components/admin/quality/finding-parts.tsx": {
+      "exports": [
+        "SEVERITY",
+        "readableDetail"
+      ]
+    },
+    "apps/frontend/components/admin/quality/officer-quality.tsx": {
+      "types": [
+        "OfficerQualityRow"
+      ]
+    },
+    "apps/frontend/components/admin/shell-nav.tsx": {
+      "exports": [
+        "shellNavigate"
+      ]
+    },
+    "apps/frontend/components/admin/unit-correction-delete-dialog.tsx": {
+      "exports": [
+        "UnitCorrectionDeleteDialog"
+      ]
+    },
+    "apps/frontend/components/admin/unit-grid-picker.tsx": {
+      "duplicates": [
+        "DEFAULT_HORIZONTAL_BLOCKS = DEFAULT_GRID_SIZE"
+      ],
+      "exports": [
+        "DEFAULT_HORIZONTAL_BLOCKS",
+        "MAX_BASEMENT_BLOCKS",
+        "MAX_VERTICAL_BLOCKS",
+        "MIN_BASEMENT_BLOCKS",
+        "MIN_HORIZONTAL_BLOCKS",
+        "MIN_VERTICAL_BLOCKS"
+      ]
+    },
+    "apps/frontend/components/admin/unit-holdings-grid.tsx": {
+      "exports": [
+        "HELD_CLASS",
+        "HELD_DOT"
+      ]
+    },
+    "apps/frontend/components/admin/unit-levels.tsx": {
+      "exports": [
+        "UnitLevelsBadge",
+        "UnitLevelsSelect"
+      ]
+    },
+    "apps/frontend/components/admin/zone-editor-map.tsx": {
+      "types": [
+        "ZoneEditorAssignments"
+      ]
+    },
+    "apps/frontend/components/citizen/pay-dialog.tsx": {
+      "exports": [
+        "Banknote"
+      ]
+    },
+    "apps/frontend/components/citizen/unit-fields.tsx": {
+      "exports": [
+        "summariseUnit"
+      ]
+    },
+    "apps/frontend/components/ui/alert.tsx": {
+      "exports": [
+        "AlertDescription",
+        "AlertTitle",
+        "alertVariants"
+      ],
+      "types": [
+        "AlertProps"
+      ]
+    },
+    "apps/frontend/components/ui/badge.tsx": {
+      "exports": [
+        "badgeVariants"
+      ]
+    },
+    "apps/frontend/components/ui/button.tsx": {
+      "types": [
+        "ButtonProps"
+      ]
+    },
+    "apps/frontend/components/ui/card.tsx": {
+      "exports": [
+        "CardFooter"
+      ]
+    },
+    "apps/frontend/components/ui/cell-tag.tsx": {
+      "types": [
+        "CellTagProps",
+        "CellTone"
+      ]
+    },
+    "apps/frontend/components/ui/dialog.tsx": {
+      "exports": [
+        "DialogClose",
+        "DialogOverlay",
+        "DialogPortal",
+        "DialogTrigger"
+      ]
+    },
+    "apps/frontend/components/ui/dropdown-menu.tsx": {
+      "exports": [
+        "DropdownMenuGroup",
+        "DropdownMenuPortal",
+        "DropdownMenuSub",
+        "DropdownMenuSubContent",
+        "DropdownMenuSubTrigger"
+      ]
+    },
+    "apps/frontend/components/ui/input.tsx": {
+      "types": [
+        "InputProps"
+      ]
+    },
+    "apps/frontend/components/ui/select.tsx": {
+      "exports": [
+        "SelectGroup",
+        "SelectScrollDownButton",
+        "SelectScrollUpButton"
+      ]
+    },
+    "apps/frontend/components/ui/skeleton.tsx": {
+      "exports": [
+        "SkeletonStat"
+      ]
+    },
+    "apps/frontend/lib/api-client.ts": {
+      "exports": [
+        "getDashboardCounters",
+        "runRecurringBilling",
+        "updateExpenseCategory"
+      ],
+      "types": [
+        "DashboardCounters",
+        "MonthlyFees",
+        "ParcelFinancials",
+        "ParcelRegistrant",
+        "ParcelRegistrantFinancials",
+        "ParcelStructure"
+      ]
+    },
+    "apps/frontend/lib/api/buildings.ts": {
+      "types": [
+        "CitizenProfileRegistration",
+        "CitizenProfileVacancy",
+        "DuplexMergeBlocker",
+        "UnitCorrectionBlocker",
+        "UpdateBuildingInput"
+      ]
+    },
+    "apps/frontend/lib/api/citizens.ts": {
+      "types": [
+        "DuplicateCandidate",
+        "DuplicatePhoneOwner",
+        "LandlordMatch",
+        "LinkBlockCode"
+      ]
+    },
+    "apps/frontend/lib/api/fees.ts": {
+      "exports": [
+        "runRecurringBilling"
+      ],
+      "types": [
+        "SettlementReceiptItem"
+      ]
+    },
+    "apps/frontend/lib/api/treasury.ts": {
+      "exports": [
+        "updateExpenseCategory"
+      ],
+      "types": [
+        "CountedWalletView",
+        "DailyCashReportCustody",
+        "DailyCashReportTotal",
+        "DailyCountView",
+        "ExpenseOrderStatus",
+        "ExpenseStatus",
+        "IncomeListResult",
+        "IncomeStatus",
+        "TransferKind",
+        "TreasuryDayEvent",
+        "TreasuryDayStatus",
+        "UpdateExpenseCategoryInput"
+      ]
+    },
+    "apps/frontend/lib/audit-describe.ts": {
+      "types": [
+        "AuditChange",
+        "AuditFact"
+      ]
+    },
+    "apps/frontend/lib/building-draft.ts": {
+      "exports": [
+        "buildingDraftWorthKeeping"
+      ]
+    },
+    "apps/frontend/lib/building-types.ts": {
+      "exports": [
+        "BUILDING_TYPES_REFERENCE"
+      ]
+    },
+    "apps/frontend/lib/citizen-field-controls.ts": {
+      "exports": [
+        "CITIZEN_FIELD_CONTROLS"
+      ]
+    },
+    "apps/frontend/lib/citizen-field-edit.ts": {
+      "exports": [
+        "CITIZEN_EDITABLE_FIELDS"
+      ]
+    },
+    "apps/frontend/lib/citizen-seed.ts": {
+      "exports": [
+        "phoneFromSearchTerm"
+      ]
+    },
+    "apps/frontend/lib/fee-notice-draft.ts": {
+      "exports": [
+        "extensionCode"
+      ],
+      "types": [
+        "CoverageStep"
+      ]
+    },
+    "apps/frontend/lib/news-article-form.ts": {
+      "exports": [
+        "SCHEDULE_MIN_LEAD_MS"
+      ]
+    },
+    "apps/frontend/lib/news-media.ts": {
+      "exports": [
+        "DAY3ATI_MEDIA_ORIGIN"
+      ]
+    },
+    "apps/frontend/lib/offline-db.ts": {
+      "exports": [
+        "withAttempt",
+        "withRevision"
+      ],
+      "types": [
+        "QueuedBuildingStatus"
+      ]
+    },
+    "apps/frontend/lib/offline-sync.ts": {
+      "exports": [
+        "namesQueuedBuilding"
+      ]
+    },
+    "apps/frontend/lib/quality-api.ts": {
+      "types": [
+        "ReviewHistoryEntry",
+        "ReviewState"
+      ]
+    },
+    "apps/frontend/lib/requests-api.ts": {
+      "types": [
+        "RequestBillView",
+        "RequestClearanceSnapshot",
+        "RequestPropertyView"
+      ]
+    },
+    "apps/frontend/lib/residence-move.ts": {
+      "exports": [
+        "AWAY_HOME_STATUSES",
+        "ESTATE_HOME_STATUSES"
+      ]
+    },
+    "apps/frontend/lib/settings-i18n.ts": {
+      "exports": [
+        "CURRENCIES"
+      ]
+    },
+    "apps/frontend/lib/unit-types.ts": {
+      "exports": [
+        "UNIT_TYPES_REFERENCE"
+      ]
+    },
+    "apps/frontend/lib/use-citizen-search.ts": {
+      "exports": [
+        "CITIZEN_PICKER_LIMIT"
+      ]
+    },
+    "apps/frontend/lib/use-url-state.ts": {
+      "exports": [
+        "PAGE_SIZE_OPTIONS"
+      ]
+    },
+    "apps/frontend/lib/whatsapp.ts": {
+      "exports": [
+        "formatWhatsappNumber"
+      ]
+    },
+    "apps/frontend/package.json": {
+      "devDependencies": [
+        "@types/mapbox-gl"
+      ]
+    }
+  }
+}

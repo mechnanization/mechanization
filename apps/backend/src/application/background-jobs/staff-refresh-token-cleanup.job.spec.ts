@@ -1,8 +1,7 @@
-import { ForbiddenException, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Logger } from '@nestjs/common';
 import { StaffRefreshTokenCleanupJob } from './staff-refresh-token-cleanup.job';
-import { InternalCronController } from '../../presentation/controllers/internal-cron.controller';
 import { TenantContextService } from '../../infrastructure/context/tenant-context.service';
+import { TenantRunner } from '../../infrastructure/context/tenant-runner';
 import type { TenantRepository } from '../../domain/interfaces/tenant-repository.interface';
 import type { TenantPrismaFactory } from '../../infrastructure/prisma/tenant-prisma.factory';
 
@@ -56,7 +55,7 @@ describe('StaffRefreshTokenCleanupJob', () => {
     } as unknown as TenantPrismaFactory;
 
     return {
-      job: new StaffRefreshTokenCleanupJob(tenants, context, clients),
+      job: new StaffRefreshTokenCleanupJob(tenants, new TenantRunner(context, clients)),
       schemasSeen,
       scopesSeen,
     };
@@ -153,47 +152,5 @@ describe('StaffRefreshTokenCleanupJob', () => {
     await job.pruneExpired();
 
     expect(logged).toEqual([]);
-  });
-});
-
-/**
- * The HTTP door to the same job, for a deployment where `@Cron` does not fire.
- * It walks every municipality, so it must be exactly as shut as the others.
- */
-describe('GET internal/cron/staff-refresh-cleanup', () => {
-  function build(secret: string | undefined) {
-    const job = { pruneExpired: jest.fn().mockResolvedValue(undefined) };
-    const controller = new InternalCronController(
-      { get: jest.fn().mockReturnValue(secret) } as unknown as ConfigService,
-      {} as never,
-      {} as never,
-      job as unknown as StaffRefreshTokenCleanupJob,
-    );
-    return { controller, job };
-  }
-
-  it('runs the prune for the cron secret', async () => {
-    const { controller, job } = build('cron-secret');
-
-    await expect(controller.staffRefresh('Bearer cron-secret')).resolves.toEqual({
-      job: 'staff-refresh-cleanup',
-      status: 'ok',
-    });
-    expect(job.pruneExpired).toHaveBeenCalledTimes(1);
-  });
-
-  it('refuses anyone else, and runs nothing', async () => {
-    const { controller, job } = build('cron-secret');
-
-    await expect(controller.staffRefresh('Bearer guessed')).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(controller.staffRefresh(undefined)).rejects.toBeInstanceOf(ForbiddenException);
-    expect(job.pruneExpired).not.toHaveBeenCalled();
-  });
-
-  it('stays shut when no secret is configured', async () => {
-    const { controller, job } = build(undefined);
-
-    await expect(controller.staffRefresh('Bearer ')).rejects.toBeInstanceOf(ServiceUnavailableException);
-    expect(job.pruneExpired).not.toHaveBeenCalled();
   });
 });

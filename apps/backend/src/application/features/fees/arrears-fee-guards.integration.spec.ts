@@ -9,9 +9,14 @@ import { PrismaAuditRepository } from '../../../infrastructure/repositories/audi
 import { AuditService } from '../audit/audit.service';
 import { CitizensService } from '../citizens/citizens.service';
 import { ReportingService } from '../reporting/reporting.service';
+import { CitizenProfileService } from '../reporting/citizen-profile.service';
 import { TreasuryLedgerService } from '../treasury/treasury-ledger.service';
 import { FeesService } from './fees.service';
 import { PaymentLedgerService } from './payment-ledger.service';
+import { feeServices } from './fee-services.testing';
+import type { FeeNoticesService } from './fee-notices.service';
+import type { RecurringBillingService } from './recurring-billing.service';
+import { CitizenDuplicatesService } from '../citizens/citizen-duplicates.service';
 
 /**
  * Old debts and the fee system (task 6, docs/old-debts-plan.md §8), against a
@@ -40,11 +45,14 @@ describeIfDb('old debts and the fee system', () => {
   let db: TenantPrismaClient;
   let context: TenantContextService;
   let fees: FeesService;
+  let feeNotices: FeeNoticesService;
+  let recurringBilling: RecurringBillingService;
   let reporting: ReportingService;
+  let profiles: CitizenProfileService;
   let citizens: CitizensService;
 
   const ids = { accountant: randomUUID(), owes: randomUUID(), other: randomUUID(), third: randomUUID() };
-  const ACCOUNTANT = { id: ids.accountant, role: 'ACCOUNTANT' };
+  const ACCOUNTANT = { id: ids.accountant, role: 'ACCOUNTANT' as const };
 
   const within = <T>(work: () => Promise<T>): Promise<T> =>
     context.run({ tenantId: 'afg', tenantSlug: 'afg', schemaName: SCHEMA, prisma: db }, work);
@@ -64,7 +72,7 @@ describeIfDb('old debts and the fee system', () => {
     acknowledgedDuplicates: [] as string[],
     ...over,
   });
-  const issue = (over: Record<string, unknown> = {}) => within(() => fees.issue(notice(over) as never, ACCOUNTANT));
+  const issue = (over: Record<string, unknown> = {}) => within(() => feeNotices.issue(notice(over) as never, ACCOUNTANT));
   const noticeCount = () => db.feeNotice.count();
 
   beforeAll(async () => {
@@ -81,13 +89,14 @@ describeIfDb('old debts and the fee system', () => {
       invalidatePrefix: jest.fn().mockResolvedValue(undefined),
     } as never;
     const payments = new PaymentLedgerService(context, audit, new TreasuryLedgerService(context));
-    fees = new FeesService(context, { emit: jest.fn() } as unknown as EventEmitter2, {} as never, cache, payments, audit);
-    reporting = new ReportingService(context, new EventEmitter2(), cache, { get: () => undefined } as never);
-    citizens = new CitizensService(context, {} as never, {} as never, {} as never, {} as never, {} as never, new EventEmitter2(), audit);
+    ({ fees, feeNotices, recurringBilling } = feeServices(context, { emit: jest.fn() } as unknown as EventEmitter2, {} as never, cache, payments, audit));
+    reporting = new ReportingService(context, new EventEmitter2(), cache, { getOrThrow: () => 60 } as never);
+    profiles = new CitizenProfileService(context, cache, { getOrThrow: () => 60 } as never);
+    citizens = new CitizensService(context, {} as never, {} as never, {} as never, {} as never, {} as never, new EventEmitter2(), audit, {} as never, {} as never, new CitizenDuplicatesService(context));
 
     await db.user.createMany({
       data: [
-        { id: ids.accountant, kind: 'STAFF', tenantSlug: 'afg', email: `${ids.accountant}@afg.gov.lb`, firstName: 'محاسب', lastName: 'البلدية', role: 'ACCOUNTANT' as never },
+        { id: ids.accountant, kind: 'STAFF', tenantSlug: 'afg', email: `${ids.accountant}@afg.gov.lb`, firstName: 'محاسب', lastName: 'البلدية', role: 'ACCOUNTANT' as const as never },
         { id: ids.owes, kind: 'CITIZEN', tenantSlug: 'afg', firstName: 'علي', lastName: 'خليل', phone: '+96170111111' },
         { id: ids.other, kind: 'CITIZEN', tenantSlug: 'afg', firstName: 'سامي', lastName: 'حداد', phone: '+96170222222' },
         { id: ids.third, kind: 'CITIZEN', tenantSlug: 'afg', firstName: 'نبيل', lastName: 'سلمان', phone: '+96170333333' },
@@ -115,7 +124,7 @@ describeIfDb('old debts and the fee system', () => {
 
     it('refuses it at the preview as well, so the clerk learns before the press', async () => {
       await expect(
-        within(() => fees.previewNotice({ ...notice({ dueDate: '2024-06-30' }), clientRequestId: undefined } as never)),
+        within(() => feeNotices.previewNotice({ ...notice({ dueDate: '2024-06-30' }), clientRequestId: undefined } as never)),
       ).rejects.toMatchObject({ code: 'FEE_PERIOD_BEFORE_ARREARS_CUTOFF', params: { year: 2024, cutoffYear: 2026 } });
     });
 
@@ -144,13 +153,13 @@ describeIfDb('old debts and the fee system', () => {
       try {
         // The manager has since moved the cutoff past this year: June 2026 is an old-debt year.
         await setCutoff(2027);
-        await within(() => fees.runRecurringBilling(now));
+        await within(() => recurringBilling.runRecurringBilling(now));
         expect(await billsOn('2026-06')).toBe(0);
         expect(await db.billingRunEntry.findFirst({ where: { feeNoticeId: noticeId, periodKey: '2026-06' } })).toMatchObject({ outcome: 'SKIPPED' });
       } finally {
         await setCutoff(2026);
       }
-      await within(() => fees.runRecurringBilling(now));
+      await within(() => recurringBilling.runRecurringBilling(now));
       expect(await billsOn('2026-06')).toBe(1);
     });
   });
@@ -209,7 +218,7 @@ describeIfDb('old debts and the fee system', () => {
     });
 
     it('the citizen’s file: owed, overdue and billed', async () => {
-      const profile = (await within(() => reporting.getCitizenProfile(ids.owes)))!;
+      const profile = (await within(() => profiles.getCitizenProfile(ids.owes)))!;
       expect(profile.fees).toMatchObject({ outstandingTotal: 150_000, overdueTotal: 100_000, overdueCount: 1, feesTotal: 150_000 });
       const arr = profile.payments.find((payment) => payment.id === overdueId)!;
       expect(arr).toMatchObject({ paymentStatus: 'OVERDUE', remaining: 100_000 });

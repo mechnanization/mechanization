@@ -85,7 +85,7 @@ const STAFF = [
  */
 export function clearRemoteCredentials(): void {
   for (const key of Object.keys(process.env)) {
-    if (/^(AWS_|S3_|SUPABASE_)/.test(key)) delete process.env[key];
+    if (/^(AWS_|S3_)/.test(key)) delete process.env[key];
   }
 }
 

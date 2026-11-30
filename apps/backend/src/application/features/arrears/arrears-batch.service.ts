@@ -2,10 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   ARREARS_APPROVE_ROLES,
+  arrearsLineMode,
   citizenDisplayName,
   municipalToday,
   sameMoney,
   type ArrearsApprovalProblem,
+  type ArrearsBatchPage,
   type ArrearsBatchReview,
   type ArrearsBatchTotalRow,
   type ArrearsBatchView,
@@ -16,6 +18,7 @@ import {
   type ArrearsSettingsView,
   type ArrearsSingleLineInput,
   type ArrearsUnmatchedLine,
+  type ArrearsUnmatchedPage,
   type DiscardArrearsBatchInput,
   type ArrearsCutoffInput,
   type LinkArrearsLineInput,
@@ -26,22 +29,24 @@ import { Prisma } from '../../../generated/tenant-client';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../../domain/errors/domain-error';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
+import { isUniqueViolation } from '../../../infrastructure/prisma/prisma-errors';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
-import { APP_CONFIG } from '../../../presentation/config/app.config';
+import { APP_CONFIG } from '../../common/app.config';
 import { AuditService } from '../audit/audit.service';
 import { assertNotMergedAway } from '../citizens/merged-away';
 import { raiseArrearsBills, type ArrearsBillLine } from '../fees/arrears-bill';
 import { approvalProblems, type StoredArrearsLine } from './arrears-approval.plan';
-import { arrearsLineKey, isPrescribed } from './arrears-import.plan';
+import { arrearsLineKey, conflictsWithMode, isPrescribed, liveModesOf, propertyModeKey } from './arrears-import.plan';
 import { ArrearsService } from './arrears.service';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
-type Actor = { id: string; role: string };
 type Db = Prisma.TransactionClient;
 
 const cents = (amount: number) => Math.round(amount * 100);
 const pounds = (sum: number) => sum / 100;
 const staffName = (user: { firstName: string; lastName: string }) => `${user.firstName} ${user.lastName}`.trim();
-const isApprover = (actor: Actor) => (ARREARS_APPROVE_ROLES as readonly string[]).includes(actor.role);
+const isApprover = (actor: StaffActor) => (ARREARS_APPROVE_ROLES as readonly string[]).includes(actor.role);
 
 const BATCH_VIEW_INCLUDE = {
   preparedBy: { select: { firstName: true, lastName: true } },
@@ -70,14 +75,14 @@ function stored(line: LineRow): StoredArrearsLine {
   };
 }
 
-export const ARREARS_BATCH_SUBMITTED = 'ARREARS_BATCH_SUBMITTED';
-export const ARREARS_BATCH_RETURNED = 'ARREARS_BATCH_RETURNED';
-export const ARREARS_BATCH_DISCARDED = 'ARREARS_BATCH_DISCARDED';
-export const ARREARS_BATCH_APPROVED = 'ARREARS_BATCH_APPROVED';
-export const ARREARS_BILL_RAISED = 'ARREARS_BILL_RAISED';
-export const ARREARS_LINE_ADDED = 'ARREARS_LINE_ADDED';
-export const ARREARS_LINE_LINKED = 'ARREARS_LINE_LINKED';
-export const ARREARS_CUTOFF_CHANGED = 'ARREARS_CUTOFF_CHANGED';
+const ARREARS_BATCH_SUBMITTED = 'ARREARS_BATCH_SUBMITTED';
+const ARREARS_BATCH_RETURNED = 'ARREARS_BATCH_RETURNED';
+const ARREARS_BATCH_DISCARDED = 'ARREARS_BATCH_DISCARDED';
+const ARREARS_BATCH_APPROVED = 'ARREARS_BATCH_APPROVED';
+const ARREARS_BILL_RAISED = 'ARREARS_BILL_RAISED';
+const ARREARS_LINE_ADDED = 'ARREARS_LINE_ADDED';
+const ARREARS_LINE_LINKED = 'ARREARS_LINE_LINKED';
+const ARREARS_CUTOFF_CHANGED = 'ARREARS_CUTOFF_CHANGED';
 
 /**
  * Old debts, «متأخرات سنوات سابقة» — a batch's life after the import (task 5;
@@ -147,10 +152,19 @@ export class ArrearsBatchService {
 
   // ─────────────────────────────  reads  ─────────────────────────────
 
-  /** The batches, newest first. */
-  async list(): Promise<{ items: ArrearsBatchView[] }> {
-    const rows = await this.db.arrearsBatch.findMany({ orderBy: { createdAt: 'desc' }, take: 200, include: BATCH_VIEW_INCLUDE });
-    return { items: rows.map((row) => this.viewOf(row)) };
+  /** A page of the batches, newest first, and how many there are (PAG-06). */
+  async list(page: { limit: number; offset: number }): Promise<ArrearsBatchPage> {
+    const [rows, total] = await Promise.all([
+      this.db.arrearsBatch.findMany({
+        // `id` breaks a `createdAt` tie, so a page boundary never repeats or skips a batch.
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: page.limit,
+        skip: page.offset,
+        include: BATCH_VIEW_INCLUDE,
+      }),
+      this.db.arrearsBatch.count(),
+    ]);
+    return { items: rows.map((row) => this.viewOf(row)), total };
   }
 
   /**
@@ -235,14 +249,20 @@ export class ArrearsBatchService {
     };
   }
 
-  /** The lines of approved batches whose person is not on the register yet. */
-  async unmatched(): Promise<{ items: ArrearsUnmatchedLine[] }> {
-    const rows = await this.db.arrearsLine.findMany({
-      where: { citizenId: null, decision: 'KEEP', discardedAt: null, batch: { status: 'APPROVED' } },
-      orderBy: [{ year: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-      take: 1000,
-    });
+  /** A page of the lines of approved batches whose person is not on the register yet, and how many wait (PAG-06). */
+  async unmatched(page: { limit: number; offset: number }): Promise<ArrearsUnmatchedPage> {
+    const where: Prisma.ArrearsLineWhereInput = { citizenId: null, decision: 'KEEP', discardedAt: null, batch: { status: 'APPROVED' } };
+    const [rows, total] = await Promise.all([
+      this.db.arrearsLine.findMany({
+        where,
+        orderBy: [{ year: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        take: page.limit,
+        skip: page.offset,
+      }),
+      this.db.arrearsLine.count({ where }),
+    ]);
     return {
+      total,
       items: rows.map((line) => ({
         id: line.id,
         batchId: line.batchId,
@@ -264,7 +284,7 @@ export class ArrearsBatchService {
    * alike, since the pages hold all of them — is the total the accountant added up
    * by hand. Whoever prepared the batch, or the manager, sends it.
    */
-  async submit(batchId: string, input: SubmitArrearsBatchInput, actor: Actor): Promise<ArrearsBatchView> {
+  async submit(batchId: string, input: SubmitArrearsBatchInput, actor: StaffActor): Promise<ArrearsBatchView> {
     return runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Db;
       const batch = await this.lockBatch(tx, batchId);
@@ -302,7 +322,7 @@ export class ArrearsBatchService {
   }
 
   /** The manager sends a submitted batch back to the preparer as a draft, with what to fix. */
-  async returnBatch(batchId: string, input: ReturnArrearsBatchInput, actor: Actor): Promise<ArrearsBatchView> {
+  async returnBatch(batchId: string, input: ReturnArrearsBatchInput, actor: StaffActor): Promise<ArrearsBatchView> {
     return runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Db;
       const batch = await this.lockBatch(tx, batchId);
@@ -322,7 +342,7 @@ export class ArrearsBatchService {
    * by the manager alone. Its lines leave the one-live-line index, so its citizens
    * can be exported again. The reason is kept on the audit row.
    */
-  async discard(batchId: string, input: DiscardArrearsBatchInput, actor: Actor): Promise<ArrearsBatchView> {
+  async discard(batchId: string, input: DiscardArrearsBatchInput, actor: StaffActor): Promise<ArrearsBatchView> {
     return runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Db;
       const batch = await this.lockBatch(tx, batchId);
@@ -344,7 +364,7 @@ export class ArrearsBatchService {
     });
   }
 
-  private assertYours(preparedById: string, actor: Actor): void {
+  private assertYours(preparedById: string, actor: StaffActor): void {
     if (preparedById.toLowerCase() === actor.id.toLowerCase() || isApprover(actor)) return;
     throw new ForbiddenError({ code: 'ARREARS_BATCH_NOT_YOURS', message: 'Only whoever prepared this batch, or the manager, may act on it' });
   }
@@ -364,7 +384,7 @@ export class ArrearsBatchService {
    * \`APP_CONFIG.arrears.approverMustDifferFromPreparer\`: open-decisions §23.3 has
    * not decided it, so it is off, and this is the one place that turns it on.
    */
-  async approve(batchId: string, actor: Actor): Promise<ArrearsBatchView> {
+  async approve(batchId: string, actor: StaffActor): Promise<ArrearsBatchView> {
     const { view, raised } = await runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Db;
       const batch = await this.lockBatch(tx, batchId);
@@ -406,7 +426,7 @@ export class ArrearsBatchService {
         bills.map((bill) => ({
           actorId: actor.id,
           actorType: 'STAFF' as const,
-          actorRole: actor.role as never,
+          actorRole: actor.role,
           action: ARREARS_BILL_RAISED,
           entityType: 'Payment',
           entityId: bill.id,
@@ -423,7 +443,7 @@ export class ArrearsBatchService {
       return { view: await this.viewById(tx, batchId), raised: bills.length };
     });
     // The caches that count what is owed, once the bills are committed.
-    if (raised > 0) this.events.emit('arrears.bills.raised', { tenantSlug: this.tenantContext.tenantSlug, batchId });
+    if (raised > 0) publish(this.events, EVENTS.ARREARS_BILLS_RAISED, { tenantSlug: this.tenantContext.tenantSlug, batchId });
     return view;
   }
 
@@ -436,7 +456,7 @@ export class ArrearsBatchService {
    * press is answered with the batch the first press made; the same key with
    * another line is refused.
    */
-  async addSingleLine(input: ArrearsSingleLineInput, actor: Actor): Promise<ArrearsBatchView> {
+  async addSingleLine(input: ArrearsSingleLineInput, actor: StaffActor): Promise<ArrearsBatchView> {
     const key = input.clientRequestId.toLowerCase();
     return runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Db;
@@ -448,7 +468,8 @@ export class ArrearsBatchService {
           earlier.lines.length === 1 &&
           line !== undefined &&
           (line.citizenId ?? null) === (input.citizenId?.toLowerCase() ?? null) &&
-          line.year === input.year &&
+          // A «رصيد إجمالي» is sent with no year and stored under the one the plan gave it.
+          (input.year === undefined || line.year === input.year) &&
           line.feeType === input.feeType &&
           line.component === input.component &&
           cents(Number(line.amount)) === cents(input.amount);
@@ -510,7 +531,7 @@ export class ArrearsBatchService {
    * a debt that has become prescribed since, a duplicate of the file's live line, or
    * a file folded into another is refused.
    */
-  async link(lineId: string, input: LinkArrearsLineInput, actor: Actor): Promise<ArrearsUnmatchedLine> {
+  async link(lineId: string, input: LinkArrearsLineInput, actor: StaffActor): Promise<ArrearsUnmatchedLine> {
     const { line, billId } = await runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Db;
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
@@ -551,6 +572,14 @@ export class ArrearsBatchService {
       if (live.some((other) => arrearsLineKey({ ...other, citizenId: citizen.id }) === mine)) {
         throw new ConflictError({ code: 'ARREARS_LINE_DUPLICATE', message: 'This file already holds this debt' });
       }
+      // One mode per رقم العقار: a «رصيد إجمالي» never lands beside itemised lines, nor the reverse.
+      const modes = liveModesOf(live).get(propertyModeKey(citizen.id, row.propertyNumber));
+      if (conflictsWithMode(modes, arrearsLineMode(row.feeType))) {
+        throw new ConflictError({
+          code: 'ARREARS_LINE_MODE_CONFLICT',
+          message: 'This file enters its debts on this property the other way (lump sum or itemised)',
+        });
+      }
 
       try {
         await tx.arrearsLine.update({
@@ -558,7 +587,7 @@ export class ArrearsBatchService {
           data: { citizenId: citizen.id, linkedAt: new Date(), linkedById: actor.id },
         });
       } catch (error) {
-        if ((error as { code?: unknown }).code === 'P2002') {
+        if (isUniqueViolation(error)) {
           throw new ConflictError({ code: 'ARREARS_LINE_DUPLICATE', message: 'This file already holds this debt' });
         }
         throw error;
@@ -568,7 +597,7 @@ export class ArrearsBatchService {
       await this.auditTrail.recordInTransaction({
         actorId: actor.id,
         actorType: 'STAFF',
-        actorRole: actor.role as never,
+        actorRole: actor.role,
         action: ARREARS_LINE_LINKED,
         entityType: 'ArrearsLine',
         entityId: lineId,
@@ -576,7 +605,7 @@ export class ArrearsBatchService {
       });
       return { line: row, billId: bill!.id };
     });
-    this.events.emit('arrears.bills.raised', { tenantSlug: this.tenantContext.tenantSlug, batchId: line.batchId, billId });
+    publish(this.events, EVENTS.ARREARS_BILLS_RAISED, { tenantSlug: this.tenantContext.tenantSlug, batchId: line.batchId, billId });
     return {
       id: line.id,
       batchId: line.batchId,
@@ -612,7 +641,7 @@ export class ArrearsBatchService {
    * clears it, and every import is refused again. Under the lock every writer of live lines
    * takes, so an approval cannot slip in between the check and the write.
    */
-  async setCutoff(input: ArrearsCutoffInput, actor: Actor): Promise<ArrearsSettingsView> {
+  async setCutoff(input: ArrearsCutoffInput, actor: StaffActor): Promise<ArrearsSettingsView> {
     await runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Db;
       await this.linesLock(tx);
@@ -632,7 +661,7 @@ export class ArrearsBatchService {
       await this.auditTrail.recordInTransaction({
         actorId: actor.id,
         actorType: 'STAFF',
-        actorRole: actor.role as never,
+        actorRole: actor.role,
         action: ARREARS_CUTOFF_CHANGED,
         entityType: 'SystemSettings',
         entityId: 'singleton',
@@ -643,11 +672,11 @@ export class ArrearsBatchService {
     return this.settings();
   }
 
-  private async audit(actor: Actor, action: string, batchId: string, after: Record<string, unknown>): Promise<void> {
+  private async audit(actor: StaffActor, action: string, batchId: string, after: Record<string, unknown>): Promise<void> {
     await this.auditTrail.recordInTransaction({
       actorId: actor.id,
       actorType: 'STAFF',
-      actorRole: actor.role as never,
+      actorRole: actor.role,
       action,
       entityType: 'ArrearsBatch',
       entityId: batchId,

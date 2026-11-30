@@ -80,7 +80,7 @@ export const IMPORT_COLUMN_KEYS = [
 
 export type ImportColumnKey = (typeof IMPORT_COLUMN_KEYS)[number];
 
-export interface ImportColumn {
+interface ImportColumn {
   key: ImportColumnKey;
   /** The Arabic header a clerk sees in the template's first row. */
   header: string;

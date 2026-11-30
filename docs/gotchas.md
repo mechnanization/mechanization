@@ -1,6 +1,6 @@
 # Gotchas
 
-Last verified against the code: `feat/arrears-approval` (review, 2026-11-21): take `<schema>:arrears-lines` before any citizen's row (`lockArrearsLines`), 2026-11-21; `chore/merge-abed-review-batch` (on `develop@68f4ae8`): a Tier 2 audit row is not there when the call returns (`notice-duplicate.integration.spec.ts`), 2026-11-20; `fix/token-config-hardening` (on `develop@e9e79ff`): session tokens HS256 with issuer and audience and their two-phase rollout (`session-token.ts`), the cron secret compared in constant time (`bearerMatches`), `WHISH_*` declared behind `WHISH_PROVIDER_WIRED`, `CORS_ORIGINS` https in production and `credentials` kept for the refresh cookie (task S18), 2026-11-16; `fix/dependency-audit` (on `develop@b2c18dd`): a `.default()` on a citizen form flag under zod 4 (`partialKeepingAbsent`), 2026-10-28; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`): a category on a notice to all citizens, a cast that hides a nullable column, a labelled button in a `DataTable` phone card, 2026-10-26; `fix/unit-area-edit` (on `develop@0f54fcca`, uncommitted): a locked census field that validates the card's own value, 2026-10-21; `feat/earnings-by-actor` (on `develop@149e458a`, uncommitted): a registration's officer is not who filed the lines on it, and a line's `createdAt` is not when it was filed, 2026-10-21; `feat/unit-levels` (stacked on `chore/migration-0095`, on `develop@a7e62087`): duplexes and the per-roof factor, a house that grows, D28, 2026-10-17; `fix/pr116-review` (PR #116 merged with `fix/pr115-review`, which stacks #123, #124 and #115 on `develop@5e8f5c3`, with its review fixes): Escape inside a dialog, Tailwind 4 class names on 3.4; digit-normalised cadastre lookups, Latin digits on write, what still compares as stored; a window count on an empty page, 2026-10-15; the previous build and a new enum value against `chore/migration-0090-0091` (on `develop@5e8f5c3`), 2026-10-13, rebased onto `develop@3211140`, 2026-10-15; the Prisma `now()` clock trap in invoice numbering against `fix/finance-audit-remediation` (on `develop@5e8f5c3`), 2026-10-12; JavaScript and Postgres on `trim` and lower case against `fix/finance-audit-remediation` (rebased on `chore/migration-0090-0091@8d386b5`), 2026-10-13; a new RESTRICT key and an existing delete (0092) against `chore/migration-0092` rebased on `fix/finance-audit-remediation@9f7b12b`, 2026-10-13; the CRLF working tree and Enter inside a nested editor added on `fix/fees-page-ux` (uncommitted), 2026-10-12; a Radix dialog with no trigger losing the focus on close, the same day; a `replaceState` made while a page mounts, found on the request wizard (uncommitted), 2026-10-13; the reference-only sign-in recorded as the decided one, and an undeclared env var set only in `.env` never reaching the code of a deployed build (verified in `@nestjs/config`; a locally generated Prisma client loads the file itself), the same day; and, on `fix/fees-page-ux` rebased onto `chore/migration-0092@16473f0` (2026-10-13), the review of PR #122: a request cancelled with its bill (`cancelRequestOfCancelledBill`), a card or a flat a request names never deleted (`PROPERTY_NAMED_BY_REQUEST`, `HAS_REQUESTS`), request bills stamp `issuedById`, the API's log lines without query strings, and the isolation tests; and, on `fix/pr122-review` (2026-10-15), the review's blocker and majors: `ParcelDuesService.dues` normalising its own argument, a request on a cancelled bill cancelled by `reconcile` too (an IN_REVIEW one through AWAITING_PAYMENT), and a request's `fee` null once it will never be billed; and an `absolute` box escaping the admin shell's scroller, measured on `develop@4634bdb` (uncommitted), 2026-10-15, and the warnings of `next dev --turbo`, the same day; and, on `develop@a7e62087` (uncommitted), the two census-counting traps — `property_entries` counting filings rather than structures, and the trigger columns beside the `units` table — both measured against production, 2026-10-16.
+Last verified against the code: `refactor/cleanup-page-13-finding-compare` (on `refactor/cleanup-page-13-findings-list`, cleanup sprint PAGE-13): `ConfirmDialog` reads a resolved `onConfirm` as success, so a guard that returns early closes it, 2026-11-26; `refactor/cleanup-page-13-review-queue` (on `refactor/cleanup-page-12-transfer-form`, cleanup sprint PAGE-13): a stand-in for `useSearchParams` has to follow `history.replaceState`, 2026-11-25; `refactor/cleanup-page-12-expense-form` (on `feat/time-picker-u8`, cleanup sprint PAGE-12): the two entries about the expense form name where its code is now, and the retry-key advice no longer names a helper that is gone, 2026-11-25; `refactor/cleanup-god-21-building-editor-phase-3` (on `refactor/cleanup-god-21-building-editor-phase-2`, cleanup sprint GOD-21, phase 3, the last): a mocked `useRouter` that is not stable loops a load effect, 2026-11-24; `chore/test-renderer-jsdom` (on `refactor/cleanup-god-22-citizen-form-phase-2c`, GOD-22 follow-up): a jsdom test of a component needs four things a node test does not, 2026-11-24; `refactor/cleanup-low-god-23-ux-04-08-10-24-nav-12` (on `refactor/cleanup-arch-20-23-cache-03-err-07`, cleanup sprint GOD-23, UX-04, UX-08, UX-22, UX-24, NAV-12): `Tabs` and Radix's reading direction, 2026-11-24; `refactor/cleanup-arch-20-23-cache-03-err-07` (on `chore/cleanup-dead-06-07-14`, cleanup sprint ARCH-20, ARCH-23, CACHE-03, ERR-07): the service worker's `VERSION` read from its address (ARCH-23), 2026-11-24; `refactor/cleanup-dry-13-14-15` (cleanup sprint DRY-15): the «two default locales disagree» entry removed — `defaultLocale` is `ar` in `i18n/routing.ts` and the middleware takes it, 2026-11-24; `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): the in-app backup's old-debts trap removed with `BackupService` (DEAD-10), the cascade trap's example and the scheduler's default reworded (DEAD-09), `SUPABASE_*` out of the local-env advice (DEAD-08), 2026-11-29; `refactor/cleanup-arch-15-16-21-22-24` (on `refactor/cleanup-arch-10-14-err-03`, #258): the Node entry rewritten for `.nvmrc` (ARCH-21), 2026-11-28; `fix/cleanup-sec-04-06-07-09-12` (on `refactor/cleanup-god-11-13-pag-06-07`, #255): a named throttler counts every route, and `String.replace` reads `$` in its replacement (SEC-04, SEC-09), 2026-11-28; `refactor/cleanup-god-11-13-pag-06-07` (on `refactor/cleanup-god-06-10`, #254): two controllers on one path and the order Nest matches them in, the profile named by `CitizenProfileService`, 2026-11-28; `refactor/cleanup-god-06-10` (on `refactor/cleanup-god-01-05-arch-03`, #253, with #198 merged in): the duplicate and unit methods named by their services after GOD-06 to GOD-10, 2026-11-27; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the methods named by their services after GOD-01 to GOD-05, 2026-11-27; `fix/cleanup-dry-07-11` (on `develop@5bf5856`): the production migration cannot import `@mechanization/shared-schemas`, 2026-11-27; `fix/cleanup-sec-10-dead-18-dry-01` (on `develop@5bf5856`): knip and a lower-case drive letter on Windows (DEAD-18), 2026-11-24; `fix/sec-08-dockerignore-env` (on `develop@5bf5856a`): the `.dockerignore` entry rewritten as fixed, with the rule that keeps it so (audit SEC-08), 2026-11-23; `fix/cache-01-l1-ttl` (on `develop@5bf5856a`): an L2 hit's L1 life is capped by its Redis PTTL, in «Caches are per process» (audit CACHE-01), 2026-11-23; `feat/arrears-approval` (review, 2026-11-21): take `<schema>:arrears-lines` before any citizen's row (`lockArrearsLines`), 2026-11-21; `chore/merge-abed-review-batch` (on `develop@68f4ae8`): a Tier 2 audit row is not there when the call returns (`notice-duplicate.integration.spec.ts`), 2026-11-20; `fix/token-config-hardening` (on `develop@e9e79ff`): session tokens HS256 with issuer and audience and their two-phase rollout (`session-token.ts`), the cron secret compared in constant time (`bearerMatches`), `WHISH_*` declared behind `WHISH_PROVIDER_WIRED`, `CORS_ORIGINS` https in production and `credentials` kept for the refresh cookie (task S18), 2026-11-16; `fix/dependency-audit` (on `develop@b2c18dd`): a `.default()` on a citizen form flag under zod 4 (`partialKeepingAbsent`), 2026-10-28; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`): a category on a notice to all citizens, a cast that hides a nullable column, a labelled button in a `DataTable` phone card, 2026-10-26; `fix/unit-area-edit` (on `develop@0f54fcca`, uncommitted): a locked census field that validates the card's own value, 2026-10-21; `feat/earnings-by-actor` (on `develop@149e458a`, uncommitted): a registration's officer is not who filed the lines on it, and a line's `createdAt` is not when it was filed, 2026-10-21; `feat/unit-levels` (stacked on `chore/migration-0095`, on `develop@a7e62087`): duplexes and the per-roof factor, a house that grows, D28, 2026-10-17; `fix/pr116-review` (PR #116 merged with `fix/pr115-review`, which stacks #123, #124 and #115 on `develop@5e8f5c3`, with its review fixes): Escape inside a dialog, Tailwind 4 class names on 3.4; digit-normalised cadastre lookups, Latin digits on write, what still compares as stored; a window count on an empty page, 2026-10-15; the previous build and a new enum value against `chore/migration-0090-0091` (on `develop@5e8f5c3`), 2026-10-13, rebased onto `develop@3211140`, 2026-10-15; the Prisma `now()` clock trap in invoice numbering against `fix/finance-audit-remediation` (on `develop@5e8f5c3`), 2026-10-12; JavaScript and Postgres on `trim` and lower case against `fix/finance-audit-remediation` (rebased on `chore/migration-0090-0091@8d386b5`), 2026-10-13; a new RESTRICT key and an existing delete (0092) against `chore/migration-0092` rebased on `fix/finance-audit-remediation@9f7b12b`, 2026-10-13; the CRLF working tree and Enter inside a nested editor added on `fix/fees-page-ux` (uncommitted), 2026-10-12; a Radix dialog with no trigger losing the focus on close, the same day; a `replaceState` made while a page mounts, found on the request wizard (uncommitted), 2026-10-13; the reference-only sign-in recorded as the decided one, and an undeclared env var set only in `.env` never reaching the code of a deployed build (verified in `@nestjs/config`; a locally generated Prisma client loads the file itself), the same day; and, on `fix/fees-page-ux` rebased onto `chore/migration-0092@16473f0` (2026-10-13), the review of PR #122: a request cancelled with its bill (`cancelRequestOfCancelledBill`), a card or a flat a request names never deleted (`PROPERTY_NAMED_BY_REQUEST`, `HAS_REQUESTS`), request bills stamp `issuedById`, the API's log lines without query strings, and the isolation tests; and, on `fix/pr122-review` (2026-10-15), the review's blocker and majors: `ParcelDuesService.dues` normalising its own argument, a request on a cancelled bill cancelled by `reconcile` too (an IN_REVIEW one through AWAITING_PAYMENT), and a request's `fee` null once it will never be billed; and an `absolute` box escaping the admin shell's scroller, measured on `develop@4634bdb` (uncommitted), 2026-10-15, and the warnings of `next dev --turbo`, the same day; and, on `develop@a7e62087` (uncommitted), the two census-counting traps — `property_entries` counting filings rather than structures, and the trigger columns beside the `units` table — both measured against production, 2026-10-16.
 
 Traps specific to this repository, each confirmed in the code. Every entry
 gives what happens, why, what to do, and where to look. The rules themselves
@@ -25,6 +25,20 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   if `(JSON.stringify(data, null, 2) + '\n').replace(/\n/g, '\r\n')` reproduces the file
   byte for byte before you change it.
 - **Where:** every file under `apps/frontend` on a Windows clone, `messages/*.json` included.
+  The workflows under `.github/workflows` too, although Git Bash's `grep -c $'$'` reports 0 for them:
+  ask node (`text.includes('
+')`), not grep.
+
+### A scripted replace duplicates the file when the new text holds `$` and a backtick
+
+- **What happens:** `text.replace(old, replacement)` with a string replacement expands `$``
+  (everything before the match), `$'` (everything after), `$&` and `$1`. A doc edit whose new
+  text quoted a regex ending in `$` followed by a closing backtick inserted the first half of the
+  file into itself: about 700 lines, with the exit code 0 (SEC-06's audit note, 2026-11-28).
+- **Do this:** pass a function, `text.replace(old, () => replacement)`, or `split(old).join(new)`;
+  then compare the line count with `git show HEAD:<file> | wc -l` before you commit.
+- **Where:** any node script that edits a doc or a workflow; regexes, shell and `${{ }}` are
+  full of `$`.
 
 ### pnpm 10 and later ignore `pnpm.overrides` in `package.json`
 
@@ -48,6 +62,19 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   it to `ignores`. The agent worktree directory is now listed there.
 - **Where:** `eslint.config.mjs`, the first config object's `ignores`.
 
+### knip on Windows calls every shared-schemas export unused when the drive letter is lower case
+
+- **What happens:** run from a shell whose working directory is spelled `c:\…` (VS Code's terminal
+  often is), knip reports hundreds of `packages/shared-schemas` exports unused, `EVERY_STAFF_ROLE`
+  among them, and `--trace-export` finds no importer.
+- **Why:** knip matches a resolved file to its workspace by path prefix. The resolver answers
+  `C:\…`, the working directory says `c:\…`, so the apps' imports of
+  `@mechanization/shared-schemas` look like an outside package and never reach its source.
+- **Do this:** run it through `pnpm lint:unused`, which starts knip from the repo root with the
+  drive letter upper-cased. A bare `knip` from such a shell gives a wrong report; CI (Linux) is
+  unaffected.
+- **Where:** `scripts/lint-unused.mjs`, `ROOT`.
+
 ### Shared schemas are consumed from `dist/`
 
 - **What happens:** an edit under `packages/shared-schemas/src` is invisible to
@@ -58,6 +85,22 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   `dev` watch running ([packages/shared-schemas/CLAUDE.md](../packages/shared-schemas/CLAUDE.md)).
 - **Where:** `packages/shared-schemas/package.json`, root `package.json`
   `dev`, `scripts/start.mjs`.
+
+### The production migration cannot import `@mechanization/shared-schemas`
+
+- **What happens:** code the tenant migrator reaches (`tenant-migrator.ts`,
+  `src/scripts/migrate-all-tenants.ts` and their imports) that imports
+  `@mechanization/shared-schemas` typechecks and passes CI, then fails to load
+  in `migrate-database.yml`, so the push to `main` migrates nothing.
+- **Why:** that workflow runs `pnpm install`, `db:test`, `db:generate` and then
+  `tenant:migrate-all` under ts-node. It never builds the shared package, and
+  the package resolves to `dist/`. `ci.yml` builds it first, which is why CI
+  does not notice. The same holds for the plain-node tools in `scripts/db`.
+- **Do this:** keep what the migrator needs in the backend with no package
+  imports (the schema-name rule is in `domain/value-objects/tenant-schema-name.ts`
+  for this reason, DRY-10), and give `scripts/db` its own pinned copy.
+- **Where:** `.github/workflows/migrate-database.yml`, `apps/backend/package.json`
+  `tenant:migrate-all`, `scripts/db/tenant-schema-name.mjs`.
 
 ### A git worktree has no env files, and its Prisma clients do not look for one
 
@@ -119,35 +162,33 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
 - **Where:** `apps/backend/nest-cli.json` `compilerOptions.assets` and
   `watchAssets`.
 
-### Three Node versions, and an unknown fourth
+### One Node version in the repo, two outside it
 
 - **What happens:** something that passes CI can behave differently where it
   runs.
-- **Why:** `engines` says `>=20`, `apps/backend/Dockerfile` uses
-  `node:20-alpine`, `ci.yml` and `migrate-database.yml` use Node 22, and
-  `deploy-backend.yml` builds the production bundle on Node 24. The Node
-  version on the Lightsail box is **Unverified**.
-- **Do this:** when behaviour depends on the runtime (globals, crypto, fetch),
-  check it on the version the target uses. **Undecided:** one version for all.
-- **Where:** root `package.json` `engines`, the three workflows, the Dockerfiles.
+- **Why:** the repo writes Node once, `.nvmrc` (24, decided 2026-11-28, ARCH-21):
+  CI, the migrations and the deploy build read it (`node-version-file`), and
+  `engines` and both Dockerfiles' `ARG NODE_VERSION` are held to it by
+  `pnpm check:parity`. But the process that runs the API is the Lightsail box's
+  own Node, set up outside the repo, and the portal's is a Vercel project
+  setting: neither is in the repo, and both are **Unverified** as 24.
+- **Do this:** after changing `.nvmrc`, check `node -v` on the box and the
+  Vercel project's Node version. When behaviour depends on the runtime (globals,
+  crypto, fetch, `Intl` data), check it on the version the target uses.
+- **Where:** `.nvmrc`, `scripts/check-parity.mjs`, the box, the Vercel project.
 
-### `.dockerignore` excludes env files only at the root
+### `.dockerignore` patterns match from the context root
 
-- **What happens:** `apps/backend/.env`, `apps/frontend/.env.local`,
-  `backup-key.txt` and anything in `apps/backend/backups/` enter the build
-  context, and `COPY . .` puts them in the `build` stage.
-- **Why:** `.dockerignore` patterns match from the context root, so `.env`
-  matches only `./.env`. The final `runner` stages copy selected paths only.
-- **Do this:** do not build images on a machine holding real secrets in those
-  files. The fix is to add these lines to `.dockerignore`:
-
-  ```
-  **/.env
-  **/.env.*
-  backup-key.txt
-  apps/backend/backups/
-  ```
-
+- **What happens:** a pattern without `**/` matches only at the root, so a
+  plain `.env` let `apps/backend/.env`, `apps/frontend/.env.local`,
+  `backup-key.txt` and `apps/backend/backups/` into the build context, and
+  `COPY . .` put them in the `build` stage. Fixed 2026-11-23 (audit SEC-08).
+- **Why:** Docker reads `.dockerignore` from the context root, unlike
+  `.gitignore`, whose bare names match at any depth.
+- **Do this:** write every secret or data pattern with `**/` (`**/.env`,
+  `**/.env.*`, `**/backups/`, `**/*.dump`) and keep the list in step with
+  `.gitignore`'s. To check, plant dummy files and build a throwaway image whose
+  `RUN` fails if any of them reached the context.
 - **Where:** `.dockerignore`, `apps/backend/Dockerfile` and
   `apps/frontend/Dockerfile` stage `build`.
 
@@ -453,7 +494,7 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   (`key` on a counter of additions), which hands Radix the value at mount time.
   Passing `SelectValue` children fixes only the visible label, not the value.
   Refetching the options while the form is open makes it worse, not better.
-- **Where:** `record-expense-form.tsx`, the «بند الصرف» select.
+- **Where:** `components/admin/finance/expense-form/voucher-fields.tsx`, the «بند الصرف» select.
 
 ### Two requests creating the same singleton row
 
@@ -475,15 +516,15 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
 ### Append-only triggers fire through cascades
 
 - **What happens:** deleting a `citizen_payments` row cascades into
-  `payment_transactions` and raises. `BackupService` restore aborts for any
-  municipality that has taken a payment.
+  `payment_transactions` and raises, so any delete that reaches a paid bill (a
+  hand-run fix, a citizen or a staff account removed) is refused. The in-app
+  restore died of this before it was deleted (DEAD-10).
 - **Why:** `payment_transactions_no_delete` rejects every row delete, including
   cascaded ones.
 - **Do this:** treat the abort as the control working. Never `TRUNCATE` or set
   `session_replication_role` to get round it. `treasury_entries` (0073) behaves the same way: its
   foreign keys are RESTRICT, so deleting a staff member or a wallet that moved money is refused.
-- **Where:** `0017_payment_ledger`, the `BackupService` comment above
-  `TABLE_ORDER`.
+- **Where:** `0017_payment_ledger`.
 
 ### A new RESTRICT key turns an existing delete into a 500
 
@@ -730,7 +771,7 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   (`<schema>:building-suffix:<parcel>`); `StaffService.recordInspectorPayout`
   (`<schema>:inspector-payout:<inspectorId>`), pinned in
   `inspector-payout.integration.spec.ts`. Still open, both already on `develop`:
-  `BuildingsService.addUnit` builds `<schema>:unit-sequence:<buildingId>` from
+  `UnitsService.addUnit` builds `<schema>:unit-sequence:<buildingId>` from
   the path as typed ([code-quality.md](code-quality.md)), and the staff accounts'
   self-guards compare `input.id === input.actor.id`
   ([security.md](security.md#known-gaps)).
@@ -747,6 +788,20 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
 - **Where:** `.github/workflows/deploy-backend.yml` job `migrate`.
 
 ## Backend runtime
+
+### A named throttler counts every route that does not skip it
+
+- **What happens:** `ThrottlerGuard` runs every throttler in `THROTTLERS` on every route. A
+  second throttler added for one route (the per-account `staffAccount`) with only a
+  `@Throttle({ staffAccount: … })` on that route also counts every other route at its own default
+  limit, keyed by its own tracker: with an email tracker, every request without a body would share
+  one bucket of ten a quarter hour.
+- **Why:** a route's `@Throttle` only overrides the limit of a throttler that already counts it; the
+  module's list decides what counts.
+- **Do this:** give the throttler a `skipIf` that is false only on the routes that mean it (a marker
+  such as `@CountPerStaffAccount()`), and pin it in `throttlers.spec.ts`. `@SkipThrottle()` with no
+  argument skips only `default`.
+- **Where:** `presentation/http/throttlers.ts`, `AppModule`.
 
 ### A category on a notice to all citizens narrows what it charges
 
@@ -905,6 +960,17 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
 - **Do this:** declare static paths before `:id`.
 - **Where:** `CitizenController`, the comment above `review-queue`.
 
+### A second controller on the same path is matched after the first
+
+- **What happens:** `CitizenLandlordLinksController` listed after `CitizenController` (both on
+  `t/:tenantSlug/citizens`) sends `GET citizens/landlord-links` to `getById`, whose `UuidPipe` refuses
+  «landlord-links» with a 400. The order inside each controller is right, and the queue is still gone.
+- **Why:** Nest registers routes controller by controller in the module's `controllers` order, and
+  Express answers with the first that matches. "Static paths before `:id`" holds only inside one class.
+- **Do this:** a controller that shares a path takes its place in `PresentationModule` before any
+  controller with a `:param` route that would match its literal ones.
+- **Where:** `presentation.module.ts`; `citizen-routes-order.spec.ts` checks every pair that shares a path.
+
 ### `ApiRequestError.message` is translated; branch on `kind`
 
 - **What happens:** a screen compares `error.payload.code === 'CONFLICT'` and stops
@@ -948,7 +1014,7 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
 
 ### A field added to the staff profile reaches the citizen portal
 
-- **What happens:** a field added to `ReportingService.getCitizenProfile` for a staff
+- **What happens:** a field added to `CitizenProfileService.getCitizenProfile` for a staff
   screen shows up in «ملفّي», the citizen's own portal page, unless someone thinks to
   take it out. `hasNoPhone` and `contactPhone` added to a flat's owners (2026-10-06) would
   have sent a co-owner's relative's number to the tenant.
@@ -959,7 +1025,7 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   and say so in `mySummary`. A flat's owners are an allowlist there (name and أسهم);
   `citizen-portal.spec.ts` pins it.
 - **Where:** `presentation/controllers/citizen.controller.ts` `mySummary`;
-  `reporting.service.ts` `CitizenProfile`.
+  `reporting/citizen-profile.service.ts` `CitizenProfile`.
 
 ### Re-recording an owner from the drawer used to wipe their أسهم
 
@@ -970,7 +1036,7 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   update wrote `input.shares ?? null`.
 - **Do this:** an absent value keeps what is on file (`input.shares ?? current.shares`);
   أسهم are recorded or corrected beside the billing method, in «توزيع الرسم على المالكين».
-- **Where:** `BuildingsService.recordOccupancy`; pinned by
+- **Where:** `OccupancyWritesService.recordOccupancy`; pinned by
   `co-owner-billing.integration.spec.ts`.
 
 ### A registration's officer is not who filed the lines on it
@@ -994,7 +1060,7 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   trail by time, require exactly one actor, and leave alone what happened during a save of the file,
   as `0097` does.
 - **Where:** `packages/shared-schemas/src/inspector-earnings.ts` (`filedByOf`, `cardsCreditedTo`),
-  `infrastructure/repositories/earnings-registrations.ts`, `BuildingsService.claimOnFile`,
+  `infrastructure/repositories/earnings-registrations.ts`, `OccupancyWritesService.claimOnFile`,
   `CitizensService.update`, migrations `0096` and `0097`; incident 9 in
   [incidents.md](incidents.md).
 
@@ -1041,7 +1107,7 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
 - **Do this:** grep for an `@OnEvent` handler for every name you emit. Keep
   emission synchronous.
 - **Where:** `AppModule` comment on `EventEmitterModule`,
-  `FeesService.reverseTransaction`, `AuditService`.
+  `BillLifecycleService.reverseTransaction`, `AuditService`.
 
 ### A Tier 2 audit row is not there when the call returns
 
@@ -1089,7 +1155,7 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   registers the `@Cron` jobs, including each pm2 instance and the deploy's
   port-4001 candidate, which boots with the shared `.env`. What that `.env` sets
   is **Unverified**.
-- **Why:** `isSchedulerEnabled` treats unset as "not on Vercel", so true.
+- **Why:** `isSchedulerEnabled` treats unset as true (it read "not on Vercel" until DEAD-09).
 - **Do this:** set `SCHEDULER_ENABLED` explicitly on every process: `true` on
   exactly one, `false` everywhere else, including the local `.env`.
 - **Where:** `isSchedulerEnabled`, the candidate step in `deploy-backend.yml`,
@@ -1098,7 +1164,8 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
 ### Caches are per process, and some lag by minutes
 
 - **What happens:** `invalidatePrefix` clears only this process's memory tier;
-  an L2 hit is kept locally for a fixed 30 s whatever its Redis TTL; a
+  an L2 hit is kept locally for up to 30 s, never longer than the key has
+  left in Redis (`GET` + `PTTL`, audit CACHE-01, 2026-11-23); a
   revoked session lives up to 30 s; a deactivated municipality keeps serving
   for up to `TENANT_CACHE_TTL_SECONDS` (300 s).
 - **Why:** `RedisCacheService` keeps an in-memory L1 per process;
@@ -1141,7 +1208,7 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
 - **What happens:** with `AWS_REGION` and `S3_CADASTRE_BUCKET` set, a local
   import overwrites the shared cartography assets.
 - **Why:** the script uploads whenever both are present.
-- **Do this:** keep every `AWS_*`, `S3_*` and `SUPABASE_*` variable out of the
+- **Do this:** keep every `AWS_*` and `S3_*` variable out of the
   local `.env` and your shell. `pnpm db:seed` scrubs them for its own run.
 - **Where:** `src/scripts/import-parcels.ts`, `clearRemoteCredentials` in
   `src/scripts/seed.ts`.
@@ -1203,23 +1270,6 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   `packages/shared-schemas/src/money-amount.ts`.
 - **Where:** the money fields of `treasury.schema.ts`, `expense.schema.ts` and
   `transfer.schema.ts`.
-
-### The in-app backup cannot restore old debts, and does not carry them
-
-- **What happens:** `BackupService` empties every table of its `TABLE_ORDER` and rewrites them, in an
-  all-or-nothing restore. The old-debts tables (`arrears_batches`, `arrears_lines`,
-  `arrears_batch_citizens`, 0108) refuse a `DELETE` by trigger — a batch is never deleted, a line leaves
-  only a DRAFT batch, a batch's set never loses anyone — as `payment_transactions` does, and their keys to
-  `users` and `citizen_payments.arrearsLineId` are RESTRICT. So once a municipality holds one batch,
-  deleting its users (restore does) is refused, and putting the tables in the list would be refused too.
-- **Why:** the triggers are the controls that make an approved batch final. Disabling them to let a restore
-  through would be reaching past a control someone installed on purpose.
-- **Do this:** do not add the tables to `TABLE_ORDER` to make a version bump look complete. Whether a
-  restore means anything for an append-only ledger is a decision for a person, the same one
-  `payment_transactions` waits on (the note above `TABLE_ORDER`). `BackupController` is unregistered today,
-  so no route runs a restore; docs/old-debts-plan.md §8 had it as task 5 and it is not built.
-- **Where:** `apps/backend/src/application/features/backup/backup.service.ts`, migration
-  `0108_arrears`.
 
 ### Take `<schema>:arrears-lines` before any citizen's row
 
@@ -1383,10 +1433,11 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   a new key when the clerk pressed again after a dropped connection. The server had already
   recorded the first press, and recorded the second as a new voucher.
 - **Why:** a network error, or a 5xx, says nothing about whether the write happened.
-- **Do this:** `newRequestId()` once per act. Renew it only on a refusal (a 4xx, `isRefusal`)
-  or when the figures change (`apps/frontend/lib/request-id.ts`, as the settle page does).
-- **Where:** `record-expense-form.tsx`, `collector-custody-panel.tsx`, and the citizen payment
-  page that first did it right.
+- **Do this:** one key per act, from `heldKey(tenant, scope)` (`apps/frontend/lib/request-id.ts`).
+  Keep it across every failure and every edit, and spend it (`spendKey`) only on a 2xx or a
+  refusal `keyIsSpent` names; mark a lost answer with `markInDoubt`.
+- **Where:** `components/admin/finance/expense-form/use-record-expense.ts`,
+  `collector-custody-panel.tsx`, and the citizen payment page that first did it right.
 
 ### A size passed to `CurrencyInput`'s `inputClassName` stops at 640px
 
@@ -1535,18 +1586,6 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   `components/admin/finance/reverse-receipt-dialog.tsx`; `lib/bill-receipts.test.ts` runs the
   dialog's sequence on TanStack's real cache.
 
-### The two default locales disagree
-
-- **What happens:** a URL that reaches the tenant layout with an unrecognised
-  `[locale]` renders English with `dir="ltr"`.
-- **Why:** `middleware.ts` `DEFAULT_LOCALE` is `ar`, `i18n/routing.ts`
-  `defaultLocale` is `en`, `i18n/request.ts` falls back to the latter, and
-  `TenantLayout` does not reject an invalid locale. The middleware skips any
-  path containing a dot.
-- **Do this:** do not trust the fallback; validate the locale in new layouts.
-- **Where:** `middleware.ts`, `i18n/routing.ts`, `i18n/request.ts`,
-  `app/[tenant]/[locale]/layout.tsx`.
-
 ### Toasts, tooltips and staff queries exist only under `(protected)`
 
 - **What happens:** `useToast`, `Tooltip` and `useStaffQuery` throw or fail on
@@ -1604,8 +1643,19 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   duplicate `const VERSION` did exactly that (`81930f1`).
 - **Why:** development unregisters the worker, and its fetch handler skips
   localhost.
-- **Do this:** edit `VERSION` in place, and test on a non-localhost origin.
+- **Do this:** `VERSION` is read from the worker's address (`/sw.js?v=<sha>`, `lib/service-worker-url.ts`); never write it
+  back as a constant. Test on a non-localhost origin.
 - **Where:** `public/sw.js` `VERSION`, `lib/use-service-worker.ts`.
+
+### `Tabs` moves focus the wrong way on an Arabic page
+
+- **What happens:** ArrowLeft goes to the previous tab and ArrowRight to the next, which is the reverse of what a
+  right-to-left reader expects.
+- **Why:** Radix takes its direction from a `dir` prop or a `DirectionProvider` and otherwise assumes left-to-right
+  (`localDir || globalDir || 'ltr'`); it does not read the page's `<html dir>`.
+- **Do this:** pass `dir={en ? 'ltr' : 'rtl'}` to `Tabs`, as the case queues and the review queue do. **Unverified:**
+  whether the kit's other Radix parts (`DropdownMenu`, `Select`), which pass no `dir` either, have the same problem.
+- **Where:** `components/ui/tabs.tsx`.
 
 ### A new inline script or style is blocked in production
 
@@ -1716,12 +1766,12 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   transparent, but the page behind it kept the dark theme's background, and
   Chromium paints the page margins from the root's `color-scheme`, not from any
   background.
-- **Do this:** print through `documentPrintCss` in
-  `components/admin/finance/official-document.tsx`, which sets
-  `color-scheme: light` and a white `html, body` in print. Check a new printed
-  document with `page.pdf({ printBackground: true })` from a dark theme.
-- **Where:** `official-document.tsx`; the four printed documents share it — the
-  daily report, «أمر الصرف», «سند القبض» and «سند المناقلة» (`transfer-document.tsx`).
+- **Do this:** print through `data-print-root`, whose rules in `app/globals.css` set
+  `color-scheme: light` and a white `html, body` in print (since PAGE-12, 2026-11-25; before it the treasury's
+  documents did this through a per-document stylesheet, `documentPrintCss`, and the statement and the request paper
+  did not). Check a new printed document with `page.pdf({ printBackground: true })` from a dark theme.
+- **Where:** `app/globals.css`; every printed document is a print root — the daily report, «أمر الصرف», «سند القبض»,
+  «سند المناقلة» (`transfer-document.tsx`), the arrears sheet, the account statement, the request paper and the bulk receipt.
 
 ### A re-read that tidies a selection can orphan its retry key
 
@@ -1761,3 +1811,57 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   `replaceState` as tidying the address only; never let the screen wait for the URL to change.
 - **Where:** `apps/frontend/app/[tenant]/[locale]/(citizen)/my-file/requests/new/page.tsx`;
   any page that redirects within itself from a mount effect.
+
+### A jsdom test of a component needs four things a node test does not
+
+- **What happens:** the first run of `lib/citizen-form-dom.test.ts` mounted the form and failed on
+  `doc.scrollTo is not a function`, and a test that typed into a box saw the old value. Both are the
+  harness's, not the form's.
+- **Why:** (1) React only batches and flushes effects inside `act` when `IS_REACT_ACT_ENVIRONMENT` is
+  true; without it a state change warns and an effect may not have run when the next line reads. (2) A
+  controlled input ignores `input.value = 'x'`: React reads the value through the prototype's setter, so the
+  test sets it there and then dispatches a bubbling `input` event. (3) jsdom has no layout: `scrollTo` and
+  `scrollIntoView` are missing and the wizard calls them on a step change or a refused save. (4) `vitest.setup.ts`
+  replaced `window` and `navigator` with stubs for every file, which would have taken the DOM away; it now
+  does so only where there is no `document`.
+- **Do this:** start the file with `// @vitest-environment jsdom`, set `IS_REACT_ACT_ENVIRONMENT`, wrap every
+  click, event and render in `await act(async () => …)`, type through the native setter, and stub what jsdom
+  lacks in the file. A dialog (Radix) draws into `document.body`, outside the container you mounted: look for
+  its buttons there. Check a new test fails by breaking the code it names, as the others here do.
+- **Where:** `apps/frontend/lib/citizen-form-dom.test.ts` (the helpers `mount`, `typeInto`, `click`),
+  `apps/frontend/vitest.setup.ts`.
+
+### `ConfirmDialog` reads a resolved `onConfirm` as success
+
+- **What happens:** a handler guarded by a ref (`if (inFlight.current) return;`) is called a second time before the
+  dialog redraws its button. The second call resolves at once, the dialog closes, and the first write, still on the wire,
+  can be refused with nowhere left to say so.
+- **Why:** the dialog's own guard is React state (`busy`), and it closes on any resolved promise. In a browser the button
+  is usually disabled before a second click arrives; two calls in one tick are not.
+- **Do this:** return the same promise to the second call, as `useCitizenCorrection`'s `save` does
+  (`saving.current ??= applySave().finally(…)`), rather than returning early.
+- **Where:** `components/ui/confirm-dialog.tsx`; `components/admin/quality/compare/use-citizen-correction.ts`. Other
+  confirmations still return early from their guard.
+
+### A stand-in for `useSearchParams` that does not follow the address leaves a screen on its first filter
+
+- **What happens:** in a jsdom test, pressing a tab or a filter changes `window.location` but the screen reads the same
+  query as before, and the assertion on what it asked the server for fails.
+- **Why:** `useUrlState` writes with `history.replaceState`, which Next patches so that `useSearchParams` re-renders its
+  readers. A mock that only returns `new URLSearchParams(window.location.search)` tells nobody.
+- **Do this:** stand in with a hook that subscribes (`useSyncExternalStore`) and wrap `window.history.replaceState` to
+  notify it, as `navigationStandIn` does; keep the router one object (next entry).
+- **Where:** `apps/frontend/lib/quality-review-harness.ts`.
+
+### A mocked `useRouter` that returns a new object each render makes a load effect loop
+
+- **What happens:** the first jsdom test of a building correction hung until the test timed out. The editor loaded the
+  building, set state, re-rendered, and loaded it again, forever.
+- **Why:** `loadDetail` is a `useCallback` whose dependencies include `router`, and the effect that loads is keyed on
+  `loadDetail`. The real `useRouter()` returns one object for the life of the page; the test's
+  `useRouter: () => ({ push, replace })` returned a new one on every call, so every render rebuilt `loadDetail`, re-ran the
+  effect and set state. Production never loops because the router is stable.
+- **Do this:** in a test that mocks `next/navigation`, build the router object once (`vi.hoisted`) and return that same
+  object, and do the same for any mocked hook whose result is a dependency (`useStaffSession`'s user). If a DOM test times out
+  rather than failing an assertion, look for a mock that is not referentially stable.
+- **Where:** `apps/frontend/lib/building-editor-dom.test.ts` (`nav`).

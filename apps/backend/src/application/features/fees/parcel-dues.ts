@@ -1,4 +1,4 @@
-import { normalizeDigits, type FeeAssessment } from '@mechanization/shared-schemas';
+import { normalizeDigits, shareWeight, type FeeAssessment } from '@mechanization/shared-schemas';
 
 /**
  * The part of a bill that is one parcel's, by the bill's own lines.
@@ -22,7 +22,7 @@ export function parcelShareOf(
 
   const weight = (line: (typeof lines)[number]) =>
     (assessment!.basis === 'PER_AREA' ? (line.unitArea ?? 0) : 1) *
-    (line.ownerShare ? line.ownerShare.numerator / line.ownerShare.denominator : 1);
+    shareWeight(line.ownerShare);
   const total = lines.reduce((sum, line) => sum + weight(line), 0);
   const mine = here.reduce((sum, line) => sum + weight(line), 0);
   const wholeBill = here.length === lines.length;

@@ -5,9 +5,7 @@ import {
   BadgeDollarSign,
   Building2,
   CalendarCheck,
-  CalendarClock,
   ClipboardCheck,
-  ClipboardList,
   DoorClosed,
   FileCheck,
   FileQuestion,
@@ -27,10 +25,8 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
-  ShieldQuestion,
   Tags,
   UserPlus,
-  UserRoundCheck,
   Users,
   UsersRound,
   Wallet,
@@ -40,7 +36,6 @@ import {
   AUDIT_READ_ROLES,
   DASHBOARD_READ_ROLES,
   EVERY_STAFF_ROLE,
-  FEE_READ_ROLES,
   MAP_READ_ROLES,
   NEWS_EDITOR_ROLES,
   PAYMENT_REVIEW_READ_ROLES,
@@ -49,7 +44,16 @@ import {
   TREASURY_WORK_ROLES,
   WORKING_STAFF_ROLES,
 } from '@mechanization/shared-schemas';
-import { QUALITY_REVIEWER_ROLES, WORKLIST_ROLES } from '@/lib/staff-roles';
+import {
+  CITIZEN_RECORD_EDIT_ROLES,
+  FEE_READ_ROLES,
+  QUALITY_REVIEWER_ROLES,
+  SETTINGS_ROLES,
+  STAFF_READ_ROLES,
+  WORKLIST_ROLES,
+} from '@/lib/staff-roles';
+import ar from '../../messages/ar.json';
+import en from '../../messages/en.json';
 
 /*
  * Every row's roles come from the shared role sets the API's `@Roles` are
@@ -82,11 +86,21 @@ import { QUALITY_REVIEWER_ROLES, WORKLIST_ROLES } from '@/lib/staff-roles';
  * chances for the highlighted row and the breadcrumb to disagree.
  */
 
+/** The names a row can have: `messages.nav.items`, in both languages (`messages-parity.test.ts`). */
+export type NavKey = keyof typeof ar.nav.items;
+/** The headings a group can have: `messages.nav.groups`. */
+type NavGroupKey = keyof typeof ar.nav.groups;
+
 export interface NavItem {
   /** Appended to the tenant's admin base path. */
   path: string;
-  label: string;
-  labelEn?: string;
+  /**
+   * What it is called, as a key into `messages.nav.items` (NAV-10): the sidebar,
+   * the header's crumb and the command palette read it through `localizedLabel`,
+   * and the page's own title reads the same message, so the wording is changed
+   * in one place and the row and its page cannot drift apart.
+   */
+  key: NavKey;
   icon: LucideIcon;
   /**
    * Who may see this row. Required — see `EVERY_STAFF_ROLE` for why a row that
@@ -114,9 +128,14 @@ export interface NavGroup {
    * something like «عام», which says nothing, and it would be foldable — and a
    * clerk who folds away the row they land on every morning has hidden their
    * own front door.
+   *
+   * Omitted for one more group (NAV-05, decided 2026-11-25): «الأخبار», a group
+   * of one row that is its own name. A heading over it would say «الأخبار»
+   * twice. It is drawn as its row between two rules, and cannot be folded:
+   * there is nothing in it to hide but the row.
    */
-  label?: string;
-  labelEn?: string;
+  /** A key into `messages.nav.groups`; the heading. Omitted where there is no heading, as above. */
+  key?: NavGroupKey;
   /** Omitted = the group itself gates nothing; its rows still do. */
   roles?: readonly string[];
   items: NavItem[];
@@ -159,6 +178,42 @@ export interface NavGroup {
  * `defaultPathFor` reads this order, so the landing group stays first and
  * unchanged — `/dashboard` ahead of `/inspector/profile` ahead of `/my-round`
  * — and every role lands where it landed before.
+ *
+ * ## The approved map (NAV-01, decided 2026-11-25; docs/open-decisions.md §25)
+ *
+ * The rows below are 26, the approved map: NAV-02, NAV-05, NAV-06 and NAV-07
+ * (their pages are in `OFF_SIDEBAR_PAGES`, after this list), NAV-03, NAV-04,
+ * NAV-11 and PAGE-01 have all moved (2026-11-25). The map:
+ *
+ *  - (landing): لوحة التحكم · أرباح المسح الميداني · جولتي — unchanged.
+ *  - «المواطنون»: سجل المواطنين · ملفات ناقصة · روابط المالكين · طلبات المعاملات.
+ *    «تسجيل مواطن جديد» leaves (NAV-02: the citizens page's header, the
+ *    unsurveyed worklist and the palette open it; `/citizens/new` first turns
+ *    away roles outside `CITIZEN_RECORD_EDIT_ROLES` itself). «يتطلب مراجعة» is
+ *    renamed «ملفات ناقصة» / "Incomplete files" (NAV-11).
+ *  - «المباني والأرض»: سجل المباني · الخريطة · القطاعات — unchanged.
+ *  - «العمل الميداني»: قوائم العمل الميداني (tabs: غير ممسوحة / بانتظار إعادة
+ *    الكشف, NAV-04) · الحالات. The merged row keeps both old paths in `also`.
+ *  - «الرسوم والجباية»: الرسوم والمدفوعات · سجل العمليات · المستحق على عقار ·
+ *    الجباة والتحصيل. «فواتير تأثّرت بتصحيحات» leaves (NAV-07: the fees page's
+ *    header opens it; the page first gates its own reading to
+ *    `PAYMENT_REVIEW_READ_ROLES`). «المستحق على عقار» keeps its row (NAV-08).
+ *    «سجل العمليات» stays its own row (PAGE-05, decided 2026-11-24).
+ *  - «الخزينة»: unchanged (5).
+ *  - «المراجعة والتدقيق»: الجودة (tabs: اعتماد السجلات / الملاحظات / التحقق
+ *    الميداني / حسب الموظف, NAV-03; `also` holds the four old paths) · سجل
+ *    النشاطات. «السجلات» becomes the tab «اعتماد السجلات» / "Record approval" (NAV-11).
+ *  - «الأخبار»: one row, «الأخبار», shown under its own name with no group
+ *    heading above it (the owner's words: "in the side bar as its name");
+ *    categories and publishers open from the articles page's header (NAV-05,
+ *    done 2026-11-25): `NavGroup.label` is documented for two unlabelled groups
+ *    now, and `lib/nav.test.ts` pins the landing group unlabelled and first and
+ *    this one as the only other.
+ *  - «النظام»: إعدادات البلدية · الموظفون. «أمان الحساب» is in the user menu
+ *    only (NAV-06); settings loses its «المستخدمون» tab, which repeats `/staff` (PAGE-01).
+ *
+ * 26 rows. Every removal keeps its page reachable: a path with no row opens to
+ * every role (`canAccessPath`), so a page that must not, gates itself first.
  */
 export const NAV_GROUPS: NavGroup[] = [
   /*
@@ -188,8 +243,7 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/dashboard',
-        label: 'لوحة التحكم',
-        labelEn: 'Dashboard',
+        key: 'dashboard',
         icon: LayoutDashboard,
         roles: DASHBOARD_READ_ROLES,
         keywords: ['مؤشرات', 'تحليلات', 'إحصاءات', 'dashboard', 'analytics'],
@@ -200,8 +254,7 @@ export const NAV_GROUPS: NavGroup[] = [
       // nothing — and whom that route does not admit.
       {
         path: '/inspector/profile',
-        label: 'أرباح المسح الميداني',
-        labelEn: 'My earnings & survey',
+        key: 'earnings',
         icon: BadgeDollarSign,
         roles: WORKING_STAFF_ROLES,
         keywords: ['أرباح', 'عمولة', 'مفتش', 'مسح', 'عقارات', 'inspector', 'earnings'],
@@ -221,8 +274,7 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/my-round',
-        label: 'جولتي',
-        labelEn: 'My round',
+        key: 'myRound',
         icon: Wallet,
         roles: WORKING_STAFF_ROLES,
         keywords: ['جولة', 'عهدة', 'جابي', 'تحصيل', 'نقدي', 'round', 'custody', 'collector'],
@@ -230,8 +282,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: 'المواطنون',
-    labelEn: 'Citizens',
+    key: 'citizens',
     items: [
       /*
         The register itself — one row per person. Readable by every role;
@@ -241,34 +292,10 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/citizens',
-        label: 'سجل المواطنين',
-        labelEn: 'Citizen register',
+        key: 'citizens',
         icon: Users,
         roles: EVERY_STAFF_ROLE,
         keywords: ['سجل', 'مواطن', 'مواطنون', 'عقار', 'استيراد', 'citizens', 'registry'],
-      },
-      /*
-        The counter's most-used action, promoted to a row of its own.
-
-        It was reachable only as a button on the register, which put the one
-        thing a clerk does forty times a day two screens from where they land
-        and made it invisible to the command palette. A distinct row also gives
-        the draft-restore notice somewhere to live: leaving this page no longer
-        discards what has been typed (see `citizen-draft.ts`), and that promise
-        only makes sense if there is a page to come back *to*.
-
-        Narrower than the register deliberately — these are the roles
-        `CitizenEditor` admits and `CitizenController.create` accepts. An
-        `AUDITOR` reads the register and does not add to it, so offering them
-        the form would be offering a save the server refuses.
-      */
-      {
-        path: '/citizens/new',
-        label: 'تسجيل مواطن جديد',
-        labelEn: 'Register a citizen',
-        icon: UserPlus,
-        roles: ['SUPER_ADMIN', 'FIELD_INSPECTOR', 'ADMINISTRATIVE_OFFICER'],
-        keywords: ['تسجيل', 'مواطن', 'جديد', 'إضافة', 'أسرة', 'نموذج', 'register', 'new', 'add'],
       },
       /*
         The register narrowed to records saved with fields still to confirm —
@@ -277,11 +304,11 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/citizens/review',
-        label: 'يتطلب مراجعة',
-        labelEn: 'Requires review',
+        // «ملفات ناقصة», not «يتطلب مراجعة» (NAV-11): the other queue, «اعتماد السجلات» in «الجودة», is the one that reviews.
+        key: 'incompleteFiles',
         icon: FileQuestion,
         roles: EVERY_STAFF_ROLE,
-        keywords: ['مراجعة', 'ناقص', 'استكمال', 'حقول', 'غير مؤكد', 'review', 'incomplete', 'missing'],
+        keywords: ['ناقص', 'ناقصة', 'استكمال', 'حقول', 'غير مؤكد', 'مراجعة', 'يتطلب مراجعة', 'review', 'incomplete', 'missing'],
       },
       /*
         Owner claims waiting to be recognised as one of the register's own
@@ -295,8 +322,7 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/citizens/landlord-links',
-        label: 'روابط المالكين',
-        labelEn: 'Owner links',
+        key: 'ownerLinks',
         icon: Link2,
         roles: EVERY_STAFF_ROLE,
         keywords: [
@@ -321,8 +347,7 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/requests',
-        label: 'طلبات المعاملات',
-        labelEn: 'Requests & certificates',
+        key: 'requests',
         icon: FileCheck,
         roles: REQUEST_READ_ROLES,
         keywords: ['طلب', 'معاملة', 'إفادة', 'براءة ذمة', 'إفادة سكن', 'شغور', 'requests', 'certificate', 'clearance'],
@@ -330,8 +355,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: 'المباني والأرض',
-    labelEn: 'Buildings & land',
+    key: 'buildings',
     items: [
       /*
         The census first: it is the register of structures, as the group above
@@ -342,24 +366,21 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/buildings',
-        label: 'سجل المباني',
-        labelEn: 'Building census',
+        key: 'buildings',
         icon: Building2,
         roles: EVERY_STAFF_ROLE,
         keywords: ['مبنى', 'مباني', 'وحدات', 'شقق', 'مسح', 'ضرر', 'إحصاء', 'buildings', 'units', 'census', 'damage'],
       },
       {
         path: '/map',
-        label: 'الخريطة',
-        labelEn: 'Cadastral map',
+        key: 'map',
         icon: MapIcon,
         roles: MAP_READ_ROLES,
         keywords: ['عقارات', 'مواقع', 'مسح', 'map', 'cadastre'],
       },
       {
         path: '/zones',
-        label: 'القطاعات',
-        labelEn: 'Zones',
+        key: 'zones',
         icon: Layers,
         roles: EVERY_STAFF_ROLE,
         keywords: ['قطاع', 'منطقة', 'حدود', 'zones', 'districts'],
@@ -374,45 +395,50 @@ export const NAV_GROUPS: NavGroup[] = [
     and a damage reading still sends a flat to re-inspection.
   */
   {
-    label: 'العمل الميداني',
-    labelEn: 'Field work',
+    key: 'fieldWork',
     items: [
       /*
-        Units nobody has surveyed or registered anyone in yet — each officer's
-        own (the buildings they added), everyone's for the admins. The roles
-        that put work on the census, plus the ones that see everyone's
-        (`CENSUS_WORKLIST_ROLES`); an accountant's list would always be empty.
+        The two lists of doors to go back to, as the tabs of one page (NAV-04,
+        2026-11-25): units nobody has surveyed or registered anyone in yet, and
+        the flats and structures read «غير صالحة للسكن» that wait for the visit
+        after repair, which releases their fee hold. Each officer's own (the
+        buildings they added, the readings they recorded), everyone's for the
+        admins. The roles that put work on the census, plus the ones that see
+        everyone's (`CENSUS_WORKLIST_ROLES`); an accountant's list would always
+        be empty. The old addresses forward to a tab and stay the row's own.
       */
       {
-        path: '/buildings/unsurveyed',
-        label: 'وحدات غير ممسوحة',
-        labelEn: 'Unsurveyed units',
+        path: '/buildings/worklists',
+        key: 'fieldWorklists',
         icon: ScanSearch,
+        also: ['/buildings/unsurveyed', '/buildings/reinspections'],
         roles: WORKLIST_ROLES,
-        keywords: ['مسح', 'غير ممسوحة', 'وحدة', 'زيارة', 'ميداني', 'unsurveyed', 'survey', 'unit'],
+        keywords: [
+          'مسح',
+          'غير ممسوحة',
+          'وحدة',
+          'زيارة',
+          'ميداني',
+          'إعادة الكشف',
+          'غير صالحة للسكن',
+          'ترميم',
+          'ضرر',
+          'unsurveyed',
+          'survey',
+          'unit',
+          'reinspection',
+          'uninhabitable',
+          'repair',
+        ],
       },
       // A visit that didn't produce a citizen — nobody home, gate locked: what
       // it records is "who to go back to", not a parcel's own facts.
       {
         path: '/cases',
-        label: 'الحالات',
-        labelEn: 'Cases',
+        key: 'cases',
         icon: DoorClosed,
         roles: EVERY_STAFF_ROLE,
         keywords: ['زيارة', 'لا أحد في المنزل', 'متابعة', 'cases', 'follow-up', 'visit'],
-      },
-      /*
-        Flats and structures read «غير صالحة للسكن», waiting for the visit after
-        repair that releases their fee hold — each officer's own readings,
-        everyone's for the admins.
-      */
-      {
-        path: '/buildings/reinspections',
-        label: 'بانتظار إعادة الكشف',
-        labelEn: 'Awaiting re-inspection',
-        icon: CalendarClock,
-        roles: WORKLIST_ROLES,
-        keywords: ['إعادة الكشف', 'غير صالحة للسكن', 'ترميم', 'ضرر', 'reinspection', 'uninhabitable', 'repair'],
       },
     ],
   },
@@ -423,8 +449,7 @@ export const NAV_GROUPS: NavGroup[] = [
     becomes the treasury's money once it is paid.
   */
   {
-    label: 'الرسوم والجباية',
-    labelEn: 'Fees & collection',
+    key: 'fees',
     items: [
       /*
         `FIELD_INSPECTOR` is absent, and that is not a new restriction — it is
@@ -433,45 +458,34 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/fees',
-        label: 'الرسوم والمدفوعات',
-        labelEn: 'Fees & billing',
+        key: 'fees',
         icon: ReceiptText,
         roles: FEE_READ_ROLES,
         keywords: ['رسم', 'مطالبة', 'فاتورة', 'دفع', 'fees', 'billing'],
       },
       // Read-only: the ledger above answers "who owes what", this answers
-      // "what has been paid". An auditor lives here.
+      // "what has been paid". FEE_READ_ROLES, as GET fees/payments: an
+      // auditor and the administrative officer live here too (NAV-09/DRY-12
+      // — the row used to leave the office out).
       {
         path: '/payments',
-        label: 'سجل العمليات',
-        labelEn: 'Payment operations',
+        key: 'payments',
         icon: ArrowLeftRight,
-        roles: ['SUPER_ADMIN', 'AUDITOR', 'COLLECTOR', 'ACCOUNTANT', 'VIEWER'],
+        roles: FEE_READ_ROLES,
         keywords: ['قبض', 'إيصال', 'محصّل', 'نقد', 'payments', 'transactions'],
-      },
-      /*
-        Open bills a correction to the register affected — the accountant's
-        worklist, since a correction never changes a bill by itself. The
-        auditor reads it; the collector and the office do not decide on bills.
-      */
-      {
-        path: '/fees/corrections',
-        label: 'فواتير تأثّرت بتصحيحات',
-        labelEn: 'Bills affected by corrections',
-        icon: FileWarning,
-        roles: PAYMENT_REVIEW_READ_ROLES,
-        keywords: ['تصحيح', 'فاتورة', 'فرق', 'مراجعة', 'corrections', 'bills', 'difference'],
       },
       /*
         «المستحق على عقار» — the question asked before a براءة ذمّة: what is
         still owed on a parcel, whoever's file it is on. Read-only, so every
         role that reads the ledger may ask it. `LandPlot`, not `Landmark`:
         that one is the treasury's «الأرصدة», and no two rows share an icon.
+        Keeps a row of its own (NAV-08, decided 2026-11-25): a clerk asks it
+        whenever a citizen asks for a براءة ذمّة. The page has no role check of
+        its own, so this row is what gates it; `lib/nav.test.ts` pins both.
       */
       {
         path: '/fees/parcel',
-        label: 'المستحق على عقار',
-        labelEn: 'Owed on a parcel',
+        key: 'parcelDues',
         icon: LandPlot,
         roles: FEE_READ_ROLES,
         keywords: ['براءة ذمة', 'براءة ذمّة', 'رقم العقار', 'مستحق', 'دين', 'clearance', 'parcel', 'owed'],
@@ -490,8 +504,7 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/finance/collectors',
-        label: 'الجباة والتحصيل',
-        labelEn: 'Collectors & handover',
+        key: 'collectors',
         icon: HandCoins,
         roles: TREASURY_READ_ROLES,
         keywords: ['جباة', 'جابي', 'عهدة', 'تحصيل', 'تسليم', 'استلام', 'collectors', 'custody', 'handover'],
@@ -506,18 +519,18 @@ export const NAV_GROUPS: NavGroup[] = [
     which is why each treasury page has a row here.
   */
   {
-    label: 'الخزينة',
-    labelEn: 'Treasury',
+    key: 'treasury',
     items: [
       /*
-        The wallets and their balances. «الأرصدة» rather than «الخزينة» now that
-        the group carries that name. Activating the treasury is narrower still
-        (the manager) and is gated on the page itself.
+        The wallets and their balances. Named in full, «أرصدة الخزينة» (the owner,
+        2026-11-25, NAV-10), so that the sidebar row and the page heading read the
+        same and each is clear on its own; the group above says «الخزينة» too.
+        Activating the treasury is narrower still (the manager) and is gated on
+        the page itself.
       */
       {
         path: '/finance',
-        label: 'الأرصدة',
-        labelEn: 'Balances',
+        key: 'treasury',
         icon: Landmark,
         roles: TREASURY_READ_ROLES,
         keywords: ['خزينة', 'صندوق', 'رصيد', 'أرصدة', 'حساب', 'نقد', 'treasury', 'safe', 'balance', 'cash'],
@@ -533,8 +546,7 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/finance/movements',
-        label: 'الإيرادات والنفقات',
-        labelEn: 'Income & expenses',
+        key: 'movements',
         icon: ArrowDownUp,
         roles: TREASURY_WORK_ROLES,
         keywords: [
@@ -572,8 +584,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/finance/transactions',
         also: ['/finance/income', '/finance/expenses'],
-        label: 'الحركات المالية',
-        labelEn: 'Transactions',
+        key: 'transactions',
         icon: ScrollText,
         roles: TREASURY_READ_ROLES,
         keywords: [
@@ -604,8 +615,7 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/finance/transfers',
-        label: 'المناقلات والمصارفة',
-        labelEn: 'Transfers & exchange',
+        key: 'transfers',
         icon: ArrowRightLeft,
         roles: TREASURY_READ_ROLES,
         keywords: ['مناقلة', 'تحويل', 'مصارفة', 'صرّاف', 'سعر الصرف', 'إيداع', 'سلفة', 'transfer', 'exchange', 'deposit', 'review'],
@@ -620,8 +630,7 @@ export const NAV_GROUPS: NavGroup[] = [
       */
       {
         path: '/finance/daily',
-        label: 'جرد وإقفال اليومية',
-        labelEn: 'Daily count & close',
+        key: 'dailyClose',
         icon: CalendarCheck,
         roles: TREASURY_READ_ROLES,
         keywords: ['جرد', 'إقفال', 'يومية', 'صندوق', 'عجز', 'فائض', 'تقرير يومي', 'count', 'close', 'daily', 'cash report'],
@@ -634,7 +643,10 @@ export const NAV_GROUPS: NavGroup[] = [
     «مراجعة الجودة» was one row opening one page of four tabs, and a tab is not
     addressable: it cannot be linked from a notification, cannot be opened in a
     second window beside the register, and hides three of the four screens from
-    the command palette. Four rows, four pages. «سجل النشاطات» belongs here for
+    the command palette. It became four rows and four pages, and four rows with
+    the same frame became one again (NAV-03, 2026-11-25): «الجودة», whose tabs
+    are addressable (`?tab=`) and whose old addresses forward to them.
+    «سجل النشاطات» belongs here for
     the same reason: an auditor reading who changed what is doing this job, not
     configuring the municipality, and «النظام» is left as what it says —
     settings and accounts.
@@ -645,45 +657,47 @@ export const NAV_GROUPS: NavGroup[] = [
     screen that would only tell them their work is being watched.
   */
   {
-    label: 'المراجعة والتدقيق',
-    labelEn: 'Review & audit',
+    key: 'review',
     items: [
+      /*
+        Tabs: «اعتماد السجلات» (the queue, first), «الملاحظات», «التحقق الميداني»,
+        «حسب الموظف». The four old paths are the row's own, so a link to one is
+        guarded by these roles and lights this row.
+      */
       {
-        path: '/quality/reviews',
-        label: 'السجلات',
-        labelEn: 'Records to review',
+        path: '/quality',
+        key: 'quality',
         icon: ClipboardCheck,
+        also: ['/quality/reviews', '/quality/findings', '/quality/checks', '/quality/officers'],
         roles: QUALITY_REVIEWER_ROLES,
-        keywords: ['مراجعة', 'اعتماد', 'إعادة', 'جودة', 'review', 'approve', 'return'],
-      },
-      {
-        path: '/quality/findings',
-        label: 'ملاحظات الجودة',
-        labelEn: 'Quality findings',
-        icon: ShieldQuestion,
-        roles: QUALITY_REVIEWER_ROLES,
-        keywords: ['تكرار', 'جودة', 'تناقض', 'ملاحظات', 'findings', 'duplicates', 'quality'],
-      },
-      {
-        path: '/quality/checks',
-        label: 'التحقق الميداني',
-        labelEn: 'Field re-checks',
-        icon: ClipboardList,
-        roles: QUALITY_REVIEWER_ROLES,
-        keywords: ['تحقق', 'عيّنة', 'ميداني', 'check', 'sample', 'field'],
-      },
-      {
-        path: '/quality/officers',
-        label: 'الجودة حسب الموظف',
-        labelEn: 'Quality by officer',
-        icon: UserRoundCheck,
-        roles: QUALITY_REVIEWER_ROLES,
-        keywords: ['موظف', 'أداء', 'جودة', 'officer', 'performance', 'quality'],
+        keywords: [
+          'مراجعة',
+          'اعتماد',
+          'إعادة',
+          'جودة',
+          'تكرار',
+          'تناقض',
+          'ملاحظات',
+          'تحقق',
+          'عيّنة',
+          'ميداني',
+          'موظف',
+          'أداء',
+          'review',
+          'approve',
+          'return',
+          'findings',
+          'duplicates',
+          'quality',
+          'check',
+          'sample',
+          'officer',
+          'performance',
+        ],
       },
       {
         path: '/audit',
-        label: 'سجل النشاطات',
-        labelEn: 'Audit log',
+        key: 'audit',
         icon: ShieldCheck,
         // The two roles `AuditController` serves — the auditor is who the log is for.
         roles: AUDIT_READ_ROLES,
@@ -695,73 +709,150 @@ export const NAV_GROUPS: NavGroup[] = [
     «الأخبار» — the municipality's News, kept on Day3ati and managed from here
     as the signed-in user (`NEWS_EDITOR_ROLES`: the administrator and the
     administrative officer, the two who have an account there). Its own group
-    because it is neither the register nor the books: a screen of its own job,
-    with the articles first and the two lists they are filed and published by.
+    because it is neither the register nor the books: a screen of its own job.
+    One row (NAV-05, 2026-11-25), under its own name with no heading above it:
+    the two lists the articles are filed and published by, «أقسام الأخبار» and
+    «ناشرو الأخبار», open from the articles page's header, and keep their
+    addresses as the row's `also`, so `NEWS_EDITOR_ROLES` still guards them.
   */
   {
-    label: 'الأخبار',
-    labelEn: 'News',
     roles: NEWS_EDITOR_ROLES,
     items: [
       {
         path: '/news/articles',
-        label: 'الأخبار',
-        labelEn: 'News articles',
+        key: 'news',
         icon: Newspaper,
+        also: ['/news/categories', '/news/publishers'],
         roles: NEWS_EDITOR_ROLES,
-        keywords: ['أخبار', 'خبر', 'نشر', 'مقال', 'news', 'article', 'articles', 'publish'],
-      },
-      {
-        path: '/news/categories',
-        label: 'أقسام الأخبار',
-        labelEn: 'News categories',
-        icon: Tags,
-        roles: NEWS_EDITOR_ROLES,
-        keywords: ['أخبار', 'قسم', 'تصنيف', 'news', 'category', 'categories'],
-      },
-      {
-        path: '/news/publishers',
-        label: 'ناشرو الأخبار',
-        labelEn: 'News publishers',
-        icon: Megaphone,
-        roles: NEWS_EDITOR_ROLES,
-        keywords: ['أخبار', 'ناشر', 'جهة', 'news', 'publisher', 'publishers'],
+        keywords: [
+          'أخبار',
+          'خبر',
+          'نشر',
+          'مقال',
+          'قسم',
+          'تصنيف',
+          'ناشر',
+          'جهة',
+          'news',
+          'article',
+          'articles',
+          'publish',
+          'category',
+          'categories',
+          'publisher',
+          'publishers',
+        ],
       },
     ],
   },
   {
-    label: 'النظام',
-    labelEn: 'System',
+    key: 'system',
     items: [
       {
         path: '/settings',
-        label: 'إعدادات البلدية',
-        labelEn: 'Settings',
+        key: 'settings',
         icon: Settings,
-        roles: ['SUPER_ADMIN'],
+        roles: SETTINGS_ROLES,
         keywords: ['ويش', 'واتساب', 'عنوان', 'دوام', 'settings', 'config'],
       },
       {
         path: '/staff',
-        label: 'الموظفون',
-        labelEn: 'Staff management',
+        key: 'staff',
         icon: UsersRound,
-        roles: ['SUPER_ADMIN'],
+        roles: STAFF_READ_ROLES,
         keywords: ['موظف', 'صلاحيات', 'حساب', 'staff', 'users'],
-      },
-      // Everyone has a password to change and a second factor to enrol, and it
-      // is their own — there is no role for which this is someone else's data.
-      {
-        path: '/account',
-        label: 'أمان الحساب',
-        labelEn: 'Account security',
-        icon: KeyRound,
-        roles: EVERY_STAFF_ROLE,
-        keywords: ['كلمة المرور', 'أمان', 'حسابي', 'مصادقة', '2fa', 'password', 'security', 'account'],
       },
     ],
   },
 ];
+
+/**
+ * A page that has no row in the sidebar, and what still has to know it.
+ *
+ * A page whose row leaves `NAV_GROUPS` leaves with it everything that reads
+ * that list: the header's crumb (`pageNavItem`) and the command palette. These
+ * pages say what the row used to say, so those two keep working, and nothing
+ * else does: the sidebar, `canAccessPath` and `defaultPathFor` read
+ * `NAV_GROUPS` only, so a path here still opens to every role the sidebar
+ * would let in (a path with no row is `/citizens`'s or `/fees`'s). `roles`
+ * is who the page is for, and each page turns the others away itself.
+ *
+ *  - «تسجيل مواطن جديد» (NAV-02): opened from the citizens page's header, the
+ *    unsurveyed worklist, a unit in the matrix, a case, and the palette.
+ *  - «فواتير تأثّرت بتصحيحات» (NAV-07): opened from the fees page's header.
+ *  - «أمان الحساب» (NAV-06): opened from the user menu.
+ *  - «أقسام الأخبار» and «ناشرو الأخبار» (NAV-05): opened from the articles page's header.
+ */
+export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> = [
+  {
+    path: '/citizens/new',
+    key: 'registerCitizen',
+    icon: UserPlus,
+    // The roles `CitizenEditor` admits and `CitizenController.create` accepts, not a copy of them.
+    roles: CITIZEN_RECORD_EDIT_ROLES,
+    keywords: ['تسجيل', 'مواطن', 'جديد', 'إضافة', 'أسرة', 'نموذج', 'register', 'new', 'add'],
+    inPalette: true,
+  },
+  {
+    path: '/fees/corrections',
+    key: 'feeCorrections',
+    icon: FileWarning,
+    roles: PAYMENT_REVIEW_READ_ROLES,
+    keywords: ['تصحيح', 'فاتورة', 'فرق', 'مراجعة', 'corrections', 'bills', 'difference'],
+    inPalette: false,
+  },
+  {
+    path: '/news/categories',
+    key: 'newsCategories',
+    icon: Tags,
+    roles: NEWS_EDITOR_ROLES,
+    keywords: ['أخبار', 'قسم', 'تصنيف', 'news', 'category', 'categories'],
+    inPalette: false,
+  },
+  {
+    path: '/news/publishers',
+    key: 'newsPublishers',
+    icon: Megaphone,
+    roles: NEWS_EDITOR_ROLES,
+    keywords: ['أخبار', 'ناشر', 'جهة', 'news', 'publisher', 'publishers'],
+    inPalette: false,
+  },
+  {
+    path: '/account',
+    key: 'account',
+    icon: KeyRound,
+    // Everyone has a password to change and a second factor to enrol, and it is their own.
+    roles: EVERY_STAFF_ROLE,
+    keywords: ['كلمة المرور', 'أمان', 'حسابي', 'مصادقة', '2fa', 'password', 'security', 'account'],
+    inPalette: false,
+  },
+];
+
+/** The off-sidebar pages this role is for. */
+function offSidebarFor(role: string | undefined): ReadonlyArray<NavItem & { inPalette: boolean }> {
+  return role ? OFF_SIDEBAR_PAGES.filter((page) => page.roles.includes(role)) : [];
+}
+
+/** The off-sidebar pages the command palette offers this role, beside the sidebar's rows. */
+export function paletteOnlyItems(role: string | undefined): NavItem[] {
+  return offSidebarFor(role).filter((page) => page.inPalette);
+}
+
+/**
+ * What the header's crumb names for a pathname: the sidebar's row, or an
+ * off-sidebar page when its address is the longer match (`/citizens/new` under
+ * `/citizens`, `/account` under no row at all).
+ */
+export function pageNavItem(pathname: string | null, base: string, role: string | undefined): NavItem | undefined {
+  const row = activeNavItem(pathname, base, role);
+  if (!pathname) return row;
+  const page = offSidebarFor(role)
+    .map((candidate) => ({ candidate, length: matchLength(candidate, pathname, base) }))
+    .filter((match) => match.length >= 0)
+    .sort((a, b) => b.length - a.length)[0];
+  if (!page) return row;
+  return !row || page.length > matchLength(row, pathname, base) ? page.candidate : row;
+}
 
 /**
  * The groups this role may see, with empty groups dropped entirely.
@@ -888,12 +979,26 @@ export function activeNavItem(
   return candidates[0]?.item;
 }
 
+/**
+ * A row's name in the page's language, from `messages.nav.items` (NAV-10).
+ *
+ * A plain lookup, not a hook: the header, the sidebar and the palette are
+ * components, but `nav.ts` is data read by plain functions and tests, and a
+ * label with no placeholders needs no translator (as `audit-labels.ts` reads
+ * `auditActions`). The page's own title reads the same message through
+ * `useTranslations('nav.items')`.
+ */
 export function localizedLabel(item: NavItem, locale: string = 'ar'): string {
-  return locale === 'en' && item.labelEn ? item.labelEn : item.label;
+  return navLabel(item.key, locale);
+}
+
+/** The same lookup by key, for a page that names itself without holding its row. */
+export function navLabel(key: NavKey, locale: string = 'ar'): string {
+  return (locale === 'en' ? en : ar).nav.items[key];
 }
 
 export function localizedGroupLabel(group: NavGroup, locale: string = 'ar'): string {
-  // '' for the unlabelled landing group. Callers render a heading only when
-  // there is one, so this never reaches the screen.
-  return (locale === 'en' && group.labelEn ? group.labelEn : group.label) ?? '';
+  // '' for a group with no heading. Callers render a heading only when there is
+  // one, so this never reaches the screen.
+  return group.key ? (locale === 'en' ? en : ar).nav.groups[group.key] : '';
 }

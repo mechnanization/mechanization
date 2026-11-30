@@ -8,6 +8,8 @@ import { DomainModule } from './domain/domain.module';
 import { InfrastructureModule } from './infrastructure/infrastructure.module';
 import { PresentationModule } from './presentation/presentation.module';
 import { isSchedulerEnabled, validateEnv } from './presentation/config/env.schema';
+import { THROTTLERS } from './presentation/http/throttlers';
+import { RedisThrottlerStorage } from './infrastructure/cache/redis-throttler-storage';
 
 /**
  * Root composition. The four imports are the four layers, in dependency order —
@@ -35,31 +37,29 @@ import { isSchedulerEnabled, validateEnv } from './presentation/config/env.schem
      * In-process timers, only where a process outlives the request — and only
      * where someone has said so.
      *
-     * On Vercel the instance is torn down moments after the response, so a
-     * registered `@Cron` would never fire — and worse, it would *look* like it
-     * had, because `ScheduleModule` boots without complaint. The schedule moves
-     * to Vercel Cron (`vercel.json`), which calls the same job classes over
-     * HTTP through `InternalCronController`.
+     * The API runs as a long-lived pm2 process on Lightsail, which owns the
+     * schedule: the in-process `@Cron` timers are the only thing that runs the
+     * jobs. The Vercel runtime, whose schedule was Vercel Cron calling them over
+     * HTTP through `InternalCronController`, was deleted with that controller
+     * (DEAD-09, decision U-10 of 2026-11-29).
      *
-     * This used to read `process.env.VERCEL` directly, which meant "which
-     * runtime owns the schedule" was decided by a variable the platform injects
-     * and this repository never sets — so on any other host (a container, a VM,
-     * `pnpm dev`) the answer was "every process that boots", silently, and
-     * there was nowhere to look it up. `SCHEDULER_ENABLED` states it instead.
-     * Unset still means `!VERCEL`, so nothing changes until it is set; set it
-     * to `false` on every replica but one the moment a second exists.
+     * `SCHEDULER_ENABLED` states which process owns the schedule. Unset means
+     * on; set it to `false` on every replica but one the moment a second exists.
      *
      * @see isSchedulerEnabled in presentation/config/env.schema.ts
      */
     ...(isSchedulerEnabled() ? [ScheduleModule.forRoot()] : []),
 
     /**
-     * In-memory storage — correct for a single instance, which matches the
-     * expected deployment. This is the one component that needs Redis back the
-     * moment a second replica exists: per-instance counters make the effective
-     * limit N times what is configured.
+     * Counted in Redis when `REDIS_URL` is set, so every pm2 process and every
+     * replica shares one count (`RedisThrottlerStorage`; audit SEC-04). In
+     * memory, per process, while it is unset or down: a client then gets each
+     * limit once per process. The throttlers are `THROTTLERS`.
      */
-    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRootAsync({
+      inject: [RedisThrottlerStorage],
+      useFactory: (storage: RedisThrottlerStorage) => ({ storage, throttlers: THROTTLERS }),
+    }),
 
     DomainModule,
     InfrastructureModule,

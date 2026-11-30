@@ -3,6 +3,7 @@
 import { use, useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, Plus, Trash2, X } from 'lucide-react';
 import {
@@ -13,17 +14,18 @@ import {
   getZones,
   logApiError,
   updateZone,
-  type Session,
   type ZoneDetail,
   type ZoneSummary,
 } from '@/lib/api-client';
-import { clearSession, loadSession } from '@/lib/session';
+import { clearSession } from '@/lib/session';
+import { useStaffSession } from '@/lib/use-staff-session';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ZoneModal, type ZoneFormValues } from '@/components/admin/zone-modal';
 import { DraggablePanel } from '@/components/admin/draggable-panel';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/toast';
+import { navLabel } from '@/components/admin/nav';
 
 const ZoneEditorMap = dynamic(
   () => import('@/components/admin/zone-editor-map').then((m) => m.ZoneEditorMap),
@@ -56,7 +58,7 @@ export default function ZonesPage({
   const router = useRouter();
   const base = `/${tenant}/${locale}/${adminPath}`;
 
-  const [session, setSession] = useState<Session | null>(null);
+  const { token, user: staffUser } = useStaffSession(tenant, base);
   const [zones, setZones] = useState<ZoneSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -74,19 +76,10 @@ export default function ZonesPage({
   /** The sector whose deletion is being confirmed, or null. */
   const [pendingDelete, setPendingDelete] = useState<ZoneSummary | null>(null);
   const toast = useToast();
+  const tZones = useTranslations('zones');
 
-  const token = session?.accessToken ?? null;
-  const canEdit = session?.user.role === 'SUPER_ADMIN';
+  const canEdit = staffUser?.role === 'SUPER_ADMIN';
   const editorOpen = drafting || editing !== null;
-
-  useEffect(() => {
-    const existing = loadSession(tenant);
-    if (!existing || existing.user.kind !== 'STAFF') {
-      router.replace(`${base}/login`);
-      return;
-    }
-    setSession(existing);
-  }, [tenant, base, router]);
 
   const handleApiError = useCallback(
     (caught: unknown, fallback: string): string => {
@@ -96,7 +89,7 @@ export default function ZonesPage({
         router.replace(`${base}/login`);
         return fallback;
       }
-      return caught instanceof ApiRequestError ? caught.payload.message : fallback;
+      return caught instanceof ApiRequestError ? caught.message : fallback;
     },
     [tenant, base, router],
   );
@@ -246,7 +239,7 @@ export default function ZonesPage({
       logApiError(caught);
       if (caught instanceof ApiRequestError) {
         setFieldErrors(caught.fieldErrors);
-        setSaveError(caught.payload.message);
+        setSaveError(caught.message);
       } else {
         setSaveError('تعذّر حفظ القطاع.');
       }
@@ -267,8 +260,8 @@ export default function ZonesPage({
       await deleteZone(tenant, token, zone.id);
       if (editing?.id === zone.id) closeEditor();
       await reload();
-      toast.success('تم حذف القطاع', {
-        description: `${zone.name} — أصبح ${zone.parcelCount} عقار بلا قطاع.`,
+      toast.success(tZones('deleted.title'), {
+        description: tZones('deleted.description', { name: zone.name, count: zone.parcelCount }),
       });
     } catch (caught) {
       const message = handleApiError(caught, 'تعذّر حذف القطاع.');
@@ -316,7 +309,7 @@ export default function ZonesPage({
               ? editing
                 ? (locale === 'en' ? `Edit: ${editing.name}` : `تعديل: ${editing.name}`)
                 : (locale === 'en' ? 'New Zone / Sector' : 'قطاع جديد')
-              : (locale === 'en' ? 'Zones / Sectors' : 'القطاعات')
+              : navLabel('zones', locale)
           }
         >
           {editorOpen ? (

@@ -29,7 +29,7 @@ import {
   phoneLinkable,
 } from '@/lib/landlord-status';
 import { formatPhone } from '@/lib/phone';
-import { hasRole, LANDLORD_LINK_ANSWER_ROLES } from '@/lib/staff-roles';
+import { hasRole, LANDLORD_LINK_ANSWER_ROLES, LANDLORD_SUMMARY_READ_ROLES } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useTableLabels } from '@/lib/use-table-labels';
@@ -42,6 +42,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable } from '@/components/ui/data-table';
 import { PageHeader } from '@/components/ui/page-header';
 import { ActionTooltip } from '@/components/ui/tooltip';
+import { navLabel } from '@/components/admin/nav';
 
 /**
  * Why «ربط» is not offered on a row, or null when it is. The row links only on
@@ -68,8 +69,6 @@ function quickLinkRefusal(proposal: LandlordProposal, en: boolean): string | nul
   }
 }
 
-/** The roles `GET landlord-links/summary` answers — asking as anyone else is a 403. */
-const SUMMARY_ROLES = new Set(['SUPER_ADMIN', 'AUDITOR', 'ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'VIEWER']);
 
 /**
  * «روابط المالكين» — tenancy cards whose named owner is a registered citizen,
@@ -143,7 +142,7 @@ export default function LandlordLinksPage({
       } catch (caught) {
         throw new Error(
           caught instanceof ApiRequestError
-            ? caught.payload.message
+            ? caught.message
             : en
               ? 'The owner was not linked. Check the connection and try again.'
               : 'لم يتم ربط المالك. تحقّق من الاتصال وحاول مرة أخرى.',
@@ -155,8 +154,8 @@ export default function LandlordLinksPage({
         ownerName: candidate.name,
         candidateIds: [candidate.id],
       });
-      void queryClient.invalidateQueries({ queryKey: ['landlord-links'] });
-      void queryClient.invalidateQueries({ queryKey: ['landlord-links-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['landlord-links', tenant] });
+      void queryClient.invalidateQueries({ queryKey: ['landlord-links-summary', tenant] });
       void queryClient.invalidateQueries({ queryKey: ['landlord-link', tenant, proposal.propertyEntryId] });
     };
     const pending = run().finally(() => {
@@ -182,7 +181,7 @@ export default function LandlordLinksPage({
     errorMessage: en ? 'Failed to load owner links.' : 'تعذّر تحميل روابط المالكين.',
   });
 
-  const canSeeSummary = Boolean(user?.role && SUMMARY_ROLES.has(user.role));
+  const canSeeSummary = hasRole(LANDLORD_SUMMARY_READ_ROLES, user?.role);
   const summary = useStaffQuery({
     queryKey: ['landlord-links-summary', tenant],
     queryFn: (accessToken) => getLandlordLinkSummary(tenant, accessToken),
@@ -420,7 +419,7 @@ export default function LandlordLinksPage({
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         icon={Link2}
-        title={en ? 'Owner links' : 'روابط المالكين'}
+        title={navLabel('ownerLinks', locale)}
         actions={
           <Button variant="outline" onClick={() => query.refetch()} disabled={query.fetching} className="h-10">
             <RefreshCw

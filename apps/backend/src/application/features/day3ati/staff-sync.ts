@@ -29,7 +29,7 @@ const SYNCED_ACTIONS: ReadonlySet<string> = new Set([
 const SYNCED_FIELDS = ['role', 'firstName', 'lastName'] as const;
 
 /** Our staff have no language of their own yet, and Arabic is the one Day3ati requires. */
-export const DAY3ATI_STAFF_LANGUAGE = 'ar' as const;
+const DAY3ATI_STAFF_LANGUAGE = 'ar' as const;
 
 export interface StaffSyncUser {
   role?: string | null;

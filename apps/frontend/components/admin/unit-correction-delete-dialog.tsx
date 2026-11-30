@@ -12,12 +12,10 @@ import {
   RefreshCw,
   ShieldAlert,
   Trash2,
-  type LucideIcon,
 } from 'lucide-react';
 import {
   getLabels,
   unitCorrectionDeleteSchema,
-  type UnitCorrectionBlocker,
   type UnitCorrectionPreview,
   type UnitCorrectionResult,
 } from '@mechanization/shared-schemas';
@@ -36,8 +34,9 @@ import {
   getUnitCorrectionPreview,
   unitCorrectionRefusal,
 } from '@/lib/api-client';
+import { blockText } from '@/lib/api-errors';
 import { formatDate } from '@/lib/dates';
-import { loadSession } from '@/lib/session';
+import { useStaffRole } from '@/lib/use-staff-session';
 import { cn } from '@/lib/utils';
 
 /**
@@ -98,6 +97,9 @@ export function UnitCorrectionDeleteDialog({
   const [typed, setTyped] = React.useState('');
   const [codeError, setCodeError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  // `submitting` is React state, set asynchronously: a double-click can pass its stale read
+  // before a re-render commits (SUBMIT-03). The ref is checked and set first.
+  const submittingRef = React.useRef(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   const load = React.useCallback(
@@ -112,7 +114,7 @@ export function UnitCorrectionDeleteDialog({
         setPreview(null);
         setLoadError(
           caught instanceof ApiRequestError
-            ? caught.payload.message
+            ? caught.message
             : en
               ? 'Could not load the preview.'
               : 'تعذّر تحميل المعاينة.',
@@ -152,7 +154,8 @@ export function UnitCorrectionDeleteDialog({
   const submit = async (): Promise<void> => {
     if (!preview) return;
     setReasonTouched(true);
-    if (!canDelete) return;
+    if (!canDelete || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
     setCodeError(null);
@@ -169,7 +172,7 @@ export function UnitCorrectionDeleteDialog({
       onDeleted(result);
     } catch (caught) {
       const refusal = unitCorrectionRefusal(caught);
-      const message = caught instanceof ApiRequestError ? caught.payload.message : null;
+      const message = caught instanceof ApiRequestError ? caught.message : null;
       if (refusal === 'PREVIEW_STALE' || refusal === 'BLOCKED') {
         /*
           The record moved under the admin. Back to the preview, freshly read,
@@ -195,6 +198,7 @@ export function UnitCorrectionDeleteDialog({
       }
     } finally {
       setSubmitting(false);
+      submittingRef.current = false;
     }
   };
 
@@ -340,7 +344,7 @@ function Steps({ step, en }: { step: Step; en: boolean }): React.JSX.Element {
             {index > 0 ? <span aria-hidden className="h-px w-6 bg-border" /> : null}
             <span
               className={cn(
-                'flex size-5 items-center justify-center rounded-full border text-[11px] font-semibold',
+                'flex size-5 items-center justify-center rounded-full border text-xs font-semibold',
                 current
                   ? 'border-destructive bg-destructive text-destructive-foreground'
                   : done
@@ -394,9 +398,9 @@ function PreviewBody({
       </p>
       <div className="space-y-5">
         {notice ? (
-          <Callout tone="info" icon={RefreshCw}>
+          <Alert variant="info" icon={RefreshCw}>
             {notice}
-          </Callout>
+          </Alert>
         ) : null}
 
         {loading && !preview ? <SkeletonText lines={6} /> : null}
@@ -424,23 +428,23 @@ function PreviewBody({
               >
                 <ul className="list-disc space-y-1 ps-4">
                   {preview.blockers.map((blocker, index) => (
-                    <li key={index}>{blockerText(blocker, en)}</li>
+                    <li key={index}>{blockText(blocker, en ? 'en' : 'ar')}</li>
                   ))}
                 </ul>
               </Alert>
             ) : (
-              <Callout tone="warning" icon={ShieldAlert}>
+              <Alert variant="warning" icon={ShieldAlert}>
                 {en
                   ? 'The ordinary delete refuses this unit because records hang off it. This removes it anyway, all at once: either everything below happens, or nothing does. Every row removed is copied into the audit trail.'
                   : 'الحذف العادي يرفض هذه الوحدة لأن عليها سجلات. هذا الإجراء يحذفها رغم ذلك دفعة واحدة: إمّا أن يتم كل ما يلي أو لا يتم شيء، وتُحفظ نسخة كاملة من كل ما يُحذف في سجل التعديلات.'}
-              </Callout>
+              </Alert>
             )}
 
             <Stats preview={preview} en={en} />
 
             {preview.mergesEnded.length > 0 ? (
-              <Callout
-                tone="warning"
+              <Alert
+                variant="warning"
                 icon={GitMerge}
                 title={en ? 'A merge can no longer be undone' : 'لن يعود التراجع عن الدمج ممكناً'}
               >
@@ -458,15 +462,15 @@ function PreviewBody({
                     ? 'This delete changes that file, and a merge is undone only while neither file has changed since. If the merge was wrong, undo it first.'
                     : 'هذا الحذف يغيّر ذلك الملف، والتراجع عن الدمج لا يُقبل بعد أي تغيير على أحد الملفين. إن كان الدمج خطأً فتراجع عنه أولاً.'}
                 </p>
-              </Callout>
+              </Alert>
             ) : null}
 
             {preview.nothingRecorded ? (
-              <Callout tone="success" icon={CheckCircle2}>
+              <Alert variant="success" icon={CheckCircle2}>
                 {en
                   ? 'Nothing is recorded against this unit. Only the unit itself is removed.'
                   : 'لا شيء مسجَّل على هذه الوحدة، فتُحذف الوحدة وحدها.'}
-              </Callout>
+              </Alert>
             ) : null}
 
             {preview.removed.occupancies.length +
@@ -860,34 +864,6 @@ function Effect({ children }: { children: React.ReactNode }): React.JSX.Element 
   );
 }
 
-const CALLOUT_TONES = {
-  info: 'border-info/30 bg-info/10 text-foreground [&_svg]:text-info',
-  warning: 'border-warning/40 bg-warning/10 text-foreground [&_svg]:text-warning',
-  success: 'border-success/30 bg-success/10 text-foreground [&_svg]:text-success',
-} as const;
-
-function Callout({
-  tone,
-  icon: Icon,
-  title,
-  children,
-}: {
-  tone: keyof typeof CALLOUT_TONES;
-  icon: LucideIcon;
-  title?: string;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <div className={cn('flex gap-2.5 rounded-lg border p-3 text-sm', CALLOUT_TONES[tone])}>
-      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <div className="min-w-0 space-y-1">
-        {title ? <p className="font-semibold">{title}</p> : null}
-        <div>{children}</div>
-      </div>
-    </div>
-  );
-}
-
 function floorLabel(floor: number, en: boolean): string {
   if (floor === 0) return en ? 'ground floor' : 'الطابق الأرضي';
   if (floor < 0) return en ? `basement ${-floor}` : `القبو ${-floor}`;
@@ -898,23 +874,6 @@ function floorLabel(floor: number, en: boolean): string {
 function lineFloor(floor: string, en: boolean): string {
   const trimmed = floor.trim();
   return /^-?\d+$/.test(trimmed) ? floorLabel(Number(trimmed), en) : trimmed;
-}
-
-function blockerText(blocker: UnitCorrectionBlocker, en: boolean): string {
-  switch (blocker.kind) {
-    case 'DAMAGE_ASSESSMENT':
-      return en
-        ? `${blocker.count} damage assessment(s) on this unit. An assessment is a compensation document and is never deleted with the unit.`
-        : `على الوحدة ${blocker.count} كشف ضرر، وكشف الضرر مستند تعويض لا يُحذف مع الوحدة.`;
-    case 'LINK_NAMES_OTHER_UNITS':
-      return en
-        ? `${blocker.citizenName}'s landlord link also covers other units. Unlink it from their file first.`
-        : `ربط ملف ${blocker.citizenName} بالمالك يشمل وحدات أخرى. ألغِ الربط من ملفه أولاً.`;
-    case 'UNREADABLE_LANDLORD_LINK':
-      return en
-        ? `${blocker.citizenName}'s landlord link could not be read, so it cannot be reverted safely.`
-        : `تعذّرت قراءة ربط ملف ${blocker.citizenName} بالمالك، فلا يمكن التراجع عنه بأمان.`;
-  }
 }
 
 function resultSummary(result: UnitCorrectionResult, en: boolean): string {
@@ -939,16 +898,6 @@ function resultSummary(result: UnitCorrectionResult, en: boolean): string {
 }
 
 // ───────────────────────────────  Trigger  ───────────────────────────────
-
-/** The signed-in staff member's role, read from the session on the client. */
-export function useStaffRole(tenant: string): string | null {
-  const [role, setRole] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    const session = loadSession(tenant);
-    setRole(session?.user.kind === 'STAFF' ? (session.user.role ?? null) : null);
-  }, [tenant]);
-  return role;
-}
 
 /**
  * «حذف تصحيحي…» beside a unit, and the dialog behind it. Renders nothing

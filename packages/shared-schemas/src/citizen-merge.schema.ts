@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuid } from './primitives';
+import type { BlockRefusal } from './error-codes';
 
 /**
  * «دمج ملفين» — one person filed twice, folded into one file.
@@ -40,11 +41,11 @@ export const CITIZEN_MERGE_BLOCKS = [
   'RESIDENCE_CONFLICT',
   'TOO_MANY_CARDS',
 ] as const;
-export type CitizenMergeBlockCode = (typeof CITIZEN_MERGE_BLOCKS)[number];
+type CitizenMergeBlockCode = (typeof CITIZEN_MERGE_BLOCKS)[number];
 
 /** Why an undo cannot go ahead. */
 export const CITIZEN_UNMERGE_BLOCKS = ['ALREADY_UNDONE', 'CHANGED_SINCE', 'MERGED_AGAIN'] as const;
-export type CitizenUnmergeBlockCode = (typeof CITIZEN_UNMERGE_BLOCKS)[number];
+type CitizenUnmergeBlockCode = (typeof CITIZEN_UNMERGE_BLOCKS)[number];
 
 const reason = z
   .string()
@@ -181,6 +182,17 @@ export interface CitizenMergeSide {
 
 export interface CitizenMergeBlock {
   code: CitizenMergeBlockCode;
+  /** The words, from the message files (ERR-04): one code per variant of `code`. */
+  refusal: BlockRefusal;
+  /** The server's Arabic sentence. Kept until ERR-05 renders `refusal`; never shown on /en/ after it. */
+  message: string;
+}
+
+/** Why an undo cannot go ahead, with its refusal to word it by (ERR-04). */
+export interface CitizenUnmergeBlock {
+  code: CitizenUnmergeBlockCode;
+  refusal: BlockRefusal;
+  /** The server's Arabic sentence, kept until ERR-05 renders `refusal`. */
   message: string;
 }
 
@@ -215,7 +227,7 @@ export interface CitizenMergeCardLine {
 }
 
 /** A flat both files record: the absorbed copy ends «سُجِّل خطأً». */
-export interface CitizenMergeDuplicateLine {
+interface CitizenMergeDuplicateLine {
   label: string;
   unitCode: string | null;
   /** The officer who filed the copy that ends. */
@@ -288,5 +300,5 @@ export interface CitizenMergeRecord {
 
 export interface CitizenUnmergePreview {
   merge: CitizenMergeRecord;
-  blocks: Array<{ code: CitizenUnmergeBlockCode; message: string }>;
+  blocks: CitizenUnmergeBlock[];
 }

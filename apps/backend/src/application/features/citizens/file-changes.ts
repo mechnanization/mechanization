@@ -53,7 +53,7 @@ export interface EditableFileView {
 }
 
 /** One card's changes, keyed by what identifies it to a person. */
-export interface CardChange {
+interface CardChange {
   cardId: string;
   /** What the card is, as it stands after the save (or stood, if it was removed). */
   propertyType: unknown;
@@ -240,7 +240,3 @@ export function highImpactChanges(
   return [...found];
 }
 
-/** Whether a save changed nothing a person would recognise as a change. */
-export function isEmptyChange(changes: FileChanges): boolean {
-  return changes.changed.length === 0 && changes.cards.length === 0;
-}

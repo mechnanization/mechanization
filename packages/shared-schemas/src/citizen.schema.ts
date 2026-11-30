@@ -141,8 +141,6 @@ export const personalDetailsSchema = personalDetailsObject.superRefine((data, ct
   }
 });
 
-export type PersonalDetails = z.infer<typeof personalDetailsSchema>;
-
 /**
  * The same fields with nothing required of them.
  *
@@ -166,8 +164,6 @@ export type PersonalDetails = z.infer<typeof personalDetailsSchema>;
 export const partialPersonalDetailsSchema = personalDetailsObject
   .partial()
   .required({ firstName: true, lastName: true, isLebanese: true });
-
-export type PartialPersonalDetails = z.infer<typeof partialPersonalDetailsSchema>;
 
 /**
  * Step 2 — معلومات التواصل والأسرة
@@ -322,8 +318,6 @@ export const contactDetailsSchema = contactDetailsObject
     }
   });
 
-export type ContactDetails = z.infer<typeof contactDetailsSchema>;
-
 /**
  * Contact details with nothing required — the counterpart of
  * `partialPersonalDetailsSchema`, and the same division of labour.
@@ -363,8 +357,6 @@ export const partialContactDetailsSchema = partialKeepingAbsent(contactDetailsOb
   .transform((data) =>
     data.hasNoPhone === true ? { ...data, phone: undefined, whatsapp: undefined } : data,
   );
-
-export type PartialContactDetails = z.infer<typeof partialContactDetailsSchema>;
 
 // ─────────────  «غير مقيم في البلدة» — a non-resident record  ─────────────
 

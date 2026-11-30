@@ -1,9 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
-import { AuditService, type CitizenChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   QUALITY_CHECK_ROLES,
   QUALITY_REVIEWER_ROLES,
@@ -21,6 +21,9 @@ import { RedisCacheService } from '../../../infrastructure/cache/redis-cache.ser
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
+import { StaffActor } from '../../common/actor';
+import { APP_CONFIG } from '../../common/app.config';
+import { EVENTS, OnAppEvent, publish, type CitizenChange } from '../../common/events';
 
 /**
  * Where a filed record stands with its reviewer.
@@ -34,7 +37,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../common/exce
  * Derived from the newest `record_reviews` row and the registration's own
  * `updatedAt` on every read, so a state can never disagree with the record.
  */
-export const REVIEW_STATES = ['NEW', 'CORRECTED', 'CHANGED', 'RETURNED', 'APPROVED'] as const;
+const REVIEW_STATES = ['NEW', 'CORRECTED', 'CHANGED', 'RETURNED', 'APPROVED'] as const;
 export type ReviewState = (typeof REVIEW_STATES)[number];
 
 /** The tab a supervisor works from: everything that needs their eyes. */
@@ -58,8 +61,6 @@ export const REVIEW_AUDIT_ACTIONS = [
 const canCheck = (role: string | null | undefined): boolean =>
   (QUALITY_CHECK_ROLES as readonly string[]).includes(role ?? '');
 
-const MAX_PAGE = 100;
-
 /**
  * One page of the queue, named so it can be cached.
  *
@@ -76,7 +77,6 @@ export interface QueuePage {
 /** A citizen's name as shown — «ورثة المرحوم …» for an estate (0076). */
 const fullName = (row: { firstName: string; middleName?: string | null; lastName: string; residence?: string | null }) => citizenDisplayName(row);
 
-type Actor = { id: string; role: string };
 
 /**
  * «مراجعة السجلات» and «عيّنة التحقق» — a supervisor's decision on a filed
@@ -118,7 +118,7 @@ export class RecordReviewService {
 
   /** Shares `QUALITY_CACHE_TTL_SECONDS`; zero or less turns caching off. */
   private ttl(): number {
-    return this.config.get<number>('QUALITY_CACHE_TTL_SECONDS') ?? 180;
+    return this.config.getOrThrow<number>('QUALITY_CACHE_TTL_SECONDS');
   }
 
   /**
@@ -136,9 +136,9 @@ export class RecordReviewService {
    * serves it for the whole TTL — see `ReportingService`, which states the
    * rule, and `DataQualityService.invalidate`, which follows it.
    */
-  @OnEvent('quality.changed')
-  @OnEvent('citizen.changed')
-  @OnEvent('registration.submitted')
+  @OnAppEvent(EVENTS.QUALITY_CHANGED)
+  @OnAppEvent(EVENTS.CITIZEN_CHANGED)
+  @OnAppEvent(EVENTS.REGISTRATION_SUBMITTED)
   async onQueueChanged(): Promise<void> {
     const scope = this.tenantContext.peek();
     if (!scope?.tenantSlug) return;
@@ -167,7 +167,7 @@ export class RecordReviewService {
     limit?: number;
     offset?: number;
   }) {
-    const limit = Math.min(Math.max(filter.limit ?? 20, 1), MAX_PAGE);
+    const limit = Math.min(Math.max(filter.limit ?? APP_CONFIG.pagination.recordReviews.default, 1), APP_CONFIG.pagination.recordReviews.max);
     const offset = Math.max(filter.offset ?? 0, 0);
     const S = this.S;
 
@@ -374,19 +374,25 @@ export class RecordReviewService {
 
   // ─────────────────────────────  Decisions  ─────────────────────────────
 
-  private async loadForDecision(registrationId: string, actor: Actor) {
+  private async loadForDecision(registrationId: string, actor: StaffActor) {
     const registration = await this.db.registration.findUnique({
       where: { id: registrationId },
       select: { id: true, citizenId: true, createdById: true, referenceNumber: true },
     });
-    if (!registration) throw new NotFoundError('السجل غير موجود');
+    if (!registration) throw new NotFoundError({
+      code: 'REGISTRATION_NOT_FOUND',
+      message: 'The registration was not found',
+    });
     if (registration.createdById && registration.createdById === actor.id) {
-      throw new ConflictError('لا يمكنك مراجعة سجل أنشأته بنفسك — يراجعه موظف آخر.');
+      throw new ConflictError({
+        code: 'REVIEW_OWN_RECORD',
+        message: 'A reviewer cannot review their own record',
+      });
     }
     return registration;
   }
 
-  async approve(registrationId: string, actor: Actor) {
+  async approve(registrationId: string, actor: StaffActor) {
     const registration = await this.loadForDecision(registrationId, actor);
 
     /*
@@ -406,7 +412,7 @@ export class RecordReviewService {
         data: { registrationId, outcome: 'APPROVED', reviewedById: actor.id },
         select: { id: true, createdAt: true },
       });
-      await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload: change });
+      await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload: change });
       return created;
     });
 
@@ -414,14 +420,17 @@ export class RecordReviewService {
     return { id: review.id, outcome: 'APPROVED' as const, at: review.createdAt.toISOString() };
   }
 
-  async returnToOfficer(registrationId: string, input: ReturnRecordInput, actor: Actor) {
+  async returnToOfficer(registrationId: string, input: ReturnRecordInput, actor: StaffActor) {
     const registration = await this.loadForDecision(registrationId, actor);
 
     const open = await this.db.recordReview.findFirst({
       where: { registrationId, outcome: 'RETURNED', resolvedAt: null },
       select: { id: true },
     });
-    if (open) throw new ConflictError('هذا السجل مُعاد إلى موظفه بالفعل وينتظر التصحيح.');
+    if (open) throw new ConflictError({
+      code: 'RECORD_ALREADY_RETURNED',
+      message: 'The record is already returned',
+    });
 
     const change = this.change('RECORD_RETURNED', registration.citizenId, actor, {
       referenceNumber: registration.referenceNumber,
@@ -439,7 +448,7 @@ export class RecordReviewService {
         },
         select: { id: true, createdAt: true },
       });
-      await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload: change });
+      await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload: change });
       return created;
     });
 
@@ -454,7 +463,7 @@ export class RecordReviewService {
    * dependency: its `CITIZEN_UPDATED` event is emitted after the transaction
    * commits, which is the moment the fix exists.
    */
-  @OnEvent('citizen.changed')
+  @OnAppEvent(EVENTS.CITIZEN_CHANGED)
   async onCitizenChanged(payload: { citizenId: string; action: string; actorId?: string }): Promise<void> {
     if (payload.action !== 'CITIZEN_UPDATED' || !payload.actorId) return;
     try {
@@ -535,9 +544,9 @@ export class RecordReviewService {
 
       // Tier 2: a consequence of a save that already committed, not a decision,
       // so the `citizen.changed` listener writes its row (no `alreadyAudited`).
-      this.events.emit(
-        'citizen.changed',
-        this.change('RECORD_CORRECTED', payload.citizenId, { id: payload.actorId, role: actor?.role ?? '' }, {
+      publish(this.events, 
+        EVENTS.CITIZEN_CHANGED,
+        this.change('RECORD_CORRECTED', payload.citizenId, { id: payload.actorId, role: actor?.role }, {
           reviewsClosed: closed.count,
           // The grounds, so an auto-close is legible in the trail rather than
           // appearing as an unexplained state change.
@@ -587,7 +596,7 @@ export class RecordReviewService {
    * What is waiting on this member of staff: their returned records, and checks
    * they can do — none for a role that cannot record a check's result.
    */
-  async tasksFor(actor: Actor) {
+  async tasksFor(actor: StaffActor) {
     const [returned, checks] = await Promise.all([
       this.db.recordReview.findMany({
         where: {
@@ -638,7 +647,7 @@ export class RecordReviewService {
    * drawing twice over one week tops the sample up to its share instead of
    * growing it each time.
    */
-  async drawSample(input: DrawSampleInput, actor: Actor) {
+  async drawSample(input: DrawSampleInput, actor: StaffActor) {
     const end = new Date(input.to);
     end.setUTCHours(23, 59, 59, 999);
 
@@ -685,7 +694,7 @@ export class RecordReviewService {
       inSample: entry.alreadySampled + picks.filter((pick) => pick.originalOfficerId === officerId).length,
     }));
 
-    this.events.emit('quality.changed', {
+    publish(this.events, EVENTS.QUALITY_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'QUALITY_SAMPLE_DRAWN',
       actorId: actor.id,
@@ -721,7 +730,7 @@ export class RecordReviewService {
           : {}),
       },
       orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-      take: Math.min(filter.limit ?? 200, 500),
+      take: Math.min(filter.limit ?? APP_CONFIG.pagination.qualityChecks.default, APP_CONFIG.pagination.qualityChecks.max),
       select: {
         id: true,
         status: true,
@@ -796,30 +805,45 @@ export class RecordReviewService {
     }));
   }
 
-  async assign(checkId: string, input: AssignCheckInput, actor: Actor) {
+  async assign(checkId: string, input: AssignCheckInput, actor: StaffActor) {
     const check = await this.db.qualityCheck.findUnique({
       where: { id: checkId },
       select: { id: true, status: true, originalOfficerId: true, registration: { select: { citizenId: true } } },
     });
-    if (!check) throw new NotFoundError('التحقق غير موجود');
-    if (check.status === 'DONE') throw new ConflictError('تم هذا التحقق بالفعل.');
+    if (!check) throw new NotFoundError({
+      code: 'QUALITY_CHECK_NOT_FOUND',
+      message: 'The check was not found',
+    });
+    if (check.status === 'DONE') throw new ConflictError({
+      code: 'QUALITY_CHECK_DONE',
+      message: 'The check is already done',
+    });
 
     if (input.assignedToId) {
       if (input.assignedToId === check.originalOfficerId) {
-        throw new ValidationError('لا يُسند التحقق إلى الموظف الذي أنشأ السجل.');
+        throw new ValidationError({
+          code: 'QUALITY_CHECK_ASSIGN_TO_FILER',
+          message: 'A check is not assigned to the record’s filer',
+        });
       }
       const staff = await this.db.user.findFirst({
         where: { id: input.assignedToId, kind: 'STAFF', isActive: true },
         select: { firstName: true, lastName: true, role: true },
       });
-      if (!staff) throw new ValidationError('الموظف غير موجود أو غير فعّال.');
+      if (!staff) throw new ValidationError({
+        code: 'QUALITY_CHECK_STAFF_INACTIVE',
+        message: 'The assignee does not exist or is inactive',
+      });
       if (!canCheck(staff.role)) {
-        throw new ValidationError('دور هذا الموظف لا يسمح بتسجيل نتيجة التحقق — أسنِده إلى موظف ميداني أو مراجِع.');
+        throw new ValidationError({
+          code: 'QUALITY_CHECK_ROLE_CANNOT_CHECK',
+          message: 'The assignee’s role cannot record a check',
+        });
       }
     }
 
     await this.db.qualityCheck.update({ where: { id: checkId }, data: { assignedToId: input.assignedToId } });
-    this.events.emit('quality.changed', {
+    publish(this.events, EVENTS.QUALITY_CHANGED, {
       tenantSlug: this.tenantContext.tenantSlug,
       action: 'QUALITY_CHECK_ASSIGNED',
       entityId: check.registration.citizenId,
@@ -831,7 +855,7 @@ export class RecordReviewService {
     return { id: checkId, assignedToId: input.assignedToId };
   }
 
-  async complete(checkId: string, input: CompleteCheckInput, actor: Actor) {
+  async complete(checkId: string, input: CompleteCheckInput, actor: StaffActor) {
     const check = await this.db.qualityCheck.findUnique({
       where: { id: checkId },
       select: {
@@ -842,17 +866,29 @@ export class RecordReviewService {
         registration: { select: { citizenId: true, referenceNumber: true } },
       },
     });
-    if (!check) throw new NotFoundError('التحقق غير موجود');
-    if (check.status === 'DONE') throw new ConflictError('تم هذا التحقق بالفعل.');
+    if (!check) throw new NotFoundError({
+      code: 'QUALITY_CHECK_NOT_FOUND',
+      message: 'The check was not found',
+    });
+    if (check.status === 'DONE') throw new ConflictError({
+      code: 'QUALITY_CHECK_DONE',
+      message: 'The check is already done',
+    });
     if (check.originalOfficerId === actor.id) {
-      throw new ConflictError('لا يمكنك التحقق من سجل أنشأته بنفسك.');
+      throw new ConflictError({
+        code: 'QUALITY_CHECK_OWN_RECORD',
+        message: 'An officer cannot check their own record',
+      });
     }
     if (
       check.assignedToId &&
       check.assignedToId !== actor.id &&
       !(QUALITY_REVIEWER_ROLES as readonly string[]).includes(actor.role)
     ) {
-      throw new ConflictError('هذا التحقق مُسند إلى موظف آخر.');
+      throw new ConflictError({
+        code: 'QUALITY_CHECK_ASSIGNED_TO_OTHER',
+        message: 'The check is assigned to another staff member',
+      });
     }
 
     const now = new Date();
@@ -874,7 +910,7 @@ export class RecordReviewService {
           checkedAt: now,
         },
       });
-      await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload: change });
+      await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload: change });
     });
 
     this.announce(change);
@@ -890,7 +926,9 @@ export class RecordReviewService {
   private change(
     action: string,
     citizenId: string,
-    actor: Actor,
+    // A decision has a staff actor; an auto-close after a save names whoever
+    // saved, whose role may be none (a citizen) — then the row carries no role.
+    actor: Pick<StaffActor, 'id'> & { role?: StaffActor['role'] | null },
     after: Record<string, unknown>,
   ): CitizenChange & { tenantSlug: string } {
     return {
@@ -899,12 +937,12 @@ export class RecordReviewService {
       action,
       after,
       actorId: actor.id,
-      actorRole: actor.role,
+      actorRole: actor.role ?? undefined,
     };
   }
 
   /** After the commit: the decision as an event, for the caches. Its row is already written. */
   private announce(change: CitizenChange & { tenantSlug: string }) {
-    this.events.emit('citizen.changed', { ...change, alreadyAudited: true });
+    publish(this.events, EVENTS.CITIZEN_CHANGED, { ...change, alreadyAudited: true });
   }
 }

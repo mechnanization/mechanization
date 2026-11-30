@@ -7,8 +7,10 @@ import {
 import type { CadastreStorage } from '../../../domain/interfaces/cadastre-storage.interface';
 import type { ParcelRepository } from '../../../domain/interfaces/parcel-repository.interface';
 import { ValidationError } from '../../common/exceptions';
-import { mergeParcelPoints, type Parcel } from '../../../infrastructure/cadastre/kmz-parser';
-import { buildCadastreGeometryAssets } from '../../../infrastructure/cadastre/parcel-geometry';
+import { mergeParcelPoints, type Parcel } from './kmz-parser';
+import { buildCadastreGeometryAssets } from './parcel-geometry';
+import { StaffActor } from '../../common/actor';
+import { EVENTS, publish } from '../../common/events';
 
 /** Six decimal places is ~0.11m at this latitude — finer than any survey's own
  * accuracy, and it keeps the static file a fraction of the raw upload's size. */
@@ -56,13 +58,16 @@ export class CadastreImportService {
   async importGeoJson(input: {
     tenantSlug: string;
     buffer: Buffer;
-    actor: { id: string; role: string };
+    actor: StaffActor;
   }): Promise<CadastreImportResult> {
     const geojson = this.parse(input.buffer);
     const { parcels, lines, skipped } = this.extract(geojson);
 
     if (parcels.length === 0 && lines.length === 0) {
-      throw new ValidationError('لم يتم العثور على أي عقارات أو حدود صالحة في الملف');
+      throw new ValidationError({
+        code: 'CADASTRE_FILE_EMPTY',
+        message: 'No valid parcels or boundary in the file',
+      });
     }
 
     // The upload carries lines and labels but no shapes; the zone editor needs
@@ -126,7 +131,7 @@ export class CadastreImportService {
       );
     }
 
-    this.events.emit('cadastre.imported', {
+    publish(this.events, EVENTS.CADASTRE_IMPORTED, {
       tenantSlug: input.tenantSlug,
       actorId: input.actor.id,
       actorRole: input.actor.role,
@@ -149,7 +154,10 @@ export class CadastreImportService {
     try {
       json = JSON.parse(buffer.toString('utf8'));
     } catch {
-      throw new ValidationError('الملف ليس بصيغة JSON صالحة');
+      throw new ValidationError({
+        code: 'CADASTRE_FILE_NOT_JSON',
+        message: 'The file is not valid JSON',
+      });
     }
 
     if (
@@ -158,7 +166,10 @@ export class CadastreImportService {
       (json as { type?: unknown }).type !== 'FeatureCollection' ||
       !Array.isArray((json as { features?: unknown }).features)
     ) {
-      throw new ValidationError('الملف يجب أن يكون GeoJSON من نوع FeatureCollection');
+      throw new ValidationError({
+        code: 'CADASTRE_FILE_NOT_FEATURE_COLLECTION',
+        message: 'The file is not a GeoJSON FeatureCollection',
+      });
     }
 
     return json as { type: string; features: unknown[] };

@@ -5,7 +5,7 @@ import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Newspaper, Plus } from 'lucide-react';
+import { Megaphone, Newspaper, Plus, Tags } from 'lucide-react';
 import {
   NEWS_ARTICLES_PAGE_DEFAULT,
   NEWS_ARTICLE_STATUS,
@@ -19,12 +19,15 @@ import { useStaffSession } from '@/lib/use-staff-session';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { useUrlState } from '@/lib/use-url-state';
 import { Alert } from '@/components/ui/alert';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
+import { readView } from '@/lib/read-view';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/data-table';
 import { ErrorState } from '@/components/ui/states';
 import { PageHeader } from '@/components/ui/page-header';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { navLabel } from '@/components/admin/nav';
 
 const FILTERS = { status: param.oneOf(['all', ...NEWS_ARTICLE_STATUS] as const, 'all') };
 
@@ -162,16 +165,30 @@ export default function NewsArticlesPage({
     [t, labels],
   );
 
+  const view = readView(first.data, first.error);
+
   return (
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         icon={Newspaper}
-        title={t('title')}
+        title={navLabel('news', locale)}
         actions={
-          <Button onClick={() => router.push(`${base}/news/articles/new`)}>
-            <Plus className="size-4" aria-hidden />
-            {t('new')}
-          </Button>
+          <>
+            {/* The one primary action, first in reading order (the page contract, PAGE-14). */}
+            <Button onClick={() => router.push(`${base}/news/articles/new`)}>
+              <Plus className="size-4" aria-hidden />
+              {t('new')}
+            </Button>
+            {/* The two lists an article is filed and published by have no sidebar row (NAV-05): this is their door. */}
+            <Link href={`${base}/news/categories`} className={buttonVariants({ variant: 'outline' })}>
+              <Tags className="size-4" aria-hidden />
+              {t('categoriesLink')}
+            </Link>
+            <Link href={`${base}/news/publishers`} className={buttonVariants({ variant: 'outline' })}>
+              <Megaphone className="size-4" aria-hidden />
+              {t('publishersLink')}
+            </Link>
+          </>
         }
       />
 
@@ -185,12 +202,16 @@ export default function NewsArticlesPage({
         fullWidth={false}
       />
 
-      {first.error && !first.data ? (
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={first.refusal ?? view.refreshFailed} onRetry={first.refetch} />
+      ) : null}
+
+      {view.state === 'failed' ? (
         // `DataTable` shows one generic line for any failure. Here the reason matters: no News access, News switched
         // off for the municipality and Day3ati being down each need a different next step, so it is said.
         <ErrorState
           title={tNews('loadFailedTitle')}
-          description={first.refusal ?? first.error}
+          description={first.refusal ?? view.error} offline={first.offline}
           retryLabel={tNews('retry')}
           onRetry={first.refetch}
         />

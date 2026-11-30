@@ -4,16 +4,20 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { isDwellingUnitType, statusForFlags, type AfterTenancyStatus, type FieldFlag } from '@mechanization/shared-schemas';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
-import { AuditService, type CitizenChange } from '../audit/audit.service';
+import { AuditService } from '../audit/audit.service';
 import { settleUnit, type UnitStatusEvent } from '../buildings/unit-status';
 import { ConflictError, NotFoundError, ValidationError } from '../../../domain/errors/domain-error';
 import { assertFileOpen, assertNotMergedAway } from './merged-away';
 import { claimsFlat } from '../../../domain/entities/census-claim';
-import { BuildingsService } from '../buildings/buildings.service';
+import { UnitVisitsService } from '../buildings/unit-visits.service';
+import { OccupancyWritesService } from '../buildings/occupancy-writes.service';
 import { CasesService } from '../cases/cases.service';
 import { withoutCardFlags, withoutRowFlags } from './card-flags';
 import { LandlordLinkService, type PendingEvent, type SaleRelease } from './landlord-link.service';
 import type { TenancyService } from './tenancy.service';
+import { StaffActor } from '../../common/actor';
+import { LandlordUnlinkService } from './landlord-unlink.service';
+import { EVENTS, publish, publishAll, type CitizenChange } from '../../common/events';
 
 /**
  * «إنهاء الملكية» — an owner no longer holds a property, or never did.
@@ -21,7 +25,7 @@ import type { TenancyService } from './tenancy.service';
  * ## What was wrong
  *
  * An owner's spell ended on the unit matrix went through
- * `BuildingsService.endOccupancy`, which closed the spell and *unlinked* the
+ * `OccupancyWritesService.endOccupancy`, which closed the spell and *unlinked* the
  * flat from the owner's card — `building_units.unitId = NULL` — and stopped
  * there. The card and its row stayed current, and a row with no flat link
  * still bills from its own area: a sale recorded on the matrix went on billing
@@ -35,7 +39,7 @@ import type { TenancyService } from './tenancy.service';
  *     card itself ends once nothing on it is current. An ended card is history:
  *     it bills nothing, and it stays on the seller's file.
  *  3. On a sale, tenants' links to the seller for those flats are released
- *     (`LandlordLinkService.releaseForSale`), so no later save puts the seller
+ *     (`LandlordUnlinkService.releaseForSale`), so no later save puts the seller
  *     back; a case asks for the tenant to be linked to the new owner.
  *  4. The buyer, when already registered, is recorded owner of the same flats
  *     from the day of the sale. When not, a case asks for them to be recorded.
@@ -60,11 +64,13 @@ import type { TenancyService } from './tenancy.service';
 export class OwnershipService {
   constructor(
     private readonly tenantContext: TenantContextService,
-    private readonly buildings: BuildingsService,
+    private readonly unitVisits: UnitVisitsService,
     private readonly cases: CasesService,
     private readonly links: LandlordLinkService,
     private readonly events: EventEmitter2,
     private readonly auditTrail: AuditService,
+    private readonly occupancyWrites: OccupancyWritesService,
+    private readonly unlinks: LandlordUnlinkService,
   ) {}
 
   /**
@@ -85,13 +91,13 @@ export class OwnershipService {
   // ─────────────────────────────  Entry points  ─────────────────────────────
 
   /** «إنهاء الملكية» from the owner's file or edit form. */
-  async endCard(propertyEntryId: string, input: EndOwnershipCommand, actor: Actor): Promise<EndOwnershipResult> {
+  async endCard(propertyEntryId: string, input: EndOwnershipCommand, actor: StaffActor): Promise<EndOwnershipResult> {
     const target = await this.targetFromCard(propertyEntryId, { rowIds: input.rowIds });
     return this.end(target, input, actor);
   }
 
   /** The matrix's end of an owner's spell. */
-  async endOccupancy(occupancyId: string, input: EndOwnershipCommand, actor: Actor): Promise<EndOwnershipResult> {
+  async endOccupancy(occupancyId: string, input: EndOwnershipCommand, actor: StaffActor): Promise<EndOwnershipResult> {
     const target = await this.targetFromOccupancy(occupancyId);
     return this.end(target, input, actor);
   }
@@ -447,7 +453,7 @@ export class OwnershipService {
 
   // ─────────────────────────────  Ending  ─────────────────────────────
 
-  private async end(target: Target, input: EndOwnershipCommand, actor: Actor): Promise<EndOwnershipResult> {
+  private async end(target: Target, input: EndOwnershipCommand, actor: StaffActor): Promise<EndOwnershipResult> {
     if (target.cards.length === 0 && target.spells.length === 0) {
       throw new ConflictError({
         code: 'OWNERSHIP_NONE_ACTIVE',
@@ -592,11 +598,12 @@ export class OwnershipService {
         });
         result.occupanciesEnded += 1;
         const unit = target.units.find((row) => row.unitId === spell.unitId);
-        events.push({
-          name: 'building.changed',
+        // Always found: the spells and the units are read by the same unit ids, and a spell's unit is its foreign key.
+        if (unit) events.push({
+          name: EVENTS.BUILDING_CHANGED,
           payload: {
             action: 'OCCUPANCY_ENDED',
-            buildingId: unit?.buildingId,
+            buildingId: unit.buildingId,
             before: { unitCode: unit?.unitCode, citizenId: target.citizenId },
             after: { occupancyId: spell.id, role: 'OWNER', reason: input.reason, toDate: closedAt, via: 'OWNERSHIP_ENDED' },
           },
@@ -671,7 +678,7 @@ export class OwnershipService {
 
       // 3 — a sale releases the tenants' links to the seller for these flats.
       if (sale && ending.length > 0) {
-        const released = await this.links.releaseForSale({
+        const released = await this.unlinks.releaseForSale({
           ownerId: target.citizenId,
           unitIds: ending.map((unit) => unit.unitId),
           buildingIds: [...new Set(ending.map((unit) => unit.buildingId))],
@@ -725,7 +732,7 @@ export class OwnershipService {
                 : null;
             }
             if (!already || already.role !== 'OWNER') {
-              await this.buildings.recordOccupancy(
+              await this.occupancyWrites.recordOccupancy(
                 {
                   unitId: unit.unitId,
                   citizenId: input.newOwnerId,
@@ -826,11 +833,11 @@ export class OwnershipService {
         actorRole: actor.role,
       }));
       for (const payload of [ownershipEnded, ...linksReleased]) {
-        await this.auditTrail.recordChangeInTransaction({ channel: 'citizen.changed', payload });
+        await this.auditTrail.recordChangeInTransaction({ channel: EVENTS.CITIZEN_CHANGED, payload });
       }
     });
 
-    for (const event of settleEvents) this.events.emit(event.channel, event.payload);
+    publishAll(this.events, settleEvents);
 
     result.tenantsReleased = tenantsReleased;
     result.newOwnerRecorded = newOwnerRecorded;
@@ -839,7 +846,7 @@ export class OwnershipService {
     this.links.emitAll(events, actor);
     // Already audited inside the transaction; these clear the caches that listen.
     for (const payload of [ownershipEnded, ...linksReleased]) {
-      if (payload) this.events.emit('citizen.changed', { ...payload, alreadyAudited: true });
+      if (payload) publish(this.events, EVENTS.CITIZEN_CHANGED, { ...payload, alreadyAudited: true });
     }
 
     return result;
@@ -855,7 +862,7 @@ export class OwnershipService {
     target: Target,
     input: EndOwnershipCommand,
     endedAt: Date,
-    actor: Actor,
+    actor: StaffActor,
     result: EndOwnershipResult,
   ): Promise<void> {
     switch (input.afterStatus as AfterTenancyStatus | undefined) {
@@ -871,7 +878,7 @@ export class OwnershipService {
           where: { id: unit.unitId, unitStatus: { in: ['OWNER_OCCUPIED', 'SEASONAL'] as never } },
           data: { unitStatus: null },
         });
-        await this.buildings.confirmVacancy(
+        await this.unitVisits.confirmVacancy(
           unit.unitId,
           {
             basis: input.vacancyBasis as never,
@@ -934,7 +941,7 @@ export class OwnershipService {
 
   private async openCase(
     unit: TargetUnit,
-    actor: Actor,
+    actor: StaffActor,
     result: EndOwnershipResult,
     caseType: 'GENERAL_NOTE',
     notes: string,
@@ -1003,7 +1010,6 @@ const CARD_SELECT = {
   },
 } as const;
 
-type Actor = { id: string; role: string };
 
 export interface EndOwnershipCommand {
   reason: 'OWNERSHIP_TRANSFERRED' | 'RECORDED_IN_ERROR';

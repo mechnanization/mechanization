@@ -8,7 +8,6 @@ import {
   defaultUnitTypeFor,
   isStructuralUnitType,
   type StructureType,
-  type UnitStatus,
   type UnitType,
   type UnitTypeView,
 } from '@mechanization/shared-schemas';
@@ -31,52 +30,9 @@ import { cn } from '@/lib/utils';
 import { occupancyDot } from '@/lib/occupancy';
 import { floorLabel } from './parcel-pin-picker';
 
-export interface GridUnitDraft {
-  /** Minted on confirm; carried as the created unit's id, same as the
-   *  registration form's inline units — an offline save can name the row
-   *  before it exists. */
-  clientId: string;
-  /** 0-indexed real floor — row 1 (bottom) is floor 0. */
-  floor: number;
-  /** 1-based column, inclusive. */
-  startCol: number;
-  endCol: number;
-  unitType: UnitType;
-  /**
-   * «نوع الوحدة» (0109): the municipality's type this block was filed as, when
-   * one was chosen from the list. `unitType` is always its base. Absent means
-   * the base alone — the list was not loaded, or nothing was chosen — and the
-   * server files the unit under that base's system type.
-   */
-  unitTypeId?: string;
-  colorIndex: number;
-  /**
-   * The id of the `Unit` this cell already is, when the grid is editing a
-   * building rather than painting a new one. Absent means "created on save".
-   */
-  existingId?: string;
-  /** Its server-derived code, so an existing cell names itself on the grid. */
-  unitCode?: string;
-  /**
-   * Why the census will not let this unit be removed — an occupancy, a visit,
-   * a damage assessment or a citizen's card naming it. Set only for units the
-   * grid already holds, and the reason is shown rather than the delete button.
-   */
-  undeletableReason?: string;
-  /**
-   * What the census says about who is in it — the recorded status, or the
-   * owner's declaration where nothing is recorded (`effectiveUnitStatus`).
-   * Drives the dot in the corner of an existing unit; a freshly painted block
-   * has none, because nobody has been asked yet.
-   */
-  unitStatus?: UnitStatus | null;
-  /**
-   * How many levels an existing home spans upward from `floor` — a «دوبلكس»
-   * is 2 (0095). Its upper rows are drawn as the same block and cannot be
-   * painted over; it is set on the unit, never by painting.
-   */
-  levels?: number;
-}
+import type { GridUnitDraft } from '@/lib/building-draft';
+
+export type { GridUnitDraft } from '@/lib/building-draft';
 
 /** Whether a drafted unit occupies `floor` — at its entrance or as an upper level. */
 function onFloor(unit: GridUnitDraft, floor: number): boolean {
@@ -107,9 +63,7 @@ export const MIN_BASEMENT_BLOCKS = 0;
 /** `floorField`'s own lower bound — a deeper basement could hold no unit. */
 export const MAX_BASEMENT_BLOCKS = 10;
 
-// Backward-compatible aliases
-export const MIN_GRID_SIZE = MIN_HORIZONTAL_BLOCKS;
-export const MAX_GRID_SIZE = MAX_HORIZONTAL_BLOCKS;
+// Backward-compatible alias
 export const DEFAULT_GRID_SIZE = DEFAULT_HORIZONTAL_BLOCKS;
 
 /**
@@ -117,19 +71,20 @@ export const DEFAULT_GRID_SIZE = DEFAULT_HORIZONTAL_BLOCKS;
  * to read as different units at a glance. Same 10%-wash-background +
  * weighted-text idiom as `badge.tsx`'s `soft-*` variants, for a family
  * resemblance with the rest of the app's status colouring rather than a
- * clashing new palette.
+ * clashing new palette. The ten `identity-N` tokens (globals.css, COL-8), each measured
+ * for its text on its own tint in both themes; the ring is full strength, not `/50`.
  */
 const PALETTE = [
-  { bg: 'bg-sky-500/15', text: 'text-sky-700 dark:text-sky-400', ring: 'ring-sky-500/50' },
-  { bg: 'bg-violet-500/15', text: 'text-violet-700 dark:text-violet-400', ring: 'ring-violet-500/50' },
-  { bg: 'bg-amber-500/15', text: 'text-amber-700 dark:text-amber-400', ring: 'ring-amber-500/50' },
-  { bg: 'bg-emerald-500/15', text: 'text-emerald-700 dark:text-emerald-400', ring: 'ring-emerald-500/50' },
-  { bg: 'bg-rose-500/15', text: 'text-rose-700 dark:text-rose-400', ring: 'ring-rose-500/50' },
-  { bg: 'bg-cyan-500/15', text: 'text-cyan-700 dark:text-cyan-400', ring: 'ring-cyan-500/50' },
-  { bg: 'bg-fuchsia-500/15', text: 'text-fuchsia-700 dark:text-fuchsia-400', ring: 'ring-fuchsia-500/50' },
-  { bg: 'bg-orange-500/15', text: 'text-orange-700 dark:text-orange-400', ring: 'ring-orange-500/50' },
-  { bg: 'bg-teal-500/15', text: 'text-teal-700 dark:text-teal-400', ring: 'ring-teal-500/50' },
-  { bg: 'bg-indigo-500/15', text: 'text-indigo-700 dark:text-indigo-400', ring: 'ring-indigo-500/50' },
+  { bg: 'bg-identity-1/15', text: 'text-identity-1', ring: 'ring-identity-1' },
+  { bg: 'bg-identity-2/15', text: 'text-identity-2', ring: 'ring-identity-2' },
+  { bg: 'bg-identity-3/15', text: 'text-identity-3', ring: 'ring-identity-3' },
+  { bg: 'bg-identity-4/15', text: 'text-identity-4', ring: 'ring-identity-4' },
+  { bg: 'bg-identity-5/15', text: 'text-identity-5', ring: 'ring-identity-5' },
+  { bg: 'bg-identity-6/15', text: 'text-identity-6', ring: 'ring-identity-6' },
+  { bg: 'bg-identity-7/15', text: 'text-identity-7', ring: 'ring-identity-7' },
+  { bg: 'bg-identity-8/15', text: 'text-identity-8', ring: 'ring-identity-8' },
+  { bg: 'bg-identity-9/15', text: 'text-identity-9', ring: 'ring-identity-9' },
+  { bg: 'bg-identity-10/15', text: 'text-identity-10', ring: 'ring-identity-10' },
 ] as const;
 
 /**
@@ -1140,7 +1095,7 @@ export function UnitGridPicker({
                       // three floors overflowed their box. 44px is the tablet
                       // touch-target floor, and the same strip the ledger's
                       // read-only matrix draws (`MATRIX_ROW_HEIGHT`).
-                      'group relative flex h-11 sm:h-12 touch-none select-none items-center justify-center rounded-[4px] border text-[9px] font-semibold leading-none transition-colors',
+                      'group relative flex h-11 sm:h-12 touch-none select-none items-center justify-center rounded-[4px] border text-xs font-semibold leading-none transition-colors',
                       /*
                         Air, not a missing flat. A solid box here made a
                         setback floor read as six storeys with a hole in each,
@@ -1245,18 +1200,18 @@ export function UnitGridPicker({
                       label would push the row taller than its neighbours. */}
                   <span className="absolute inset-0 flex flex-col items-center justify-center gap-px overflow-hidden px-0.5 text-center">
                     {/* The hatch is behind the label, so the label gets the
-                        cell's own background back to sit on — ruled text at
-                        9px is unreadable. */}
+                        cell's own background back to sit on — ruled text
+                        is unreadable. */}
                     <span
                       className={cn(
-                        'max-w-full truncate text-[9px] font-bold leading-tight',
+                        'max-w-full truncate text-xs font-bold leading-tight',
                         structural && 'rounded-sm bg-background/85 px-1',
                       )}
                     >
                       {structural ? typeName(unit) : (unit.unitCode ?? typeName(unit))}
                     </span>
                     {!structural && unit.unitCode && span > 1 ? (
-                      <span className="max-w-full truncate text-[8px] font-medium leading-tight opacity-80">
+                      <span className="max-w-full truncate text-xs font-medium leading-tight opacity-80">
                         {typeName(unit)}
                       </span>
                     ) : null}

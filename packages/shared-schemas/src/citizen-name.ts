@@ -11,7 +11,7 @@
  * An institution's name is stored across the parts (first word, rest) and
  * joins back to itself.
  */
-export interface NamedRecord {
+interface NamedRecord {
   firstName: string | null;
   middleName?: string | null;
   lastName: string | null;

@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import * as React from 'react';
 import { Download, Loader2, MessageCircle, Printer, X } from 'lucide-react';
 import { ar, normalizeDigits } from '@mechanization/shared-schemas';
@@ -7,9 +8,14 @@ import type { CitizenProfile, CitizenProfilePayment, CitizenProfileProperty } fr
 import { arrearsFeeName, isArrearsPenalty } from '@/lib/arrears-bill';
 import { formatForeign, formatLbp } from '@/lib/currency';
 import { formatDate } from '@/lib/dates';
+import { paymentReceiptMessage } from '@/lib/payment-receipt-message';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { downloadFile, renderReceiptPdf, shareFile } from '@/lib/receipt-pdf';
+
+import type { RecordedMovement, RecordedTender } from '@/lib/recorded-movement';
+
+export type { RecordedMovement, RecordedTender } from '@/lib/recorded-movement';
 
 /**
  * Al-Bazourieh's own scanned receipt booklet — the one municipality that
@@ -88,13 +94,14 @@ function whatsappNumber(raw: string | null): string | null {
  * Official Republic of Lebanon Calligraphy SVG Vector Emblem.
  */
 function LebaneseRepublicCalligraphy({ className }: { className?: string }) {
+  const tCommon = useTranslations('common');
   return (
     <svg
       viewBox="0 0 240 60"
       fill="currentColor"
       className={className}
       xmlns="http://www.w3.org/2000/svg"
-      aria-label="الجمهورية اللبنانية"
+      aria-label={tCommon('republic')}
     >
       <text
         x="50%"
@@ -178,10 +185,12 @@ export function PaymentReceipt({
 }: {
   open: boolean;
   /**
-   * Whether «إرسال عبر واتساب» is offered. The message carries the citizen's
-   * رقم مرجعي, which «مشاهد فقط» is never given (`REFERENCE_SEND_ROLES`): that
-   * account reads and prints a receipt, and sends nothing. Required, so a new
-   * caller decides rather than inheriting a default that fails open.
+   * Whether «إرسال عبر واتساب» is offered. «مشاهد فقط» is never given it
+   * (`REFERENCE_SEND_ROLES`): that account reads and prints a receipt, and
+   * sends nothing. Required, so a new caller decides rather than inheriting
+   * a default that fails open. The message itself never carries the
+   * citizen's رقم مرجعي (SEC-01), so this is a role boundary kept for its own
+   * sake, not because the text would otherwise leak it.
    */
   canSend: boolean;
   onOpenChange: (open: boolean) => void;
@@ -282,25 +291,18 @@ export function PaymentReceipt({
 
   const wa = whatsappNumber(citizen.whatsapp ?? citizen.phone);
 
-  const message = [
-    `بلدية ${municipalityName}`,
-    `وصل قبض رقم ${number}`,
-    '',
-    `المكلّف: ${citizen.fullName}`,
-    citizen.referenceNumber ? `الرقم المرجعي: ${citizen.referenceNumber}` : null,
-    `البند: ${payment.title}`,
-    `المبلغ المقبوض: ${formatLbp(amount)}`,
-    tenderLine ? `نقداً: ${tenderLine}` : null,
-    payment.remaining > 0
-      ? `الرصيد المتبقي: ${formatLbp(payment.remaining)}`
-      : 'تم تسديد كامل المبلغ. شكراً لكم.',
-    '',
-    `التاريخ: ${receivedOn}`,
-    contactPhone ? `للاستفسار: ${contactPhone}` : null,
-    officeWhatsapp ? `واتساب البلدية: ${officeWhatsapp}` : null,
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const message = paymentReceiptMessage({
+    municipalityName,
+    number,
+    payerName: citizen.fullName,
+    title: payment.title,
+    amount,
+    tenderLine,
+    remaining: payment.remaining,
+    receivedOn,
+    contactPhone,
+    officeWhatsapp,
+  });
 
   const waHref = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(message)}` : null;
   const useImageTemplate = tenant === IMAGE_TEMPLATE_TENANT;
@@ -1033,33 +1035,6 @@ function DottedField({
       </div>
     </div>
   );
-}
-
-/** Cash as it was handed over — the ليرة part and a foreign part at the rate used. */
-export interface RecordedTender {
-  local: number;
-  foreign: number;
-  foreignCurrency: string;
-  exchangeRate: number;
-  /** The municipality's own rate at the time; printed when the one used differs. */
-  officialExchangeRate: number | null;
-}
-
-/** What the server recorded for one payment — everything the receipt prints about it. */
-export interface RecordedMovement {
-  receiptNumber: string;
-  occurredAt: string;
-  received: number;
-  remaining: number;
-  changeGiven: number;
-  tender: RecordedTender | null;
-  /**
-   * How this movement was paid — `CASH`, `WHISH_MONEY`, `COLLECTOR`. The bill's
-   * own `paymentMethod` is its last movement's, which on a part-paid bill can be
-   * an earlier one's; the receipt prints this one's. Optional for a caller that
-   * does not know it (the bill's is printed then).
-   */
-  method?: string | null;
 }
 
 /**

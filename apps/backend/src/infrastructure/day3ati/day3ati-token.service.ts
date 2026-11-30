@@ -9,10 +9,10 @@ import {
  * A cached token is dropped this long before its `expires_in`, so one that is
  * about to lapse is never handed to a request that will land after it.
  */
-export const DAY3ATI_TOKEN_SAFETY_MARGIN_SECONDS = 60;
+const DAY3ATI_TOKEN_SAFETY_MARGIN_SECONDS = 60;
 
 /** One call to the token endpoint. Day3ati is a third party; no call waits on it forever. */
-export const DAY3ATI_TOKEN_REQUEST_TIMEOUT_MS = 10_000;
+const DAY3ATI_TOKEN_REQUEST_TIMEOUT_MS = 10_000;
 
 /** Staff tokens kept at once. Far above the staff of two municipalities; it only bounds a leak. */
 export const DAY3ATI_MAX_CACHED_STAFF_TOKENS = 500;

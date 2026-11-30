@@ -1,5 +1,7 @@
 import { LandlordLinkService, landlordNameMatches, readFootprint } from './landlord-link.service';
 import { ConflictError, ValidationError } from '../../../domain/errors/domain-error';
+import { LandlordLinkQueueService } from './landlord-link-queue.service';
+import type { StaffRole } from '../../../domain/entities/user.entity';
 
 /**
  * Identifying the owner a مستأجر named — and, much more importantly, refusing
@@ -29,7 +31,7 @@ const BUILDING = 'building-1';
  */
 const LANDLORD_PHONE = '+9613123456';
 
-const actor = { id: 'staff-1', role: 'SUPER_ADMIN' };
+const actor = { id: 'staff-1', role: 'SUPER_ADMIN' as const };
 
 interface HarnessOptions {
   entry?: Record<string, unknown> | null;
@@ -167,8 +169,9 @@ function harness(options: HarnessOptions = {}) {
     { emit: jest.fn() } as never,
     { recordChangeInTransaction } as never,
   );
+  const linkQueue = new LandlordLinkQueueService(context as never, service);
 
-  return { service, db, transaction, recordOccupancy, recordChangeInTransaction };
+  return { service, linkQueue, db, transaction, recordOccupancy, recordChangeInTransaction };
 }
 
 async function refusal(promise: Promise<unknown>): Promise<Error & { details?: unknown }> {
@@ -506,9 +509,9 @@ describe('confirm — blocked until the property can reach the owner’s file', 
 
 describe('candidatesFor — the form’s lookup', () => {
   it('normalises what was typed before comparing it to what is stored', async () => {
-    const { service, db } = harness();
+    const { linkQueue, db } = harness();
 
-    await service.candidatesFor('03 123456');
+    await linkQueue.candidatesFor('03 123456');
 
     expect(db.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -536,33 +539,33 @@ describe('candidatesFor — the form’s lookup', () => {
       `phone` pretending to be the citizen's own; here the register has been
       told whose number it is.
     */
-    const { service, db } = harness();
+    const { linkQueue, db } = harness();
     db.user.findMany.mockResolvedValue([
       { id: 'elder', firstName: 'جدّ', middleName: 'علي', lastName: 'حرب', motherName: null, phone: null, whatsapp: null, contactPhone: LANDLORD_PHONE, referenceNumber: null, residence: 'RESIDENT', createdAt: new Date() },
     ]);
 
-    const found = await service.candidatesFor(LANDLORD_PHONE);
+    const found = await linkQueue.candidatesFor(LANDLORD_PHONE);
 
     expect(found.map((candidate) => candidate.id)).toEqual(['elder']);
   });
 
   it('returns everybody on a shared line, so the officer can say which one', async () => {
-    const { service, db } = harness();
+    const { linkQueue, db } = harness();
     db.user.findMany.mockResolvedValue([
       { id: 'a', firstName: 'أب', middleName: 'علي', lastName: 'حرب', motherName: null, phone: LANDLORD_PHONE, whatsapp: null, referenceNumber: null, residence: 'RESIDENT', createdAt: new Date() },
       { id: 'b', firstName: 'ابن', middleName: 'أب', lastName: 'حرب', motherName: null, phone: LANDLORD_PHONE, whatsapp: null, referenceNumber: null, residence: 'RESIDENT', createdAt: new Date() },
     ]);
 
-    const found = await service.candidatesFor(LANDLORD_PHONE);
+    const found = await linkQueue.candidatesFor(LANDLORD_PHONE);
 
     expect(found.map((candidate) => candidate.id)).toEqual(['a', 'b']);
     expect(found[1]).toMatchObject({ name: 'ابن أب حرب', fatherName: 'أب' });
   });
 
   it('says nothing about a number too malformed to be one', async () => {
-    const { service, db } = harness();
+    const { linkQueue, db } = harness();
 
-    expect(await service.candidatesFor('12')).toEqual([]);
+    expect(await linkQueue.candidatesFor('12')).toEqual([]);
     expect(db.user.findMany).not.toHaveBeenCalled();
   });
 });
@@ -682,7 +685,8 @@ describe('applyAgreements — an answer given before the card existed', () => {
     expect(result).toEqual({ remaining: filed, linked: 0 });
   });
 
-  it.each(['COLLECTOR', 'ACCOUNTANT', 'VIEWER', ''])(
+  // '' stands for a token whose role is missing, which the type cannot hold: the one cast is the point of the case.
+  it.each(['COLLECTOR', 'ACCOUNTANT', 'VIEWER', ''] as StaffRole[])(
     'leaves every answer open on a save by %s, a role that does not answer claims (S17)',
     async (role) => {
       const { service } = harness();
@@ -700,7 +704,7 @@ describe('applyAgreements — an answer given before the card existed', () => {
     },
   );
 
-  it.each(['SUPER_ADMIN', 'FIELD_INSPECTOR', 'ADMINISTRATIVE_OFFICER'])(
+  it.each<StaffRole>(['SUPER_ADMIN', 'FIELD_INSPECTOR', 'ADMINISTRATIVE_OFFICER'])(
     'applies the answer on a save by %s, who may answer a claim',
     async (role) => {
       const { service } = harness();

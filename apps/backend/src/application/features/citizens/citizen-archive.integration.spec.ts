@@ -9,6 +9,7 @@ import { TenantContextService } from '../../../infrastructure/context/tenant-con
 import { PrismaAuditRepository } from '../../../infrastructure/repositories/audit.repository';
 import { AuditService } from '../audit/audit.service';
 import { CitizensService } from './citizens.service';
+import { CitizenDuplicatesService } from './citizen-duplicates.service';
 
 /**
  * «أرشفة الملف» against a real Postgres. A citizen is never deleted (decision,
@@ -54,7 +55,7 @@ describeIfDb('CitizensService.setActive — «أرشفة الملف»', () => {
 
   const within = <T>(work: () => Promise<T>): Promise<T> =>
     context.run({ tenantId: 'tenant-ar', tenantSlug: 'ar', schemaName: SCHEMA, prisma: db }, work);
-  const actor = () => ({ id: officerId, role: 'ADMINISTRATIVE_OFFICER' });
+  const actor = () => ({ id: officerId, role: 'ADMINISTRATIVE_OFFICER' as const });
 
   const person = async (firstName: string, kind: 'CITIZEN' | 'STAFF' = 'CITIZEN') => {
     const id = randomUUID();
@@ -66,7 +67,7 @@ describeIfDb('CitizensService.setActive — «أرشفة الملف»', () => {
         firstName,
         lastName: 'اختبار',
         referenceNumber: kind === 'CITIZEN' ? `AR-${randomUUID().slice(0, 8)}` : null,
-        ...(kind === 'STAFF' ? { email: `${id}@ar.gov.lb`, role: 'ADMINISTRATIVE_OFFICER' } : {}),
+        ...(kind === 'STAFF' ? { email: `${id}@ar.gov.lb`, role: 'ADMINISTRATIVE_OFFICER' as const } : {}),
       },
     });
     return id;
@@ -88,7 +89,7 @@ describeIfDb('CitizensService.setActive — «أرشفة الملف»', () => {
       {} as never,
       {} as never,
       new EventEmitter2(),
-      new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never),
+      new AuditService(new PrismaAuditRepository(context), context, {} as never, {} as never), {} as never, {} as never, new CitizenDuplicatesService(context),
     );
     officerId = await person('موظف', 'STAFF');
   }, SETUP_TIMEOUT_MS);

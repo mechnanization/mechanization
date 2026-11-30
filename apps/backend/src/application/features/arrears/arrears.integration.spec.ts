@@ -1,3 +1,4 @@
+import type { OccupancyRole } from '@mechanization/shared-schemas';
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import type { ArrearsTemplateCells } from '@mechanization/shared-schemas';
@@ -8,6 +9,7 @@ import { TenantContextService } from '../../../infrastructure/context/tenant-con
 import { PrismaAuditRepository } from '../../../infrastructure/repositories/audit.repository';
 import { AuditService } from '../audit/audit.service';
 import { ARREARS_LINES_IMPORTED, ARREARS_TEMPLATE_EXPORTED, ArrearsService } from './arrears.service';
+import { StaffActor } from '../../common/actor';
 
 /**
  * Old debts against a real tenant schema (task 4, docs/old-debts-plan.md §4–§6):
@@ -30,7 +32,7 @@ describeIfDb('old debts: export, dry run, draft', () => {
   let context: TenantContextService;
   let service: ArrearsService;
   const accountantId = randomUUID();
-  const accountant = { id: accountantId, role: 'ACCOUNTANT' };
+  const accountant: StaffActor = { id: accountantId, role: 'ACCOUNTANT' };
   const zoneId = randomUUID();
   const outsideBuildingId = randomUUID();
   const people = {
@@ -71,7 +73,7 @@ describeIfDb('old debts: export, dry run, draft', () => {
     });
     await db.user.createMany({
       data: [
-        { id: accountantId, kind: 'STAFF', tenantSlug: 'arr', email: `${accountantId}@arr.gov.lb`, firstName: 'محاسب', lastName: 'البلدية', role: 'ACCOUNTANT' as never },
+        { id: accountantId, kind: 'STAFF', tenantSlug: 'arr', email: `${accountantId}@arr.gov.lb`, firstName: 'محاسب', lastName: 'البلدية', role: 'ACCOUNTANT' },
         citizen(people.amal, 'أمل'),
         citizen(people.bassem, 'باسم'),
         citizen(people.dalal, 'دلال', false),
@@ -96,8 +98,8 @@ describeIfDb('old debts: export, dry run, draft', () => {
     const u500b = await unit(b500.id, '0002');
     const u501a = await unit(b501.id, '0001');
     const u600 = await unit(outsideBuildingId, '0001');
-    const hold = (citizenId: string, unitId: string, role = 'OWNER') =>
-      db.unitOccupancy.create({ data: { citizenId, unitId, role: role as never } });
+    const hold = (citizenId: string, unitId: string, role: OccupancyRole = 'OWNER') =>
+      db.unitOccupancy.create({ data: { citizenId, unitId, role } });
     await hold(people.amal, u500a.id);
     await hold(people.bassem, u500b.id);
     await hold(people.bassem, u501a.id);

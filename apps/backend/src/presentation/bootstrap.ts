@@ -5,20 +5,19 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import compression from 'compression';
 import helmet from 'helmet';
 import { AppModule } from '../app.module';
-import { APP_CONFIG } from './config/app.config';
+import { APP_CONFIG } from '../application/common/app.config';
 import { AppLogger } from './config/app-logger';
 import { METRICS_ROUTE, useHttpMetrics } from './metrics.module';
 
 /**
  * Builds the configured application without starting a listener.
  *
- * Split out of `main.ts` because there are now two ways this API runs: a
- * long-lived process that calls `listen()` (Docker, `pnpm dev`), and a Vercel
- * serverless function that only calls `init()` and hands the underlying Express
- * instance to the platform. Both need *identical* middleware, prefix and CORS
- * configuration — duplicating it was how the two would quietly drift, and the
- * drift that costs the most is a CORS or helmet difference that only appears in
- * production.
+ * Split out of `main.ts` so that whatever builds the app builds the same one:
+ * `main.ts`, a long-lived process that calls `listen()` (pm2 on the Lightsail
+ * box, Docker, `pnpm dev`), and the specs that boot it. A second entry point
+ * once lived beside it (the Vercel function, deleted in DEAD-09); duplicating the
+ * setup is how two entries quietly drift, and the drift that costs the most is a
+ * CORS or helmet difference that only appears in production.
  */
 export async function createApiApp(): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -36,6 +35,10 @@ export async function createApiApp(): Promise<NestExpressApplication> {
     rawBody: true,
   });
   const config = app.get(ConfigService);
+
+  // Before anything reads `request.ip`: the throttle buckets and the sign-in
+  // audit rows take the client nginx saw, not nginx. See `APP_CONFIG.http.trustProxy`.
+  app.set('trust proxy', APP_CONFIG.http.trustProxy);
 
   // First, so the request clock covers every layer below and a request any of
   // them rejects is still counted. See `useHttpMetrics`.
@@ -61,7 +64,7 @@ export async function createApiApp(): Promise<NestExpressApplication> {
    * for `express.json()` directly would mean importing a package this app does
    * not declare, which pnpm's strict linking is right to refuse.
    */
-  app.useBodyParser('json', { limit: '1mb' });
+  app.useBodyParser('json', { limit: APP_CONFIG.http.bodyLimit });
 
   /*
     `credentials: true` stays (reviewed by task S18, 2026-11-16). A Bearer call

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Loader2, TriangleAlert, Unlink } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Loader2, Unlink } from 'lucide-react';
 import {
   ApiRequestError,
   getLandlordUnlinkPreview,
@@ -55,6 +55,9 @@ export function LandlordUnlinkDialog({
   const [preview, setPreview] = useState<UnlinkPreview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // `busy` is React state, set asynchronously: a double-click can pass its stale read
+  // before a re-render commits (SUBMIT-03). The ref is checked and set first.
+  const runningRef = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
@@ -63,6 +66,7 @@ export function LandlordUnlinkDialog({
       setLoadError(null);
       setFailure(null);
       setBusy(false);
+      runningRef.current = false;
       return;
     }
     const controller = new AbortController();
@@ -80,7 +84,8 @@ export function LandlordUnlinkDialog({
   }, [open, tenant, token, propertyEntryId, en]);
 
   const run = async () => {
-    if (busy) return;
+    if (busy || runningRef.current) return;
+    runningRef.current = true;
     setBusy(true);
     setFailure(null);
     try {
@@ -113,12 +118,13 @@ export function LandlordUnlinkDialog({
       logApiError(caught);
       setFailure(
         caught instanceof ApiRequestError
-          ? caught.payload.message
+          ? caught.message
           : en
             ? 'Could not undo the link.'
             : 'تعذّر إلغاء الربط.',
       );
       setBusy(false);
+      runningRef.current = false;
     }
   };
 
@@ -215,18 +221,15 @@ export function LandlordUnlinkDialog({
             </ul>
 
             {preview.invoicesSinceLink > 0 ? (
-              <p className="flex items-start gap-2 rounded-md bg-warning/10 p-2.5 text-warning">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                <span>
-                  {en
-                    ? `${preview.invoicesSinceLink} bill(s) were issued to the owner since ${
-                        preview.linkedAt ? formatDate(preview.linkedAt) : 'the link'
-                      }. They are not changed — review them on the owner’s file.`
-                    : `صدرت ${preview.invoicesSinceLink} فاتورة للمالك منذ ${
-                        preview.linkedAt ? formatDate(preview.linkedAt) : 'الربط'
-                      }. لن تتغيّر — راجعها في ملف المالك.`}
-                </span>
-              </p>
+              <Alert variant="warning">
+                {en
+                  ? `${preview.invoicesSinceLink} bill(s) were issued to the owner since ${
+                      preview.linkedAt ? formatDate(preview.linkedAt) : 'the link'
+                    }. They are not changed — review them on the owner’s file.`
+                  : `صدرت ${preview.invoicesSinceLink} فاتورة للمالك منذ ${
+                      preview.linkedAt ? formatDate(preview.linkedAt) : 'الربط'
+                    }. لن تتغيّر — راجعها في ملف المالك.`}
+              </Alert>
             ) : null}
           </div>
         )}
