@@ -25,6 +25,7 @@ import {
   valuesForPropertyType,
   type CaseFormValues,
 } from '@/lib/case-payload';
+import { CENSUS_KEY_SCOPES, replayWords, sendWithRetryKey } from '@/lib/census-retry-keys';
 import { clearSession } from '@/lib/session';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { CASE_WRITE_ROLES, hasRole } from '@/lib/staff-roles';
@@ -35,6 +36,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useToast } from '@/components/ui/toast';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import {
   Select,
@@ -96,6 +98,7 @@ export function CaseEditor({
   const [touched, setTouched] = useState(false);
 
   const t = useTranslations('cases.editor');
+  const toast = useToast();
   const tCommon = useTranslations('common');
   const labels = getLabels(locale);
   const cancelHref = `${base}/cases`;
@@ -193,7 +196,11 @@ export function CaseEditor({
       if (caseId) {
         await updateCase(tenant, token, caseId, caseUpdatePayload(values));
       } else {
-        await createCase(tenant, token, caseCreatePayload(values));
+        // The new case's retry key (SUBMIT-09): a press repeated after a lost answer gets the first case back.
+        const opened = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.newCase, (clientRequestId) =>
+          createCase(tenant, token, { ...caseCreatePayload(values), clientRequestId }),
+        );
+        if (opened.replayed) toast.warning(replayWords(locale)('caseOpened'));
       }
       landed = true;
       router.push(cancelHref);
@@ -205,7 +212,7 @@ export function CaseEditor({
         setSubmitting(false);
       }
     }
-  }, [token, complete, values, caseId, tenant, router, cancelHref, handleApiError, t]);
+  }, [token, complete, values, caseId, tenant, router, cancelHref, handleApiError, t, toast, locale]);
 
   if (!token) return null;
 

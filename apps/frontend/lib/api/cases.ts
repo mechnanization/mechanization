@@ -137,8 +137,12 @@ export function getCase(tenant: string, token: string, id: string, signal?: Abor
   return apiFetch<CaseSummary>(tenant, `/cases/${encodeURIComponent(id)}`, { token, signal });
 }
 
-export function createCase(tenant: string, token: string, input: CaseWriteInput) {
-  return apiFetch<CaseSummary>(tenant, '/cases', {
+/**
+ * Opens a case. `clientRequestId` is its retry key (0117, SUBMIT-09): a press
+ * repeated after a lost answer gets the first case back with `replayed: true`.
+ */
+export function createCase(tenant: string, token: string, input: CaseWriteInput & { clientRequestId?: string }) {
+  return apiFetch<CaseSummary & { replayed?: boolean }>(tenant, '/cases', {
     token,
     method: 'POST',
     body: JSON.stringify(input),

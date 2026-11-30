@@ -1396,8 +1396,9 @@ export async function endTenancy(
  * was unsafe in 2024 and repaired in 2026 is two facts, and the first is what a
  * compensation claim rests on (D3).
  */
-export async function recordDamage(tenant: string, token: string, input: RecordDamageInput) {
-  const result = await apiFetch<DamageAssessmentRow>(tenant, '/buildings/damage', {
+export async function recordDamage(tenant: string, token: string, input: RecordDamageInput & { clientRequestId?: string }) {
+  // `replayed`: a press repeated after a lost answer, answered with the first reading (0117, SUBMIT-09).
+  const result = await apiFetch<DamageAssessmentRow & { replayed?: boolean }>(tenant, '/buildings/damage', {
     token,
     method: 'POST',
     body: JSON.stringify(input),
@@ -1430,6 +1431,8 @@ export interface LogVisitInput {
   notes?: string;
   /** This officer already logged this unit in the last twelve hours, and means to again. */
   acknowledgedRepeat?: boolean;
+  /** The visit's retry key (0117, SUBMIT-09). */
+  clientRequestId?: string;
 }
 
 /** How recently an officer's own visit makes another one worth a question — the server's window. */
@@ -1452,6 +1455,8 @@ export async function logUnitVisit(tenant: string, token: string, input: LogVisi
      * confirmation needs lifting, and only a person can decide that.
      */
     vacancyStands?: boolean;
+    /** A press repeated after a lost answer, answered with the first visit and the unit as it stands now. */
+    replayed?: boolean;
   }>(tenant, '/buildings/visits', { token, method: 'POST', body: JSON.stringify(input) });
   invalidateCensus(tenant);
   return result;

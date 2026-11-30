@@ -2705,6 +2705,11 @@
     "NewsArticle": "News article",
     "ArrearsLine": "Arrears line"
   },
+  "censusReplay": {
+    "caseOpened": "This case was already opened by an earlier save; nothing new was added.",
+    "visitLogged": "This visit was already logged by an earlier save; nothing new was added — {count, plural, one {{count} attempt} other {{count} attempts}} on this unit",
+    "damageRecorded": "This assessment was already recorded by an earlier save; nothing new was added."
+  },
   "audit": {
     "families": {
       "corrections": "Manual corrections",

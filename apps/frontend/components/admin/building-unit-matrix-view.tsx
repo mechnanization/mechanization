@@ -64,6 +64,7 @@ import {
   type UnitOccupant,
   type UnitWithOccupants,
 } from '@/lib/api-client';
+import { CENSUS_KEY_SCOPES, outcomeToast, replayWords, sendWithRetryKey, type WriteOutcome } from '@/lib/census-retry-keys';
 import { clearSession } from '@/lib/session';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { Alert } from '@/components/ui/alert';
@@ -480,16 +481,22 @@ export function BuildingUnitMatrixView({
   const tLevels = useTranslations('unitLevels');
   const tArea = useTranslations('unitArea');
 
+  /** One write at a time through `run`, whatever `busy` has caught up with. */
+  const runRef = useRef(false);
   const run = useCallback(
-    async (task: () => Promise<string>, failure: string) => {
-      if (!token) return;
+    async (task: () => Promise<WriteOutcome>, failure: string) => {
+      // Checked and set before the busy state, which lands a render later: a double-click passed it (SUBMIT-02, the drawer's fix).
+      if (!token || runRef.current) return;
+      runRef.current = true;
       setBusy(true);
       setActionError(null);
       try {
-        const message = await task();
+        // A record an earlier press already wrote is a warning, never the fresh-success toast (SUBMIT-09).
+        const { tone, message } = outcomeToast(await task());
         await load();
         setAction(null);
-        toast.success(message);
+        if (tone === 'warning') toast.warning(message);
+        else toast.success(message);
       } catch (caught) {
         logApiError(caught);
         const message = caught instanceof ApiRequestError ? caught.message : failure;
@@ -497,6 +504,7 @@ export function BuildingUnitMatrixView({
         toast.error(failure, { description: message });
       } finally {
         setBusy(false);
+        runRef.current = false;
       }
     },
     [load, toast, token],
@@ -1671,15 +1679,19 @@ export function BuildingUnitMatrixView({
                     void run(
                       async () => {
                         if (!token) throw new Error('unauthenticated');
-                        await createCase(tenant, token, {
-                          notes: values.notes,
-                          caseType: values.caseType,
-                          buildingId: building.id,
-                          unitId: selectedUnit.id,
-                          propertyNumber: building.parcelNumber,
-                          buildingName: building.name ?? undefined,
-                          scheduledRevisitAt: values.revisitAt || undefined,
-                        });
+                        const opened = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.unitCase(selectedUnit.id), (clientRequestId) =>
+                          createCase(tenant, token, {
+                            notes: values.notes,
+                            caseType: values.caseType,
+                            buildingId: building.id,
+                            unitId: selectedUnit.id,
+                            propertyNumber: building.parcelNumber,
+                            buildingName: building.name ?? undefined,
+                            scheduledRevisitAt: values.revisitAt || undefined,
+                            clientRequestId,
+                          }),
+                        );
+                        if (opened.replayed) return { message: replayWords(locale)('caseOpened'), replayed: true };
                         return en ? 'Follow-up case opened' : 'تم فتح حالة المتابعة';
                       },
                       en ? 'Could not open the case.' : 'تعذّر فتح الحالة.',
@@ -1737,7 +1749,11 @@ export function BuildingUnitMatrixView({
                     void run(
                       async () => {
                         if (!token) throw new Error('unauthenticated');
-                        await recordDamage(tenant, token, damageInput(values, { unitId: selectedUnit.id }));
+                        const target = { unitId: selectedUnit.id };
+                        const reading = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.damage(target), (clientRequestId) =>
+                          recordDamage(tenant, token, { ...damageInput(values, target), clientRequestId }),
+                        );
+                        if (reading.replayed) return { message: replayWords(locale)('damageRecorded'), replayed: true };
                         return en ? 'Assessment recorded' : 'تم تسجيل الكشف';
                       },
                       en ? 'Could not record the assessment.' : 'تعذّر تسجيل الكشف.',
@@ -1856,7 +1872,11 @@ export function BuildingUnitMatrixView({
                   void run(
                     async () => {
                       if (!token) throw new Error('unauthenticated');
-                      await recordDamage(tenant, token, damageInput(values, { buildingId: building.id }));
+                      const target = { buildingId: building.id };
+                      const reading = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.damage(target), (clientRequestId) =>
+                        recordDamage(tenant, token, { ...damageInput(values, target), clientRequestId }),
+                      );
+                      if (reading.replayed) return { message: replayWords(locale)('damageRecorded'), replayed: true };
                       return en ? 'Assessment recorded' : 'تم تسجيل الكشف';
                     },
                     en ? 'Could not record the assessment.' : 'تعذّر تسجيل الكشف.',

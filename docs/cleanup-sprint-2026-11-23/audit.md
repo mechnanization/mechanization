@@ -612,6 +612,20 @@ have one unguarded handler.
   takes no key (SUBMIT-07). **Optional, and the frontend does not send it yet**: the four forms are in Abed's open
   api-client and building-editor splits, so wiring them is his follow-up ticket; the key becomes required once they send it.
 
+## [SUBMIT-09] Send a retry key from the case, visit and damage forms (frontend half of SUBMIT-08)
+- **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** Double-submit (Jira D3-447, from PR #264)
+- **Done 2026-12-01** (on `develop@a0bfcec9`): every create of a case, a visit and a damage reading goes through
+  `sendWithRetryKey` (`lib/census-retry-keys.ts`) under a scope per form and target (`CENSUS_KEY_SCOPES`: the case editor's
+  new case, a unit's case from the matrix, a visit's follow-up case, a unit's visit, a unit's or a building's reading; the
+  drawer and the full-page matrix share them). The key is held by `heldKey`, spent on a 2xx or on the three
+  `*_REQUEST_KEY_REUSED` refusals (added to `ACT_RECORDED`), kept across every other failure and marked in doubt after a lost
+  answer. A replay is said as a warning (`censusReplay.*`), never the fresh-success toast. A visit and its follow-up case hold
+  two keys, so a lost follow-up is retried beside a replayed visit. Found on the way and fixed in the same function: the
+  full-page matrix's `run()` was guarded by `busy` alone (the 2026-11-23 debt row also named SUBMIT-09); a ref now, as the
+  drawer's. `lib/submit-09.test.ts`: a form pressed twice with the first answer lost writes one row, against a stand-in server
+  that keeps rows by key. **Left:** make the key required in the three schemas once this is released (docs/code-quality.md).
+  **Not done:** tried in a browser.
+
 ---
 
 ## 6. Security
