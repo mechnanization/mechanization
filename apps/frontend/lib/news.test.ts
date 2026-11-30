@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from './api-client';
-import { newsFieldErrors, newsName, type NewsFieldWording } from './news';
+import { newsFieldErrors, newsName, newsRowsShown, type NewsFieldWording } from './news';
 
 const wording: NewsFieldWording = {
   'news.invalid_category_key': 'Key not valid',
@@ -17,6 +17,19 @@ const refusal = (details: unknown) =>
     message: 'Day3ati refused the input',
     details: details as never,
   });
+
+describe('newsRowsShown (the decision of 2026-11-30)', () => {
+  it('shows the «الأخبار» rows only once Day3ati says this municipality has News', () => {
+    expect(newsRowsShown({ enabled: true })).toBe(true);
+  });
+
+  it('hides them when the municipality is not connected, and while that is unknown or unreadable', () => {
+    // NOT_CONFIGURED, NOT_LINKED and MODULE_OFF all answer `enabled: false`.
+    expect(newsRowsShown({ enabled: false })).toBe(false);
+    // Not asked yet, still loading, or the read failed (NEWS_UNAVAILABLE): no answer is not a yes.
+    expect(newsRowsShown(undefined)).toBe(false);
+  });
+});
 
 describe('newsName', () => {
   const name = { ar: 'مياه وكهرباء', en: 'Water and power', fr: null };

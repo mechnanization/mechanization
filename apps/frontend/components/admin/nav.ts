@@ -872,8 +872,8 @@ export function visibleGroups(role: string | undefined, options: { newsEnabled?:
       items: group.items.filter(
         (item) =>
           item.roles.includes(role) &&
-          // News is hidden from a municipality whose Day3ati village lacks the module. Only a definite «no»
-          // hides it: while that is unknown (`undefined`) the rows stay.
+          // News is hidden from a municipality Day3ati has not said has it: the shell passes `false` until
+          // the answer is yes (`newsRowsShown`). Absent, as the access check calls it, the role alone decides.
           !(options.newsEnabled === false && item.path.startsWith('/news')),
       ),
     }))
