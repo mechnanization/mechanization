@@ -115,6 +115,16 @@ model User {
   /// 0116). Confirming moves it into `totpSecret`; until then the confirmed
   /// factor above keeps signing in. Sign-in never reads it.
   totpPendingSecret String?
+  /// «يعالج الشكاوى»: this account handles the municipality's complaints on
+  /// Day3ati (migration 0119). Such an account is provisioned there as
+  /// `complaints_officer`, which replaces `news_editor`, so it no longer
+  /// manages News. False until an administrator switches it on.
+  handlesComplaints Boolean @default(false)
+  /// The id Day3ati gave this account when it was provisioned (0119). Teams
+  /// and assignments there name people by it. NULL until a provisioning
+  /// succeeds, and again once the account is removed there.
+  day3atiUserId     String? @db.Uuid
+  // CHECK users_complaints_staff_only (0119): only a STAFF row carries either.
 
   // ── Citizen-only ──
   /// NOT NULL with a default rather than nullable, so a filter excluding owner
