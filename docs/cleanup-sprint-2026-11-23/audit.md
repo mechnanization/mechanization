@@ -1918,6 +1918,15 @@ Each pass first lands the tasks already listed for its pages (named below); what
   history's reads and copy, the palette tones (UX-03). Nets first: `lib/page-07-profile.test.ts` and
   `lib/page-07-roster.test.ts` mount both screens in both languages. **Open:** the dashboard (part 2). **Not done:** tried in a
   browser.
+- **Done 2026-12-01 (part 2: the dashboard; the pass is done):** a net first, `lib/page-07-dashboard.test.ts`, mounting the
+  page in both languages (React 18.3 has no `use`; the test stands one in). Then: the analytics read and the inspector's own
+  read were effects (CODE-2) — `useStaffQuery` and `readView` now, the inspector's under the profile's own key, and a failed
+  inspector read is said instead of shown as zeros; the «تحديث» button is gone (item 2); `dashboard/page.tsx` 1,168 → 469
+  lines, its cards and sections unchanged in `components/admin/dashboard/` (`KpiCard` not restyled, §17.1) and its figure
+  rules in `lib/dashboard-figures.ts` (item 8); about 60 strings in `dashboard.*` (item 7). The English page said four things
+  in Arabic — the load error, the household table's rows, the fold buttons' screen-reader labels and every amount (`formatLbp`
+  and `Money` were never given the page's locale) — and says none now; the inspector's money is written in Latin digits.
+  `pnpm build:check` passes. **Not done:** tried in a browser, at any width.
 
 ## [PAGE-08] Bring the citizens pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
