@@ -4,29 +4,21 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  ArrowRight,
-  BadgeDollarSign,
-  FileText,
-  HandCoins,
-  Layers,
-  Receipt,
-  RefreshCw,
-} from 'lucide-react';
+import { BadgeDollarSign, FileText, HandCoins, Layers, Receipt } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
 import type { InspectorProfileResponse } from '@mechanization/shared-schemas';
 import { getInspectorProfile, getMyInspectorProfile } from '@/lib/api-client';
+import { FORMAT_LOCALE } from '@/lib/api-errors';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { param, useUrlState } from '@/lib/use-url-state';
 import { formatDate, formatDateTime } from '@/lib/dates';
 import { readView } from '@/lib/read-view';
+import { HeaderBackLink } from '@/components/admin/header-back-link';
 import { InspectorPayoutDialog } from '@/components/admin/inspector-payout-dialog';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { MyQualityTasks } from '@/components/admin/quality/my-tasks';
 import { OfficerQuality } from '@/components/admin/quality/officer-quality';
 import { PayoutsTable, SurveyBreakdownTable, SurveyLogTable } from '@/components/admin/inspector/earnings-tables';
-import { useGoBack } from '@/components/ui/back-link';
 import { FactCell, FactRow } from '@/components/ui/facts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -34,7 +26,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatItem, StatStrip } from '@/components/ui/stat-strip';
 import { ErrorState } from '@/components/ui/states';
-import { ActionTooltip } from '@/components/ui/tooltip';
+import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { navLabel } from '@/components/admin/nav';
 
 const TABS = ['registrations', 'payouts'] as const;
@@ -70,11 +62,14 @@ export function InspectorProfileDetail({
   /** Whose dashboard. Undefined means the signed-in reader's own. */
   staffId?: string;
 }): React.JSX.Element {
-  const goBack = useGoBack();
-  const isAr = locale !== 'en';
+  const en = locale === 'en';
   const tLog = useTranslations('staff.commission.log');
   const tEarnings = useTranslations('inspectorEarnings');
+  const t = useTranslations('inspectorEarnings.profile');
+  const tCommon = useTranslations('common');
   const labels = getLabels(locale);
+  /** A count in the page's language with Latin digits: plain `ar` prints Arabic-Indic ones (TYP-4). */
+  const count = (value: number): string => value.toLocaleString(en ? FORMAT_LOCALE.en : FORMAT_LOCALE.ar);
   const queryClient = useQueryClient();
 
   const [payoutOpen, setPayoutOpen] = useState(false);
@@ -91,7 +86,7 @@ export function InspectorProfileDetail({
 
   const queryKey = ['staff', tenant, 'inspector-profile', targetId ?? 'me'] as const;
 
-  const { data: read, loading, fetching, error, refetch } = useStaffQuery<InspectorProfileResponse>({
+  const { data: read, loading, error, offline, refetch } = useStaffQuery<InspectorProfileResponse>({
     queryKey,
     queryFn: (tok, signal) => {
       /*
@@ -109,7 +104,7 @@ export function InspectorProfileDetail({
     tenant,
     base,
     token,
-    errorMessage: isAr ? 'تعذّر تحميل بيانات المفتش الميداني' : 'Failed to load the inspector profile',
+    errorMessage: t('loadFailed'),
   });
   /*
     A failed re-read keeps the dashboard, and the payout dialog mounted on it
@@ -142,14 +137,15 @@ export function InspectorProfileDetail({
       <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <PageHeader
           icon={BadgeDollarSign}
-          title={navLabel('earnings', isAr ? 'ar' : 'en')}
+          title={navLabel('earnings', locale)}
         />
         <Card>
           <CardContent className="p-0">
             <ErrorState
-              description={view.state === 'failed' ? view.error : isAr ? 'المفتش غير موجود' : 'Inspector not found'}
+              description={view.state === 'failed' ? view.error : t('notFound')}
+              offline={offline}
               onRetry={() => refetch()}
-              retryLabel={isAr ? 'إعادة المحاولة' : 'Retry'}
+              retryLabel={tCommon('retry')}
             />
           </CardContent>
         </Card>
@@ -161,38 +157,18 @@ export function InspectorProfileDetail({
 
   return (
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      {/* The manager reached this from the roster, and the header draws the way back to it (PRIM-2). */}
+      {!isViewingSelf && isSuperAdmin ? <HeaderBackLink fallbackHref={`${base}/inspector/profile`} label={t('back')} /> : null}
       <PageHeader
         icon={BadgeDollarSign}
-        title={
-          isViewingSelf
-            ? isAr
-              ? 'أرباحي والمسح الميداني'
-              : 'My earnings & field work'
-            : isAr
-              ? `أرباح المفتش: ${data.inspector.name}`
-              : `Inspector earnings: ${data.inspector.name}`
-        }
+        // One's own page is the row's page, and says the row's name (NAV-10).
+        title={isViewingSelf ? navLabel('earnings', locale) : t('titleOther', { name: data.inspector.name })}
         actions={
+          /*
+            The one primary action first in reading order, then the way to the history (contract item 2).
+            No «تحديث»: the read is TanStack's, which re-reads on its own and after a payout.
+          */
           <div className="flex items-center gap-2">
-            {!isViewingSelf && isSuperAdmin ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                onClick={() => goBack(`${base}/inspector/profile`)}
-              >
-                {isAr ? <ArrowRight className="size-4" aria-hidden /> : <ArrowLeft className="size-4" aria-hidden />}
-                {isAr ? 'العودة للأرباح' : 'Back to earnings'}
-              </Button>
-            ) : null}
-
-            <Button asChild variant="outline" size="sm" className="gap-1.5">
-              <Link href={`${base}/inspector/profile/${data.inspector.id}/payouts`}>
-                <Receipt className="size-4" aria-hidden />
-                {isAr ? 'سجل الدفعات' : 'History'}
-              </Link>
-            </Button>
-
             {isSuperAdmin ? (
               <Button
                 size="sm"
@@ -200,16 +176,16 @@ export function InspectorProfileDetail({
                 onClick={() => setPayoutOpen(true)}
               >
                 <HandCoins className="size-4" aria-hidden />
-                {isAr ? 'تسجيل دفعة' : 'Pay'}
+                {t('pay')}
               </Button>
             ) : null}
 
-            <ActionTooltip label={isAr ? 'تحديث البيانات' : 'Refresh'}>
-              <Button variant="outline" size="icon-sm" disabled={fetching} onClick={() => refetch()}>
-                <RefreshCw className={`size-4 ${fetching ? 'animate-spin' : ''}`} aria-hidden />
-                <span className="sr-only">{isAr ? 'تحديث' : 'Refresh'}</span>
-              </Button>
-            </ActionTooltip>
+            <Button asChild variant="outline" size="sm" className="gap-1.5">
+              <Link href={`${base}/inspector/profile/${data.inspector.id}/payouts`}>
+                <Receipt className="size-4" aria-hidden />
+                {t('history')}
+              </Link>
+            </Button>
           </div>
         }
       />
@@ -247,47 +223,22 @@ export function InspectorProfileDetail({
                 <h2 className="text-lg font-bold">{data.inspector.name}</h2>
                 <FactRow>
                   <FactCell
-                    label={isAr ? 'الصفة' : 'Role'}
+                    label={t('role')}
                     value={labels.staffRole?.[data.inspector.role as never] ?? data.inspector.role}
                   />
                   <FactCell
-                    label={isAr ? 'الحساب' : 'Account'}
-                    className={
-                      data.inspector.isActive
-                        ? 'text-success'
-                        : 'text-destructive'
-                    }
-                    value={
-                      data.inspector.isActive
-                        ? isAr
-                          ? 'فعّال'
-                          : 'Active'
-                        : isAr
-                          ? 'معطّل'
-                          : 'Disabled'
-                    }
+                    label={t('account')}
+                    className={data.inspector.isActive ? 'text-success' : 'text-destructive'}
+                    value={data.inspector.isActive ? t('active') : t('disabled')}
                   />
                   {data.inspector.email ? (
-                    <FactCell
-                      label={isAr ? 'البريد' : 'Email'}
-                      className="max-w-[16rem]"
-                      value={data.inspector.email}
-                    />
+                    <FactCell label={t('email')} className="max-w-[16rem]" value={data.inspector.email} />
                   ) : null}
-                  <FactCell
-                    label={isAr ? 'انضم في' : 'Joined'}
-                    value={formatDate(data.inspector.createdAt)}
-                  />
+                  <FactCell label={t('joined')} value={formatDate(data.inspector.createdAt)} />
                   {data.inspector.lastLoginAt ? (
-                    <FactCell
-                      label={isAr ? 'آخر دخول' : 'Last login'}
-                      value={formatDateTime(data.inspector.lastLoginAt)}
-                    />
+                    <FactCell label={t('lastLogin')} value={formatDateTime(data.inspector.lastLoginAt)} />
                   ) : null}
-                  <FactCell
-                    label={isAr ? 'معدل العمولة' : 'Rate'}
-                    value={isAr ? '$1.00 لكل عقار أو وحدة' : '$1.00 per property or unit'}
-                  />
+                  <FactCell label={t('rate')} value={t('rateValue')} />
                 </FactRow>
               </div>
             </div>
@@ -300,22 +251,13 @@ export function InspectorProfileDetail({
         is the only figure here that asks somebody to do something.
       */}
       <StatStrip>
+        <StatItem label={t('citizens')} value={count(data.totalCitizens)} />
+        <StatItem label={t('units')} value={count(data.totalProperties)} />
+        <StatItem label={t('earned')} value={`$${money(data.totalEarnings)}`} />
         <StatItem
-          label={isAr ? 'المواطنون المسجلون' : 'Citizens registered'}
-          value={data.totalCitizens.toLocaleString(locale)}
-        />
-        <StatItem
-          label={isAr ? 'الوحدات المحتسبة' : 'Billable units'}
-          value={data.totalProperties.toLocaleString(locale)}
-        />
-        <StatItem
-          label={isAr ? 'إجمالي الأرباح' : 'Total earned'}
-          value={`$${money(data.totalEarnings)}`}
-        />
-        <StatItem
-          label={isAr ? 'المدفوع' : 'Paid'}
+          label={t('paid')}
           value={`$${money(data.paidBalance)}`}
-          hint={`${data.payouts.length} ${isAr ? 'دفعة مسجلة' : 'payouts'}`}
+          hint={t('payoutCount', { count: data.payouts.length })}
         />
         {/*
           Two balances, never both: `pendingBalance` clamps at zero, so an
@@ -325,17 +267,9 @@ export function InspectorProfileDetail({
           is the one figure on this row that asks for something back.
         */}
         {(data.overpaidBalance ?? 0) > 0 ? (
-          <StatItem
-            label={isAr ? 'مدفوع بالزيادة' : 'Overpaid'}
-            value={`$${money(data.overpaidBalance ?? 0)}`}
-            className="text-warning"
-          />
+          <StatItem label={t('overpaid')} value={`$${money(data.overpaidBalance ?? 0)}`} className="text-warning" />
         ) : (
-          <StatItem
-            label={isAr ? 'المتبقي المستحق' : 'Pending'}
-            value={`$${money(data.pendingBalance)}`}
-            className="text-warning"
-          />
+          <StatItem label={t('pending')} value={`$${money(data.pendingBalance)}`} className="text-warning" />
         )}
       </StatStrip>
 
@@ -370,25 +304,27 @@ export function InspectorProfileDetail({
         <SurveyBreakdownTable breakdown={data.breakdown} locale={locale} />
       </section>
 
-      {/* The log, and the money against it */}
-      <div className="space-y-4">
-        <div className="flex border-b">
-          <TabButton
-            active={activeTab === 'registrations'}
-            onClick={() => setUrl({ tab: 'registrations' })}
-            icon={FileText}
-            label={tEarnings('tabs.registrations')}
-            count={data.recentRegistrations.length}
-          />
-          <TabButton
-            active={activeTab === 'payouts'}
-            onClick={() => setUrl({ tab: 'payouts' })}
-            icon={Receipt}
-            label={tEarnings('tabs.payouts')}
-            count={data.payouts.length}
-          />
-        </div>
+      {/* The log, and the money against it: the kit's tabs, with their roles (UX-08), the open one in `?tab=`. */}
+      <Tabs
+        value={activeTab}
+        onValueChange={(next) => setUrl({ tab: next as (typeof TABS)[number] })}
+        dir={en ? 'ltr' : 'rtl'}
+        className="space-y-4"
+      >
+        <TabsList variant="line" aria-label={t('tabsLabel')}>
+          <TabsTrigger value="registrations">
+            <FileText className="size-4" aria-hidden />
+            {tEarnings('tabs.registrations')}
+            <TabsCount>{data.recentRegistrations.length}</TabsCount>
+          </TabsTrigger>
+          <TabsTrigger value="payouts">
+            <Receipt className="size-4" aria-hidden />
+            {tEarnings('tabs.payouts')}
+            <TabsCount>{data.payouts.length}</TabsCount>
+          </TabsTrigger>
+        </TabsList>
 
+        <TabsContent value={activeTab}>
         {activeTab === 'registrations' ? (
           <section className="space-y-2" aria-labelledby="survey-log">
             <div className="space-y-0.5">
@@ -418,7 +354,8 @@ export function InspectorProfileDetail({
             <PayoutsTable payouts={data.payouts} locale={locale} />
           </section>
         )}
-      </div>
+        </TabsContent>
+      </Tabs>
 
       <InspectorPayoutDialog
         open={payoutOpen}
@@ -440,36 +377,3 @@ export function InspectorProfileDetail({
   );
 }
 
-function TabButton({
-  active,
-  onClick,
-  icon: Icon,
-  label,
-  count,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  count: number;
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
-        active
-          ? 'border-primary text-primary'
-          : 'border-transparent text-muted-foreground hover:text-foreground'
-      }`}
-    >
-      <Icon className="size-4" aria-hidden />
-      {label}
-      {/* The count is a value, so it is a number — not a filled pill sitting
-          inside a control that is already a shape of its own. */}
-      <span className="ms-1 text-xs font-normal tabular-nums opacity-70">
-        <bdi>({count})</bdi>
-      </span>
-    </button>
-  );
-}

@@ -94,7 +94,8 @@ describe('a page names itself with its row’s key', () => {
 
   it('the two earnings screens read the row’s key too', () => {
     for (const file of ['components/admin/inspector-earnings-roster.tsx', 'components/admin/inspector-profile-detail.tsx']) {
-      expect(read(file)).toMatch(/navLabel\('earnings', isAr \? 'ar' : 'en'\)/);
+      // The page's locale, read inline or passed through (PAGE-07 passes `locale`, which `navLabel` reads the same way).
+      expect(read(file)).toMatch(/navLabel\('earnings', (isAr \? 'ar' : 'en'|locale)\)/);
     }
   });
 

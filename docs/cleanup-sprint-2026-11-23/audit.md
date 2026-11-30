@@ -1905,6 +1905,19 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Acceptance criteria:** the page contract, items 1–10, on each page.
 - **Depends on:** ARCH-18, NAV-01
 - **Verification:** §16 checklist per page; frontend tests.
+- **Plan, 2026-12-01:** two pull requests — the inspector screens and «جولتي» first, then the dashboard (nets, its reads onto
+  `useStaffQuery`, the words, then a split under 600 lines; `KpiCard` left for the redesign, §17.1).
+- **Done 2026-12-01 (part 1: the inspector screens and «جولتي»; stays In Progress):** measured against the ten items. The
+  roster and the profile wrote about 50 strings inline (`inspectorEarnings.roster.*`, `.profile.*` now), counted with a bare
+  `ar` locale (Arabic-Indic digits; `FORMAT_LOCALE` now) and drew a «تحديث» button over their TanStack reads, as the payout
+  history did (removed on all three). The profile's own page was titled «أرباحي والمسح الميداني», not its row's name (it reads
+  `navLabel` now); its way back was a header button (a `HeaderBackLink` now); its primary «تسجيل دفعة» came after «سجل
+  الدفعات» (first now, and on the payout history before «لوحة»); its tabs were a hand-rolled strip with no tab roles (the
+  kit's `Tabs` now, `?tab=` kept). «جولتي» swapped its pockets and receipts for an error on a failed re-read (`readView` and a
+  `RefreshFailedAlert` now). Already clean: `inspector/profile/page.tsx` (its effect is a redirect, not a read), the payout
+  history's reads and copy, the palette tones (UX-03). Nets first: `lib/page-07-profile.test.ts` and
+  `lib/page-07-roster.test.ts` mount both screens in both languages. **Open:** the dashboard (part 2). **Not done:** tried in a
+  browser.
 
 ## [PAGE-08] Bring the citizens pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
