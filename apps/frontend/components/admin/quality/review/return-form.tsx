@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, RotateCcw } from 'lucide-react';
 import { qualityLabels, REVIEW_FIELD, type ReviewField } from '@mechanization/shared-schemas';
@@ -26,9 +26,11 @@ export function ReturnForm({
   const [fields, setFields] = useState<ReviewField[]>([]);
   const [reason, setReason] = useState('');
   const ready = fields.length > 0 && reason.trim().length >= 4;
+  // Its own id: the queue's table mounts a row twice (the phone card and the table row), and a label must name the copy beside it.
+  const reasonId = `return-reason-${useId()}`;
 
   return (
-    <div className="space-y-3 border-t bg-warning/5 px-4 py-3">
+    <div className="space-y-3 rounded-lg border border-warning/40 bg-warning/5 px-4 py-3">
       <fieldset className="space-y-1.5">
         <legend className="text-xs font-medium">{t('fields')}</legend>
         <div className="flex flex-wrap gap-1.5">
@@ -55,11 +57,12 @@ export function ReturnForm({
       </fieldset>
 
       <div className="space-y-1">
-        <Label htmlFor="return-reason" className="text-xs">
+        <Label htmlFor={reasonId} className="text-xs">
           {t('reason')}
         </Label>
         <Textarea
-          id="return-reason"
+          id={reasonId}
+          name="return-reason"
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           maxLength={500}

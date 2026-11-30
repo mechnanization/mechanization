@@ -173,11 +173,6 @@
         "readableDetail"
       ]
     },
-    "apps/frontend/components/admin/quality/officer-quality.tsx": {
-      "types": [
-        "OfficerQualityRow"
-      ]
-    },
     "apps/frontend/components/admin/shell-nav.tsx": {
       "exports": [
         "shellNavigate"

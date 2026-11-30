@@ -973,6 +973,12 @@
     }
   },
   "recordReview": {
+    "table": {
+      "citizen": "Citizen",
+      "submitted": "Filed",
+      "details": "Details",
+      "hideDetails": "Hide details"
+    },
     "pages": "Pages of records",
     "loadFailed": "Could not load the review queue.",
     "loading": "Loading records…",
@@ -1051,6 +1057,13 @@
     }
   },
   "qualityChecks": {
+    "table": {
+      "citizen": "Citizen",
+      "properties": "Property",
+      "result": "Result",
+      "checkedBy": "Checked by",
+      "notes": "Found on the ground"
+    },
     "loadFailed": "Could not load the checks.",
     "loading": "Loading…",
     "saveFailed": "Not saved.",
@@ -5661,6 +5674,83 @@
       "name": "Type",
       "units": "Units",
       "actions": "Actions"
+    }
+  },
+  "mapScreen": {
+    "loading": "Preparing the map…",
+    "loadFailed": "Failed to load map data.",
+    "backToDashboard": "Back to Dashboard"
+  },
+  "qualityOfficers": {
+    "loadFailed": "Could not load the figures.",
+    "empty": "No filings yet. Figures appear once records are filed.",
+    "search": "Search by officer",
+    "disabled": "Disabled",
+    "checksNone": "no check done yet",
+    "checksOf": "{differs} of {done}",
+    "returnedWaiting": "{count} still waiting",
+    "returnedApproved": "{count} approved",
+    "findingsDuplicates": "{count} duplicate",
+    "findingsPhones": "{count} phone",
+    "findingsBuildings": "{count} buildings",
+    "buildingsWithoutPin": "{count} without an entrance pin",
+    "buildingsBeside": "{count} created beside an existing structure",
+    "buildingsBesideNearest": "{count} created beside an existing structure (nearest {metres} m)",
+    "columns": {
+      "officer": "Officer",
+      "filed": "Records filed",
+      "checks": "Re-checks that differed",
+      "returned": "Sent back for correction",
+      "findings": "Open findings",
+      "flagged": "Records with unverified fields",
+      "buildings": "Buildings created"
+    }
+  },
+  "inspectorEarnings": {
+    "quality": "Quality of what was filed",
+    "breakdown": {
+      "title": "Registered properties & units",
+      "description": "The property and unit types this inspector surveyed in the field",
+      "type": "Type",
+      "count": "Count",
+      "houses": "Houses",
+      "apartments": "Apartments",
+      "commercial": "Commercial units",
+      "buildings": "Buildings",
+      "lands": "Lands",
+      "tentsOther": "Tents & other"
+    },
+    "tabs": {
+      "registrations": "Field survey log",
+      "payouts": "Payouts"
+    },
+    "log": {
+      "title": "Registered citizens & properties",
+      "empty": "No registrations yet",
+      "emptyBody": "Every property or unit this inspector registers appears here and adds $1.00 to their balance.",
+      "citizen": "Citizen",
+      "reference": "Reference",
+      "status": "Status",
+      "date": "Date",
+      "neighborhoods": "Neighborhoods",
+      "parcels": "Property #",
+      "units": "Units credited",
+      "earned": "Earned",
+      "view": "View in registry",
+      "requiresReview": "Requires review",
+      "completed": "Completed"
+    },
+    "payouts": {
+      "title": "Recorded payouts",
+      "description": "The payouts handed to this inspector. The full ledger is on the history page.",
+      "open": "Open history",
+      "empty": "No payouts recorded",
+      "emptyBody": "Nothing has been handed over to this inspector yet.",
+      "amount": "Amount",
+      "receipt": "Receipt",
+      "paidOn": "Paid on",
+      "recordedBy": "Recorded by",
+      "notes": "Notes"
     }
   }
 }

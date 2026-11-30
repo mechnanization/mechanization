@@ -1,38 +1,34 @@
 'use client';
 
-import { use, useEffect, useMemo, useState } from 'react';
+import { use, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
-import {
-  ApiRequestError,
-  getRegisteredParcels,
-
-  logApiError,
-
-} from '@/lib/api-client';
+import { useTranslations } from 'next-intl';
+import { getRegisteredParcels } from '@/lib/api-client';
 import type { RegisteredParcel } from '@/lib/api-client';
-import { clearSession } from '@/lib/session';
+import { prefetchCadastreAssets } from '@/lib/cadastre-assets';
+import { useStaffQuery } from '@/lib/use-staff-query';
 import { useStaffSession } from '@/lib/use-staff-session';
+import { navLabel } from '@/components/admin/nav';
+import { MapLoadingCover } from '@/components/admin/map/map-loading';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/states';
 
 /**
  * Mapbox GL JS plus a megabyte of cadastre GeoJSON, loaded only when a staff
  * member opens this route — never on the citizen wizard, which is the bundle
- * that actually matters.
+ * that actually matters. While its code arrives the page shows the map's own
+ * loading screen, the one `FullscreenMap` keeps up until its first view is drawn.
  */
 const FullscreenMap = dynamic(
   () => import('@/components/admin/fullscreen-map').then((m) => m.FullscreenMap),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full w-full items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" aria-hidden />
-        Loading map…
-      </div>
-    ),
-  },
+  { ssr: false, loading: () => <MapLoadingCover /> },
 );
+
+/** The parcel layers every visit draws; the outlines (`parcel-polygons`) wait for the census layer to be asked for. */
+const FIRST_LAYERS = ['cadastre.geojson', 'parcels.geojson'] as const;
+
+const NO_PARCELS: RegisteredParcel[] = [];
 
 /**
  * `flex h-full flex-col`: a header in normal flow, the map filling exactly
@@ -48,11 +44,31 @@ export default function FullscreenMapPage({
 }) {
   const { tenant, locale, adminPath } = use(params);
   const router = useRouter();
+  const t = useTranslations('mapScreen');
   const base = `/${tenant}/${locale}/${adminPath}`;
 
   const { token } = useStaffSession(tenant, base);
-  const [parcels, setParcels] = useState<RegisteredParcel[]>([]);
-  const [error, setError] = useState<string | null>(null);
+
+  /*
+    The registered parcels through the query cache: coming back to the map draws
+    the dots it had at once and re-reads them behind it, where a fetch of its own
+    showed an empty map until the whole register had come back again. A 401 sends
+    the reader to sign in (`useStaffQuery`), as the fetch here used to.
+  */
+  const parcelsQuery = useStaffQuery({
+    queryKey: ['map-parcels', tenant],
+    queryFn: async (tok) => (await getRegisteredParcels(tenant, tok)).parcels,
+    tenant,
+    base,
+    token,
+    errorMessage: t('loadFailed'),
+  });
+  const parcels = parcelsQuery.data ?? NO_PARCELS;
+
+  // The parcel layers start downloading now, while the map's own code is still on its way (`prefetchCadastreAssets`).
+  useEffect(() => {
+    if (token) prefetchCadastreAssets(tenant, token, FIRST_LAYERS);
+  }, [tenant, token]);
 
   /**
    * Arriving from a citizen's profile ("عرض على الخريطة") carries where to
@@ -81,47 +97,26 @@ export default function FullscreenMapPage({
     };
   }, [searchParams]);
 
-  /** Bumped after a cadastre import in settings would change the layers. */
-  const [refreshToken] = useState(0);
-
-  useEffect(() => {
-    if (!token) return;
-    let cancelled = false;
-
-    getRegisteredParcels(tenant, token)
-      .then((response) => {
-        if (!cancelled) setParcels(response.parcels);
-      })
-      .catch((caught: unknown) => {
-        if (cancelled) return;
-        logApiError(caught);
-        if (caught instanceof ApiRequestError && caught.status === 401) {
-          clearSession(tenant);
-          router.replace(`${base}/login`);
-          return;
-        }
-        setError(locale === 'en' ? 'Failed to load map data.' : 'تعذّر تحميل بيانات الخريطة.');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [tenant, token, base, router, locale]);
+  /*
+    A failed read with nothing to draw replaces the map; a failed re-read keeps
+    the dots already on it (STA-1), as the query cache leaves them.
+  */
+  const failed = parcelsQuery.error && !parcelsQuery.data ? parcelsQuery.error : null;
 
   return (
     <div className="flex h-full flex-col">
       {/* The map takes the whole screen by design, so the heading is for
           assistive technology only — see the sector editor, which does the
           same. A page without an `<h1>` has nothing to be announced by. */}
-      <h1 className="sr-only">{locale === 'en' ? 'Municipality map' : 'خريطة البلدية'}</h1>
+      <h1 className="sr-only">{navLabel('map', locale)}</h1>
       <div className="relative flex-1">
-        {!token ? null : error ? (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-4">
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
+        {!token ? (
+          <MapLoadingCover />
+        ) : failed ? (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2">
+            <ErrorState description={failed} offline={parcelsQuery.offline} onRetry={parcelsQuery.refetch} />
             <Button variant="outline" onClick={() => router.push(`${base}/dashboard`)}>
-              {locale === 'en' ? 'Back to Dashboard' : 'رجوع إلى اللوحة'}
+              {t('backToDashboard')}
             </Button>
           </div>
         ) : (
@@ -137,7 +132,6 @@ export default function FullscreenMapPage({
               there is one screen for a building and not two.
             */
             buildingHref={(buildingId) => `${base}/buildings/${buildingId}/matrix`}
-            refreshToken={refreshToken}
             focusParcelNumber={focus?.parcelNumber}
             focusLat={focus?.lat}
             focusLng={focus?.lng}

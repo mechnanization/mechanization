@@ -2,25 +2,17 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowRight,
   BadgeDollarSign,
-  Building,
-  Building2,
   FileText,
   HandCoins,
-  Home,
   Layers,
-  MapPin,
   Receipt,
   RefreshCw,
-  Store,
-  Tent,
-  User,
 } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
 import type { InspectorProfileResponse } from '@mechanization/shared-schemas';
@@ -33,15 +25,15 @@ import { InspectorPayoutDialog } from '@/components/admin/inspector-payout-dialo
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { MyQualityTasks } from '@/components/admin/quality/my-tasks';
 import { OfficerQuality } from '@/components/admin/quality/officer-quality';
+import { PayoutsTable, SurveyBreakdownTable, SurveyLogTable } from '@/components/admin/inspector/earnings-tables';
 import { useGoBack } from '@/components/ui/back-link';
 import { FactCell, FactRow } from '@/components/ui/facts';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatItem, StatStrip } from '@/components/ui/stat-strip';
-import { EmptyState, ErrorState } from '@/components/ui/states';
+import { ErrorState } from '@/components/ui/states';
 import { ActionTooltip } from '@/components/ui/tooltip';
 import { navLabel } from '@/components/admin/nav';
 
@@ -78,10 +70,10 @@ export function InspectorProfileDetail({
   /** Whose dashboard. Undefined means the signed-in reader's own. */
   staffId?: string;
 }): React.JSX.Element {
-  const router = useRouter();
   const goBack = useGoBack();
   const isAr = locale !== 'en';
   const tLog = useTranslations('staff.commission.log');
+  const tEarnings = useTranslations('inspectorEarnings');
   const labels = getLabels(locale);
   const queryClient = useQueryClient();
 
@@ -348,13 +340,14 @@ export function InspectorProfileDetail({
       </StatStrip>
 
       {/*
-        The work beside its quality — the same figures «مراجعة الجودة» shows,
-        for this one person. Read-only and never about pay: the earnings above
-        count every property this officer filed, whatever a review said about it.
+        The work beside its quality — the same figures «حسب الموظف» shows, as the
+        same table, for this one person. Read-only and never about pay: the
+        earnings above count every property this officer filed, whatever a review
+        said about it.
       */}
       <section className="space-y-2" aria-labelledby="officer-quality">
         <h2 id="officer-quality" className="text-base font-bold">
-          {isAr ? 'جودة البيانات المسجَّلة' : 'Quality of what was filed'}
+          {tEarnings('quality')}
         </h2>
         <OfficerQuality
           tenant={tenant}
@@ -365,66 +358,17 @@ export function InspectorProfileDetail({
         />
       </section>
 
-      {/* What was surveyed */}
-      <Card className="border-border/70">
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base font-bold">
+      {/* What was surveyed, by kind */}
+      <section className="space-y-2" aria-labelledby="survey-breakdown">
+        <div className="space-y-0.5">
+          <h2 id="survey-breakdown" className="flex items-center gap-2 text-base font-bold">
             <Layers className="size-5 text-primary" aria-hidden />
-            {isAr ? 'توزيع العقارات والوحدات المسجلة' : 'Registered properties & units'}
-          </CardTitle>
-          <CardDescription>
-            {isAr
-              ? 'تفصيل أنواع العقارات والوحدات التي مسحها هذا المفتش ميدانياً'
-              : 'The property and unit types this inspector surveyed in the field'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <BreakdownTile
-              icon={Home}
-              tone="text-info bg-info/10"
-              value={data.breakdown.houses}
-              label={isAr ? 'بيوت مستقلة' : 'Houses'}
-              locale={locale}
-            />
-            <BreakdownTile
-              icon={Building2}
-              tone="text-success bg-success/10"
-              value={data.breakdown.apartments}
-              label={isAr ? 'شقق سكنية' : 'Apartments'}
-              locale={locale}
-            />
-            <BreakdownTile
-              icon={Store}
-              tone="text-identity-2 bg-identity-2/10"
-              value={data.breakdown.commercial}
-              label={isAr ? 'محلات وعيادات ومكاتب' : 'Commercial units'}
-              locale={locale}
-            />
-            <BreakdownTile
-              icon={Building}
-              tone="text-identity-10 bg-identity-10/10"
-              value={data.breakdown.buildings}
-              label={isAr ? 'مبانٍ كاملة' : 'Buildings'}
-              locale={locale}
-            />
-            <BreakdownTile
-              icon={MapPin}
-              tone="text-warning bg-warning/10"
-              value={data.breakdown.lands}
-              label={isAr ? 'أراضٍ' : 'Lands'}
-              locale={locale}
-            />
-            <BreakdownTile
-              icon={Tent}
-              tone="text-destructive bg-destructive/10"
-              value={data.breakdown.tents + data.breakdown.other}
-              label={isAr ? 'خيام وأخرى' : 'Tents & other'}
-              locale={locale}
-            />
-          </div>
-        </CardContent>
-      </Card>
+            {tEarnings('breakdown.title')}
+          </h2>
+          <p className="text-sm text-muted-foreground">{tEarnings('breakdown.description')}</p>
+        </div>
+        <SurveyBreakdownTable breakdown={data.breakdown} locale={locale} />
+      </section>
 
       {/* The log, and the money against it */}
       <div className="space-y-4">
@@ -433,221 +377,46 @@ export function InspectorProfileDetail({
             active={activeTab === 'registrations'}
             onClick={() => setUrl({ tab: 'registrations' })}
             icon={FileText}
-            label={isAr ? 'سجل المسح الميداني' : 'Field survey log'}
+            label={tEarnings('tabs.registrations')}
             count={data.recentRegistrations.length}
           />
           <TabButton
             active={activeTab === 'payouts'}
             onClick={() => setUrl({ tab: 'payouts' })}
             icon={Receipt}
-            label={isAr ? 'الدفعات المستلمة' : 'Payouts'}
+            label={tEarnings('tabs.payouts')}
             count={data.payouts.length}
           />
         </div>
 
         {activeTab === 'registrations' ? (
-          <Card className="border-border/70">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-bold">
-                {isAr ? 'المعاملات والمواطنون المسجلون' : 'Registered citizens & properties'}
-              </CardTitle>
-              <CardDescription>{tLog('description')}</CardDescription>
-            </CardHeader>
-            <CardContent className={data.recentRegistrations.length === 0 ? 'p-0' : undefined}>
-              {data.recentRegistrations.length === 0 ? (
-                <EmptyState
-                  icon={Home}
-                  compact
-                  title={isAr ? 'لا تسجيلات بعد' : 'No registrations yet'}
-                  description={
-                    isAr
-                      ? 'كل عقار أو وحدة يسجّلها هذا المفتش تظهر هنا وتضيف 1.00$ إلى رصيده.'
-                      : 'Every property or unit this inspector registers appears here and adds $1.00 to their balance.'
-                  }
-                />
-              ) : (
-                <div className="space-y-3">
-                  {data.recentRegistrations.map((item) => (
-                    <div
-                      key={item.registrationId}
-                      className="flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="flex items-start gap-3">
-                        <span
-                          aria-hidden
-                          className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
-                        >
-                          <User className="size-5" />
-                        </span>
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-bold sm:text-base">{item.citizenName}</span>
-                            {item.addedToOthersFile ? (
-                              <Badge variant="soft-default">{tLog('addedToFile')}</Badge>
-                            ) : null}
-                          </div>
-                          <FactRow>
-                            <FactCell
-                              label={isAr ? 'الرقم المرجعي' : 'Reference'}
-                              className="font-mono"
-                              value={item.referenceNumber}
-                            />
-                            <FactCell
-                              label={isAr ? 'الحالة' : 'Status'}
-                              className={
-                                item.status === 'REQUIRES_REVIEW'
-                                  ? 'text-warning'
-                                  : 'text-success'
-                              }
-                              value={
-                                item.status === 'REQUIRES_REVIEW'
-                                  ? isAr
-                                    ? 'يتطلب مراجعة'
-                                    : 'Requires review'
-                                  : isAr
-                                    ? 'مكتمل'
-                                    : 'Completed'
-                              }
-                            />
-                            {item.addedToOthersFile ? (
-                              <FactCell
-                                label={tLog('addedOn')}
-                                value={formatDateTime(item.creditedAt ?? item.submittedAt)}
-                              />
-                            ) : (
-                              <FactCell
-                                label={isAr ? 'تاريخ التسجيل' : 'Date'}
-                                value={formatDateTime(item.submittedAt)}
-                              />
-                            )}
-                            {item.neighborhoods.length > 0 ? (
-                              <FactCell
-                                label={isAr ? 'الأحياء' : 'Neighborhoods'}
-                                value={item.neighborhoods.join('، ')}
-                              />
-                            ) : null}
-                            {item.propertyNumbers.length > 0 ? (
-                              <FactCell
-                                label={isAr ? 'أرقام العقارات' : 'Property #'}
-                                value={item.propertyNumbers.join('، ')}
-                              />
-                            ) : null}
-                          </FactRow>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3 border-t pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
-                        <div className="text-end">
-                          <div className="text-xs text-muted-foreground">
-                            {item.propertyCount} {isAr ? 'وحدة محتسبة' : 'units credited'}
-                          </div>
-                          <div className="text-sm font-extrabold tabular-nums text-success">
-                            <bdi>+${money(item.commissionEarned)}</bdi>
-                          </div>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs"
-                          onClick={() => router.push(`${base}/citizens/${item.citizenId}`)}
-                        >
-                          {isAr ? 'عرض بالسجل' : 'View in registry'}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <section className="space-y-2" aria-labelledby="survey-log">
+            <div className="space-y-0.5">
+              <h2 id="survey-log" className="text-base font-bold">
+                {tEarnings('log.title')}
+              </h2>
+              <p className="text-sm text-muted-foreground">{tLog('description')}</p>
+            </div>
+            <SurveyLogTable registrations={data.recentRegistrations} base={base} locale={locale} />
+          </section>
         ) : (
-          <Card className="border-border/70">
-            <CardHeader className="gap-2 space-y-0 pb-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1.5">
-                <CardTitle className="text-base font-bold">
-                  {isAr ? 'الدفعات المسجلة' : 'Recorded payouts'}
-                </CardTitle>
-                <CardDescription>
-                  {isAr
-                    ? 'آخر الدفعات المسلّمة لهذا المفتش. السجل الكامل في صفحة سجل الدفعات.'
-                    : 'The payouts handed to this inspector. The full ledger is on the history page.'}
-                </CardDescription>
+          <section className="space-y-2" aria-labelledby="survey-payouts">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+              <div className="space-y-0.5">
+                <h2 id="survey-payouts" className="text-base font-bold">
+                  {tEarnings('payouts.title')}
+                </h2>
+                <p className="text-sm text-muted-foreground">{tEarnings('payouts.description')}</p>
               </div>
               <Button asChild variant="outline" size="sm" className="shrink-0 gap-1.5">
                 <Link href={`${base}/inspector/profile/${data.inspector.id}/payouts`}>
                   <Receipt className="size-4" aria-hidden />
-                  {isAr ? 'فتح سجل الدفعات' : 'Open history'}
+                  {tEarnings('payouts.open')}
                 </Link>
               </Button>
-            </CardHeader>
-            <CardContent className={data.payouts.length === 0 ? 'p-0' : undefined}>
-              {data.payouts.length === 0 ? (
-                <EmptyState
-                  icon={Receipt}
-                  compact
-                  title={isAr ? 'لا دفعات مسجلة' : 'No payouts recorded'}
-                  description={
-                    isAr
-                      ? 'لم يُسجَّل أي تسليم مبلغ لهذا المفتش حتى الآن.'
-                      : 'Nothing has been handed over to this inspector yet.'
-                  }
-                />
-              ) : (
-                <div className="space-y-3">
-                  {data.payouts.map((payout) => (
-                    <div
-                      key={payout.id}
-                      className="flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="flex items-start gap-3">
-                        <span
-                          aria-hidden
-                          className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-success/10 text-success"
-                        >
-                          <HandCoins className="size-5" />
-                        </span>
-                        <div className="min-w-0 space-y-1.5">
-                          <span className="block text-base font-extrabold tabular-nums text-success">
-                            <bdi>
-                              ${money(payout.amount)} {payout.currency}
-                            </bdi>
-                          </span>
-                          <FactRow>
-                            {payout.reference ? (
-                              <FactCell
-                                label={isAr ? 'رقم الإيصال' : 'Receipt'}
-                                className="font-mono"
-                                value={payout.reference}
-                              />
-                            ) : null}
-                            <FactCell
-                              label={isAr ? 'تاريخ الدفع' : 'Paid on'}
-                              value={formatDateTime(payout.paidAt)}
-                            />
-                            {payout.recordedByName ? (
-                              <FactCell
-                                label={isAr ? 'سُجّلت بواسطة' : 'Recorded by'}
-                                value={payout.recordedByName}
-                              />
-                            ) : null}
-                            {/* Capped: a note is prose, and uncapped it would
-                                take the whole row and push the dates off it. */}
-                            {payout.note ? (
-                              <FactCell
-                                label={isAr ? 'ملاحظات' : 'Notes'}
-                                className="max-w-sm text-muted-foreground"
-                                value={payout.note}
-                              />
-                            ) : null}
-                          </FactRow>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            </div>
+            <PayoutsTable payouts={data.payouts} locale={locale} />
+          </section>
         )}
       </div>
 
@@ -702,32 +471,5 @@ function TabButton({
         <bdi>({count})</bdi>
       </span>
     </button>
-  );
-}
-
-function BreakdownTile({
-  icon: Icon,
-  tone,
-  value,
-  label,
-  locale,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  tone: string;
-  value: number;
-  label: string;
-  locale: string;
-}): React.JSX.Element {
-  return (
-    <div className="flex flex-col items-center justify-center rounded-xl border bg-muted/20 p-4 text-center transition-colors hover:bg-muted/40">
-      <span
-        aria-hidden
-        className={`mb-2 flex size-10 items-center justify-center rounded-lg ${tone}`}
-      >
-        <Icon className="size-5" />
-      </span>
-      <span className="text-2xl font-bold tabular-nums">{value.toLocaleString(locale)}</span>
-      <span className="mt-1 text-xs font-medium text-muted-foreground">{label}</span>
-    </div>
   );
 }

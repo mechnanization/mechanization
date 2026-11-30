@@ -3,18 +3,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
+import type { ColumnDef, ExpandedState } from '@tanstack/react-table';
 import { ClipboardCheck, FileQuestion } from 'lucide-react';
 import { getLabels, qualityLabels } from '@mechanization/shared-schemas';
 import { ApiRequestError, logApiError } from '@/lib/api-client';
-import { getReviewQueue, type ReviewQueueItem, type ReviewTab } from '@/lib/quality-api';
+import {
+  approveRecord,
+  getReviewQueue,
+  returnRecord,
+  type ReviewQueueItem,
+  type ReviewTab,
+} from '@/lib/quality-api';
 import { CompleteRecordDialog } from '@/components/admin/complete-record-dialog';
+import { formatDateTime, formatRelative } from '@/lib/dates';
+import { flagFieldLabel } from '@/lib/field-flags';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { usePagerLabels } from '@/lib/use-pager-labels';
+import { useTableLabels } from '@/lib/use-table-labels';
 import { param, useUrlPagination, useUrlState } from '@/lib/use-url-state';
 import { pageWithRows } from '@/lib/url-state';
 import { readView } from '@/lib/read-view';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
 import { Label } from '@/components/ui/label';
 import { Pager } from '@/components/ui/pager';
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -22,8 +33,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useToast } from '@/components/ui/toast';
 import { RecordActions } from './review/record-actions';
-import { RecordDetails } from './review/record-details';
+import { RecordDetails, RecordHeading } from './review/record-details';
 import { RecordHistory } from './review/record-history';
+import { ReturnForm } from './review/return-form';
 
 const ANY = 'ANY';
 
@@ -42,17 +54,17 @@ export const REVIEW_QUEUE_URL = {
   flagged: param.flag(),
 };
 
-/** Records a page: cards, each a decision, so fewer than a register's rows. */
+/** Records a page: rows, each a decision, so fewer than a register's rows. */
 const REVIEW_PAGE_SIZE = 30;
 
 /**
- * «مراجعة السجلات» — a second pair of eyes on what the field filed.
+ * «اعتماد السجلات» — a second pair of eyes on what the field filed.
  *
- * One card per record, carrying what a reviewer decides on: who filed it, what
- * they left «غير مؤكَّد», what property it claims, and the record's own review
- * history. The two answers sit at the foot of the card; «إعادة للموظف» opens
- * its reason inline rather than in a dialog, because the reason is the decision
- * and a modal would hide the record it is about.
+ * One row per record, carrying what a reviewer decides on: who filed it, when,
+ * what property it claims, what they left «غير مؤكَّد». The answers sit at the
+ * row's end; the record in full and its review history open under the row, and
+ * «إعادة إلى الموظف» opens its reason there rather than in a dialog, because the
+ * reason is the decision and a modal would hide the record it is about.
  */
 export function ReviewQueue({
   tenant,
@@ -72,6 +84,7 @@ export function ReviewQueue({
   const quality = qualityLabels(locale);
   const toast = useToast();
   const t = useTranslations('recordReview');
+  const tCommon = useTranslations('common');
 
   const [filters, setFilters] = useUrlState(REVIEW_QUEUE_URL);
   const { queue: tab, officer: officerId, flagged: flaggedOnly } = filters;
@@ -90,8 +103,19 @@ export function ReviewQueue({
   const [returning, setReturning] = useState<string | null>(null);
   /** The row whose «استكمال البيانات الناقصة» dialog is open, or none. */
   const [completing, setCompleting] = useState<ReviewQueueItem | null>(null);
+  /** The rows showing the record in full, by registration id; «إعادة» opens one too (see `DataTable.expanded`). */
+  const [open, setOpen] = useState<ExpandedState>({});
+  const isOpen = (id: string): boolean => open === true || Boolean(open[id]);
+  const toggle = (id: string): void =>
+    setOpen((current) => {
+      const next = { ...(current === true ? {} : current) };
+      if (next[id]) delete next[id];
+      else next[id] = true;
+      return next;
+    });
 
   const pagerLabels = usePagerLabels();
+  const tableLabels = useTableLabels({ empty: t('empty.TO_REVIEW') });
   const query = useStaffQuery({
     queryKey: ['quality-reviews', tenant, tab, officerId, flaggedOnly, pagination.pageSize, offset],
     queryFn: (tok, signal) =>
@@ -166,6 +190,81 @@ export function ReviewQueue({
 
   const view = readView(query.data, query.error);
 
+  const columns: ColumnDef<ReviewQueueItem>[] = [
+    {
+      id: 'citizen',
+      header: t('table.citizen'),
+      meta: { mobile: 'primary' },
+      cell: ({ row: { original: item } }) => <RecordHeading item={item} base={base} />,
+    },
+    {
+      id: 'officer',
+      header: t('card.filedBy'),
+      cell: ({ row: { original: item } }) => item.officer?.name ?? t('card.unknown'),
+    },
+    {
+      id: 'submitted',
+      header: t('table.submitted'),
+      cell: ({ row: { original: item } }) => (
+        <span className="whitespace-nowrap" title={formatDateTime(item.submittedAt)}>
+          {formatRelative(item.submittedAt, locale)}
+        </span>
+      ),
+    },
+    {
+      id: 'properties',
+      header: t('card.properties'),
+      cell: ({ row: { original: item } }) =>
+        item.properties.length === 0 ? (
+          <span className="text-muted-foreground">{t('card.noProperty')}</span>
+        ) : (
+          <span>
+            {item.properties
+              .map((card) => {
+                const type = labels.propertyType[card.propertyType as never] ?? card.propertyType;
+                return card.propertyNumber ? `${type} · ${card.propertyNumber}` : type;
+              })
+              .join(tCommon('listSeparator'))}
+          </span>
+        ),
+    },
+    {
+      id: 'flags',
+      header: t('card.unconfirmed'),
+      // The fields themselves, not a count: which field is unconfirmed is what decides a review.
+      cell: ({ row: { original: item } }) =>
+        item.flags.length === 0 ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <span className="text-warning">
+            {item.flags.map((flag) => flagFieldLabel(flag.path, locale)).join(tCommon('listSeparator'))}
+          </span>
+        ),
+    },
+    {
+      id: 'actions',
+      // No heading: the phone card pins a headless column to its foot (`meta.mobile`).
+      header: '',
+      meta: { align: 'end', mobile: 'actions' },
+      cell: ({ row: { original: item } }) => (
+        <RecordActions
+          item={item}
+          busy={busy.has(item.registrationId)}
+          open={isOpen(item.registrationId)}
+          onToggleDetails={() => toggle(item.registrationId)}
+          onReturn={() => {
+            setReturning(item.registrationId);
+            setOpen((current) => ({ ...(current === true ? {} : current), [item.registrationId]: true }));
+          }}
+          onFill={() => setCompleting(item)}
+          onApprove={() =>
+            act(item.registrationId, () => approveRecord(tenant, token!, item.registrationId), t('actions.approved'))
+          }
+        />
+      ),
+    },
+  ];
+
   return (
     <Tabs
       ref={listTop}
@@ -230,40 +329,51 @@ export function ReviewQueue({
             description={tab === 'TO_REVIEW' ? t('empty.toReviewBody') : undefined}
           />
         ) : (
-          <ol className="space-y-3">
-            {view.data.items.map((item) => (
-                /*
-                  Bands, not one run of stacked blocks.
-
-                  A record card carries four different kinds of thing — who and
-                  when, the property claimed, the fields left unconfirmed, the
-                  review history — and run together with `space-y` they read as
-                  one wall of small text a reviewer has to parse before they can
-                  decide anything. A coloured rule between them says where each
-                  answer stops — heavier than the grey hairline between one fact
-                  and the next inside a band, so the two cannot be confused — and
-                  every band lays its facts as rows, values on the far edge.
-                */
-                <li key={item.registrationId} className="overflow-hidden rounded-xl border bg-card">
-                  <div className="divide-y-2 divide-primary/30 [&>*]:px-4 [&>*]:py-3">
-                    <RecordDetails item={item} base={base} locale={locale} labels={labels} />
-                    <RecordHistory item={item} quality={quality} />
-                  </div>
-
-                  <RecordActions
-                    item={item}
-                    tenant={tenant}
-                    token={token}
-                    locale={locale}
-                    busy={busy.has(item.registrationId)}
-                    returning={returning}
-                    setReturning={setReturning}
-                    setCompleting={setCompleting}
-                    act={act}
-                  />
-                </li>
-            ))}
-          </ol>
+          /*
+            A table (the product owner's request, 2026-11-30): one row per record
+            with what a reviewer scans down — who, filed by whom and when, what it
+            claims, what was left unconfirmed — and the answers at the row's end.
+            The record in full (its facts, properties, flags, note and review
+            history) opens under its row, and so does «إعادة إلى الموظف»'s form,
+            so the reason is written under the record it is about. Which rows are
+            open is held here (`open`), because «إعادة» opens its row as it
+            opens the form.
+          */
+          <DataTable
+            columns={columns}
+            data={view.data.items}
+            labels={tableLabels}
+            getRowId={(item) => item.registrationId}
+            searchable={false}
+            sortable={false}
+            paginated={false}
+            expanded={open}
+            onExpandedChange={setOpen}
+            getRowCanExpand={() => true}
+            renderSubRow={(row) => {
+              const item = row.original;
+              return (
+                <div className="space-y-3 text-start">
+                  <RecordDetails item={item} locale={locale} labels={labels} />
+                  <RecordHistory item={item} quality={quality} />
+                  {returning === item.registrationId ? (
+                    <ReturnForm
+                      locale={locale}
+                      busy={busy.has(item.registrationId)}
+                      onCancel={() => setReturning(null)}
+                      onSubmit={(input) =>
+                        act(
+                          item.registrationId,
+                          () => returnRecord(tenant, token!, item.registrationId, input),
+                          t('actions.returned'),
+                        )
+                      }
+                    />
+                  ) : null}
+                </div>
+              );
+            }}
+          />
         )}
 
         {view.state === 'ready' ? (
