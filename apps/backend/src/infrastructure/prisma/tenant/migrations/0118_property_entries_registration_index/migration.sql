@@ -1,0 +1,31 @@
+-- 0118_property_entries_registration_index
+--
+-- An index on the foreign key every reader of a citizen's cards joins on.
+--
+-- == What it is for ======================================================
+--
+-- `property_entries."registrationId"` has had no index since 0001. Every read
+-- of "this citizen's cards" goes registrations → property_entries on it, and
+-- the register's page (`CitizensService.list`, its per-row `propertyCount`)
+-- does so once for each citizen it lists: measured on the local seed (1,509
+-- citizens, 1,989 cards; docs/database.md, «Measured plans of the list reads»,
+-- audit PERF-03, D3-357), each row scanned the whole table, 0.36 ms a row and
+-- 27.7 ms a page, growing with the cards of the whole municipality rather than
+-- the page. With the index, built inside a rolled-back transaction, the same
+-- subplan was an index probe of 0.006 ms a row and the page 10.1 ms. A
+-- registration deleted cascades onto its cards through the same column.
+--
+-- == Safety ==============================================================
+--
+-- Additive only: one plain b-tree index, no row rewritten, no constraint. The
+-- build serving production never depends on it; dropping it is the rollback.
+-- Idempotent (`IF NOT EXISTS`). Ships alone, before the docs that cite it
+-- (CLAUDE.md non-negotiable 5).
+--
+-- Built without CONCURRENTLY because the migrator wraps each migration in a
+-- transaction (docs/database.md): the build holds a lock that blocks writes to
+-- `property_entries` for one scan of it, a few thousand rows per municipality
+-- today. Registering a citizen waits for that scan.
+
+CREATE INDEX IF NOT EXISTS "property_entries_registrationId_idx"
+    ON "property_entries" ("registrationId");
