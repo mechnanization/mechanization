@@ -4,6 +4,7 @@ import type {
   Case,
   CaseCensusLinks,
   CaseListFilter,
+  CaseRegisterCounts,
   CaseRepository,
 } from '../../domain/interfaces/case-repository.interface';
 import { TenantContextService } from '../context/tenant-context.service';
@@ -103,8 +104,20 @@ const includeRelations = {
   },
 } as const;
 
-/** The list's filters as a `where`; every one optional, and they compose. */
-function caseWhere(filter?: CaseListFilter) {
+/**
+ * The list's filters as a `where`; every one optional, and they compose.
+ *
+ * `zoneParcels` is the sector's parcels, read by the caller (`zoneParcels`):
+ * a case carries a رقم العقار, never a sector, and membership lives in
+ * `Zone.parcelNumbers` alone (D13). Both are saved trimmed and in Latin
+ * digits, so they compare as they are. The rest of the page's narrowing sits
+ * under `AND` so that it composes with `propertyNumber` and `caseType`
+ * instead of overwriting them.
+ */
+function caseWhere(filter?: CaseListFilter, zoneParcels?: readonly string[]) {
+  const search = filter?.search?.trim();
+  const buildingCode = filter?.buildingCode?.trim();
+  const insensitive = 'insensitive' as const;
   return {
     ...(filter?.propertyNumber ? { propertyNumber: filter.propertyNumber } : {}),
     ...(filter?.status ? { status: filter.status as never } : {}),
@@ -119,6 +132,22 @@ function caseWhere(filter?: CaseListFilter) {
           },
         }
       : {}),
+    AND: [
+      ...(filter?.caseTypes?.length ? [{ caseType: { in: filter.caseTypes as never } }] : []),
+      ...(zoneParcels ? [{ propertyNumber: { in: [...zoneParcels] } }] : []),
+      ...(buildingCode ? [{ building: { code: { contains: buildingCode, mode: insensitive } } }] : []),
+      ...(search
+        ? [
+            {
+              OR: [
+                { notes: { contains: search, mode: insensitive } },
+                { neighborhood: { contains: search, mode: insensitive } },
+                { propertyNumber: { contains: search, mode: insensitive } },
+              ],
+            },
+          ]
+        : []),
+    ],
   };
 }
 
@@ -130,9 +159,19 @@ export class PrismaCaseRepository implements CaseRepository {
     return this.tenantContext.prisma;
   }
 
+  /** The sector's parcels when the filter names one; an unknown sector has none, so it matches nothing. */
+  private async zoneParcels(filter?: CaseListFilter): Promise<string[] | undefined> {
+    if (!filter?.zoneId) return undefined;
+    const zone = await withConnectionRetry(() =>
+      this.db.zone.findUnique({ where: { id: filter.zoneId }, select: { parcelNumbers: true } }),
+    );
+    return zone?.parcelNumbers ?? [];
+  }
+
   async findAll(filter?: CaseListFilter): Promise<Case[]> {
+    const where = caseWhere(filter, await this.zoneParcels(filter));
     const rows = await withConnectionRetry(() =>
-      this.db.case.findMany({ where: caseWhere(filter), include: includeRelations, orderBy: { createdAt: 'desc' } }),
+      this.db.case.findMany({ where, include: includeRelations, orderBy: { createdAt: 'desc' } }),
     );
     return rows.map((row) => toDomain(row as unknown as CaseRow));
   }
@@ -145,7 +184,7 @@ export class PrismaCaseRepository implements CaseRepository {
     filter: CaseListFilter,
     page: { limit: number; offset: number },
   ): Promise<{ items: Case[]; total: number }> {
-    const where = caseWhere(filter);
+    const where = caseWhere(filter, await this.zoneParcels(filter));
     const [rows, total] = await withConnectionRetry(() =>
       Promise.all([
         this.db.case.findMany({
@@ -159,6 +198,28 @@ export class PrismaCaseRepository implements CaseRepository {
       ]),
     );
     return { items: rows.map((row) => toDomain(row as unknown as CaseRow)), total };
+  }
+
+  /*
+    Counted on the server so the cases page can page: it used to load every
+    case to count its queues and the resolved ones, and a page of them would
+    have made those figures the page's.
+  */
+  async counts(): Promise<CaseRegisterCounts> {
+    const [groups, resolved, resolvedLinked] = await withConnectionRetry(() =>
+      Promise.all([
+        this.db.case.groupBy({ by: ['caseType'], _count: { _all: true } }),
+        this.db.case.count({ where: { status: 'RESOLVED' as never } }),
+        this.db.case.count({ where: { status: 'RESOLVED' as never, resolvedCitizenId: { not: null } } }),
+      ]),
+    );
+    const byType: Record<string, number> = {};
+    let total = 0;
+    for (const group of groups) {
+      byType[group.caseType] = group._count._all;
+      total += group._count._all;
+    }
+    return { total, byType, resolved, resolvedLinked };
   }
 
   async findById(id: string): Promise<Case | null> {

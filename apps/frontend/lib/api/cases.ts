@@ -1,4 +1,4 @@
-import { CASES_PAGE_MAX, type CaseStatus, type CaseType } from '@mechanization/shared-schemas';
+import type { CaseRegisterSummary, CaseStatus, CaseType } from '@mechanization/shared-schemas';
 import { apiFetch } from './core';
 
 // ────────────────────────────────  Cases  ────────────────────────────────
@@ -104,12 +104,23 @@ export function getCases(
     propertyNumber?: string;
     status?: CaseStatus;
     caseType?: CaseType;
+    /** Several types at once: a queue of the cases page (PAG-03). */
+    caseTypes?: readonly CaseType[];
     /** Every case on this structure, however its units are spread. */
     buildingId?: string;
     unitId?: string;
+    /** A sector: the cases on the parcels it lists. */
+    zoneId?: string;
+    /** Part of a building code, any case. */
+    buildingCode?: string;
+    /** Notes, neighbourhood or رقم العقار. */
+    search?: string;
     /** When the case was opened, inclusive. ISO instants. */
     from?: string;
     to?: string;
+    /** One page (PAG-02); the server's default and cap are `CASES_PAGE_DEFAULT` / `CASES_PAGE_MAX`. */
+    limit?: number;
+    offset?: number;
   } = {},
   signal?: AbortSignal,
 ) {
@@ -117,20 +128,25 @@ export function getCases(
   if (filter.propertyNumber) query.set('propertyNumber', filter.propertyNumber);
   if (filter.status) query.set('status', filter.status);
   if (filter.caseType) query.set('caseType', filter.caseType);
+  if (filter.caseTypes?.length) query.set('caseTypes', filter.caseTypes.join(','));
   if (filter.buildingId) query.set('buildingId', filter.buildingId);
   if (filter.unitId) query.set('unitId', filter.unitId);
+  if (filter.zoneId) query.set('zoneId', filter.zoneId);
+  if (filter.buildingCode) query.set('buildingCode', filter.buildingCode);
+  if (filter.search) query.set('search', filter.search);
   if (filter.from) query.set('from', filter.from);
   if (filter.to) query.set('to', filter.to);
-  /*
-    Paged on the server since PAG-02. Until the page pages (PAG-03) it asks for
-    the most one request may (`CASES_PAGE_MAX`), and `total` says when that was
-    not all of them.
-  */
-  query.set('limit', String(CASES_PAGE_MAX));
+  if (filter.limit !== undefined) query.set('limit', String(filter.limit));
+  if (filter.offset !== undefined) query.set('offset', String(filter.offset));
   return apiFetch<{ items: CaseSummary[]; total: number }>(tenant, `/cases?${query.toString()}`, {
     token,
     signal,
   });
+}
+
+/** The register's queue counts and conversion figures, over every case (PAG-03). */
+export function getCaseRegisterSummary(tenant: string, token: string, signal?: AbortSignal) {
+  return apiFetch<CaseRegisterSummary>(tenant, '/cases/summary', { token, signal });
 }
 
 export function getCase(tenant: string, token: string, id: string, signal?: AbortSignal) {

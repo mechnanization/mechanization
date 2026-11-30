@@ -10,7 +10,7 @@ import type { CaseSummary } from '@/lib/api-client';
 import { ApiRequestError, getCase, updateCase } from '@/lib/api-client';
 import { CaseEditor } from '@/components/admin/case-editor';
 import { CaseQueueTabs } from '@/components/admin/cases/case-queue-tabs';
-import { CASE_TABS } from '@/components/admin/cases/case-queues';
+import { CASE_TABS, queueCounts } from '@/components/admin/cases/case-queues';
 import { CaseUnlinkDialog } from '@/components/admin/cases/case-link-dialogs';
 import { useCaseColumns } from '@/components/admin/cases/use-case-columns';
 import { useCaseLinking } from '@/components/admin/cases/use-case-linking';
@@ -27,8 +27,8 @@ vi.mock('@/lib/use-staff-session', () => ({
   PAGE-10 (cleanup sprint, 2026-11-25): the field-work pages against the page contract. The cases screens
   were the group's gap: their table, actions, queue tabs and link flow wrote about sixty strings inline,
   «تحديث» aside nothing guarded a status change but React state, and a failed re-read replaced the rows
-  with an error. The strings are in messages now, and this renders them in both languages. What stays open
-  is the list's server paging, which waits for the cases route's missing filters (PAG-03, D3-287).
+  with an error. The strings are in messages now, and this renders them in both languages. The list's
+  server paging followed with PAG-03 (2026-12-01): one page from the server, its counts from the register.
 
   2026-11-26: `components/admin/case-editor.tsx` (cases/new, cases/[caseId]/edit) was the group's other
   gap, missed by the first pass: its single-record read was a raw `useEffect` fetch chain (CODE-2), with
@@ -317,9 +317,61 @@ describe('the page (contract items 3 and 6)', () => {
     expect(page).not.toMatch(/error=\{query\.error\}/);
   });
 
-  it('is still the unpaged list: server paging waits for PAG-03', () => {
-    // Pinned so that the day the route has its filters, this test is the one that is rewritten.
-    expect(page).toMatch(/getCases\(tenant, accessToken, \{\}, signal\)/);
+});
+
+describe('the page reads one page from the server (PAG-03)', () => {
+  // A Windows checkout writes CRLF (`core.autocrlf`); the slices below look for `\n`.
+  const page = read(CASES_PAGE).replace(/\r\n/g, '\n');
+
+  it('asks for the page it shows, narrowed there, and keeps the last page on screen while the next loads', () => {
+    expect(page).toMatch(/limit: pagination\.pageSize,\s*\n\s*offset: pagination\.pageIndex \* pagination\.pageSize,/);
+    expect(page).toMatch(/caseTypes: queueTypes \?\? undefined,/);
+    expect(page).toMatch(/zoneId: zoneId \|\| undefined,/);
+    expect(page).toMatch(/search: committedSearch \|\| undefined,/);
+    expect(page).toMatch(/keepPrevious: true,/);
+  });
+
+  it('keys the read on every value that changes its answer', () => {
+    const key = page.slice(page.indexOf("'cases',\n      tenant,\n      'page',"), page.indexOf('queryFn: (accessToken, signal) =>\n      getCases('));
+    for (const part of ['queueTypes', 'zoneId', 'filters.parcel', 'filters.building', 'openedFrom', 'openedTo', 'committedSearch', 'pagination.pageIndex', 'pagination.pageSize']) {
+      expect(key, part).toContain(part);
+    }
+  });
+
+  it('hands the table one server page: no paging, filtering or sorting in the browser', () => {
+    expect(page).toMatch(/manualPagination\s*\n\s*manualFiltering\s*\n\s*sortable=\{false\}\s*\n\s*pageCount=\{pageCount\}\s*\n\s*totalRowCount=\{matching\}/);
+  });
+
+  it('reads the queue counts and the conversion line from the register summary, never from the rows', () => {
+    expect(page).toMatch(/getCaseRegisterSummary\(tenant, accessToken, signal\)/);
+    expect(page).toMatch(/queueCounts\(summary\)/);
+    expect(page).toMatch(/resolvedCount: summary\?\.resolved \?\? 0, linkedCount: summary\?\.resolvedLinked \?\? 0/);
+    expect(page).not.toMatch(/allItems/);
+  });
+
+  it('no longer loads every sector’s parcels to filter in the browser, nor warns of a cut list', () => {
+    expect(page).not.toMatch(/getZoneParcelIndex|zoneOfParcel/);
+    expect(page).toMatch(/queryKey: \['zones', tenant\]/);
+    expect(page).not.toMatch(/t\('truncated'/);
+    expect(en.cases.page).not.toHaveProperty('truncated');
+    expect(ar.cases.page).not.toHaveProperty('truncated');
+  });
+});
+
+describe('the queue counts (PAG-03)', () => {
+  it('sums each queue’s types from the register’s counts, and «all» is every case', () => {
+    expect(
+      queueCounts({
+        total: 9,
+        byType: { UNIT_UNREACHABLE: 2, VACANT_UNCONFIRMED: 1, ACCESS_REFUSED: 3, GENERAL_NOTE: 2, STATUS_CONFLICT: 1 },
+        resolved: 4,
+        resolvedLinked: 1,
+      }),
+    ).toEqual({ all: 9, revisit: 3, disputes: 3, notes: 2 });
+  });
+
+  it('is zero for every queue before the summary has been read', () => {
+    expect(queueCounts(undefined)).toEqual({ all: 0, revisit: 0, disputes: 0, notes: 0 });
   });
 });
 
