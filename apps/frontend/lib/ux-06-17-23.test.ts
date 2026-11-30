@@ -105,9 +105,10 @@ describe('step numbers and counts are Latin digits (UX-23, TYP-4)', () => {
     expect(source).not.toMatch(/\bstep:\s*'[٠-٩۰-۹]'/);
   });
 
-  it("the audit page counts with FORMAT_LOCALE, not plain 'ar'", () => {
+  it('the audit page’s entry count is read from messages, its count written as {count} rather than formatted per locale (PAGE-13, 2026-11-26)', () => {
     const source = read('app/[tenant]/[locale]/[adminPath]/(protected)/audit/page.tsx');
-    expect(source).toMatch(/total\.toLocaleString\(FORMAT_LOCALE\.ar\)/);
+    expect(source).toMatch(/t\('entries', \{ count: total \}\)/);
+    expect(source).not.toMatch(/toLocaleString\(/);
   });
 
   it("no screen formats a number with the bare 'ar' or 'ar-LB' locale, which prints Arabic-Indic digits", () => {

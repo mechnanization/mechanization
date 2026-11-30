@@ -1998,6 +1998,13 @@ Each pass first lands the tasks already listed for its pages (named below); what
   question over a write still on the wire; a late «Edit» no longer replaces the editor opened after it; refused values are worded in
   the page's language; a failed re-read keeps the comparison; a correction or merge re-reads the file, the register and the pairs.
   **Not done:** tried in a browser, at any width.
+- **Done 2026-11-26 (the audit page and «حسب الموظف»; the pass is done):** both named debts were already paid by the earlier
+  pull requests — `audit/page.tsx` reads `useStaffSession`/`useStaffQuery` (no `loadSession`), `Pager` carries `usePagerLabels`
+  (UX-11), and the entry count was already `FORMAT_LOCALE.ar` (UX-23). What was left, measured against the ten contract items:
+  a failed re-read of the timeline, the daily summary (`audit-daily.tsx`, whose `DataTable` was UX-10, already done) or an open
+  day replaced it instead of keeping it on screen (`readView`, `RefreshFailedAlert`, now on all three); and the filter bar, the
+  two views and the empty states were still inline `en ? … : …` (`audit.trail.*` now, the count written `{count}`, never
+  formatted per locale). `lib/page-13.test.ts`. **Not done:** tried in a browser, at any width.
 
 ## [PAGE-14] Bring the news pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** S · **Category:** UI/UX
