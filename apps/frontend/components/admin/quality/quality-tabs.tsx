@@ -14,7 +14,7 @@ import { REVIEW_QUEUE_URL, ReviewQueue } from '@/components/admin/quality/review
 
 /** The four screens of «الجودة», as `?tab=` names them. The first is where the old `/quality` landed. */
 export const QUALITY_TABS = ['reviews', 'findings', 'checks', 'officers'] as const;
-export type QualityTab = (typeof QUALITY_TABS)[number];
+type QualityTab = (typeof QUALITY_TABS)[number];
 
 const TAB_URL = { tab: param.oneOf(QUALITY_TABS, 'reviews') };
 

@@ -167,7 +167,6 @@ export {
   getBuildings,
   getBuildingFilterOptions,
   getBuilding,
-  invalidateCensus,
   getParcelBuildings,
   getBuildingCached,
   peekParcelBuildings,
@@ -265,16 +264,11 @@ export * from './api/fees';
 
 // Values are re-exported by name as well as by star: a test that mocks this module spreads its namespace, and a spread drops star re-exports.
 export {
-  API_URL,
   duplicateBuildingsOf,
   duplicateUnitsOf,
   houseGrowthQuestionOf,
   ApiRequestError,
   logApiError,
-  timeoutSignal,
-  withRefreshLock,
-  exchangeStaffToken,
-  ANSWERED_401,
   apiFetch,
 } from './api/core';
 export * from './api/core';

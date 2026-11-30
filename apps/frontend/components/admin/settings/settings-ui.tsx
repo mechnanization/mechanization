@@ -342,27 +342,6 @@ export function Notice({
 }
 
 /**
- * A table that scrolls rather than crushes.
- *
- * `overflow-x-auto` alone does nothing without a floor: the table shrinks to
- * whatever space it is given, so five columns on a 360px screen become five
- * 70px columns of wrapped single characters. The min-width turns squashing into
- * scrolling.
- */
-export function ScrollableTable({
-  minWidth = '44rem',
-  children,
-}: {
-  minWidth?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="overflow-x-auto">
-      <div style={{ minWidth }}>{children}</div>
-    </div>
-  );
-}
-/**
  * A captioned run of fields inside a card.
  *
  * Carries the grouping the five separate cards used to provide, for a rule and

@@ -36,7 +36,6 @@ import {
   AUDIT_READ_ROLES,
   DASHBOARD_READ_ROLES,
   EVERY_STAFF_ROLE,
-  FEE_READ_ROLES,
   MAP_READ_ROLES,
   NEWS_EDITOR_ROLES,
   PAYMENT_REVIEW_READ_ROLES,
@@ -47,6 +46,7 @@ import {
 } from '@mechanization/shared-schemas';
 import {
   CITIZEN_RECORD_EDIT_ROLES,
+  FEE_READ_ROLES,
   QUALITY_REVIEWER_ROLES,
   SETTINGS_ROLES,
   STAFF_READ_ROLES,
@@ -89,7 +89,7 @@ import en from '../../messages/en.json';
 /** The names a row can have: `messages.nav.items`, in both languages (`messages-parity.test.ts`). */
 export type NavKey = keyof typeof ar.nav.items;
 /** The headings a group can have: `messages.nav.groups`. */
-export type NavGroupKey = keyof typeof ar.nav.groups;
+type NavGroupKey = keyof typeof ar.nav.groups;
 
 export interface NavItem {
   /** Appended to the tenant's admin base path. */

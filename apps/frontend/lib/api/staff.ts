@@ -1,5 +1,5 @@
 import { type StaffPresenceResponse, type StaffSelf, type TotpReauth, type InspectorProfileResponse, type RecordInspectorPayoutInput, type RecordInspectorPayoutResult } from '@mechanization/shared-schemas';
-import { ApiRequestError, apiFetch, API_URL, type ApiError } from './core';
+import { apiFetch } from './core';
 
 // ───────────────────────────  Staff accounts  ───────────────────────────
 
