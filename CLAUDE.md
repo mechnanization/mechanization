@@ -9,7 +9,7 @@ Last verified against the code: `develop@8742c5b`, 2026-10-03; the two tiered-fe
 `fix/cleanup-sec-04-06-07-09-12`, 2026-11-28; the Commands table (the shared-schemas tests, `pnpm check:parity`, Node from `.nvmrc`),
 `refactor/cleanup-arch-15-16-21-22-24`, 2026-11-28; the package-script row rechecked (DEAD-01, DEAD-03: no command here changed),
 `chore/cleanup-dead-01-05-15-17`, 2026-11-29; the package-script row rechecked again (DEAD-08: `@supabase/supabase-js` out of the backend; no command here changed),
-`chore/cleanup-dead-08-12`, 2026-11-29. Code wins: where a
+`chore/cleanup-dead-08-12`, 2026-11-29; the two request-forms rows, `docs/request-forms-plan`, 2026-11-21. Code wins: where a
 doc and the code disagree, the code is the fact and the doc is the bug.
 
 A multi-tenant registration system for Lebanese municipalities: the citizen
@@ -119,6 +119,7 @@ Every command below is a `package.json` script. Run them from the repo root.
 | Money: wallets, income, expenses, transfers, the daily count (الخزينة) | [docs/finance.md](docs/finance.md) |
 | Buildings, units, numbering, war damage; duplicate citizens and «دمج ملفين» | [docs/building-census-plan.md](docs/building-census-plan.md); [docs/citizen-duplicates.md](docs/citizen-duplicates.md) |
 | Municipal requests and certificates (براءة ذمة, إفادات, the request queue, the portal's «طلباتي») | [docs/municipal-requests-plan.md](docs/municipal-requests-plan.md) |
+| Request forms: a form the manager defines instead of a code change (the builder, versions, answers, linked fields) | [docs/request-forms-plan.md](docs/request-forms-plan.md); its open questions in [docs/open-decisions.md](docs/open-decisions.md) §29 |
 | Fees by area bracket (`TIERED_AREA`), the shared unit bill, the notice preview, stopping and cancelling a notice | [docs/fees-system-rearchitecture-specification.md](docs/fees-system-rearchitecture-specification.md) |
 | Old debts «متأخرات سنوات سابقة»: the template, the import, approval, «للمطابقة», «شطب» | [docs/old-debts-plan.md](docs/old-debts-plan.md) |
 | Open product and legal decisions | [docs/open-decisions.md](docs/open-decisions.md) |
@@ -211,6 +212,7 @@ Docs, tests, lockfiles and generated files never trigger it.
 | A new trap found | — | [docs/gotchas.md](docs/gotchas.md) |
 | The treasury: wallets, ledger, vouchers, payment hooks | `apps/backend/src/application/features/treasury/**` | [docs/finance.md](docs/finance.md), [apps/backend/CLAUDE.md](apps/backend/CLAUDE.md) |
 | Citizen requests and certificates | `apps/backend/src/application/features/citizen-requests/**` | [docs/municipal-requests-plan.md](docs/municipal-requests-plan.md) |
+| Request forms (admin-defined forms for requests) | `apps/backend/src/application/features/request-forms/**` | [docs/request-forms-plan.md](docs/request-forms-plan.md) |
 | Fees by area bracket and the shared unit bill | `apps/backend/src/application/features/fees/tiered-area.ts`, `apps/backend/src/application/features/fees/shared-bill-view.ts` | [docs/fees-system-rearchitecture-specification.md](docs/fees-system-rearchitecture-specification.md) |
 | Old debts (arrears) | `apps/backend/src/application/features/arrears/**` | [docs/old-debts-plan.md](docs/old-debts-plan.md) |
 | A staff role, a user kind, or a user-facing capability added or removed | — | [PRODUCT.md](PRODUCT.md) |
