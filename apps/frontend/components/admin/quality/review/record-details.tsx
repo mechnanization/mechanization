@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { getLabels } from '@mechanization/shared-schemas';
 import { flagFieldLabel } from '@/lib/field-flags';
-import { formatDateTime, formatRelative } from '@/lib/dates';
+import { formatDateTime } from '@/lib/dates';
 import type { ReviewQueueItem } from '@/lib/quality-api';
 import { Badge } from '@/components/ui/badge';
 import { FactCell, FactRow } from '@/components/ui/facts';
@@ -17,18 +17,43 @@ const STATE_BADGE: Record<ReviewQueueItem['state'], 'soft-warning' | 'soft-info'
   APPROVED: 'soft-success',
 };
 
+/** Who the record is about, its reference and where it stands in review: the queue row's first cell. */
+export function RecordHeading({ item, base }: { item: ReviewQueueItem; base: string }): React.JSX.Element {
+  const t = useTranslations('recordReview');
+
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <Link
+        href={`${base}/citizens/${encodeURIComponent(item.citizen.id)}`}
+        className="font-semibold text-primary underline-offset-4 hover:underline"
+      >
+        {item.citizen.name}
+      </Link>
+      {item.citizen.referenceNumber ? (
+        <span dir="ltr" className="font-mono text-xs text-muted-foreground">
+          {item.citizen.referenceNumber}
+        </span>
+      ) : null}
+      <Badge variant={STATE_BADGE[item.state]}>{t(`state.${item.state}`)}</Badge>
+    </div>
+  );
+}
+
 /**
- * What a reviewer decides on: who filed the record and when, what property it
- * claims, what was left «غير مؤكَّد», and the officer's note. Bands of the card.
+ * What a reviewer decides on, under the record's row: the facts, each property,
+ * the fields left «غير مؤكَّد», and the officer's note.
+ *
+ * Stated rather than run on one line — «سجَّله فلان  والدته فلانة  ٤ أفراد
+ * مقيم» was readable once and unscannable down a queue of twenty. The fields a
+ * decision turns on (who filed it, when it last moved, how many doors it claims)
+ * are here rather than left for whoever thinks to open the file.
  */
 export function RecordDetails({
   item,
-  base,
   locale,
   labels,
 }: {
   item: ReviewQueueItem;
-  base: string;
   locale: string;
   labels: ReturnType<typeof getLabels>;
 }): React.JSX.Element {
@@ -36,33 +61,6 @@ export function RecordDetails({
 
   return (
     <>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <Link
-          href={`${base}/citizens/${encodeURIComponent(item.citizen.id)}`}
-          className="text-base font-semibold text-primary underline-offset-4 hover:underline"
-        >
-          {item.citizen.name}
-        </Link>
-        {item.citizen.referenceNumber ? (
-          <span dir="ltr" className="font-mono text-xs text-muted-foreground">
-            {item.citizen.referenceNumber}
-          </span>
-        ) : null}
-        <Badge variant={STATE_BADGE[item.state]}>{t(`state.${item.state}`)}</Badge>
-        <span className="ms-auto text-xs text-muted-foreground" title={formatDateTime(item.submittedAt)}>
-          {formatRelative(item.submittedAt, locale)}
-        </span>
-      </div>
-
-      {/*
-        The record itself, on the card's column rhythm.
-
-        This was a run-on line — «سجَّله فلان  والدته فلانة  ٤ أفراد
-        مقيم» — readable once and unscannable down a queue of
-        twenty. The fields a decision actually turns on (who filed
-        it, when it last moved, how many doors it claims) are
-        stated rather than left for whoever thinks to open the file.
-      */}
       <FactRow>
         <FactCell label={t('card.filedBy')} value={item.officer?.name ?? t('card.unknown')} />
         <FactCell label={t('card.filedOn')} value={formatDateTime(item.submittedAt)} />
