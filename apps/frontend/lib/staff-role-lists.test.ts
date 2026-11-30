@@ -102,21 +102,20 @@ describe('the fixed sites read their list from lib/staff-roles.ts (or an already
 
   it('audit/page.tsx, settings/page.tsx and staff/page.tsx read a named set instead of a literal', () => {
     const audit = read('app', '[tenant]', '[locale]', '[adminPath]', '(protected)', 'audit', 'page.tsx');
-    expect(audit).toMatch(/hasRole\(AUDIT_READ_ROLES, existing\.user\.role\)/);
+    expect(audit).toMatch(/hasRole\(AUDIT_READ_ROLES, staff\.user\.role\)/);
     const settings = read('app', '[tenant]', '[locale]', '[adminPath]', '(protected)', 'settings', 'page.tsx');
-    expect(settings).toMatch(/hasRole\(SETTINGS_ROLES, session\.user\.role\)/);
+    expect(settings).toMatch(/hasRole\(SETTINGS_ROLES, staff\.user\.role\)/);
     const staff = read('app', '[tenant]', '[locale]', '[adminPath]', '(protected)', 'staff', 'page.tsx');
-    expect(staff).toMatch(/hasRole\(STAFF_READ_ROLES, session\.user\.role\)/);
+    expect(staff).toMatch(/hasRole\(STAFF_READ_ROLES, staff\.user\.role\)/);
   });
 
   it('citizen-editor.tsx reads CITIZEN_EDITOR_ROLES', () => {
     const text = read('components', 'admin', 'citizen-editor.tsx');
-    expect(text).toMatch(/if \(!hasRole\(CITIZEN_EDITOR_ROLES, session\.user\.role\)\)/);
+    expect(text).toMatch(/const mayEdit = staff\.user === null \? null : hasRole\(CITIZEN_EDITOR_ROLES, staff\.user\.role\);/);
   });
 
-  it("nav.ts's «تسجيل مواطن جديد» and «سجل العمليات» rows read a named set, not a re-typed array", () => {
+  it("nav.ts's «سجل العمليات», settings and staff rows read a named set, not a re-typed array (the «تسجيل مواطن جديد» row left in NAV-02)", () => {
     const text = read('components', 'admin', 'nav.ts');
-    expect(text).toMatch(/roles: CITIZEN_EDITOR_ROLES,/);
     expect(text).toMatch(/roles: FEE_READ_ROLES,/);
     expect(text).toMatch(/roles: SETTINGS_ROLES,/);
     expect(text).toMatch(/roles: STAFF_READ_ROLES,/);

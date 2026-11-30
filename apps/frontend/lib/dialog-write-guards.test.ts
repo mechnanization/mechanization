@@ -36,7 +36,7 @@ const GUARDS: ReadonlyArray<readonly [string, string]> = [
   ['unit-correction-delete-dialog.tsx', 'submittingRef'],
   // SUBMIT-04: account security
   ['settings/security-section.tsx', 'emailChangeRef'],
-  ['settings/security-section.tsx', 'enrollingRef'],
+  // No enrollingRef since SEC-02 (#228): every enrolment starts from the reconfigure dialog, which reconfiguringRef guards.
   ['settings/security-section.tsx', 'confirming2FARef'],
   ['settings/security-section.tsx', 'disablingRef'],
   ['settings/security-section.tsx', 'reconfiguringRef'],
@@ -46,11 +46,7 @@ const GUARDS: ReadonlyArray<readonly [string, string]> = [
   ['settings/cadastre-section.tsx', 'uploadingRef'],
   ['settings/finance-section.tsx', 'savingRef'],
   ['settings/finance-section.tsx', 'savingFactorsRef'],
-  ['settings/numbering-section.tsx', 'savingRef'],
   ['settings/profile-section.tsx', 'savingRef'],
-  ['settings/backup-section.tsx', 'backupRef'],
-  ['settings/backup-section.tsx', 'snapshotRef'],
-  ['settings/backup-section.tsx', 'restoreRef'],
   // SUBMIT-06: the request sheet and the corrections review
   ['requests/request-sheet.tsx', 'billInFlight'],
   ['requests/request-sheet.tsx', 'uploadingRef'],
@@ -140,13 +136,6 @@ describe('quality/compare/use-citizen-correction.ts answers a second press with 
 describe('the ref is the first thing a handler does, before the state it also sets', () => {
   it('end-ownership-dialog sets the ref ahead of setBusy(true)', () => {
     expect(read('end-ownership-dialog.tsx')).toMatch(/runningRef\.current = true;\s*\n\s*setBusy\(true\)/);
-  });
-
-  it('backup-section sets each ref ahead of its busy state', () => {
-    const source = read('settings/backup-section.tsx');
-    expect(source).toMatch(/backupRef\.current = true;\s*\n\s*setBusy\(true\)/);
-    expect(source).toMatch(/snapshotRef\.current = true;\s*\n\s*setSnapshotBusy\(true\)/);
-    expect(source).toMatch(/restoreRef\.current = true;\s*\n\s*setRestoreBusy\(true\)/);
   });
 
   it('the disable and reconfigure forms return silently while a press is in flight, rather than saying «password required»', () => {

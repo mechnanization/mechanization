@@ -331,7 +331,7 @@ describe('where it stands in the News fields (U-8)', () => {
   });
 
   it('is the only way a time is typed in the app: no native time input is left', () => {
-    for (const file of ['components/admin/news/day-time-fields.tsx', 'components/admin/settings/backup-section.tsx']) {
+    for (const file of ['components/admin/news/day-time-fields.tsx']) {
       expect(read(file), file).not.toMatch(/type="time"/);
       expect(read(file), file).toMatch(/<TimePicker\b/);
     }

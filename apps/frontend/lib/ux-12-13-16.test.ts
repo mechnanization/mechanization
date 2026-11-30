@@ -41,11 +41,8 @@ function filesMatching(pattern: RegExp): string[] {
 
 describe('a file is picked through FileInput (UX-12, CTL-13)', () => {
   it('no screen draws a native file input of its own', () => {
-    // `backup-section.tsx` is kept unrendered (settings/page.tsx says so) and goes with DEAD-06.
-    expect(filesMatching(/type=["']file["']/)).toEqual([
-      'components/admin/settings/backup-section.tsx',
-      'components/ui/file-input.tsx',
-    ]);
+    // `backup-section.tsx`, the last screen with one, was deleted in DEAD-10.
+    expect(filesMatching(/type=["']file["']/)).toEqual(['components/ui/file-input.tsx']);
   });
 
   it.each([

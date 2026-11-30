@@ -138,9 +138,9 @@ describe('settings has no «المستخدمون» tab (PAGE-01)', () => {
     expect(users).toEqual([]);
   });
 
-  it('the page lists four sections, none of them users', () => {
+  it('the page lists three sections, none of them users or numbering (DEAD-12)', () => {
     const page = read('app/[tenant]/[locale]/[adminPath]/(protected)/settings/page.tsx');
-    expect(page).toMatch(/const SECTION_IDS = \['profile', 'finance', 'numbering', 'cadastre'\] as const;/);
+    expect(page).toMatch(/const SECTION_IDS = \['profile', 'finance', 'cadastre'\] as const;/);
     expect(page).not.toMatch(/'users'/);
   });
 
