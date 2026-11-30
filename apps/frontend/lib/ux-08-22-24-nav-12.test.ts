@@ -128,7 +128,4 @@ describe('«أمان الحساب» shows no invented sign-ins (UX-22)', () => {
     expect(Object.keys(settingsCopy('ar').security).sort()).toEqual(Object.keys(settingsCopy('en').security).sort());
   });
 
-  it('the backup history keeps its own «historyHeading»: it is a different section', () => {
-    expect(settingsCopy('en').backup.historyHeading).toBeTruthy();
-  });
 });

@@ -1,4 +1,4 @@
-import { type CaseStatus, type CaseType } from '@mechanization/shared-schemas';
+import { CASES_PAGE_MAX, type CaseStatus, type CaseType } from '@mechanization/shared-schemas';
 import { apiFetch } from './core';
 
 // ────────────────────────────────  Cases  ────────────────────────────────
