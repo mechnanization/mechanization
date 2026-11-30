@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { NextIntlClientProvider } from 'next-intl';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { QualityCheck, ReviewQueue, ReviewQueueItem } from '@/lib/quality-api';
+import { picks } from './transfer-form-harness';
 import ar from '../messages/ar.json';
 import en from '../messages/en.json';
 
@@ -239,8 +240,37 @@ export function openScreen(): Screen {
   };
 }
 
+/*
+  One layout of a table. `DataTable` mounts every row twice — the phone's card and the table's row, one
+  hidden by CSS, which jsdom does not apply — so a control would be counted twice. The tests read the
+  table's copy: what a reviewer at a desk presses. A node outside any `DataTable` is read as it is.
+*/
+const inPhoneCards = (node: Element): boolean => node.closest('[data-layout="cards"]') !== null;
+
 export const buttons = (screen: Screen, text: string) =>
-  [...screen.container.querySelectorAll('button')].filter((node) => node.textContent?.trim() === text);
+  [...screen.container.querySelectorAll('button')].filter(
+    (node) => node.textContent?.trim() === text && !inPhoneCards(node),
+  );
+
+/** The first element `selector` finds outside the phone cards (see `buttons`). */
+export function field<T extends Element = HTMLElement>(screen: Screen, selector: string): T | null {
+  return ([...screen.container.querySelectorAll<T>(selector)].find((node) => !inPhoneCards(node)) ?? null) as T | null;
+}
+
+/**
+ * What choosing in a check's «مُسنَد إلى» does. The select's id carries `useId()` after the check's
+ * (`assign-<check>-<n>`), so each copy of the row has its own; both copies call the same handler.
+ */
+export function assignPick(checkId: string): ((value: string) => void) | undefined {
+  for (const [id, choose] of picks) if (id.startsWith(`assign-${checkId}-`)) return choose;
+  return undefined;
+}
+
+/** The options a check's «مُسنَد إلى» offers, from the table's copy. */
+export function assignOptions(screen: Screen, checkId: string): string[] {
+  const list = field(screen, `[data-list^="assign-${checkId}-"]`);
+  return [...(list?.querySelectorAll('[data-option]') ?? [])].map((node) => node.getAttribute('data-option') ?? '');
+}
 
 export async function click(screen: Screen, text: string, nth = 0): Promise<void> {
   const button = buttons(screen, text)[nth];
@@ -264,7 +294,7 @@ export async function openTab(screen: Screen, text: string): Promise<void> {
 }
 
 export async function type(screen: Screen, selector: string, value: string): Promise<void> {
-  const node = screen.container.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+  const node = field<HTMLInputElement | HTMLTextAreaElement>(screen, selector);
   if (!node) throw new Error(`no ${selector}`);
   await act(async () => {
     const proto = node instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
