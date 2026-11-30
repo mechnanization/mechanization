@@ -64,6 +64,7 @@ import {
   formatDistance,
 } from '@/lib/map-geometry';
 import { MapLayerControl } from './map-layer-control';
+import { MapLoadingCover } from './map/map-loading';
 import { CitizenDetailDrawer } from './citizen-detail-drawer';
 import { ZoneLegend } from './zone-legend';
 import { MapExportDialog } from './map-export-dialog';
@@ -915,7 +916,14 @@ export function FullscreenMap({
 
     appliedBasemapRef.current = DEFAULT_BASEMAP;
 
-    map.on('load', () => {
+    /*
+      The parcel layers as soon as the style is parsed — all `addSource` needs —
+      not on `load`, which waits for the first view's every tile: the layers'
+      download (started by the page, `prefetchCadastreAssets`) no longer queues
+      behind the basemap's. `trackStyleSpec` listened first, so `attachWhenReady`
+      already reads the style as ready inside this handler.
+    */
+    map.once('style.load', () => {
       attachCadastreSafely(map);
       attachMeasureLayers(map);
     });
@@ -1468,18 +1476,26 @@ export function FullscreenMap({
     [tenant, query, parcels, openParcel],
   );
 
+  /*
+    The cover lifts on `load` — the style and the first view's tiles are in and
+    drawn — rather than on the first `idle`, which also waits for every source
+    to finish tiling and every fade to end: on a municipality with a large
+    cadastre that held a finished map behind the spinner. What arrives after
+    (the registered dots, the sectors) draws on the visible map.
+  */
   useEffect(() => {
     const map = mapRef.current;
     if (!map || mapReady) return;
-
-    const onIdle = () => {
+    if (map.loaded()) {
       setMapReady(true);
-      map.off('idle', onIdle);
-    };
-    map.on('idle', onIdle);
+      return;
+    }
+
+    const onLoad = () => setMapReady(true);
+    map.once('load', onLoad);
 
     return () => {
-      map.off('idle', onIdle);
+      map.off('load', onLoad);
     };
   }, [mapReady]);
 
@@ -1525,18 +1541,8 @@ export function FullscreenMap({
     >
       <div ref={containerRef} className="h-full w-full" aria-label={tCommon('parcelsMap')} />
 
-      {/* Loading Cover */}
-      <div
-        aria-hidden={mapReady}
-        className={cn(
-          'absolute inset-0 z-30 flex flex-col items-center justify-center gap-3',
-          'bg-background transition-opacity duration-500',
-          mapReady ? 'pointer-events-none opacity-0' : 'opacity-100',
-        )}
-      >
-        <Loader2 className="size-7 animate-spin text-muted-foreground" aria-hidden />
-        <p className="text-sm text-muted-foreground">جارٍ تحضير الخريطة…</p>
-      </div>
+      {/* The same screen the page showed while this code loaded, faded out once the first view is drawn. */}
+      <MapLoadingCover hidden={mapReady} />
 
       {/*
         Top Map Toolbar: Search + Controls.

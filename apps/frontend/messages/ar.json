@@ -973,6 +973,12 @@
     }
   },
   "recordReview": {
+    "table": {
+      "citizen": "المواطن",
+      "submitted": "قُدِّم",
+      "details": "التفاصيل",
+      "hideDetails": "إخفاء التفاصيل"
+    },
     "pages": "صفحات السجلات",
     "loadFailed": "تعذّر تحميل قائمة المراجعة.",
     "loading": "جارٍ تحميل السجلات…",
@@ -1051,6 +1057,13 @@
     }
   },
   "qualityChecks": {
+    "table": {
+      "citizen": "المواطن",
+      "properties": "العقار",
+      "result": "النتيجة",
+      "checkedBy": "تحقّق منه",
+      "notes": "ما وُجد على الأرض"
+    },
     "loadFailed": "تعذّر تحميل عمليات التحقق.",
     "loading": "جارٍ التحميل…",
     "saveFailed": "لم يُحفظ.",
@@ -5661,6 +5674,83 @@
       "name": "النوع",
       "units": "الوحدات",
       "actions": "إجراءات"
+    }
+  },
+  "mapScreen": {
+    "loading": "جارٍ تحضير الخريطة…",
+    "loadFailed": "تعذّر تحميل بيانات الخريطة.",
+    "backToDashboard": "رجوع إلى اللوحة"
+  },
+  "qualityOfficers": {
+    "loadFailed": "تعذّر تحميل الأرقام.",
+    "empty": "لا سجلات بعد. تظهر الأرقام بعد تسجيل أول سجل.",
+    "search": "ابحث باسم الموظف",
+    "disabled": "معطَّل",
+    "checksNone": "لا تحقق بعد",
+    "checksOf": "{differs} من {done}",
+    "returnedWaiting": "{count} بانتظار التصحيح",
+    "returnedApproved": "{count} معتمدة",
+    "findingsDuplicates": "{count} تكرار",
+    "findingsPhones": "{count} هاتف",
+    "findingsBuildings": "{count} مبانٍ",
+    "buildingsWithoutPin": "{count} بلا دبوس مدخل",
+    "buildingsBeside": "{count} أُنشئت رغم وجود منشأة",
+    "buildingsBesideNearest": "{count} أُنشئت رغم وجود منشأة (أقربها {metres} م)",
+    "columns": {
+      "officer": "الموظف",
+      "filed": "السجلات",
+      "checks": "تحقق ميداني وجد اختلافاً",
+      "returned": "أُعيدت للتصحيح",
+      "findings": "ملاحظات جودة مفتوحة",
+      "flagged": "سجلات فيها حقول غير مؤكَّدة",
+      "buildings": "مبانٍ أنشأها"
+    }
+  },
+  "inspectorEarnings": {
+    "quality": "جودة البيانات المسجَّلة",
+    "breakdown": {
+      "title": "توزيع العقارات والوحدات المسجلة",
+      "description": "تفصيل أنواع العقارات والوحدات التي مسحها هذا المفتش ميدانياً",
+      "type": "النوع",
+      "count": "العدد",
+      "houses": "بيوت مستقلة",
+      "apartments": "شقق سكنية",
+      "commercial": "محلات وعيادات ومكاتب",
+      "buildings": "مبانٍ كاملة",
+      "lands": "أراضٍ",
+      "tentsOther": "خيام وأخرى"
+    },
+    "tabs": {
+      "registrations": "سجل المسح الميداني",
+      "payouts": "الدفعات المستلمة"
+    },
+    "log": {
+      "title": "المعاملات والمواطنون المسجلون",
+      "empty": "لا تسجيلات بعد",
+      "emptyBody": "كل عقار أو وحدة يسجّلها هذا المفتش تظهر هنا وتضيف 1.00$ إلى رصيده.",
+      "citizen": "المواطن",
+      "reference": "الرقم المرجعي",
+      "status": "الحالة",
+      "date": "التاريخ",
+      "neighborhoods": "الأحياء",
+      "parcels": "أرقام العقارات",
+      "units": "وحدات محتسبة",
+      "earned": "العمولة",
+      "view": "عرض بالسجل",
+      "requiresReview": "يتطلب مراجعة",
+      "completed": "مكتمل"
+    },
+    "payouts": {
+      "title": "الدفعات المسجلة",
+      "description": "آخر الدفعات المسلّمة لهذا المفتش. السجل الكامل في صفحة سجل الدفعات.",
+      "open": "فتح سجل الدفعات",
+      "empty": "لا دفعات مسجلة",
+      "emptyBody": "لم يُسجَّل أي تسليم مبلغ لهذا المفتش حتى الآن.",
+      "amount": "المبلغ",
+      "receipt": "رقم الإيصال",
+      "paidOn": "تاريخ الدفع",
+      "recordedBy": "سُجّلت بواسطة",
+      "notes": "ملاحظات"
     }
   }
 }
