@@ -156,7 +156,7 @@ Counts and files: §17.1.
 | ID | Banned | Use instead | Exists today | Legitimate exception |
 |---|---|---|---|---|
 | CTL-1 | `<input type="date">` | `DatePicker` inside `Field` | yes | none |
-| CTL-2 | `<input type="time">`, `datetime-local`, `month` | a time primitive | **missing** (no shadcn or Radix part covers it; **Undecided:** build one or extend `DatePicker`) | none |
+| CTL-2 | `<input type="time">`, `datetime-local`, `month` | `TimePicker` (`components/ui/time-picker.tsx`): a typed 24-hour `HH:MM` field with Latin digits, the colon put in as you type, ArrowUp/Down stepping and the digits an Arabic keyboard types | **built** 2026-11-25 (U-8: a focused primitive, not an extension of `DatePicker`); `datetime-local` and `month` have no user | none |
 | CTL-3 | native checkbox | `Checkbox` | yes | none |
 | CTL-4 | native radio | `ChoiceCard` or `SegmentedControl` | yes | the radio inside `ChoiceCard` itself |
 | CTL-5 | native `<select>` | `Select`, `FilterSelect` | yes | `DatePicker`'s in-tree `JumpDropdown` listbox, which must stay inside the calendar's DOM subtree |
@@ -287,10 +287,8 @@ Token values, light and dark: [DESIGN.md](../DESIGN.md) "Colors".
     needs a build step that turns the HSL triples into strings.
   - The printed receipt and the receipt PDF canvas, which must print black on
     white whatever the theme, and the printed treasury documents —
-    «تقرير الصندوق اليومي», «أمر الصرف», «سند القبض» and «سند المناقلة» — through one print
-    stylesheet, `documentPrintCss` in
-    `components/admin/finance/official-document.tsx` (on screen they use
-    tokens). They should become `--paper` and `--ink` tokens.
+    «تقرير الصندوق اليومي», «أمر الصرف», «سند القبض» and «سند المناقلة» — through the print
+    root's rules in `app/globals.css` (on screen they use tokens). They should become `--paper` and `--ink` tokens.
   - QR codes, which need fixed dark-on-light.
   - `app/global-error.tsx`, which renders outside the token tree, and the web
     manifest's `background_color` and `theme_color`.
@@ -481,7 +479,7 @@ Spacing, radius and shadow values as defined: [DESIGN.md](../DESIGN.md) "Layout"
   always comes from `getLabels(locale)` in `packages/shared-schemas/src/labels.ts`,
   never re-typed. Legacy, converted when you touch the file: inline
   `const en = locale === 'en'` with `en ? '…' : '…'`, `lib/settings-i18n.ts`
-  `settingsCopy`, and `labelEn` in `components/admin/nav.ts`. **Undecided:**
+  `settingsCopy` (the nav's own `labelEn` is gone: a row is a key in `messages.nav.items`, NAV-10). **Undecided:**
   whether "touch" means the whole file or only the components you change, for
   files above the CODE-6 limit.
 - **TXT-2. No language leaks.** Every user-visible string, including `title`,
@@ -713,7 +711,7 @@ Code-pattern debt outside the UI rules lives in
 - **Tables not drawn by `DataTable`, 9 in 8 files** (PRIM-3; recounted 2026-11-24, when
   `DataTable` had 39 users). The four registers PRIM-3 covers moved to it on 2026-11-24 (UX-09, UX-10,
   decision U-2): `finance/collector-custody-panel` (`finance/collectors`), the payouts page
-  (`inspector/profile/[staffId]/payouts`), `settings/users-section` and `audit-daily` (`audit`), whose day
+  (`inspector/profile/[staffId]/payouts`), `audit-daily` (`audit`), whose day
   detail is `renderSubRow`. `DataTable` grew what the last needed: an expanded row is drawn under its phone
   card too (it was drawn under the table row only, so a control that opens one did nothing on a phone).
   (The bills on a citizen's file were a register too, a `<ul>` on a CSS subgrid with its own header row and
@@ -743,11 +741,11 @@ Code-pattern debt outside the UI rules lives in
   ones stand in for a panel whose read failed, which is `ErrorState`'s job
   (STA-1), and stay `Alert` because `ErrorState`'s default title is Arabic only
   and they have no retry: `parcel-roster-dialog`, `case-editor`,
-  `citizen-editor`, `settings/users-section`. **Hand-rolled warning and info
+  `citizen-editor`. **Hand-rolled warning and info
   banners** moved to `Alert` on 2026-11-24 (UX-13): `unit-correction-delete-dialog`'s local
   `Callout` (deleted), the boxes in `landlord-unlink-dialog`, `import-citizens-dialog`, `building-editor`
   (seven), both matrix files' «is it a different unit?» box, `property-card` (three), the citizen cash page and
-  the one-time key notice on the staff page and in `settings/users-section.tsx`, which no longer draws a
+  the one-time key notice on the staff page (and in `settings/users-section.tsx`, deleted with PAGE-01), which no longer draws a
   warning-sign emoji (BAN-7). Left on purpose, because they are not notes: `building-editor/map-section.tsx`'s «no pin» reason box
   (a group of controls) and `property-card`'s success row linking an owner (a row with a button). Several bodies
   were `text-xs` and are `Alert`'s `text-sm` now, and the editor's duplicate-structures box and the matrix
@@ -761,13 +759,12 @@ Code-pattern debt outside the UI rules lives in
 - **Double frames** (BAN-4) and **page-local table labels** (PRIM-23): none
   since 2026-10-11. `useTableLabels` has 18 users; the six registers that keep
   a column choice pass `{ columnsMenu: true }`.
-- **Native date and time inputs, 7 in 3 files** (CTL-1, CTL-2; counted 2026-11-23, less the one DEAD-10 deleted), each kept for a
-  gap in `DatePicker`: five in `building-unit-forms` (`visit-date`,
-  `visit-revisit`, `case-revisit`, the two seasonal dates), whose empty value
-  means something ("now", "no revisit", erase the date) and `DatePicker` cannot
-  be cleared; one in `end-ownership-dialog`, whose `aria-describedby`
-  `DatePicker` cannot pass on (the `type="time"` in `settings/backup-section.tsx` went with
-  that file, DEAD-10); and the `type="time"` in `news/day-time-fields.tsx`, the publish time, a live CTL-2 site waiting on the time primitive. Not yet checked with a
+- **Native date and time inputs: none left** (CTL-1, CTL-2; `grep 'type="(date|time)"'` over `app/` and
+  `components/`, 2026-11-29). The date inputs kept for a gap in `DatePicker` — the unit forms' visit, revisit,
+  case-revisit and seasonal dates, whose empty value means something, and `end-ownership-dialog`'s, whose
+  `aria-describedby` it could not pass on — moved to it once it became clearable and describable (2026-11-24,
+  D3-326); the News publish time is a `TimePicker` since 2026-11-25 (U-8); `settings/backup-section.tsx`'s time
+  went with that file (DEAD-10). Not yet checked with a
   screen reader: whether the chosen date is announced, since the trigger is a
   button named by its `<label>`; on «تكليف مباشر» the calendar opens inside the
   dialog's scrolling body and is reached by scrolling it.
@@ -912,7 +909,8 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
 - **Header actions that do not wrap** (LAY-5): fixed 2026-11-24 (UX-20). `PageHeader`'s actions row used to be
   `overflow-x-auto` with no wrap, so at 360px the fees page's «إصدار رسم جديد» was wholly off-screen (measured
   2026-10-12) and the citizens page's second button cut off in English (2026-10-06). It wraps now, and the title
-  keeps `sm:min-w-40`. Not yet re-measured at 360px; the fees page's own eight actions are PAGE-04.
+  keeps `sm:min-w-40`. Not yet re-measured at 360px. The fees page's own eight actions are three controls since PAGE-04
+  (2026-11-25): «إصدار رسم جديد» primary and first, «تكليف مباشر», and a «المزيد» menu (`components/admin/fees/fees-header-actions.tsx`).
 - **Labelled buttons squeezed in `DataTable`'s phone card** (LAY-6): fixed 2026-11-24 (UX-19). The card footer's
   `[&_button]:size-9` made every `<button>` in a `meta.mobile: 'actions'` column a 36px square, so a label spilled out of
   it ([gotchas](gotchas.md)); it is `[&_button]:min-h-9 [&_button]:min-w-9` now, a floor, so a labelled button keeps its
@@ -953,8 +951,8 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
   under `app/` and `components/` and 17 in `lib/`; 62 files declare
   `const en = locale === 'en'`. The grep also counts a locale handed to a
   formatter or a `DatePicker`, which is not copy. Counted 2026-11-23 on
-  `develop@5bf5856a`. `settingsCopy` serves settings and account; the 13
-  `messages.nav` keys are never read.
+  `develop@5bf5856a`. `settingsCopy` serves settings and account (its users and role catalogue went with
+PAGE-01); `messages.nav` is the nav's names now (NAV-10).
 - **TXT-1 on #116's files**: PR #116 touched 47 files under 600 lines that
   branch on the locale inline. Its review moved four to messages — the three
   PR #124 left to it (`charge-citizen-dialog` → `fees.charge`, `case-editor` →
@@ -1005,7 +1003,7 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
     restore buttons, the cadastre import, the citizens import and the quality list's writes each take an in-flight
     ref checked and set before the busy state; `lib/dialog-write-guards.test.ts` lists them. A second
     «إنشاء حساب» was already refused by `users_email_key` (unique on `users.email`). Left as they were:
-    `users-section`'s activate/deactivate (the same value twice) and the backup schedule's save-on-change
+    `users-section`'s activate/deactivate (the same value twice; the section is gone, PAGE-01) and the backup schedule's save-on-change
     (each change is a different value).
   - The building editor (`building-editor.tsx`) created a second building on a double click and
     re-enabled «حفظ» while the page was leaving. Fixed 2026-10-11: an in-flight ref, a
@@ -1077,10 +1075,11 @@ tokens, add dedicated tint surface tokens, or relax COL-4's tint clause; raise
     toasts, which also retired the row that said two of them fired twice.
 
 - **Printing** (PRIM-28): a page with no print root prints the receipt rule's blank sheet;
-  only the treasury statement has one. «تقرير الصندوق اليومي» (`finance/daily/report`, PR #106)
-  was written before PRIM-28 and prints by its own sheet instead (`PRINT_CSS` in
-  `daily-cash-report.tsx`: A4 landscape, `#daily-cash-report` made visible over the receipt
-  rule); it should move to a print root. Not printed in the harness since the merge.
+  every printed document has one now. «تقرير الصندوق اليومي» (`finance/daily/report`, PR #106),
+  «أمر الصرف», «سند القبض», «سند المناقلة» and the arrears sheet printed by a stylesheet each (`documentPrintCss`)
+  until PAGE-12 (2026-11-25) moved them onto `data-print-root`; the daily report is A4 landscape through
+  `data-print-page="landscape"` and `@page register-landscape` in `app/globals.css`. Not printed in the
+  harness since the move.
   «طباعة الوصل» printed only the receipt's top strip,
   repeated on every A5 sheet, because its dialog is fixed and one screen tall (it predates
   PR #104); fixed 2026-10-09 by releasing the dialog in print. The drawn receipt is 653px

@@ -1,5 +1,6 @@
 {
   "common": {
+    "listSeparator": ", ",
     "closeMenu": "Close menu",
     "menu": "Menu",
     "openInWhatsapp": "Open in WhatsApp",
@@ -60,20 +61,71 @@
     "errorHome": "Back to the home page",
     "refreshFailed": "The page could not be refreshed — what is shown is the last read"
   },
+  "quality": {
+    "tabsLabel": "Quality sections",
+    "tabs": {
+      "reviews": "Record approval",
+      "findings": "Findings",
+      "checks": "Field re-checks",
+      "officers": "By officer"
+    }
+  },
+  "fieldWorklists": {
+    "tabsLabel": "Worklists",
+    "tabs": {
+      "unsurveyed": "Unsurveyed units",
+      "reinspections": "Awaiting re-inspection"
+    }
+  },
+  "access": {
+    "title": "This page is not for your role",
+    "registerCitizen": "Your role reads the register but does not add to it. You can read it from this page.",
+    "feeCorrections": "Your role does not read the bills affected by corrections. Your work is on the fees page.",
+    "fieldWorklists": "Your role has no field worklists. The building register is open to you."
+  },
   "nav": {
-    "registry": "Registry",
-    "land": "Land & Cadastre",
-    "system": "System",
-    "dashboard": "Dashboard",
-    "citizens": "Citizens",
-    "fees": "Fees & Payments",
-    "payments": "Transactions Log",
-    "map": "Map",
-    "zones": "Zones",
-    "appearance": "Appearance",
-    "audit": "Activity Log",
-    "settings": "Municipality Settings",
-    "staff": "Staff"
+    "items": {
+      "dashboard": "Dashboard",
+      "earnings": "Field survey earnings",
+      "myRound": "My round",
+      "citizens": "Citizen register",
+      "incompleteFiles": "Incomplete files",
+      "ownerLinks": "Owner links",
+      "requests": "Requests & certificates",
+      "buildings": "Building census",
+      "map": "Cadastral map",
+      "zones": "Zones",
+      "fieldWorklists": "Field worklists",
+      "cases": "Cases",
+      "fees": "Fees & billing",
+      "payments": "Payment operations",
+      "parcelDues": "Owed on a parcel",
+      "collectors": "Collectors & handover",
+      "treasury": "Treasury balances",
+      "movements": "Income & expenses",
+      "transactions": "Transactions",
+      "transfers": "Transfers & exchange",
+      "dailyClose": "Daily count & close",
+      "quality": "Quality",
+      "audit": "Audit log",
+      "news": "News",
+      "settings": "Settings",
+      "staff": "Staff management",
+      "registerCitizen": "Register a citizen",
+      "feeCorrections": "Bills affected by corrections",
+      "newsCategories": "News categories",
+      "newsPublishers": "News publishers",
+      "account": "Account security"
+    },
+    "groups": {
+      "citizens": "Citizens",
+      "buildings": "Buildings & land",
+      "fieldWork": "Field work",
+      "fees": "Fees & collection",
+      "treasury": "Treasury",
+      "review": "Review & audit",
+      "system": "System"
+    }
   },
   "auth": {
     "staffLoginTitle": "Staff Sign-in",
@@ -895,7 +947,7 @@
     }
   },
   "reviewQueue": {
-    "title": "Requires review",
+    "title": "Incomplete files",
     "wholeRegister": "Whole register",
     "waiting": "Waiting for review",
     "loadError": "Could not load the review queue.",
@@ -921,7 +973,292 @@
     }
   },
   "recordReview": {
-    "pages": "Pages of records"
+    "pages": "Pages of records",
+    "loadFailed": "Could not load the review queue.",
+    "loading": "Loading records…",
+    "saveFailed": "The decision was not saved.",
+    "filters": {
+      "state": "Review state",
+      "officer": "Filed by",
+      "everyone": "Everyone",
+      "flagged": "Unverified fields only"
+    },
+    "tabs": {
+      "TO_REVIEW": "To review",
+      "RETURNED": "With officers",
+      "APPROVED": "Approved"
+    },
+    "empty": {
+      "TO_REVIEW": "Nothing waiting for review",
+      "RETURNED": "No record is with an officer",
+      "APPROVED": "No approved records yet",
+      "toReviewBody": "Every filed record has been looked at."
+    },
+    "state": {
+      "NEW": "New",
+      "CORRECTED": "Corrected — needs review",
+      "CHANGED": "Edited since approval",
+      "RETURNED": "With the officer",
+      "APPROVED": "Approved"
+    },
+    "card": {
+      "filedBy": "Filed by",
+      "unknown": "unknown",
+      "filedOn": "Filed on",
+      "lastEdited": "Last edited",
+      "recordRef": "Record ref.",
+      "mother": "Mother",
+      "household": "Household",
+      "householdCount": "{count}",
+      "residence": "Residence",
+      "properties": "Properties",
+      "noProperty": "none on this record",
+      "property": "Property",
+      "propertyNumbered": "Property {number}",
+      "type": "Type",
+      "occupancy": "Occupancy",
+      "parcel": "Parcel",
+      "building": "Building",
+      "units": "Units",
+      "unitCount": "{count}",
+      "area": "Area",
+      "areaValue": "{area} m²",
+      "unconfirmed": "Fields left unconfirmed",
+      "note": "Officer’s note"
+    },
+    "history": {
+      "title": "Review history ({count})",
+      "approved": "Approved",
+      "returned": "Returned",
+      "unknown": "unknown",
+      "corrected": "Corrected",
+      "waiting": "Waiting on the officer"
+    },
+    "actions": {
+      "fill": "Fill in the gaps",
+      "return": "Return to the officer",
+      "returned": "Returned to the officer",
+      "approve": "Approve",
+      "approveAgain": "Approve again",
+      "approved": "Record approved"
+    },
+    "returnForm": {
+      "fields": "What needs correcting?",
+      "reason": "What should the officer do?",
+      "placeholder": "e.g. the phone is the landlord’s — visit and record the occupant’s own number",
+      "cancel": "Cancel",
+      "send": "Send back"
+    }
+  },
+  "qualityChecks": {
+    "loadFailed": "Could not load the checks.",
+    "loading": "Loading…",
+    "saveFailed": "Not saved.",
+    "sample": {
+      "from": "Records filed from",
+      "to": "to",
+      "share": "Share of each officer’s records (%)",
+      "draw": "Draw a sample",
+      "drawn": "{count} record(s) added to the sample",
+      "covered": "The sample already covers this period",
+      "drawFailed": "Could not draw a sample."
+    },
+    "status": {
+      "OPEN": "To check",
+      "DONE": "Checked"
+    },
+    "empty": {
+      "OPEN": "No open checks",
+      "DONE": "No completed checks yet",
+      "openBody": "Draw a sample from a period above."
+    },
+    "card": {
+      "type": "Type",
+      "occupancy": "Occupancy",
+      "parcel": "Parcel",
+      "building": "Building",
+      "units": "Units",
+      "matches": "Matches the record",
+      "differs": "Differs from the record",
+      "assignedTo": "Assigned to",
+      "anyone": "Anyone but the filer",
+      "assigned": "Assignment saved",
+      "record": "Record what you found",
+      "recorded": "Check recorded",
+      "forName": "For {name}",
+      "unassigned": "Unassigned",
+      "filedBy": "Filed by"
+    },
+    "answer": {
+      "matches": "What I found matches the record",
+      "differs": "Something is different",
+      "notes": "What did you find on the ground?",
+      "cancel": "Cancel",
+      "save": "Save"
+    }
+  },
+  "qualityFindings": {
+    "loadFailed": "Could not load the findings.",
+    "saveFailed": "Not saved.",
+    "reopened": "Reopened",
+    "markedResolved": "Marked resolved",
+    "resolved": "Resolved",
+    "back": "Back to quality findings",
+    "severity": {
+      "HIGH": "Look now",
+      "MEDIUM": "Worth checking",
+      "LOW": "A gap to fill"
+    },
+    "table": {
+      "search": "Search findings",
+      "searchPlaceholder": "Search by record, reference number or officer…",
+      "searchApplied": "Search: \"{term}\"",
+      "empty": "Nothing to look at.",
+      "emptyHint": "No duplicate records, copied numbers or contradictions were found in the register.",
+      "emptySearch": "No finding matches your search.",
+      "emptySearchHint": "Try the record’s name, its reference number, or the officer who filed it.",
+      "loadError": "Failed to load the findings.",
+      "rowsPerPage": "Rows per page",
+      "totalRows": "{count} findings",
+      "resetColumns": "Reset to default",
+      "filters": "Filters",
+      "clearFilters": "Clear filters"
+    },
+    "columns": {
+      "finding": "Finding",
+      "detail": "What was found",
+      "records": "Records",
+      "officers": "Filed by",
+      "at": "Last change",
+      "actions": "Action"
+    },
+    "filters": {
+      "all": "All",
+      "showResolved": "Show resolved"
+    },
+    "gone": {
+      "title": "This finding is no longer in the queue.",
+      "body": "Either the record was corrected, or somebody marked it resolved."
+    },
+    "unitReview": {
+      "body": "Apply the unit-status rule to every flat: statuses follow who is registered inside, and each flat whose records still disagree gets a review case. Its occupancy fee is held until the case is settled.",
+      "run": "Review unit statuses",
+      "running": "Reviewing…",
+      "done": "{checked} flats checked — {changed} statuses corrected, {opened} review cases opened, {closed} closed. {pending} still under review.",
+      "failed": "The review could not run."
+    },
+    "actions": {
+      "compare": "Compare",
+      "open": "Open the record",
+      "details": "View details",
+      "reopen": "Reopen",
+      "resolve": "Resolved",
+      "closesByFixing": "Closes by fixing the record itself."
+    },
+    "dialog": {
+      "cancel": "Cancel",
+      "title": "Mark as resolved",
+      "description": "This clears the finding from the queue and stores your reason against it.",
+      "explanation": "Findings are recomputed on every read — a record you actually correct leaves the queue on its own. Use this for the ones that are not a problem: two genuine neighbours, two cousins on one household phone.",
+      "reason": "Why is this settled?",
+      "placeholder": "e.g. two separate houses, different families",
+      "minimum": "At least four characters.",
+      "confirm": "Mark resolved"
+    },
+    "details": {
+      "lastChange": "Last change to these records",
+      "filedBy": "Filed by",
+      "howCloses": "How it closes",
+      "closesEither": "By correcting the record, or by marking it resolved with a reason.",
+      "closesByFixingOnly": "Only by correcting the record itself.",
+      "records": "The records this is about",
+      "citizen": "Citizen",
+      "structure": "Structure",
+      "correctFile": "Correct the file",
+      "editStructure": "Edit the structure",
+      "markedResolved": "Marked resolved — ",
+      "related": "Other findings on the same records",
+      "noneRelated": "Nothing else the register can find is wrong with these records.",
+      "open": "Open"
+    }
+  },
+  "qualityCompare": {
+    "oneRecord": "This finding names a single record, so there is nothing to set against it.",
+    "marks": {
+      "differs": "Differs: ",
+      "notAsked": "Not asked on one record: "
+    },
+    "summary": {
+      "conflicts": "Fields that disagree:",
+      "gaps": "Asked on one record only:"
+    },
+    "rows": {
+      "fullName": "Full name",
+      "reference": "Reference number",
+      "fileType": "File type",
+      "household": "Household (living / registered)",
+      "properties": "Properties on file",
+      "registeredAt": "Filed on",
+      "recordState": "Record state",
+      "active": "Active",
+      "deactivated": "Deactivated"
+    },
+    "citizens": {
+      "loadFailed": "Could not load the two records.",
+      "loading": "Loading both records…",
+      "reviewOnly": "Your role reviews records but does not change them. Open either file to have an administrative officer correct it.",
+      "openFile": "Open the file",
+      "mergeBody": "If these are one person, merge them: the file registered first stays, everything the other holds moves onto it, and the other is deactivated. It can be undone while neither file changes.",
+      "merge": "Merge the two files",
+      "mergeElsewhere": "If this is one person, an administrator can merge the two files from this screen. Until then, correct whichever record is wrong.",
+      "merged": "The two files were merged."
+    },
+    "edit": {
+      "edit": "Edit",
+      "save": "Save",
+      "cancel": "Cancel",
+      "openFailed": "Could not open this record for editing.",
+      "saved": "The record was corrected.",
+      "reason": "Corrected while comparing two records in quality review: {field}",
+      "changed": "This file changed after you opened it. Both records have been read again: check them, then press «Edit» to correct.",
+      "changedBy": "{name} changed this file after you opened it. Both records have been read again: check them, then press «Edit» to correct."
+    },
+    "confirm": {
+      "title": "Save this change?",
+      "body": "This writes to the citizen’s file and is recorded in the audit trail.",
+      "becomes": "becomes",
+      "save": "Save",
+      "cancel": "Cancel",
+      "busy": "Working…"
+    },
+    "buildings": {
+      "loadFailed": "Could not load the two structures.",
+      "loading": "Loading both structures…",
+      "code": "Code",
+      "name": "Name",
+      "posted": "Number painted on it",
+      "parcel": "Parcel",
+      "zone": "Sector",
+      "structure": "Structure",
+      "condition": "Condition",
+      "floors": "Floors",
+      "basements": "Basements",
+      "units": "Units",
+      "surveyed": "Units surveyed",
+      "pin": "Entrance pin",
+      "createdAt": "Created on",
+      "notes": "Notes",
+      "onParcel": "Parcel {number}",
+      "openMatrix": "Open the matrix",
+      "verdict": "Two structures metres apart on one parcel are a question, not a verdict — genuine neighbours stand that close here too. If they are one structure, correct it in the building editor; if they are two, mark this resolved with the reason."
+    },
+    "errors": {
+      "required": "This field is required",
+      "phone": "The phone number is not valid",
+      "nameShort": "The name is too short",
+      "nameLong": "The name is too long",
+      "nameCharacters": "The name has characters that are not allowed"
+    }
   },
   "citizens": {
     "families": "Total families",
@@ -1648,6 +1985,11 @@
     "outsideTableUnits": "{count} outside the bracket table"
   },
   "fees": {
+    "header": {
+      "issue": "Issue New Fee",
+      "directCharge": "Direct Charge",
+      "more": "More"
+    },
     "notices": {
       "title": "Fee notices",
       "back": "Back to Fees & billing",
@@ -1700,8 +2042,7 @@
         "PAYMENT_CLAIM_UNDER_REVIEW": "a payment claim on it is under review — decide it first",
         "BILL_ALREADY_CANCELLED": "already cancelled",
         "BILL_ALREADY_WRITTEN_OFF": "written off"
-      },
-      "truncated": "Showing the latest {shown} of {total} notices."
+      }
     },
     "matrix": {
       "field": "Bracket table",
@@ -4401,6 +4742,68 @@
     "row": "Row {row}"
   },
   "cases": {
+    "columns": {
+      "notes": "What happened",
+      "property": "Property ID",
+      "status": "Status",
+      "revisit": "Revisit {date}",
+      "loggedBy": "Logged By",
+      "date": "Date",
+      "actions": "Actions"
+    },
+    "actions": {
+      "register": "Register Citizen",
+      "registerBlocked": "Someone already lives on this unit, registered: {who} — link the case to them instead.",
+      "link": "Link to Citizen",
+      "linkOccupied": "Link to a citizen — on this unit: {who}",
+      "advance": "Advance status",
+      "schedule": "Schedule a revisit",
+      "resolve": "Mark resolved",
+      "reopen": "Reopen",
+      "openMatrix": "Open the unit matrix",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "queues": {
+      "label": "Case queues",
+      "all": "All",
+      "revisit": "Revisit",
+      "disputes": "Refusals & disputes",
+      "notes": "Notes"
+    },
+    "linking": {
+      "linked": "Case linked and resolved",
+      "recordedOnUnit": "recorded on the unit: {names}",
+      "otherClosedToast": "{count, plural, one {# other open case on this unit was closed too} other {# other open cases on this unit were closed too}}",
+      "requestFailed": "The request failed.",
+      "failRecorded": "Recorded on the unit: {names}.",
+      "failNotRecorded": "Not recorded: {name} — {reason}",
+      "failCouldNotLink": "Could not link the case to {name}: {reason}",
+      "failNotAttempted": "Not attempted: {names}.",
+      "failOtherClosed": "{count, plural, one {# other open case on this unit was closed.} other {# other open cases on this unit were closed.}}",
+      "failNowLinked": "The case is now resolved and linked to {name}: recording someone on its unit closes the unit's open cases.",
+      "failNotLinked": "The case is not linked.",
+      "failRereadFailed": "The case could not be re-read — the list shows whether it is linked.",
+      "failStays": "Whoever was recorded stays on the unit; pressing \"Link\" again links them without recording them twice.",
+      "sessionEnded": "Your session has ended.",
+      "stillSaving": "Another change to this case is still being saved.",
+      "unlinked": "Link removed",
+      "unlinkedNobody": "Nobody was taken off the unit.",
+      "unlinkFailed": "Could not remove the link."
+    },
+    "unlink": {
+      "title": "Unlink this case?",
+      "aCitizen": "a citizen",
+      "named": "The case will no longer name {name}.",
+      "stillResolved": "It stays marked resolved — reopen it from the list if the visit still needs making.",
+      "confirm": "Unlink",
+      "keep": "Keep the link",
+      "working": "Working…",
+      "withOccupants": "Unlinking does not take anyone off unit {unit}. Recorded on it now: {who}. They stay on the unit and on their bills.",
+      "withoutOccupants": "Unlinking does not change who is recorded on unit {unit}.",
+      "mistake": "If someone was recorded on it by mistake, end their record from the unit.",
+      "openUnit": "Open the unit"
+    },
     "editor": {
       "back": "Back to Cases",
       "titleEdit": "Edit Case",
@@ -4900,6 +5303,7 @@
       "title": "News categories",
       "intro": "The categories articles are filed under. They appear as filter chips in the Day3ati app and dashboard: what you add here shows up there, and the other way round.",
       "empty": "No categories yet. Add the first one.",
+      "back": "Back to News",
       "loadError": "Could not load the categories.",
       "add": "Add a category",
       "addTitle": "Add a category",
@@ -4947,6 +5351,7 @@
       "title": "News publishers",
       "intro": "Who an article is published as: the municipality, a department, a committee or an organization. Publishers are shared with the Day3ati app and dashboard.",
       "empty": "No publishers yet. Add the first one.",
+      "back": "Back to News",
       "loadError": "Could not load the publishers.",
       "add": "Add a publisher",
       "addTitle": "Add a publisher",
@@ -4985,6 +5390,8 @@
       "title": "News articles",
       "intro": "Write and publish the municipality news. Articles are kept on Day3ati: what you publish here appears in the residents app, and what is edited in the Day3ati dashboard appears here.",
       "empty": "No articles here yet.",
+      "categoriesLink": "News categories",
+      "publishersLink": "News publishers",
       "loadError": "Could not load the articles.",
       "loadMore": "Load more",
       "loadingMore": "Loading…",

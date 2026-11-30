@@ -1102,8 +1102,9 @@ Rule: a refusal is thrown with a specific code from `ERROR_CODES` in
   undo's `CitizenUnmergeBlock` (`UNMERGE_*`), and the «حذف تصحيحي» / «دمج كدوبلكس» blockers through the shared
   `unitCorrectionBlockerRefusal` / `duplexMergeBlockerRefusal`. The act, pressed anyway, throws the same refusal with
   `refusedBy(refusal, details)` (`domain-error.ts`, a 409 whose log message names the code alone). A new block gets
-  its own code; never a sentence in `params`. Each block still carries `message`, the Arabic sentence, until ERR-05
-  renders `refusal`; then it goes. `DUPLEX_MERGE_BLOCKED` is retired.
+  its own code; never a sentence in `params`. Each block still carries `message`, the Arabic sentence: ERR-05's frontend
+  renders `refusal` (`blockText`) since 2026-11-25, so `message` goes in a later release, once no page from before
+  it is live. `DUPLEX_MERGE_BLOCKED` is retired.
 
 Today: every refusal is coded (ARCH-12 to ARCH-14, 2026-11-28: the last 178 sites, 134 new codes, the
 reused ones `UNIT_NOT_FOUND`, `BUILDING_NOT_FOUND`, `OCCUPANCY_*`, `FILE_UPLOAD_FAILED`, `FILE_OPEN_FAILED`,

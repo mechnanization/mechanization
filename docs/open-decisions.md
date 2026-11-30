@@ -186,9 +186,9 @@ On that day, both of these, not one:
 2. Set `SCHEDULER_ENABLED=false` on every replica but one. Driving the jobs from
    an external scheduler instead would need an HTTP trigger built again: the one
    there was, `InternalCronController`, went with the Vercel runtime in DEAD-09
-   (§26).
+   (§27).
 
-**Answered (2026-11-29, §26):** the runtime that owns the schedule is the API's
+**Answered (2026-11-29, §27):** the runtime that owns the schedule is the API's
 pm2 process on Lightsail. The Vercel deployment and its `crons` were deleted, and
 `SCHEDULER_ENABLED` unset now means on, with no platform variable read. What the
 box's `.env` sets for it is still **Unverified** (docs/gotchas.md, "Every process
@@ -1150,9 +1150,21 @@ with no row opens to every role (`canAccessPath`).
 Nobody outside the product owner was asked and no screen was rendered for this decision; the
 implementing tasks check each move in the running app (ui-ux-standards §16).
 
+## 26. A time primitive (decided 2026-11-25)
+
+Decided by Abed, 2026-11-25, in answer to the audit's U-8 (CTL-2): **build a dedicated time primitive** rather than extend
+`DatePicker`, whose date logic and timezone handling a time would only bloat. It is `TimePicker`
+(`apps/frontend/components/ui/time-picker.tsx`, rules in `lib/time-input.ts`): a typed `HH:MM` field on the 24-hour clock,
+not a popover, because a time is four digits and a pair of lists is more to scroll than to type. Latin digits whatever the
+page's language (TYP-4), the colon put in as you type, arrows that step, the digits an Arabic keyboard types accepted. It
+replaced the native `<input type="time">` in the News fields (PAGE-14 closes with it) and in the unrendered backup section.
+Not yet tried by a person on a phone and with a screen reader; the harness is the follow-up.
+
 ---
 
-## 26. Dead code the cleanup sprint was waiting on (decided 2026-11-29)
+---
+
+## 27. Dead code the cleanup sprint was waiting on (decided 2026-11-29)
 
 Decided by Hashem, 2026-11-29, for DEAD-08 to DEAD-12 (D3-365 to D3-369) of the cleanup sprint
 ([audit](cleanup-sprint-2026-11-23/audit.md) §11 and its decisions table), each the recommended answer.
@@ -1167,7 +1179,7 @@ Built in `chore/cleanup-dead-08-12`.
 | U-14: retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | **Retire.** The field leaves the settings contract and `FeesService`, the section leaves the settings page; the column is dropped in a later contract release (non-negotiable 3). |
 | U-20: is a duplicate unit visit paid to the officer? | SUBMIT-07, SUBMIT-08 | **No — answered from the code, not decided.** `StaffService.getInspectorProfile` pays $1 per distinct unit on the officer's credited registrations (`creditBillableUnits`); a unit visit is not read, so a visit recorded twice pays nothing twice. SUBMIT-07/08 keep their P2. |
 
-## 27. Retry keys on the census and the transfers page (decided 2026-11-29)
+## 28. Retry keys on the census and the transfers page (decided 2026-11-29)
 
 Decided by Hashem, 2026-11-29, for SUBMIT-07, SUBMIT-08 and PERF-01 (D3-297, D3-298, D3-355) of the cleanup sprint
 ([audit](cleanup-sprint-2026-11-23/audit.md) §5 and §10), each the recommended answer. Built in `chore/migration-0117`

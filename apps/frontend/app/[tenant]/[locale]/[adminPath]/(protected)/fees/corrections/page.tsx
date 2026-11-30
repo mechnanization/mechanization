@@ -10,7 +10,8 @@ import {
   reviewBillBasis,
   type CorrectionAffectedBill,
 } from '@/lib/api-client';
-import { useStaffSession } from '@/lib/use-staff-session';
+import { useRoleGate } from '@/components/admin/use-role-gate';
+import { PAYMENT_REVIEW_READ_ROLES } from '@mechanization/shared-schemas';
 import { FEE_ADMIN_ROLES, hasRole } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { usePagerLabels } from '@/lib/use-pager-labels';
@@ -24,6 +25,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
+import { navLabel } from '@/components/admin/nav';
 
 const PAGE_SIZE = 20;
 
@@ -59,8 +61,16 @@ export default function CorrectionBillsPage({
   const base = `/${tenant}/${locale}/${adminPath}`;
   const toast = useToast();
 
-  const { token, user: staffUser } = useStaffSession(tenant, base);
-  const role = staffUser?.role || undefined;
+  /*
+    No sidebar row since NAV-07: a path under `/fees` opens to every role that reads the ledger,
+    which is wider than `PAYMENT_REVIEW_READ_ROLES`. The page turns the others away itself, and a
+    role it turns away gets no token, so nothing below reads for it.
+  */
+  const { token, role: gateRole } = useRoleGate(tenant, base, PAYMENT_REVIEW_READ_ROLES, {
+    to: `${base}/fees`,
+    reason: 'feeCorrections',
+  });
+  const role = gateRole || undefined;
   const [{ status: show, page }, setUrlState] = useUrlState(CORRECTIONS_URL_STATE);
   const [reviewing, setReviewing] = useState<CorrectionAffectedBill | null>(null);
   const [saving, setSaving] = useState(false);
@@ -135,7 +145,7 @@ export default function CorrectionBillsPage({
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         icon={FileWarning}
-        title={en ? 'Bills affected by corrections' : 'فواتير تأثّرت بتصحيحات'}
+        title={navLabel('feeCorrections', locale)}
         actions={
           <Button variant="outline" size="sm" onClick={() => listQuery.refetch()} disabled={listQuery.fetching}>
             <RefreshCw className={cn('size-4', listQuery.fetching && 'animate-spin')} aria-hidden />

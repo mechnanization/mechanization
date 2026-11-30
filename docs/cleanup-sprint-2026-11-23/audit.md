@@ -463,6 +463,11 @@ income, transfers, treasury movements and `ExpensesService`. Arrears controller:
 - **Found during PAG-04:** `components/admin/settings/backup-section.tsx` also reads `getFeeNotices` for its export, and
   since PAG-04 gets `FEE_NOTICES_PAGE_MAX` (200) notices at most where its other tables ask for `EXPORT_LIMIT` (1,000):
   page through, or keep it with the backup decision (U-11, DEAD-10).
+- **Done 2026-11-25:** `fees/notices/page.tsx` is a `manualPagination` `DataTable` over `useUrlPagination` (25 a page,
+  `?page=` and `?limit=`), reading `getFeeNotices(tenant, token, { limit, offset }, signal)` under the key
+  `['fee-notices', tenant, pageIndex, pageSize]` with `keepPrevious`; every write still invalidates the prefix. The
+  «تُعرض أحدث N» alert and `fees.notices.truncated` are gone. `getFeeNotices` without a page still asks for 200, which
+  is all the backup export gets (the note above stands). `lib/err-05-pag-05.test.ts`. **Not done:** the page rendered.
 
 ## [PAG-06] Say when an old-debts list was cut, instead of truncating silently
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** S · **Category:** Pagination
@@ -580,7 +585,7 @@ have one unguarded handler.
 ## [SUBMIT-07] Add retry-key columns for census records that are created (migration PR)
 - **Priority:** P2 · **Assignee:** Hashem · **Estimate:** M · **Category:** Double-submit
 - **Files:** new tenant migration (next free number — check every unmerged branch first): nullable `clientRequestId` + unique partial index on `cases`, `unit_visits`, `damage_assessments`, `unit_occupancies`; `schema.prisma`. Own `chore/migration-NNNN` PR (non-negotiable 5).
-- **Problem:** **NEW**. `createCaseSchema` (`case.schema.ts:79`), `logVisitSchema` (`building.schema.ts:1281`), `createDamageAssessmentSchema` (803), `upsertOccupancySchema` (912) take no key; a lost answer retried creates a second row. Whether a duplicate visit is paid to the officer is **unverified** — check before ranking higher. **Checked 2026-11-29 (U-20):** it is not — pay is $1 per distinct unit on the officer's credited registrations and reads no visit ([open-decisions §26](../open-decisions.md#26-dead-code-the-cleanup-sprint-was-waiting-on-decided-2026-11-29)); the priority stays P2.
+- **Problem:** **NEW**. `createCaseSchema` (`case.schema.ts:79`), `logVisitSchema` (`building.schema.ts:1281`), `createDamageAssessmentSchema` (803), `upsertOccupancySchema` (912) take no key; a lost answer retried creates a second row. Whether a duplicate visit is paid to the officer is **unverified** — check before ranking higher. **Checked 2026-11-29 (U-20):** it is not — pay is $1 per distinct unit on the officer's credited registrations and reads no visit ([open-decisions §27](../open-decisions.md#27-dead-code-the-cleanup-sprint-was-waiting-on-decided-2026-11-29)); the priority stays P2.
 - **Acceptance criteria:** additive only; applied with `pnpm db:deploy:local`; integration suites on PG17.
 - **Depends on:** none
 - **Verification:** `pnpm db:status:local`; docs/database.md updated.
@@ -1055,6 +1060,9 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
 - **Acceptance criteria:** `DatePicker` gains a clear action and `aria-describedby`; the six date inputs use it. The time input waits for decision U-8 (time primitive).
 - **Depends on:** GOD-19 if done in the same sprint (the five live there after the move)
 - **Verification:** `grep -rn 'type="date"' apps/frontend/components apps/frontend/app` → 0.
+- **Time inputs, done 2026-11-25 (U-8):** both are `TimePicker` (`components/ui/time-picker.tsx`, `lib/time-input.ts`): the News day-and-time fields
+  and the unrendered backup schedule. `grep -rn 'type="time"' apps/frontend/components apps/frontend/app` finds only the primitive's own comment.
+  `lib/time-picker-dom.test.ts`, `lib/time-input.test.ts`. **Not done:** tried on a phone or with a screen reader.
 
 ## [UX-03] Replace palette classes with tokens outside the map
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** S · **Category:** UI/UX
@@ -1266,6 +1274,17 @@ No cross-tenant path found. Every task here touches citizen data or credentials 
   from `LinkBlock`, `CitizenMergeBlock`, `CitizenUnmergeBlock` and the API's builders in the same release, a backend
   change. Also `citizen-editor.tsx` (`changes.reconciled.blocked[].block.message`, a save's toast) and
   `citizen-merges.tsx` (the undo's blocks), neither in the file list above.
+- **Done 2026-11-25:** every block is worded by `blockText(block, locale)` (`lib/api-errors.ts`: `localizeApiError` over
+  the block's `refusal`, the server's sentence only for a code the build does not know) in `landlord-proposal-card.tsx`,
+  `merge-citizens-dialog.tsx`, `citizen-merges.tsx`, `citizen-editor.tsx` (the owner-link toast) and
+  `unit-correction-delete-dialog.tsx`, whose hand-written `blockerText` (a second copy of the words, inline in two
+  languages) is gone. `landlord-unlink-dialog.tsx` renders no block: its only server text was `payload.message`, which is
+  ERR-01 (PR #205). `duplex-merge-dialog.tsx` words its blockers from `unitLevels.merge.blocker`, not from server text, and
+  was left as it is. `message` stays on the wire for one release (a page from before this one would show a block with no
+  sentence); removing it from the three types and the builders is logged in `docs/code-quality.md`.
+  `lib/err-05-pag-05.test.ts`. **Not done:** the harness in `/en/` (nothing here was rendered).
+- **Found during ERR-05:** `edit-review-dialog.tsx` renders `blocker.message` of the citizen edit review's own blockers
+  (`STALE`, `TENANTS_LINKED`), server Arabic on `/en/`; not a block of ERR-04's, so not coded.
 
 ## [ERR-06] Detect offline by status in ErrorState and give it a bilingual title
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** S · **Category:** Error-handling
@@ -1643,6 +1662,13 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** 1. The page sends a role outside `CITIZEN_RECORD_EDIT_ROLES` back to `/citizens`, saying why. 2. The row is gone; the command palette still offers the action. 3. `lib/nav.test.ts` updated.
 - **Depends on:** NAV-01
 - **Verification:** `lib/nav.test.ts`; harness as «مشاهد فقط» on `/citizens/new`.
+- **Done 2026-11-25:** the row is gone (35 → 32). `/citizens/new` turns a role outside `CITIZEN_RECORD_EDIT_ROLES` back to
+  `/citizens`, with a toast saying why, before it draws the form (`useRoleGate`, `components/admin/use-role-gate.ts`;
+  `lib/use-role-gate-dom.test.ts` mounts the real page for seven roles). The palette still offers it and the header still
+  names it: `OFF_SIDEBAR_PAGES` / `paletteOnlyItems` / `pageNavItem` in `nav.ts`. The row's role list was a literal that left out
+  `COLLECTOR`; the page and the palette now use `CITIZEN_RECORD_EDIT_ROLES`, which has it and is what `CitizenController.create`
+  accepts, so a collector may now open the form (and see it in the palette). `lib/nav-02-06-07.test.ts`.
+  **Not done:** the harness as «مشاهد فقط»; nothing was rendered in a browser.
 - **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved** as written.
 
 ## [NAV-03] Merge the four quality rows into one «الجودة» page with tabs
@@ -1652,6 +1678,14 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** 1. One row, `path: '/quality'`, `also` holding the four old paths so links and gating still work. 2. `?tab=reviews|findings|checks|officers`, `useUrlState`. 3. A `SegmentedControl` driving the panels, or `Tabs` once UX-08 lands (CTL-9).
 - **Depends on:** NAV-01; UX-08 optional
 - **Verification:** `lib/nav.test.ts`; old URLs open the right tab.
+- **Done 2026-11-25:** one row, `/quality` («الجودة»), whose `also` holds the four old paths; the page is
+  `quality/page.tsx` over `components/admin/quality/quality-tabs.tsx`, the four screens as `Tabs` (`PageTabs`,
+  `components/admin/page-tabs.tsx`) in `?tab=reviews|findings|checks|officers`, «اعتماد السجلات» first, and the
+  old four pages are server redirects keeping their query strings (`lib/legacy-address.ts`). The review queue's own
+  state filter was `?tab=` and is `?queue=` now, because the page needs `?tab=`. A change of tab clears every
+  parameter the panels keep (`QUALITY_PANEL_KEYS`, taken from their schemas): two of them page with `?page=` and
+  `?limit=`. `QualityScreen` stays the one role gate. `lib/nav-03-04-11.test.ts` (the redirects are invoked, not
+  read), `lib/page-tabs-dom.test.ts`. **Not done:** the harness; nothing rendered in a browser.
 - **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved**; the first tab is «اعتماد السجلات» (NAV-11). NAV-12 is superseded.
 
 ## [NAV-04] Merge the two census worklists into «قوائم العمل الميداني»
@@ -1660,6 +1694,19 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** one row with `also` for both paths; `?tab=`; each tab keeps its own paging and filters in the URL.
 - **Depends on:** NAV-01
 - **Verification:** `lib/nav.test.ts`; harness.
+- **Done 2026-11-25:** one row, `/buildings/worklists` («قوائم العمل الميداني»), `also` both old paths, ahead of «الحالات»;
+  the page is `buildings/worklists/page.tsx` over `PageTabs`, `?tab=unsurveyed|reinspections`, the two pages' bodies moved
+  (with `git mv`) to `components/admin/worklists/` without their own header. Each tab keeps its own page, size and officer
+  filter in the URL: the first keeps `?page=`, `?limit=`, `?owner=`, the second takes `reinspectPage`, `reinspectLimit`,
+  `reinspectOwner` (`lib/worklist-tabs.ts`), so a change of tab clears nothing and going back finds them. The old pages
+  are server redirects, the second renaming those three keys. `lib/nav-03-04-11.test.ts`, `lib/page-tabs-dom.test.ts`.
+  **Not done:** the harness; nothing rendered in a browser.
+- **Found during NAV-04:** a role outside `WORKLIST_ROLES` still opens `/buildings/worklists` (and did the old pages): `canAccessPath`
+  falls through to the `/buildings` row it can see. The server refuses its reads (`CENSUS_WORKLIST_ROLES`), so it sees an
+  error where it could be turned away; the page does not gate itself.
+- **Fixed 2026-11-25 (with NAV-05, PAGE-01 and NAV-10):** `buildings/worklists/page.tsx` takes its token from `useRoleGate` with
+  `WORKLIST_ROLES`: a role outside it is sent to `/buildings` with a toast (`access.fieldWorklists`) and neither tab is mounted.
+  `lib/page-tabs-dom.test.ts` drives every role in and out of the set.
 - **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved** as written.
 
 ## [NAV-05] Reach the news categories and publishers from the articles page
@@ -1672,6 +1719,14 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **changed**: the header links as written, but «الأخبار» is **not** folded into another group. It stays in the
   sidebar as one row under its own name, with no group heading above it. `NavGroup.label` is documented for the landing
   group only and `lib/nav.test.ts` pins that group unlabelled and first: widen both.
+- **Done 2026-11-25:** one row, «الأخبار» (`/news/articles`, English «News»), whose `also` holds `/news/categories` and
+  `/news/publishers`, so `NEWS_EDITOR_ROLES` still guards them. The group has no `key`, so no heading and no fold: the sidebar draws
+  it between two rules, and gave a headingless group its own React key (it was "landing" for both). The articles page's header
+  links to both lists, and each list gets a `HeaderBackLink` to the articles (it had none: "keeps" in the task was "gets").
+  The two lists keep a crumb of their own through `OFF_SIDEBAR_PAGES`, and their keywords moved to the row, so the palette still
+  finds them. `NavGroup.key` is documented for two headingless groups, and `lib/nav.test.ts` pins that they are exactly the
+  landing group and this one. `lib/nav-05-page-01.test.ts` renders the sidebar for real. **Not done:** the harness; nothing
+  rendered in a browser.
 
 ## [NAV-06] Keep «أمان الحساب» in the user menu only
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** UI/UX
@@ -1679,6 +1734,9 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** the row is removed; `/account` still opens for every staff role (it has no row, so `canAccessPath` admits it); the header breadcrumb still names the page.
 - **Depends on:** NAV-01
 - **Verification:** `lib/nav.test.ts` (`activeNavItem` for `/account`).
+- **Done 2026-11-25:** the row is gone; `/account` has no row, so `canAccessPath` admits every role (pinned in
+  `lib/nav-02-06-07.test.ts`), the user menu still opens it, and the header's crumb names it through `pageNavItem`
+  (`OFF_SIDEBAR_PAGES`, `activeNavItem` alone would name nothing). The palette does not offer it: the decision is "the user menu only".
 - **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved** as written.
 
 ## [NAV-07] Reach «فواتير تأثّرت بتصحيحات» from the fees page only
@@ -1688,6 +1746,11 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** the page turns away roles outside `PAYMENT_REVIEW_READ_ROLES` itself (it has `canReview` today; check that it also covers *reading*), then the row goes.
 - **Depends on:** NAV-01
 - **Verification:** harness as a role in `FEE_READ_ROLES` but not in the review set.
+- **Done 2026-11-25:** the page did not gate its reading (its `canReview` only hid the decision button, and the server's 403
+  showed as an error), so it now takes its token from `useRoleGate` with `PAYMENT_REVIEW_READ_ROLES`: a role outside it
+  reads nothing, is sent to `/fees` and told why. Then the row went. The fees page's header link (`canReadCorrections`) stays
+  the one door; the palette does not list it; the header's crumb still names the page (`pageNavItem`). The PAGE-04 menu
+  can take that link as it is. `lib/nav-02-06-07.test.ts`, `lib/use-role-gate-dom.test.ts`. **Not done:** the harness; nothing rendered in a browser.
 - **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved** as written.
 
 ## [NAV-08] Decide where «المستحق على عقار» lives
@@ -1714,6 +1777,19 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** 1. `NavItem` takes a `messageKey`; the sidebar, breadcrumb, palette and the page's `PageHeader` read the same key. 2. `labelEn` removed. 3. `messages-parity.test.ts` passes.
 - **Depends on:** do it after NAV-02…08 so the keys are written once
 - **Verification:** `grep -c "labelEn" components/admin/nav.ts` → 0.
+- **Done 2026-11-25:** `NavItem` and `NavGroup` take a `key` (`NavKey`, `NavGroupKey`, typed from the messages) instead of `label` and `labelEn`;
+  `messages.nav` is `items` (31: the 26 rows and 5 pages with none) and `groups` (7), replacing the 13 keys nothing read. `localizedLabel` and
+  `localizedGroupLabel` read them, `navLabel(key, locale)` is the lookup a page uses, and the palette matches either language's name.
+  `grep -c labelEn nav.ts` is 0. Every page but three reads its row's key for its heading, and the two earnings screens do too. **Eight titles said
+  something else and now say the row's words** (the row's, in every case; change the words once, in `messages.nav.items`): fees «إدارة
+  الرسوم والمدفوعات» → «الرسوم والمدفوعات», "Fees & Billing" → "Fees & billing"; payments "Transactions Log" → "Payment operations";
+  the treasury «أرصدة الخزينة» / "Treasury balances" → «الأرصدة» / "Balances" (put back to «أرصدة الخزينة» / "Treasury balances" by the owner on 2026-11-25, in PAGE-04's PR, so only the sidebar row changed in the end); buildings "Building Census" → "Building census"; audit "Audit trail" →
+  "Audit log"; news "News articles" → "News"; staff "Staff" → "Staff management"; account "Account Security" → "Account security"; and
+  the earnings row's English «My earnings & survey» → "Field survey earnings", because its page also serves the admins' roster. A page that
+  is about one person keeps its own («أرباحي والمسح الميداني», "Inspector earnings: <name>"). **Not read from the key, and why**
+  (`lib/nav-10.test.ts` lists them): `/map` (no header), `/citizens/new` (the form's own), `/inspector/profile` through its two components.
+  The `title` messages those pages used (`cases.page.title`, `requests.title`, …) are now unread; left, not deleted. Folds: the sidebar remembers
+  them by group key now, not by the Arabic heading, so each user's folds reset once. `lib/nav-10.test.ts` (46). **Not done:** nothing rendered in a browser.
 
 ## [NAV-11] Name the two record-review queues so they cannot be confused
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** XS · **Category:** UI/UX
@@ -1722,6 +1798,11 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** names chosen by the product owner that say the job (for example «ملفات ناقصة» / «اعتماد السجلات» — proposals only).
 - **Depends on:** NAV-01
 - **Verification:** both locales updated.
+- **Done 2026-11-25:** `/citizens/review` is «ملفات ناقصة» / "Incomplete files" on its row, in `reviewQueue.title` and in the
+  register's link to it; the quality queue is «اعتماد السجلات» / "Record approval" (`quality.tabs.reviews`, the first tab of
+  «الجودة»). A record's own status badge still says «يتطلب مراجعة» (the citizen file, the register's row, the inspector's
+  profile): that is the state of one record, not a queue, and was not part of the decision. `PRODUCT.md` names the queue anew.
+  `lib/nav-03-04-11.test.ts`.
 - **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** «ملفات ناقصة» / "Incomplete files" for `/citizens/review`, «اعتماد السجلات» / "Record approval" for
   `/quality/reviews`.
 
@@ -1732,6 +1813,9 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** `redirect()` from `next/navigation` in a server page. Superseded if NAV-03 makes `/quality` the page itself.
 - **Depends on:** none (skip if NAV-03 is approved)
 - **Verification:** no client redirect.
+- **Superseded 2026-11-25 by NAV-03:** `/quality` is the page of four tabs, not a redirect (open-decisions §25). The test that pinned
+  it (`lib/ux-08-22-24-nav-12.test.ts`, "the quality index forwards") is replaced by the redirects of the four old pages, pinned in
+  `lib/nav-03-04-11.test.ts`. NAV-12 (D3-384, built earlier in this stack) is replaced by it, and needs no more work.
 
 ## [PAGE-01] Remove the settings «المستخدمون» tab, which repeats /staff
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** S · **Category:** UI/UX
@@ -1740,6 +1824,11 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** the tab is gone or replaced by a link to `/staff`; no import of `users-section.tsx` remains; the file is deleted.
 - **Depends on:** NAV-01 (confirm nobody relies on it)
 - **Verification:** `grep -rn "UsersSection" apps/frontend` → 0.
+- **Done 2026-11-25:** the tab, `users-section.tsx` (574 lines) and what only it read in `lib/settings-i18n.ts` (the `users` copy in
+  both languages, `nav.users`, `ROLE_KEYS`, `ROLE_BACKEND_VALUE`, `roleKeyFor`) are deleted, with `lib/settings-roles.test.ts` and the
+  places four other tests read the section. `grep` finds no `UsersSection`. An old `?tab=users` opens «الملف» (the first section). The
+  section's role catalogue («واجبات» of each role) is gone with it; `/staff` is the one place accounts are made. UX-10's users half
+  and SUBMIT-04's `creatingRef` there are moot. `lib/nav-05-page-01.test.ts`. **Not done:** nothing rendered in a browser.
 - **Decision (NAV-01, 2026-11-25, [open-decisions §25](../open-decisions.md#25-the-staff-sidebar-and-the-page-moves-decided-2026-11-25)):** **approved** as written.
 
 ## [PAGE-02] Send a signed-out citizen on «حسابي» to the front door, not the phone-code page
@@ -1765,6 +1854,14 @@ a row to that row's roles (longest match, CODE-4). So:
 - **Acceptance criteria:** 1. «إصدار رسم جديد» primary and first in reading order; «تكليف مباشر» secondary. 2. The six links in one `DropdownMenu` («المزيد», PRIM-26), each still gated by its own role check. 3. «تحديث» removed, or kept with a reason in a comment. 4. Fits at 360px in ar and en.
 - **Depends on:** UX-20 (the wrap fix) can land first or together
 - **Verification:** harness at 360/768/1440 for SUPER_ADMIN, ACCOUNTANT, COLLECTOR.
+- **Done 2026-11-25:** the header is `FeesHeaderActions` (`components/admin/fees/fees-header-actions.tsx`): «إصدار رسم جديد» is the primary and
+  first, «تكليف مباشر» the secondary (both `FEE_ISSUE_ROLES`'s), and «فواتير تأثّرت بتصحيحات», «إشعارات الرسوم», «قائمة الإعفاء»,
+  «المتأخرات» and «تقرير المتأخرات» are five items of one «المزيد» `DropdownMenu`, each behind the role check it had («إشعارات الرسوم» for
+  everyone who reads the ledger, so no role gets an empty menu). «تحديث» is gone: every read on the page is `useStaffQuery` and every write
+  invalidates what it moved (`load`), so it re-ran by hand what the data rule retires. The page lost its eight icon imports, `tNotices`,
+  `tExemptions`, `tArrears` and `refreshing`; the two actions' words are `fees.header` in messages. `lib/page-04.test.ts` renders the
+  component for every role from the same role sets the page reads (order, the menu opened, no refresh). **Not done:** the harness at
+  360/768/1440 in ar and en; nothing rendered in a browser.
 
 ## [PAGE-05] Decide whether «سجل العمليات» is a view of the fees page
 - **Priority:** P3 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
@@ -1827,6 +1924,15 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Files:** `buildings/unsurveyed`, `buildings/reinspections` (NAV-04), `cases/page.tsx` (546; `loadSession`; hand-rolled tabs `case-queue-tabs.tsx` UX-08; unbounded list PAG-02/03), `cases/[caseId]/edit`, `cases/new`.
 - **Depends on:** NAV-04, PAG-03, ARCH-18
 - **Acceptance criteria / Verification:** as PAGE-07.
+- **Done 2026-11-25 (part; stays In Progress):** `cases/page.tsx`, `case-queue-tabs.tsx`, `use-case-columns.tsx`, `case-link-dialogs.tsx` and `use-case-linking.ts`
+  wrote about 60 strings inline in two languages; they are `cases.columns`, `cases.actions`, `cases.queues`, `cases.linking` and `cases.unlink` now, the list
+  separator is `common.listSeparator`, and `CASE_TABS` carries ids only. «تحديث» was not there; a status change was guarded by `busyId` state alone, so
+  **one status change or delete runs at a time through a ref** set before the state; a failed re-read **keeps the rows and says so**
+  (`readView`, `RefreshFailedAlert`) where it replaced them with an error. `lib/page-10.test.ts` renders the table's headers and actions, the tabs, the
+  unlink confirmation and the unlink write in both languages. The group's other files were already clean: `buildings/worklists` (NAV-04) and
+  `case-editor.tsx` (no inline copy, 414 lines). **Open:** the list's server paging, with its tab counts, the zone filter and the conversion strip,
+  waits for `GET cases` to take them (PAG-03, Hashem; D3-287). `link-case-citizen-dialog.tsx` has one inline pair of its own (`caseLinkUnit`'s fallback
+  label), outside this pass. **Not done:** nothing rendered in a browser.
 
 ## [PAGE-11] Bring the fees and collection pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
@@ -1840,18 +1946,72 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Problem:** The most recently rebuilt group; mainly the print-mechanism unification (CQ Frontend) and the shared header rule.
 - **Depends on:** none
 - **Acceptance criteria / Verification:** as PAGE-07; `print-pages.test.ts`, `transfer-screens.test.ts` pass.
+- **Done 2026-11-25 (part; stays In Progress):** **the print mechanism is one.** «تقرير الصندوق اليومي», «أمر الصرف», «سند القبض», «سند المناقلة»
+  and the arrears sheet printed by `documentPrintCss` (hide by `visibility`, lift the root with `position: absolute`, a stylesheet each); they
+  are `data-print-root`s now, as the account statement, the request paper and the bulk receipt were, and `documentPrintCss` is deleted. What only it
+  did moved to `globals.css` for every document: `color-scheme: light` (the margins print from it, so a document without it, the statement among them, was exposed to dark ones
+  from a dark theme), a section kept whole across a sheet, and the daily report's landscape sheet, named `register-landscape` and chosen by
+  `data-print-page="landscape"`. Named pages are the mechanism the statement and the request paper already relied on; a browser that does not take
+  them prints a document on the receipt's A5 sheet. `lib/print-roots.test.ts`. The other items measured clean: the two headers the audit's
+  count flagged (`transactions`, `movements`) are three controls or fewer (the rest were phone-only or conditional), the group's copy is in
+  messages (its 7 "inline" hits are locale logic), the reads use `readView`. **Open:** `record-expense-form.tsx` (740 lines) and
+  `record-transfer-form.tsx` (688), one function each, carrying the money keys `expense:pay`, `expense:request` and `transfer:new`: a phased split
+  with a render net first, in follow-up PRs. **Not done:** the print preview in a browser, in light and dark; nothing rendered.
+- **Done 2026-11-25 (the expense form; the transfer form still open):** `record-expense-form.tsx` is split (740 → 140 lines). Its state,
+  checks, in-flight ref and the keys `expense:pay` and `expense:request` are `useRecordExpense`, and its fields are three components, all in
+  `components/admin/finance/expense-form/` (the largest, the hook, 393 lines). The logic and the JSX were moved by line range. The nets came
+  first and pass on both the old file and the new: 34 jsdom cases on what a press does, and thirteen page states fingerprinted with the real
+  controls, unchanged by the split (`lib/record-expense-form-dom.test.ts`, `lib/record-expense-form-render.test.ts`,
+  `lib/treasury-form-files.test.ts`). **Not done:** tried in a browser, at any width.
+- **Done 2026-11-25 (the transfer form; In Review):** `record-transfer-form.tsx` is split (688 → 73 lines): `useRecordTransfer` (state, figures,
+  checks, in-flight ref, `transfer:new`; 351 lines), the wallets, amounts and statement fields, the summary with its actions, and the figure
+  helpers, all in `components/admin/finance/transfer-form/`, moved by line range. The nets came first and pass on the old file and the new:
+  41 jsdom cases and eighteen fingerprinted states, unchanged by the split (`lib/record-transfer-form-dom.test.ts`,
+  `lib/record-transfer-form-render.test.ts`); `transfer-screens.test.ts` now reads the hook and the summary. No file in the group is over
+  600 lines. **Not done:** the print preview and both forms tried by a person in a browser.
 
 ## [PAGE-13] Bring the review and audit pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
 - **Files:** `quality/**` (NAV-03; `review-queue.tsx` hand-rolled tabs UX-08; `findings-list.tsx` `CITIZEN_EDIT_ROLES`), `audit/page.tsx` (412; `loadSession`; `toLocaleString('ar')` UX-23; `Pager` UX-11), `audit-daily.tsx` (UX-10).
 - **Depends on:** NAV-03, UX-11
 - **Acceptance criteria / Verification:** as PAGE-07.
+- **Plan, approved 2026-11-25:** one screen a pull request (the review queue and the checks; the findings list and its parts; the
+  comparison; the audit page and «حسب الموظف»), each safety nets, then split, then words, then fixes. `complete-record-dialog.tsx`
+  (1,577) is left to PAGE-08, whose citizen pages own it. Server paging for the findings list and the checks needs routes that page,
+  and stays open, as PAG-03 does.
+- **Done 2026-11-25 (the review queue and the checks; stays In Progress):** `review-queue.tsx` split (679 → 310, `quality/review/`);
+  their words in `recordReview.*` and `qualityChecks.*`, page snapshots unchanged in both languages; approve, return, draw, assign
+  and record each behind an in-flight ref; a failed re-read keeps the list; a decision or check re-reads the officers' figures as
+  well; a half-written return or check form survives another record's answer; the sample's days are the municipality's (they were
+  UTC); lists on the English page joined with an English comma. **Not done:** tried in a browser, at any width.
+- **Done 2026-11-26 (the findings list and its parts; stays In Progress):** `findings-list.tsx` (747 → 411) and `finding-parts.tsx`
+  (608 → 181) split; their words, and the detail view's, in `qualityFindings.*`, snapshots unchanged in both languages. Writes are
+  guarded by finding: one flag for every write meant a «تم الحل» sent while another finding was being reopened was dropped and its
+  dialog closed as if saved. The dialog sends once per press; a failed re-read keeps the list, an open finding and a comparison; a
+  write re-reads the officers' figures too (the unit review the buildings and cases, a correction the review queue);
+  `CITIZEN_EDIT_ROLES` replaced by `CITIZEN_RECORD_EDIT_ROLES`, the same two roles among those who reach the screen. The list is
+  still paged in the browser (open). **Not done:** tried in a browser, at any width.
+- **Done 2026-11-26 (the comparison; stays In Progress):** `finding-compare.tsx` split (1,086 → 116, `quality/compare/`) under nets
+  written first around the citizen correction; its words in `qualityCompare.*`, snapshots unchanged in both languages. Fixed: a file
+  changed by somebody else was refused on every retry (the copy with its spent version was kept, even after «cancel») — it is read on
+  every «Edit», and a stale refusal closes the question, names who changed it and re-reads both; a second confirm no longer closes the
+  question over a write still on the wire; a late «Edit» no longer replaces the editor opened after it; refused values are worded in
+  the page's language; a failed re-read keeps the comparison; a correction or merge re-reads the file, the register and the pairs.
+  **Not done:** tried in a browser, at any width.
 
 ## [PAGE-14] Bring the news pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** S · **Category:** UI/UX
 - **Files:** `news/**`, `components/admin/news/day-time-fields.tsx` (native `type="time"`, UX-02 / U-8).
 - **Depends on:** NAV-05
 - **Acceptance criteria / Verification:** as PAGE-07.
+- **Done 2026-11-25** (mostly nothing to do: the pass found the news pages already met the contract). Measured against the ten items:
+  title = row label ✓ (NAV-10); session and reads through `useStaffSession`/`useStaffQuery` ✓; lists keep their rows on a failed re-read ✓ but said
+  nothing, so **the three lists now use `readView` and a `RefreshFailedAlert`**; state in the URL ✓ (`?status=`); every write behind an
+  `inFlight` ref set before its state ✓ (now pinned, `lib/dialog-write-guards.test.ts` and `lib/page-14.test.ts`); copy in messages ✓ (the 5
+  "inline" hits are locale logic, not strings); no file over 600 lines ✓ (the largest is 429). **Changed:** the articles page's header puts
+  «مقال جديد», its one primary action, first in reading order (NAV-05 had put it last), then the two lists. **The native `type="time"` in
+  `day-time-fields.tsx` is `TimePicker` now** (U-8, built 2026-11-25, open-decisions §26), which closes the pass.
+  **Not done:** the harness; nothing rendered in a browser.
 
 ## [PAGE-15] Bring the system pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
@@ -2025,19 +2185,19 @@ an open treasury or fees PR touches it — check `gh pr list` first; GOD splits 
 | U-5 | One `--overlay` token and its value; solid warning fills vs COL-2; the status-token contrast failures (§17.3) | UX colour work beyond UX-03 | ui-ux §17.2, §17.3 |
 | U-6 | Rate-limit topology: the `trust proxy` hop, Redis throttler store, per-account limits | SEC-04 | **Decided 2026-11-28**: loopback, Redis when `REDIS_URL` is set, a loose per-account bucket on staff sign-in; [open-decisions §5](../open-decisions.md#5-horizontal-scaling--rate-limiting-and-the-job-schedule) |
 | U-7 | Offline PII on field devices: encrypt, clear on sign-out, or accept | (no task written) | security.md Undecided |
-| U-8 | A time primitive (CTL-2): build one or extend `DatePicker` | UX-02's time inputs | ui-ux §3.1 CTL-2 |
-| U-9 | When to delete the Supabase adapters | DEAD-08 | **Decided 2026-11-29**: now; [open-decisions §26](../open-decisions.md#26-dead-code-the-cleanup-sprint-was-waiting-on-decided-2026-11-29) |
-| U-10 | Retire the Vercel runtime; does `InternalCronController` stay? | DEAD-09 | **Decided 2026-11-29**: retire, the controller too; open-decisions §26 |
-| U-11 | Rebuild or delete `BackupController`/`BackupService` | DEAD-10, DEAD-06 (`backup-section.tsx`) | **Decided 2026-11-29**: delete, `backup-section.tsx` with them (in DEAD-10); open-decisions §26 |
+| U-8 | A time primitive (CTL-2): build one or extend `DatePicker` (**decided 2026-11-25: build one**, `TimePicker`, open-decisions §26) | UX-02's time inputs | ui-ux §3.1 CTL-2 |
+| U-9 | When to delete the Supabase adapters | DEAD-08 | **Decided 2026-11-29**: now; [open-decisions §27](../open-decisions.md#27-dead-code-the-cleanup-sprint-was-waiting-on-decided-2026-11-29) |
+| U-10 | Retire the Vercel runtime; does `InternalCronController` stay? | DEAD-09 | **Decided 2026-11-29**: retire, the controller too; open-decisions §27 |
+| U-11 | Rebuild or delete `BackupController`/`BackupService` | DEAD-10, DEAD-06 (`backup-section.tsx`) | **Decided 2026-11-29**: delete, `backup-section.tsx` with them (in DEAD-10); open-decisions §27 |
 | U-12 | Require CI + audit before a production deploy, and an approval on the deploy job | SEC-09 (gating part) | **Decided 2026-11-28**: CI and the audit gate the deploy; no approval beyond the release PR's review; [database-environments.md §6](../database-environments.md#6-secrets) |
-| U-13 | Delete `dump-tenant.js` and `reset-2fa.ts`, or rebuild behind the target guard | DEAD-11 | **Decided 2026-11-29**: delete both; open-decisions §26 |
-| U-14 | Retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | **Decided 2026-11-29**: retire; open-decisions §26 |
+| U-13 | Delete `dump-tenant.js` and `reset-2fa.ts`, or rebuild behind the target guard | DEAD-11 | **Decided 2026-11-29**: delete both; open-decisions §27 |
+| U-14 | Retire `numberingSequences` and «تسلسل الترقيم», or wire them to the books | DEAD-12 | **Decided 2026-11-29**: retire; open-decisions §27 |
 | U-15 | Keep or remove the accent system | DEAD-13 | code-quality CQ Frontend |
 | U-16 | SUPER_ADMIN TOTP mandatory or officially optional | the High SEC gap (no task written) | security.md Undecided |
 | U-17 | `exportCsv` carrying `reference_number`; `reissue-references` printing credentials | the High/Medium SEC gaps | security.md Undecided |
 | U-18 | A collector's Whish entry: finance confirmation or reconcile with the provider | the Medium SEC gap | open-decisions §22.1 |
 | U-19 | Old debts: fee types on the template, prescription start, maker ≠ checker, entering the books' totals per year (no route takes them), bulk write-off | arrears follow-ups (none written: product first) | open-decisions §23.1–23.5 |
-| U-20 | Whether a duplicate unit visit is paid to the officer (decides SUBMIT-07/08's priority) | SUBMIT-07, SUBMIT-08 | **Answered from the code 2026-11-29**: no, pay reads no visit; SUBMIT-07/08 stay P2; open-decisions §26 |
+| U-20 | Whether a duplicate unit visit is paid to the officer (decides SUBMIT-07/08's priority) | SUBMIT-07, SUBMIT-08 | **Answered from the code 2026-11-29**: no, pay reads no visit; SUBMIT-07/08 stay P2; open-decisions §27 |
 | U-21 | Retire the portal's phone-code sign-in and «حسابي», now that «ملفّي» and the reference sign-in cover them | PAGE-03 | open-decisions §2 (OTP not used), §21 |
 | U-22 | Is «سجل العمليات» a view of «الرسوم والمدفوعات» or its own row (its roles are wider) | PAGE-05 | **NEW question** |
 | U-23 | Keep «مدفوعاتي» and its own sign-in beside «ملفّي» and the front door | PAGE-06 | open-decisions §21 |
