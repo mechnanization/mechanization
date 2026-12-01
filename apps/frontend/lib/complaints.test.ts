@@ -9,7 +9,6 @@ import type {
 } from '@mechanization/shared-schemas';
 import { ApiRequestError } from './api-client';
 import {
-  COMPLAINT_LINK_KEPT_MS,
   anyPhotoProcessing,
   categoryOrderAfterMove,
   complaintFieldErrors,
@@ -18,8 +17,8 @@ import {
   complaintsGate,
   complaintsRowsShown,
   durationOfHours,
-  heldLink,
   mayAddResolutionPhoto,
+  shownLink,
   readComplaintPages,
   statsPeriodOf,
   statsPeriodProblem,
@@ -250,25 +249,23 @@ describe('statistics', () => {
   });
 });
 
-describe('heldLink', () => {
-  const held = { url: 'https://media.test/a?sig=1', takenAt: 1_000 };
+describe('shownLink', () => {
+  const first = 'https://media.test/files/private/a';
+  const newer = 'https://media.test/files/private/b';
 
-  it('keeps the link on screen while it is young, whatever the new one says', () => {
-    expect(heldLink(held, 'https://media.test/a?sig=2', 1_000 + COMPLAINT_LINK_KEPT_MS - 1)).toBe(held);
+  it('loads the newest link until the picture has loaded: a kept one may have expired', () => {
+    expect(shownLink(null, first)).toEqual({ url: first, loaded: false });
+    expect(shownLink({ url: first, loaded: false }, newer)).toEqual({ url: newer, loaded: false });
   });
 
-  it('takes the newest once the held one is old', () => {
-    const later = 1_000 + COMPLAINT_LINK_KEPT_MS;
-    expect(heldLink(held, 'https://media.test/a?sig=2', later)).toEqual({
-      url: 'https://media.test/a?sig=2',
-      takenAt: later,
-    });
-    expect(heldLink(held, held.url, later)).toBe(held);
+  it('keeps a loaded picture on its link, so a re-read loads nothing again', () => {
+    const loaded = { url: first, loaded: true };
+    expect(shownLink(loaded, newer)).toBe(loaded);
   });
 
   it('shows nothing when there is no link', () => {
-    expect(heldLink(held, null, 2_000)).toBeNull();
-    expect(heldLink(null, null, 2_000)).toBeNull();
+    expect(shownLink({ url: first, loaded: true }, null)).toBeNull();
+    expect(shownLink(null, null)).toBeNull();
   });
 });
 

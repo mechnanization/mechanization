@@ -354,23 +354,24 @@ export function durationOfHours(hours: number | null): { unit: 'hours' | 'days';
 
 /* ── Private photo links ──────────────────────────────────────────────── */
 
-/** A photo's private link expires ten minutes after Day3ati writes it: one is kept for half that. */
-export const COMPLAINT_LINK_KEPT_MS = 5 * 60_000;
-
-export interface HeldLink {
+/** The link a picture is drawn from, and whether the browser has loaded it. */
+export interface ShownLink {
   url: string;
-  takenAt: number;
+  loaded: boolean;
 }
 
 /**
- * The link a picture keeps showing. Day3ati signs a new link on every read, so a
- * screen that reads again would reload every picture each time: the one on screen
- * is kept while it is young, then replaced by the newest.
+ * Which link a picture loads. Day3ati's private links (`/api/v1/files/private/…`)
+ * expire within minutes, by a time it does not publish, and a new one is written on
+ * every read. So a link is never kept to be loaded later: until the picture has
+ * loaded, it takes the newest the last read gave. Once loaded, the browser holds
+ * the picture and asks for nothing more, so that one stays on screen; otherwise
+ * every re-read of the queue would load every picture again.
  */
-export function heldLink(held: HeldLink | null, latest: string | null, now: number = Date.now()): HeldLink | null {
+export function shownLink(shown: ShownLink | null, latest: string | null): ShownLink | null {
   if (!latest) return null;
-  if (held && now - held.takenAt < COMPLAINT_LINK_KEPT_MS) return held;
-  return held?.url === latest ? held : { url: latest, takenAt: now };
+  if (shown?.loaded) return shown;
+  return shown?.url === latest ? shown : { url: latest, loaded: false };
 }
 
 /* ── Refusals ─────────────────────────────────────────────────────────── */
