@@ -117,7 +117,7 @@ export function AdminSidebar({
   locale: string;
   adminPath: string;
   role: string | undefined;
-  /** `false` hides the News rows: this municipality's Day3ati village does not list the module. */
+  /** `false` hides the News rows: Day3ati has not said this municipality has News (`newsRowsShown`). */
   newsEnabled?: boolean;
 }) {
   const base = `/${tenant}/${locale}/${adminPath}`;

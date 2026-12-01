@@ -4,32 +4,23 @@ import { use, useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
-import type { ColumnDef } from '@tanstack/react-table';
 import {
   Building2,
   ClipboardCheck,
   DoorOpen,
   Download,
-  Filter,
-  Grid3x3,
   Loader2,
   MapPinOff,
-  Pencil,
   Plus,
   Shapes,
   ShieldAlert,
-  Trash2,
   X,
 } from 'lucide-react';
 import {
   BUILDING_LIFECYCLE,
-  buildingTypeName,
   DAMAGE_LEVEL,
-  getLabels,
-  municipalToday,
   STRUCTURE_TYPE,
   SURVEY_STATUS,
-  isImpairedDamage,
 } from '@mechanization/shared-schemas';
 import {
   ApiRequestError,
@@ -45,22 +36,22 @@ import { useStaffSession } from '@/lib/use-staff-session';
 import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { useTableLabels } from '@/lib/use-table-labels';
-import { CellTag } from '@/components/ui/cell-tag';
+import { readView } from '@/lib/read-view';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable } from '@/components/ui/data-table';
 import { PageHeader } from '@/components/ui/page-header';
-import { FilterInput, FilterSelect } from '@/components/ui/filter-controls';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatItem, StatStrip } from '@/components/ui/stat-strip';
-import { ActionTooltip } from '@/components/ui/tooltip';
 import { useToast } from '@/components/ui/toast';
 import { BuildingQueueNotice } from '@/components/admin/building-queue-notice';
-import { buildCsv, downloadCsv } from '@/lib/csv';
-import { cn } from '@/lib/utils';
+import { BuildingFilterBar } from '@/components/admin/buildings/building-filter-bar';
+import { useBuildingColumns } from '@/components/admin/buildings/use-building-columns';
+import { useCensusExport, type CensusFilter } from '@/components/admin/buildings/use-census-export';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { CENSUS_WRITE_ROLES, hasRole } from '@/lib/staff-roles';
-import { buildingTypeLabel, useBuildingTypes } from '@/lib/building-types';
+import { useBuildingTypes } from '@/lib/building-types';
 import { navLabel } from '@/components/admin/nav';
 
 /**
@@ -81,6 +72,10 @@ import { navLabel } from '@/components/admin/nav';
  * The filters compose because the questions compose: "unsurveyed flats in the
  * eastern sector" and "unsafe buildings on parcel 1042" are the same query with
  * different clauses, and every one of them is optional.
+ *
+ * PAGE-09 (cleanup sprint, 2026-12-01): its words in `buildingsLedger` (57 inline pairs, three of them read
+ * failures in Arabic only), the columns, the filter bar and the export in `components/admin/buildings/`; a failed
+ * re-read keeps the rows and the figures with a notice (`readView`), where it used to swap them for an error.
  */
 
 const PAGE_SIZE = 25;
@@ -108,17 +103,6 @@ const FILTERS = {
   noEntrance: param.flag(),
 };
 
-/**
- * How many rows one export will page through before it stops.
- *
- * Not a guess: this is a municipality's *building stock*. Albazourieh has 1,825
- * parcels, and a parcel with more than a handful of structures on it is
- * remarkable — so ten thousand is roughly five times the largest honest answer,
- * and a run that hits it is reporting a data problem rather than a big town.
- * Stated as a constant so the ceiling is visible rather than implied by a loop.
- */
-const EXPORT_CEILING = 10_000;
-
 export default function BuildingsPage({
   params,
 }: {
@@ -127,10 +111,9 @@ export default function BuildingsPage({
   const { tenant, locale, adminPath } = use(params);
   const router = useRouter();
   const base = `/${tenant}/${locale}/${adminPath}`;
-  const en = locale === 'en';
-  const labels = getLabels(locale);
   const toast = useToast();
   const queryClient = useQueryClient();
+  const t = useTranslations('buildingsLedger');
   const tTypes = useTranslations('buildingTypes');
 
   const { token, user: staffUser } = useStaffSession(tenant, base);
@@ -168,18 +151,17 @@ export default function BuildingsPage({
   const [parcelInput, setParcelInput] = useState(parcelNumber);
   const [pagination, setPagination] = useUrlPagination({ defaultSize: PAGE_SIZE });
 
-  const activeFilters =
-    [
-      zoneId,
-      parcelInput,
-      structureType,
-      buildingTypeId,
-      lifecycleStatus,
-      surveyStatus,
-      damageLevel,
-      search,
-      withoutEntrance,
-    ].filter(Boolean).length;
+  const activeFilters = [
+    zoneId,
+    parcelInput,
+    structureType,
+    buildingTypeId,
+    lifecycleStatus,
+    surveyStatus,
+    damageLevel,
+    search,
+    withoutEntrance,
+  ].filter(Boolean).length;
 
   /**
    * Any filter change is a different question, so it starts at page one —
@@ -244,7 +226,7 @@ export default function BuildingsPage({
     tenant,
     base,
     token,
-    errorMessage: en ? 'Could not load the sectors.' : 'تعذّر تحميل القطاعات.',
+    errorMessage: t('zonesLoadFailed'),
     reference: true,
   });
   const zones: ZoneSummary[] = useMemo(() => zonesQuery.data?.zones ?? [], [zonesQuery.data]);
@@ -271,10 +253,27 @@ export default function BuildingsPage({
     tenant,
     base,
     token,
-    errorMessage: en ? 'Could not load the filters.' : 'تعذّر تحميل خيارات التصفية.',
+    errorMessage: t('filtersLoadFailed'),
     reference: true,
   });
-  const filterOptions = filterOptionsQuery.data;
+
+  /** What the ledger, the figures and the export are all asked for: the filters, never the page. */
+  const censusFilter = useMemo<CensusFilter>(
+    () => ({
+      search: search || undefined,
+      zoneId: zoneId || undefined,
+      parcelNumber: parcelNumber || undefined,
+      structureType: structureType || undefined,
+      buildingTypeId: buildingTypeId || undefined,
+      lifecycleStatus: lifecycleStatus || undefined,
+      surveyStatus: surveyStatus || undefined,
+      damageLevel: damageLevel || undefined,
+      // `false` is the whole point of the filter, so it cannot be `||`-ed
+      // away like the string selects above.
+      hasEntrance: withoutEntrance ? false : undefined,
+    }),
+    [search, zoneId, parcelNumber, structureType, buildingTypeId, lifecycleStatus, surveyStatus, damageLevel, withoutEntrance],
+  );
 
   const query = useStaffQuery({
     queryKey: [
@@ -296,29 +295,20 @@ export default function BuildingsPage({
       getBuildings(
         tenant,
         accessToken,
-        {
-          search: search || undefined,
-          zoneId: zoneId || undefined,
-          parcelNumber: parcelNumber || undefined,
-          structureType: structureType || undefined,
-          buildingTypeId: buildingTypeId || undefined,
-          lifecycleStatus: lifecycleStatus || undefined,
-          surveyStatus: surveyStatus || undefined,
-          damageLevel: damageLevel || undefined,
-          // `false` is the whole point of the filter, so it cannot be `||`-ed
-          // away like the string selects above.
-          hasEntrance: withoutEntrance ? false : undefined,
-          limit: pagination.pageSize,
-          offset: pagination.pageIndex * pagination.pageSize,
-        },
+        { ...censusFilter, limit: pagination.pageSize, offset: pagination.pageIndex * pagination.pageSize },
         signal,
       ),
     tenant,
     base,
     token,
-    errorMessage: en ? 'Could not load the census.' : 'تعذّر تحميل سجل المباني.',
+    errorMessage: t('loadFailed'),
     keepPrevious: true,
   });
+  /*
+    A failed first read is the table's: it has nothing to show and needs the retry. A failed *re*-read keeps the
+    rows and the figures, with a notice above them.
+  */
+  const ledger = readView(query.data, query.error);
 
   const rows = useMemo(() => query.data?.buildings ?? [], [query.data]);
   const summary = query.data?.summary;
@@ -333,437 +323,58 @@ export default function BuildingsPage({
   );
 
   const [pendingDelete, setPendingDelete] = useState<BuildingLedgerRow | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const { exporting, exportCsv } = useCensusExport({ tenant, token, locale, types, filter: censusFilter });
 
   const removeBuilding = useCallback(
     async (row: BuildingLedgerRow) => {
-      if (!token) throw new Error(en ? 'The session has ended.' : 'انتهت الجلسة.');
+      if (!token) throw new Error(t('sessionEnded'));
       try {
         await deleteBuilding(tenant, token, row.id);
         await reload();
-        toast.success(en ? 'Building deleted' : 'تم حذف المبنى');
+        toast.success(t('deleted'));
       } catch (caught) {
         logApiError(caught);
-        const message =
-          caught instanceof ApiRequestError
-            ? caught.message
-            : en
-              ? 'Could not delete the building.'
-              : 'تعذّر حذف المبنى.';
-        toast.error(en ? 'Could not delete the building' : 'تعذّر حذف المبنى', {
-          description: message,
-        });
+        const message = caught instanceof ApiRequestError ? caught.message : t('deleteFailed');
+        toast.error(t('deleteFailedTitle'), { description: message });
         throw new Error(message);
       }
     },
-    [tenant, token, reload, toast, en],
+    [tenant, token, reload, toast, t],
   );
-
-  /**
-   * The census ledger as a spreadsheet (P4-T3).
-   *
-   * Exports **what the filters currently select**, not the page on screen and
-   * not the whole register: the officer has already said which slice they mean,
-   * and an export that quietly ignored that would either be the wrong answer or
-   * a very large one. It pages the same endpoint the table reads, so the two
-   * cannot disagree about what matches.
-   *
-   * Client-side rather than a server route, and that is the plan's own call
-   * (P4-T3 says to reuse `lib/csv.ts`). The ceiling is real and stated below:
-   * this is a municipality's building stock, in the low thousands, not a
-   * warehouse of transactions.
-   */
-  const exportCsv = useCallback(async () => {
-    if (!token) return;
-    setExporting(true);
-    try {
-      const filter = {
-        search: search || undefined,
-        zoneId: zoneId || undefined,
-        parcelNumber: parcelNumber || undefined,
-        structureType: structureType || undefined,
-        buildingTypeId: buildingTypeId || undefined,
-        lifecycleStatus: lifecycleStatus || undefined,
-        surveyStatus: surveyStatus || undefined,
-        damageLevel: damageLevel || undefined,
-        // The export follows the filters exactly — see the note above; a CSV
-        // that quietly ignored one of them is how two people read the same
-        // screen and disagree about what it said.
-        hasEntrance: withoutEntrance ? false : undefined,
-      };
-
-      const collected: BuildingLedgerRow[] = [];
-      // 500 is the schema's own ceiling on `limit`; paging at it is the fewest
-      // round trips the API allows.
-      const pageSize = 500;
-      for (let offset = 0; offset < EXPORT_CEILING; offset += pageSize) {
-        const page = await getBuildings(tenant, token, { ...filter, limit: pageSize, offset });
-        collected.push(...page.buildings);
-        if (collected.length >= page.total || page.buildings.length < pageSize) break;
-      }
-
-      const header = en
-        ? [
-            'Code',
-            'Name',
-            'Posted number',
-            'Parcel',
-            'Shared parcels',
-            'Sector',
-            'Structure',
-            'Construction status',
-            'Floors',
-            'Units',
-            'Surveyed',
-            'Unsurveyed',
-            'Condition',
-            'Latitude',
-            'Longitude',
-            'Notes',
-          ]
-        : [
-            'الرمز',
-            'الاسم',
-            'الرقم المكتوب',
-            'رقم العقار',
-            'العقارات المشتركة',
-            'القطاع',
-            'نوع المنشأة',
-            'الحالة الإنشائية',
-            'عدد الطوابق',
-            'عدد الوحدات',
-            'الممسوحة',
-            'غير الممسوحة',
-            /*
-              «حالة الضرر», not «الحالة الإنشائية».
-
-              This column holds the UN-Habitat damage level and the Arabic
-              header had said "construction status" — a mistranslation of the
-              English «Condition» that was merely loose until a real
-              construction status existed, and is now a column heading that
-              names a different column.
-            */
-            'حالة الضرر',
-            'خط العرض',
-            'خط الطول',
-            'ملاحظات',
-          ];
-
-      const rows = collected.map((row) => [
-        row.code,
-        row.name ?? '',
-        row.postedNumber ?? '',
-        row.parcelNumber,
-        (row.sharedParcelNumbers ?? []).join(' / '),
-        row.zoneName ?? '',
-        buildingTypeLabel(types, row, locale, labels.structureType[row.structureType] ?? row.structureType),
-        labels.buildingLifecycle[row.lifecycleStatus] ?? row.lifecycleStatus,
-        row.floorsCount,
-        row.unitsTotal,
-        row.unitsSurveyed,
-        Math.max(0, row.unitsTotal - row.unitsSurveyed),
-        row.damageLevel ? (labels.damageLevel[row.damageLevel] ?? row.damageLevel) : '',
-        row.latitude ?? '',
-        row.longitude ?? '',
-        row.notes ?? '',
-      ]);
-
-      const stamp = municipalToday();
-      downloadCsv(`building-census-${tenant}-${stamp}.csv`, buildCsv(header, rows));
-
-      toast.success(
-        en ? 'Census exported' : 'تم تصدير سجل المباني',
-        {
-          description: en
-            ? `${rows.length} building(s), matching the current filters.`
-            : `${rows.length} مبنى، وفق الفلاتر المطبّقة.`,
-        },
-      );
-    } catch (caught) {
-      logApiError(caught);
-      toast.error(en ? 'Could not export the census' : 'تعذّر تصدير سجل المباني', {
-        description:
-          caught instanceof ApiRequestError ? caught.message : undefined,
-      });
-    } finally {
-      setExporting(false);
-    }
-  }, [
-    tenant,
-    token,
-    search,
-    zoneId,
-    parcelNumber,
-    structureType,
-    buildingTypeId,
-    lifecycleStatus,
-    surveyStatus,
-    damageLevel,
-    withoutEntrance,
-    labels,
-    toast,
-    en,
-    types,
-    locale,
-  ]);
 
   // ── Columns ───────────────────────────────────────────────────────
-  const columns = useMemo<ColumnDef<BuildingLedgerRow>[]>(
-    () => [
-      {
-        accessorKey: 'code',
-        header: en ? 'Code' : 'الرمز',
-        cell: ({ row }) => (
-          <div className="space-y-0.5">
-            {/*
-              `<bdi>` inside the block, never `dir` on the block itself.
-              `dir="ltr"` on a block-level element also decides which edge its
-              text starts at, so the code flew to the left of its column while
-              «الرمز» stayed on the right — the heading and its own values on
-              opposite sides. `<bdi>` is inline: it isolates «A1-411-H» so the
-              Latin reads left-to-right without moving where it sits. Same rule
-              as `FactCell`.
-            */}
-            <span className="block font-mono text-sm font-bold">
-              <bdi dir="ltr">{row.original.code}</bdi>
-            </span>
-            {/* Found by a code «تصحيح رقم العقار» retired — say so, or the row looks like the wrong answer. */}
-            {row.original.matchedPreviousCode ? (
-              <span className="block text-xs text-muted-foreground">
-                {en ? 'Was ' : 'كان '}
-                <bdi dir="ltr" className="font-mono">
-                  {row.original.matchedPreviousCode}
-                </bdi>
-              </span>
-            ) : null}
-            {row.original.postedNumber ? (
-              <span className="block text-xs text-muted-foreground">
-                {en ? 'Door: ' : 'مكتوب: '}
-                <span dir="ltr">{row.original.postedNumber}</span>
-              </span>
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        accessorKey: 'name',
-        header: en ? 'Name' : 'الاسم',
-        cell: ({ row }) =>
-          row.original.name ?? <span className="text-xs text-muted-foreground">—</span>,
-      },
-      {
-        accessorKey: 'parcelNumber',
-        header: en ? 'Parcel' : 'العقار',
-        /*
-          The shared parcels beside the own one. A parcel search now returns a
-          building filed under a neighbouring عقار that covers the one searched
-          for, and a row reading only «10» under a search for 25 would look like
-          a wrong result.
-        */
-        cell: ({ row }) => (
-          <span dir="ltr" className="font-mono text-xs">
-            {row.original.parcelNumber}
-            {row.original.sharedParcelNumbers?.length ? (
-              <span className="ms-1 text-muted-foreground">
-                +{row.original.sharedParcelNumbers.join(', ')}
-              </span>
-            ) : null}
-          </span>
-        ),
-      },
-      {
-        accessorKey: 'zoneName',
-        header: en ? 'Sector' : 'القطاع',
-        cell: ({ row }) =>
-          row.original.zoneName ? (
-            <span className="text-xs">{row.original.zoneName}</span>
-          ) : (
-            <span className="text-xs text-muted-foreground">
-              {en ? 'Unassigned' : 'بلا قطاع'}
-            </span>
-          ),
-      },
-      {
-        accessorKey: 'structureType',
-        header: en ? 'Structure' : 'المنشأة',
-        cell: ({ row }) => (
-          <div className="space-y-0.5">
-            {/*
-              Each on its own block, with the tag left inline inside it.
-              `CellTag` is `inline-flex`, so it goes where the containing
-              block's text alignment puts it — the start edge in the table, the
-              end edge in the phone card's `<dd>`. Making the tag itself a
-              flex block would pin it to one of those and leave it out of line
-              with every other value on the other.
-            */}
-            <div>
-              <CellTag>
-                {buildingTypeLabel(types, row.original, locale, labels.structureType[row.original.structureType])}
-              </CellTag>
-            </div>
-            {/*
-              Under the type rather than in a column of its own, and only when
-              it is not the ordinary answer.
-
-              «قائم ومستعمل» is nineteen rows in twenty; printing it on all of
-              them would add a column of noise to hide the one row that says
-              «قيد الإنشاء». The exception is what the reader is scanning for.
-
-              On its own line, not beside it. These were two badges, and the
-              boxes were what kept them apart — set as plain text on one line
-              they run together into «سكني - تجاري قيد الإنشاء», which reads as
-              a single phrase describing a single thing. Stacking says what the
-              boxes used to: two facts, the second qualifying the first. Same
-              shape as «الرمز», which puts the posted number under the code.
-            */}
-            {row.original.lifecycleStatus !== 'IN_USE' ? (
-              <div>
-                <CellTag tone="warning" className="text-xs">
-                  {labels.buildingLifecycle[row.original.lifecycleStatus]}
-                </CellTag>
-              </div>
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        id: 'survey',
-        header: en ? 'Surveyed' : 'المسح',
-        cell: ({ row }) => {
-          const { unitsSurveyed, unitsTotal } = row.original;
-          const percent = unitsTotal > 0 ? Math.round((unitsSurveyed / unitsTotal) * 100) : 0;
-          return (
-            <div className="min-w-24 space-y-1">
-              <p className="text-xs font-medium">
-                <span dir="ltr">
-                  {unitsSurveyed}/{unitsTotal}
-                </span>
-                {unitsTotal > 0 ? (
-                  <span className="ms-1 text-muted-foreground">({percent}%)</span>
-                ) : null}
-              </p>
-              <div
-                className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-                role="presentation"
-              >
-                <div
-                  className={cn(
-                    // `scaleX` from the reading start, not `width`: only transform and opacity animate (MOT-4).
-                    'h-full w-full origin-left rounded-full transition-transform duration-300 ease-out motion-reduce:transition-none rtl:origin-right',
-                    percent === 100 ? 'bg-success' : percent > 0 ? 'bg-primary' : 'bg-transparent',
-                  )}
-                  style={{ transform: `scaleX(${percent / 100})` }}
-                />
-              </div>
-              {unitsTotal === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  {en ? 'No matrix yet' : 'لا مصفوفة بعد'}
-                </p>
-              ) : null}
-            </div>
-          );
-        },
-      },
-      {
-        accessorKey: 'damageLevel',
-        header: en ? 'Condition' : 'الحالة الإنشائية',
-        cell: ({ row }) => {
-          const level = row.original.damageLevel;
-          if (!level) {
-            return (
-              <span className="text-xs text-muted-foreground">
-                {en ? 'Not assessed' : 'لم يُكشف عليه'}
-              </span>
-            );
-          }
-          return (
-            <CellTag tone={isImpairedDamage(level) ? 'destructive' : 'success'}>
-              {labels.damageLevel[level]}
-            </CellTag>
-          );
-        },
-      },
-      {
-        id: 'actions',
-        header: en ? 'Actions' : 'إجراء',
-        enableSorting: false,
-        meta: { mobile: 'actions' },
-        cell: ({ row }) => (
-          <div className="flex items-center gap-1.5">
-            <ActionTooltip label={en ? 'Open the unit matrix' : 'فتح مصفوفة الوحدات'}>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                aria-label={en ? 'Open the unit matrix' : 'فتح مصفوفة الوحدات'}
-                onClick={() => router.push(`${base}/buildings/${row.original.id}/matrix`)}
-              >
-                <Grid3x3 className="size-4" aria-hidden />
-              </Button>
-            </ActionTooltip>
-
-            {canWrite ? (
-              <ActionTooltip label={en ? 'Edit' : 'تعديل'}>
-                <Button
-                  variant="secondary"
-                  size="icon-sm"
-                  aria-label={en ? 'Edit' : 'تعديل'}
-                  onClick={() => router.push(`${base}/buildings/${row.original.id}/edit`)}
-                >
-                  <Pencil className="size-4" aria-hidden />
-                </Button>
-              </ActionTooltip>
-            ) : null}
-
-            {canDelete ? (
-              <ActionTooltip label={en ? 'Delete' : 'حذف'}>
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  aria-label={en ? 'Delete' : 'حذف'}
-                  onClick={() => setPendingDelete(row.original)}
-                >
-                  <Trash2 className="size-4" aria-hidden />
-                </Button>
-              </ActionTooltip>
-            ) : null}
-          </div>
-        ),
-      },
-    ],
-    [en, labels, canWrite, canDelete, base, router, types, locale],
-  );
+  const openMatrix = useCallback((row: BuildingLedgerRow) => router.push(`${base}/buildings/${row.id}/matrix`), [router, base]);
+  const editBuilding = useCallback((row: BuildingLedgerRow) => router.push(`${base}/buildings/${row.id}/edit`), [router, base]);
+  const columns = useBuildingColumns({
+    locale,
+    types,
+    canWrite,
+    canDelete,
+    onOpenMatrix: openMatrix,
+    onEdit: editBuilding,
+    onDelete: setPendingDelete,
+  });
 
   /*
     The shared table strings, with what this ledger says that no other table
     does. The column picker is asked for
     (`columnsMenu`): this ledger keeps its choice of columns.
+    `searchApplied` and `totalRows` are templates the table fills in itself, read raw.
   */
-  const tableLabels = useTableLabels({
-    ...(en
-      ? {
-          searchAriaLabel: 'Search buildings',
-          searchPlaceholder: 'Search by code, name, posted number or parcel…',
-          searchApplied: 'Search: "{term}"',
-          empty: 'No buildings recorded yet.',
-          emptySearch: 'No buildings match these filters.',
-          loadError: 'Failed to load the census.',
-          totalRows: '{count} buildings',
-          filters: 'Filters',
-          clearFilters: 'Clear filters',
-        }
-      : {
-          searchAriaLabel: 'بحث في المباني',
-          searchPlaceholder: 'ابحث بالرمز أو الاسم أو الرقم المكتوب أو رقم العقار…',
-          searchApplied: 'بحث: «{term}»',
-          empty: 'لا توجد مبانٍ مسجّلة بعد.',
-          emptySearch: 'لا توجد مبانٍ مطابقة لهذه الفلاتر.',
-          loadError: 'تعذّر تحميل سجل المباني.',
-          totalRows: '{count} مبنى',
-          filters: 'الفلاتر',
-          clearFilters: 'مسح الفلاتر',
-        }),
-  }, { columnsMenu: true });
+  const tableLabels = useTableLabels(
+    {
+      searchAriaLabel: t('table.searchAriaLabel'),
+      searchPlaceholder: t('table.searchPlaceholder'),
+      searchApplied: t.raw('table.searchApplied') as string,
+      empty: t('table.empty'),
+      emptySearch: t('table.emptySearch'),
+      loadError: t('table.loadError'),
+      totalRows: t.raw('table.totalRows') as string,
+      filters: t('table.filters'),
+      clearFilters: t('table.clearFilters'),
+    },
+    { columnsMenu: true },
+  );
 
   if (!token) return null;
 
@@ -772,20 +383,11 @@ export default function BuildingsPage({
       <PageHeader
         icon={Building2}
         title={navLabel('buildings', locale)}
-
         actions={
           <>
-            <Button
-              variant="outline"
-              onClick={() => void exportCsv()}
-              disabled={exporting || total === 0}
-            >
-              {exporting ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden />
-              ) : (
-                <Download className="size-4" aria-hidden />
-              )}
-              {en ? 'Export CSV' : 'تصدير CSV'}
+            <Button variant="outline" onClick={() => void exportCsv()} disabled={exporting || total === 0}>
+              {exporting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
+              {t('exportCsv')}
             </Button>
             <Button variant="outline" onClick={() => router.push(`${base}/buildings/types`)}>
               <Shapes className="size-4" aria-hidden />
@@ -794,7 +396,7 @@ export default function BuildingsPage({
             {canWrite ? (
               <Button onClick={() => router.push(`${base}/buildings/new`)}>
                 <Plus className="size-4" aria-hidden />
-                {en ? 'New Building' : 'مبنى جديد'}
+                {t('newBuilding')}
               </Button>
             ) : null}
           </>
@@ -810,6 +412,10 @@ export default function BuildingsPage({
       */}
       <BuildingQueueNotice tenant={tenant} canSend={canWrite} />
 
+      {ledger.state === 'ready' && ledger.refreshFailed ? (
+        <RefreshFailedAlert message={ledger.refreshFailed} onRetry={query.refetch} />
+      ) : null}
+
       {/*
         ── The dispatch decision, in five numbers ───────────────────
         A strip of zeros while it loads would read as an empty municipality, so
@@ -820,35 +426,37 @@ export default function BuildingsPage({
       {summary || query.loading ? (
         <StatStrip>
           <StatItem
-            label={en ? 'Buildings' : 'عدد المباني'}
+            label={t('stats.buildings')}
             value={figure((s) => s.buildings.toLocaleString('en-US'))}
             icon={Building2}
           />
           {/* The count behind the share, which a percentage hides: «12 من 40». */}
           <StatItem
-            label={en ? 'Units surveyed' : 'الوحدات الممسوحة'}
-            value={figure(
-              (s) =>
-                `${s.unitsSurveyed.toLocaleString('en-US')} ${en ? 'of' : 'من'} ${s.unitsTotal.toLocaleString('en-US')}`,
+            label={t('stats.unitsSurveyed')}
+            value={figure((s) =>
+              t('stats.surveyedOf', {
+                surveyed: s.unitsSurveyed.toLocaleString('en-US'),
+                total: s.unitsTotal.toLocaleString('en-US'),
+              }),
             )}
             icon={ClipboardCheck}
             // A tone says something (COL-2): none on a zero, which is neither progress nor a problem.
             className={summary && summary.unitsSurveyed > 0 ? 'text-success' : undefined}
           />
           <StatItem
-            label={en ? 'Damaged buildings' : 'مبانٍ متضررة'}
+            label={t('stats.damaged')}
             value={figure((s) => s.damaged.toLocaleString('en-US'))}
             icon={ShieldAlert}
             className={summary && summary.damaged > 0 ? 'text-destructive' : undefined}
           />
           <StatItem
-            label={en ? 'Unsurveyed units' : 'وحدات غير ممسوحة'}
+            label={t('stats.unsurveyed')}
             value={figure((s) => s.unitsUnsurveyed.toLocaleString('en-US'))}
             icon={DoorOpen}
             className={summary && summary.unitsUnsurveyed > 0 ? 'text-warning' : undefined}
           />
           <StatItem
-            label={en ? 'No entrance placed' : 'بلا مدخل مُثبت'}
+            label={t('stats.withoutEntrance')}
             value={figure((s) => s.withoutEntrance.toLocaleString('en-US'))}
             icon={MapPinOff}
           />
@@ -869,22 +477,16 @@ export default function BuildingsPage({
         label — a caveat that belongs to two figures is not a subtext of
         either. Shown only when something is actually excluded, so a register
         with nothing out of scope carries no line at all.
+
+        «منشآت غير قائمة» described only DEMOLISHED, and that is not the rule.
+        The exclusion is `NOT IN OCCUPIABLE_LIFECYCLE`, which also drops
+        PERMITTED, UNDER_CONSTRUCTION, WAR_DAMAGED_UNINHABITED and NOT_REALISED.
+        Phrased as the rule rather than the list, so a seventh lifecycle value
+        does not make it wrong again.
       */}
       {!query.loading && summary && summary.unitsOutOfScope > 0 ? (
         <p className="-mt-2 text-xs text-muted-foreground">
-          {/*
-            «منشآت غير قائمة» described only DEMOLISHED, and that is not the
-            rule. The exclusion is `NOT IN OCCUPIABLE_LIFECYCLE`, which also
-            drops PERMITTED, UNDER_CONSTRUCTION, WAR_DAMAGED_UNINHABITED and
-            NOT_REALISED. On production on 2026-09-22 the three excluded units
-            were an UNDER_CONSTRUCTION building's; both DEMOLISHED buildings
-            held zero units, so the caption named the one state contributing
-            nothing. Phrased as the rule rather than the list, so a seventh
-            lifecycle value does not make it wrong again.
-          */}
-          {en
-            ? `${summary.unitsOutOfScope.toLocaleString('en-US')} units excluded from these figures (buildings that cannot hold households)`
-            : `${summary.unitsOutOfScope.toLocaleString('en-US')} وحدة مستثناة من هذه الأرقام (مبانٍ لا يمكن أن تؤوي أسراً)`}
+          {t('outOfScope', { count: summary.unitsOutOfScope.toLocaleString('en-US') })}
         </p>
       ) : null}
 
@@ -893,19 +495,17 @@ export default function BuildingsPage({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="flex items-center gap-2 text-base font-bold">
               <Building2 className="size-5 text-primary" aria-hidden />
-              {en ? 'Census Ledger' : 'سجل المباني'}
+              {t('cardTitle')}
             </CardTitle>
             {activeFilters > 0 ? (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={clearFilters}
-                className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-destructive transition-colors"
+                className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground transition-colors hover:text-destructive"
               >
                 <X className="size-3.5" aria-hidden />
-                {en
-                  ? `Clear ${activeFilters} filter(s)`
-                  : `مسح ${activeFilters} فلتر`}
+                {t('clearCount', { count: activeFilters })}
               </Button>
             ) : null}
           </div>
@@ -918,7 +518,7 @@ export default function BuildingsPage({
             labels={tableLabels}
             getRowId={(row) => row.id}
             loading={query.loading}
-            error={query.error}
+            error={ledger.state === 'failed' ? ledger.error : null}
             onRetry={query.refetch}
             emptyIcon={<Building2 className="h-10 w-10 text-muted-foreground/60" />}
             columnStorageKey="buildings"
@@ -941,113 +541,19 @@ export default function BuildingsPage({
             activeFiltersCount={activeFilters}
             onClearFilters={clearFilters}
             filterBar={
-              <div className="flex flex-col gap-2">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:flex md:flex-wrap md:items-center">
-                  <div className="hidden items-center gap-1.5 text-xs font-medium text-muted-foreground xl:flex pe-1">
-                    <Filter className="size-3.5 text-muted-foreground" aria-hidden />
-                    <span>{en ? 'Filter:' : 'تصفية:'}</span>
-                  </div>
-
-                  <FilterSelect
-                    label={en ? 'Sector' : 'القطاع'}
-                    value={zoneId}
-                    onChange={(value) => setFilter({ zone: value })}
-                    options={zones.map((zone) => ({ value: zone.id, label: zone.name }))}
-                    allLabel={en ? 'All sectors' : 'كل القطاعات'}
-                  />
-                  <FilterSelect
-                    label={en ? 'Structure' : 'المنشأة'}
-                    value={structureType}
-                    onChange={(value) => setFilter({ structure: value })}
-                    options={(filterOptions?.structureTypes ?? []).map((value) => ({
-                      value,
-                      label: labels.structureType[value],
-                    }))}
-                    allLabel={en ? 'All structures' : 'كل الأنواع'}
-                  />
-                  <FilterSelect
-                    label={tTypes('filter')}
-                    value={buildingTypeId}
-                    onChange={(value) => setFilter({ type: value })}
-                    options={(filterOptions?.buildingTypeIds ?? []).flatMap((id) => {
-                      const type = types.find((candidate) => candidate.id === id);
-                      return type ? [{ value: id, label: buildingTypeName(type, locale) }] : [];
-                    })}
-                    allLabel={tTypes('allTypes')}
-                  />
-                  <FilterSelect
-                    label={en ? 'Construction' : 'الحالة الإنشائية'}
-                    value={lifecycleStatus}
-                    onChange={(value) => setFilter({ lifecycle: value })}
-                    options={(filterOptions?.lifecycleStatuses ?? []).map((value) => ({
-                      value,
-                      label: labels.buildingLifecycle[value],
-                    }))}
-                    allLabel={en ? 'Any construction status' : 'كل الحالات الإنشائية'}
-                  />
-                  <FilterSelect
-                    label={en ? 'Survey' : 'المسح'}
-                    value={surveyStatus}
-                    onChange={(value) => setFilter({ survey: value })}
-                    options={(filterOptions?.surveyStatuses ?? []).map((value) => ({
-                      value,
-                      label: labels.surveyStatus[value],
-                    }))}
-                    allLabel={en ? 'Any survey status' : 'كل حالات المسح'}
-                  />
-                  <FilterSelect
-                    label={en ? 'Condition' : 'الضرر'}
-                    value={damageLevel}
-                    onChange={(value) => setFilter({ damage: value })}
-                    options={(filterOptions?.damageLevels ?? []).map((value) => ({
-                      value,
-                      label: labels.damageLevel[value],
-                    }))}
-                    allLabel={en ? 'Any condition' : 'كل مستويات الضرر'}
-                  />
-
-                  <FilterInput
-                    label={en ? 'Filter by parcel number' : 'تصفية حسب رقم العقار'}
-                    value={parcelInput}
-                    onChange={setParcelInput}
-                    placeholder={en ? 'Parcel #' : 'رقم العقار'}
-                    clearLabel={en ? 'Clear parcel number' : 'مسح رقم العقار'}
-                    inputMode="numeric"
-                    dir="ltr"
-                  />
-
-                  {/* Without entrance toggle */}
-                  <button
-                    type="button"
-                    // Toggled off the live URL, not the render's value, which
-                    // can trail a quick second click by one write.
-                    onClick={() => setFilter((current) => ({ noEntrance: !current.noEntrance }))}
-                    aria-pressed={withoutEntrance}
-                    className={cn(
-                      'flex h-9 w-full sm:w-auto items-center justify-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors',
-                      withoutEntrance
-                        ? 'border-primary/60 bg-primary/10 text-primary'
-                        : 'border-input bg-background hover:bg-accent/50 text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    <MapPinOff className="size-3.5" aria-hidden />
-                    {en ? 'No entrance' : 'بلا مدخل'}
-                  </button>
-
-                  {/* Reset filters shortcut button right inside filterBar */}
-                  {activeFilters > 0 ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={clearFilters}
-                      className="h-9 gap-1 px-2.5 text-xs text-muted-foreground hover:text-destructive transition-colors"
-                    >
-                      <X className="size-3.5" aria-hidden />
-                      {en ? 'Reset' : 'مسح الفلاتر'}
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
+              <BuildingFilterBar
+                locale={locale}
+                values={{ zoneId, structureType, buildingTypeId, lifecycleStatus, surveyStatus, damageLevel, withoutEntrance, parcelInput }}
+                zones={zones}
+                filterOptions={filterOptionsQuery.data}
+                types={types}
+                activeFilters={activeFilters}
+                onFilter={setFilter}
+                // Toggled off the live URL, not the render's value, which can trail a quick second click by one write.
+                onToggleEntrance={() => setFilter((current) => ({ noEntrance: !current.noEntrance }))}
+                onParcelInput={setParcelInput}
+                onClear={clearFilters}
+              />
             }
           />
         </CardContent>
@@ -1059,41 +565,26 @@ export default function BuildingsPage({
         sends an officer back, and it must not hide behind eleven surveyed ones
         (D11). Said here because the alternative reading is the natural one.
       */}
-      {surveyStatus ? (
-        <p className="text-xs text-muted-foreground">
-          {en
-            ? 'A survey filter shows every building with at least one unit in that state — one unsurveyed flat is enough.'
-            : 'فلتر المسح يعرض كل مبنى فيه وحدة واحدة على الأقل بهذه الحالة — وحدة واحدة غير ممسوحة تكفي.'}
-        </p>
-      ) : null}
+      {surveyStatus ? <p className="text-xs text-muted-foreground">{t('surveyCaption')}</p> : null}
 
       <ConfirmDialog
         open={pendingDelete !== null}
         onOpenChange={(open) => {
           if (!open) setPendingDelete(null);
         }}
-        title={en ? 'Delete Building' : 'حذف المبنى'}
+        title={t('deleteDialog.title')}
         description={
-          pendingDelete ? (
-            en ? (
-              <>
-                Building <span className="font-semibold text-foreground">{pendingDelete.code}</span>{' '}
-                and its {pendingDelete.unitsTotal} unit(s) will be deleted. This is refused if
-                anyone is recorded as living in it.
-              </>
-            ) : (
-              <>
-                سيُحذف المبنى{' '}
-                <span className="font-semibold text-foreground">{pendingDelete.code}</span> مع{' '}
-                {pendingDelete.unitsTotal} وحدة تابعة له. يُرفض الحذف إذا كان أحد مسجَّلاً كساكن
-                فيه.
-              </>
-            )
-          ) : null
+          pendingDelete
+            ? t.rich('deleteDialog.body', {
+                code: pendingDelete.code,
+                count: pendingDelete.unitsTotal,
+                strong: (chunks) => <span className="font-semibold text-foreground">{chunks}</span>,
+              })
+            : null
         }
-        confirmLabel={en ? 'Delete' : 'حذف'}
-        cancelLabel={en ? 'Cancel' : 'إلغاء'}
-        busyLabel={en ? 'Working…' : 'جارٍ التنفيذ…'}
+        confirmLabel={t('deleteDialog.confirm')}
+        cancelLabel={t('deleteDialog.cancel')}
+        busyLabel={t('deleteDialog.busy')}
         onConfirm={async () => {
           if (pendingDelete) await removeBuilding(pendingDelete);
         }}

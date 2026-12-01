@@ -8,8 +8,9 @@ import { useTranslations } from 'next-intl';
 import {
   ApiRequestError,
   deleteCase,
+  getCaseRegisterSummary,
   getCases,
-  getZoneParcelIndex,
+  getZones,
   logApiError,
   updateCase,
 } from '@/lib/api-client';
@@ -30,7 +31,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { useToast } from '@/components/ui/toast';
 import { BuildingUnitMatrixDrawer } from '@/components/admin/building-unit-matrix-drawer';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
-import { CASE_FILTERS, CASE_TABS, TYPED_FILTER_DELAY_MS } from '@/components/admin/cases/case-queues';
+import { CASE_FILTERS, CASE_TABS, TYPED_FILTER_DELAY_MS, queueCounts } from '@/components/admin/cases/case-queues';
 import { nextStatus } from '@/components/admin/cases/case-status';
 import { useCaseColumns } from '@/components/admin/cases/use-case-columns';
 import { useCaseLinking } from '@/components/admin/cases/use-case-linking';
@@ -140,104 +141,110 @@ export default function CasesPage({
   const canWrite = hasRole(CASE_WRITE_ROLES, role);
   const canDelete = role === 'SUPER_ADMIN';
 
+  /*
+    One page, narrowed on the server (PAG-03). The queue is its group of types;
+    the typed parcel and building boxes are read from the URL, which catches up
+    once typing pauses, so a keystroke is not a request; the search is the one
+    `SearchField` committed. The day range is local midnight to local end of
+    day, so «من ١٥ إلى ١٥» holds everything logged on the 15th as the officer who
+    logged it would count it.
+  */
+  const queueTypes = CASE_TABS.find((entry) => entry.id === tab)?.types ?? null;
+  const committedSearch = search.trim();
   const query = useStaffQuery({
-    queryKey: ['cases', tenant],
-    queryFn: (accessToken, signal) => getCases(tenant, accessToken, {}, signal),
+    queryKey: [
+      'cases',
+      tenant,
+      'page',
+      queueTypes?.join(',') ?? '',
+      zoneId,
+      filters.parcel.trim(),
+      filters.building.trim(),
+      openedFrom,
+      openedTo,
+      committedSearch,
+      pagination.pageIndex,
+      pagination.pageSize,
+    ],
+    queryFn: (accessToken, signal) =>
+      getCases(
+        tenant,
+        accessToken,
+        {
+          caseTypes: queueTypes ?? undefined,
+          zoneId: zoneId || undefined,
+          propertyNumber: filters.parcel.trim() || undefined,
+          buildingCode: filters.building.trim() || undefined,
+          search: committedSearch || undefined,
+          from: openedFrom ? new Date(`${openedFrom}T00:00:00`).toISOString() : undefined,
+          to: openedTo ? new Date(`${openedTo}T23:59:59.999`).toISOString() : undefined,
+          limit: pagination.pageSize,
+          offset: pagination.pageIndex * pagination.pageSize,
+        },
+        signal,
+      ),
+    tenant,
+    base,
+    token,
+    errorMessage: t('loadFailed'),
+    keepPrevious: true,
+  });
+
+  const items = useMemo(() => query.data?.items ?? [], [query.data]);
+  /** A failed re-read keeps the rows on screen and says so; the error takes the table only while nothing has loaded (STA-1). */
+  const view = readView(query.data, query.error);
+  /** How many cases the queue and the filters match, every page of them. */
+  const matching = query.data?.total ?? 0;
+  const pageCount = Math.max(Math.ceil(matching / pagination.pageSize), 1);
+  const error = actionError;
+
+  /*
+    A page the list no longer reaches — `?page=9` reloaded after a filter or a
+    delete shrank it — moves to the last page that exists, rather than an empty
+    table under «9 / 3». Only on a settled answer: `keepPrevious` holds the last
+    one while the next loads.
+  */
+  useEffect(() => {
+    if (!query.data || query.fetching) return;
+    if (pagination.pageIndex > 0 && pagination.pageIndex >= pageCount) {
+      setPagination((previous) => ({ ...previous, pageIndex: pageCount - 1 }));
+    }
+  }, [query.data, query.fetching, pagination.pageIndex, pageCount, setPagination]);
+
+  /*
+    The register's own figures (PAG-03): the queue counts and the conversion
+    line are statements about every case, so they come from the server whatever
+    page or filter the table is on. Recomputed per tab they would silently
+    change what they claim while the sentence around them stayed the same.
+  */
+  const summaryQuery = useStaffQuery({
+    queryKey: ['cases', tenant, 'summary'],
+    queryFn: (accessToken, signal) => getCaseRegisterSummary(tenant, accessToken, signal),
     tenant,
     base,
     token,
     errorMessage: t('loadFailed'),
   });
+  const summary = summaryQuery.data;
 
-  const allItems = useMemo(() => query.data?.items ?? [], [query.data]);
-  /** A failed re-read keeps the rows on screen and says so; the error takes the table only while nothing has loaded (STA-1). */
-  const view = readView(query.data, query.error);
-  // The server's page is `CASES_PAGE_MAX` cases at most (PAG-02); until this page pages on the server (PAG-03), say when that is not all.
-  const totalCases = query.data?.total ?? 0;
-  const error = actionError;
+  /** The sectors the filter offers, shared with the buildings page's read. */
+  const zonesQuery = useStaffQuery({
+    queryKey: ['zones', tenant],
+    queryFn: (accessToken) => getZones(tenant, accessToken),
+    tenant,
+    base,
+    token,
+    errorMessage: t('loadFailed'),
+    reference: true,
+  });
+  const zones = useMemo(() => zonesQuery.data?.zones ?? [], [zonesQuery.data]);
 
-  /**
-   * Parcel → sector, for the zone filter.
-   *
-   * A case carries a `propertyNumber`, never a sector: membership lives in
-   * `Zone.parcelNumbers` and nowhere else (D13). Resolving it here is the same
-   * index the building editor uses, cached for five minutes.
-   */
-  const [zoneOfParcel, setZoneOfParcel] = useState<Record<string, { id: string; name: string }>>({});
-  const [zones, setZones] = useState<Array<{ id: string; name: string }>>([]);
-
-  useEffect(() => {
-    if (!token) return;
-    let cancelled = false;
-
-    getZoneParcelIndex(tenant, token)
-      .then((index) => {
-        if (cancelled) return;
-        setZoneOfParcel(index);
-        const seen = new Map<string, string>();
-        for (const zone of Object.values(index)) seen.set(zone.id, zone.name);
-        setZones([...seen.entries()].map(([id, name]) => ({ id, name })));
-      })
-      // The sector filter is an enrichment; every other filter still works.
-      .catch(logApiError);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [tenant, token]);
-
-  /**
-   * Filtering is client-side, and deliberately.
-   *
-   * `GET /cases` returns the whole list — it has no pagination — and the
-   * conversion strip above the table is computed over *every* resolved case
-   * ever. Narrowing the request would quietly change what that number means
-   * from "the register's conversion rate" to "this tab's", which is a different
-   * claim in the same words.
-   */
-  const items = useMemo(() => {
-    const types = CASE_TABS.find((entry) => entry.id === tab)?.types ?? null;
-    const parcel = parcelNumber.trim();
-    const code = buildingCode.trim().toLowerCase();
-    /*
-      Local midnight to local end-of-day, so a range typed as «من ١٥ إلى ١٥»
-      holds everything logged on the 15th as the officer who logged it would
-      count it. `GET /cases` takes the same range as ISO instants for callers
-      that want the server to narrow; this page filters in the browser to keep
-      the conversion strip above computed over every case, as it documents.
-    */
-    const after = openedFrom ? new Date(`${openedFrom}T00:00:00`).getTime() : null;
-    const before = openedTo ? new Date(`${openedTo}T23:59:59.999`).getTime() : null;
-
-    return allItems.filter((item) => {
-      if (types && !types.includes(item.caseType)) return false;
-      if (parcel && item.propertyNumber !== parcel) return false;
-      if (code && !(item.buildingCode ?? '').toLowerCase().includes(code)) return false;
-      if (after !== null || before !== null) {
-        const opened = new Date(item.createdAt).getTime();
-        if (after !== null && opened < after) return false;
-        if (before !== null && opened > before) return false;
-      }
-      if (zoneId) {
-        const zone = item.propertyNumber ? zoneOfParcel[item.propertyNumber] : undefined;
-        if (zone?.id !== zoneId) return false;
-      }
-      return true;
-    });
-  }, [allItems, tab, parcelNumber, buildingCode, openedFrom, openedTo, zoneId, zoneOfParcel]);
-
-  /** How many cases each tab holds, so an empty queue is visible before it is opened. */
-  const tabCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const entry of CASE_TABS) {
-      counts[entry.id] = entry.types
-        ? allItems.filter((item) => entry.types!.includes(item.caseType)).length
-        : allItems.length;
-    }
-    return counts;
-  }, [allItems]);
+  /** How many cases each queue holds, so an empty queue is visible before it is opened. */
+  const tabCounts = useMemo(() => queueCounts(summary), [summary]);
 
   const activeFilters = [zoneId, parcelNumber, buildingCode, openedFrom, openedTo].filter(Boolean).length;
+  /** The table shows less than the register: a queue, a filter or a search narrows it. */
+  const narrowed = queueTypes !== null || activeFilters > 0 || committedSearch !== '';
 
   /**
    * The number this whole bridge exists to answer. Of every case ever
@@ -245,14 +252,7 @@ export default function CasesPage({
    * into a registered citizen versus closing some other way (confirmed
    * vacant, refused, duplicate).
    */
-  const conversion = useMemo(() => {
-    // `allItems`, not the filtered set: this line is a statement about the
-    // register, and recomputing it per tab would silently change what it
-    // claims while the sentence around it stayed the same.
-    const resolved = allItems.filter((item) => item.status === 'RESOLVED');
-    const withCitizen = resolved.filter((item) => item.resolvedCitizenId);
-    return { resolvedCount: resolved.length, linkedCount: withCitizen.length };
-  }, [allItems]);
+  const conversion = { resolvedCount: summary?.resolved ?? 0, linkedCount: summary?.resolvedLinked ?? 0 };
 
   const queryClient = useQueryClient();
   const load = useCallback(
@@ -388,12 +388,6 @@ export default function CasesPage({
         <RefreshFailedAlert message={view.refreshFailed} onRetry={query.refetch} />
       ) : null}
 
-      {totalCases > allItems.length ? (
-        <Alert variant="warning" live="status">
-          {t('truncated', { shown: allItems.length, total: totalCases })}
-        </Alert>
-      ) : null}
-
       {/*
         One frame for the work: what the list is, how much of it turned into a
         registration, the queues, the filters and the rows — the order a
@@ -406,12 +400,14 @@ export default function CasesPage({
           <CardTitle className="flex items-center gap-2 text-base font-semibold">
             <ClipboardList className="size-5 text-primary" aria-hidden />
             {t('logged')}
-            {/* Shown / all, so a narrowed list never reads as the whole register. */}
-            <span className="text-sm font-normal tabular-nums text-muted-foreground">
-              {items.length === allItems.length
-                ? `(${allItems.length})`
-                : t('shownOf', { shown: items.length, total: allItems.length })}
-            </span>
+            {/* Matching / all, so a narrowed list never reads as the whole register. */}
+            {query.data ? (
+              <span className="text-sm font-normal tabular-nums text-muted-foreground">
+                {narrowed && summary
+                  ? t('shownOf', { shown: matching, total: summary.total })
+                  : `(${summary?.total ?? matching})`}
+              </span>
+            ) : null}
           </CardTitle>
           {/*
             How many resolved cases ended in a registration — context for the
@@ -446,6 +442,12 @@ export default function CasesPage({
             loading={query.loading}
             error={view.state === 'failed' ? view.error : null}
             onRetry={query.refetch}
+            // One page from the server, narrowed there (PAG-03).
+            manualPagination
+            manualFiltering
+            sortable={false}
+            pageCount={pageCount}
+            totalRowCount={matching}
             searchValue={search}
             onSearchChange={setSearch}
             pagination={pagination}

@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import {
   Plus,
   X,
@@ -19,7 +20,6 @@ import { StepField } from './step-field';
  * read from the editor's scope is a prop under the same name.
  */
 export function PartitionSection({
-  en,
   editing,
   zones,
   isPartitioned,
@@ -27,7 +27,6 @@ export function PartitionSection({
   setPartitionNumbers,
   partitionNumbers,
 }: {
-  en: boolean;
   editing: boolean;
   zones: ZoneSummary[];
   isPartitioned: boolean;
@@ -35,6 +34,7 @@ export function PartitionSection({
   setPartitionNumbers: React.Dispatch<React.SetStateAction<string[]>>;
   partitionNumbers: string[];
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.partition');
   return (
     <>
       {/*
@@ -61,9 +61,8 @@ export function PartitionSection({
         anyone has the قسم numbers off the صحيفة.
       */}
       <StepField
-        en={en}
         ordinal={!editing && zones.length > 0 ? 4 : 3}
-        title={en ? 'Partitioned on a parcel?' : 'هل الوحدة مفروزة على عقار؟'}
+        title={t('title')}
       >
         <div className="space-y-3">
           <label className="-mx-2 flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors hover:bg-accent/40">
@@ -85,13 +84,13 @@ export function PartitionSection({
                 if (!next) setPartitionNumbers([]);
               }}
             />
-            <span>{en ? 'Partitioned (مفروزة)' : 'مفروزة'}</span>
+            <span>{t('partitioned')}</span>
           </label>
 
           {isPartitioned ? (
             <div className="space-y-2 border-s-2 border-primary/30 ps-3">
               <p className="text-xs font-medium text-foreground/80">
-                {en ? 'Partition numbers (أرقام الأقسام)' : 'أرقام الأقسام'}
+                {t('partitionNumbers')}
               </p>
 
               {partitionNumbers.map((value, index) => (
@@ -109,7 +108,7 @@ export function PartitionSection({
                     inputMode="numeric"
                     placeholder="12"
                     aria-label={
-                      en ? `Partition number ${index + 1}` : `رقم القسم ${index + 1}`
+                      t('partitionNumber', { number: index + 1 })
                     }
                     className="h-10 flex-1 text-start font-mono"
                   />
@@ -122,7 +121,7 @@ export function PartitionSection({
                         current.filter((_row, position) => position !== index),
                       )
                     }
-                    aria-label={en ? 'Remove this partition' : 'حذف هذا القسم'}
+                    aria-label={t('removeThisPartition')}
                     className="size-10 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   >
                     <X className="size-4" />
@@ -137,12 +136,8 @@ export function PartitionSection({
               >
                 <Plus className="size-3.5 shrink-0" aria-hidden />
                 {partitionNumbers.length === 0
-                  ? en
-                    ? 'Add a partition number'
-                    : 'إضافة رقم قسم'
-                  : en
-                    ? 'Add another'
-                    : 'إضافة رقم آخر'}
+                  ? t('addPartitionNumber')
+                  : t('addAnother')}
               </button>
             </div>
           ) : null}

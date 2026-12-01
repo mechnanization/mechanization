@@ -118,7 +118,7 @@ export function AdminShell({
   }, [drawerOpen]);
 
   const role = session?.user.role;
-  // Whether this municipality has News on Day3ati; only a definite «no» hides its rows (`useNewsAvailability`).
+  // Whether this municipality has News on Day3ati: its rows show only once Day3ati says yes (`newsRowsShown`).
   const newsEnabled = useNewsAvailability(tenant, base, session?.accessToken ?? null, role);
 
   return (

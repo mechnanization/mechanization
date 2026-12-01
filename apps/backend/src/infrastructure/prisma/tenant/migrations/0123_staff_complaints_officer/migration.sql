@@ -1,4 +1,9 @@
--- 0119_staff_complaints_officer
+-- 0123_staff_complaints_officer
+--
+-- Numbering: written as 0119 on 2026-11-30 and renumbered on 2026-12-01, when
+-- 0120-0122 reached develop first; under 0119 it would have sorted before them.
+-- Nothing else changed, and every statement is idempotent, so a database that
+-- applied it as 0119 replays it here as a no-op.
 --
 -- Which staff accounts handle residents' complaints, and who they are on Day3ati.
 --

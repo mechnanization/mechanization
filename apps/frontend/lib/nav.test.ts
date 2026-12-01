@@ -255,7 +255,12 @@ describe('News and the village that may not have it', () => {
     expect(off.every((group) => group.items.length > 0)).toBe(true);
   });
 
-  it('keeps them while it is on, or not yet known, so a slow Day3ati does not take the menu away', () => {
+  /*
+    `visibleGroups` hides on `false` alone: absent is how `canAccessPath` calls it, where the role decides. The
+    sidebar and the palette never pass `undefined` — the shell passes `newsRowsShown`, false until Day3ati says
+    yes (lib/news.test.ts) — so a municipality that is not connected sees no row (decision of 2026-11-30).
+  */
+  it('keeps them when the caller says News is on, or does not ask (the access check)', () => {
     expect(newsPaths(visibleGroups('SUPER_ADMIN', { newsEnabled: true }))).toHaveLength(1);
     expect(newsPaths(visibleGroups('SUPER_ADMIN', { newsEnabled: undefined }))).toHaveLength(1);
   });

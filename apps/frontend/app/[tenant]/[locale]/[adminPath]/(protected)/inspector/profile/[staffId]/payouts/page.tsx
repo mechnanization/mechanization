@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { BadgeDollarSign, HandCoins, Printer, Receipt, RefreshCw } from 'lucide-react';
+import { BadgeDollarSign, HandCoins, Printer, Receipt } from 'lucide-react';
 import { TREASURY_READ_ROLES, type InspectorProfileResponse } from '@mechanization/shared-schemas';
 import { getInspectorProfile, getMyInspectorProfile } from '@/lib/api-client';
 import { formatMoney } from '@/lib/currency';
@@ -74,7 +74,7 @@ export default function InspectorPayoutHistoryPage({
   */
   const queryKey = ['staff', tenant, 'inspector-profile', staffId] as const;
 
-  const { data: read, loading, fetching, error, refetch } = useStaffQuery<InspectorProfileResponse>({
+  const { data: read, loading, error, offline, refetch } = useStaffQuery<InspectorProfileResponse>({
     queryKey,
     queryFn: (tok, signal) => {
       // See `InspectorProfileDetail`: every role can read its own figures
@@ -249,16 +249,11 @@ export default function InspectorPayoutHistoryPage({
         icon={Receipt}
         title={title}
         actions={
+          /*
+            The one primary action first in reading order, then the way to the dashboard (contract item 2).
+            No «تحديث»: the read is TanStack's, which re-reads on its own and after a payout.
+          */
           <div className="flex items-center gap-2">
-            {data ? (
-              <Button asChild variant="outline" size="sm" className="gap-1.5">
-                <Link href={`${base}/inspector/profile/${data.inspector.id}`}>
-                  <BadgeDollarSign className="size-4" aria-hidden />
-                  {t('dashboard')}
-                </Link>
-              </Button>
-            ) : null}
-
             {isSuperAdmin && data ? (
               <Button
                 size="sm"
@@ -270,12 +265,14 @@ export default function InspectorPayoutHistoryPage({
               </Button>
             ) : null}
 
-            <ActionTooltip label={t('refresh')}>
-              <Button variant="outline" size="icon-sm" disabled={fetching} onClick={() => refetch()}>
-                <RefreshCw className={`size-4 ${fetching ? 'animate-spin' : ''}`} aria-hidden />
-                <span className="sr-only">{t('refresh')}</span>
+            {data ? (
+              <Button asChild variant="outline" size="sm" className="gap-1.5">
+                <Link href={`${base}/inspector/profile/${data.inspector.id}`}>
+                  <BadgeDollarSign className="size-4" aria-hidden />
+                  {t('dashboard')}
+                </Link>
               </Button>
-            </ActionTooltip>
+            ) : null}
           </div>
         }
       />
@@ -285,6 +282,7 @@ export default function InspectorPayoutHistoryPage({
           <CardContent className="p-0">
             <ErrorState
               description={view.state === 'failed' ? view.error : t('notFound')}
+              offline={offline}
               onRetry={() => refetch()}
               retryLabel={t('retry')}
             />

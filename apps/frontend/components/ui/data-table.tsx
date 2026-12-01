@@ -15,6 +15,7 @@ import {
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
+  type ExpandedState,
   type VisibilityState,
 } from '@tanstack/react-table';
 import {
@@ -292,6 +293,17 @@ export interface DataTableProps<TData, TValue = unknown> {
    */
   renderSubRow?: (row: Row<TData>) => React.ReactNode;
   getRowCanExpand?: (row: Row<TData>) => boolean;
+  /**
+   * Which rows are open, held by the caller (keyed by `getRowId`).
+   *
+   * For a sub-row the caller's own state decides — the row whose form is open,
+   * opened by a button that also starts the form, and closed with it — so the
+   * row and the form cannot disagree (an open row with its form gone draws an
+   * empty band). Absent, the table keeps its own and a cell toggles a row with
+   * `row.toggleExpanded()`.
+   */
+  expanded?: ExpandedState;
+  onExpandedChange?: OnChangeFn<ExpandedState>;
 
   className?: string;
   emptyIcon?: React.ReactNode;
@@ -455,6 +467,8 @@ export function DataTable<TData, TValue = unknown>({
   initialHiddenColumns,
   renderSubRow,
   getRowCanExpand,
+  expanded: controlledExpanded,
+  onExpandedChange,
   className,
   emptyIcon,
 }: DataTableProps<TData, TValue>): React.JSX.Element {
@@ -603,8 +617,11 @@ export function DataTable<TData, TValue = unknown>({
       sorting,
       globalFilter: committedSearch,
       columnVisibility,
+      ...(controlledExpanded !== undefined ? { expanded: controlledExpanded } : {}),
     },
     onColumnVisibilityChange: changeColumnVisibility,
+    // The caller's open rows (`expanded`), or the table's own.
+    ...(controlledExpanded !== undefined ? { onExpandedChange } : {}),
     enableSorting: sortable,
     manualPagination,
     manualSorting,
@@ -915,7 +932,8 @@ export function DataTable<TData, TValue = unknown>({
             name. Each row becomes a card instead: the heading is what the row
             is about, the rest are label/value pairs, and the action buttons
             are pinned to a footer where a thumb can reach them. */}
-        <div className={layout === 'cards' ? undefined : 'sm:hidden'}>
+        {/* `data-layout` names each of the two documents, which are both mounted: a test reads one of them. */}
+        <div data-layout="cards" className={layout === 'cards' ? undefined : 'sm:hidden'}>
           <MobileCards
             rows={rows}
             loading={loading && rows.length === 0}
@@ -926,7 +944,7 @@ export function DataTable<TData, TValue = unknown>({
         </div>
 
         {/* The scroll container for horizontal overflow — lets all 10 records show full height without vertical scrolling. */}
-        <div className={cn('hidden overflow-x-auto', layout === 'responsive' && 'sm:block')}>
+        <div data-layout="table" className={cn('hidden overflow-x-auto', layout === 'responsive' && 'sm:block')}>
           <Table className={fixedLayout ? 'table-fixed' : undefined}>
             <TableHeader className="sticky top-0 z-10 bg-muted/95 shadow-[inset_0_-1px_0_hsl(var(--border))] backdrop-blur supports-[backdrop-filter]:bg-muted/80">
               {table.getHeaderGroups().map((headerGroup) => (

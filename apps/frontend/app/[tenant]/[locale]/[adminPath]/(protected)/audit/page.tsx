@@ -2,13 +2,14 @@
 
 import { use, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { CalendarDays, History, ListTree, ShieldCheck, X } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
 import { getAuditFacets, getAuditLog, type AuditEntry } from '@/lib/api-client';
-import { FORMAT_LOCALE } from '@/lib/api-errors';
 import { auditEntityLabel } from '@/lib/audit-labels';
 import { AUDIT_FAMILIES, auditFamilyOf } from '@/lib/audit-describe';
 import { formatMonth } from '@/lib/dates';
+import { readView } from '@/lib/read-view';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { AUDIT_READ_ROLES, hasRole } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
@@ -16,6 +17,7 @@ import { usePagerLabels } from '@/lib/use-pager-labels';
 import { param, useUrlState } from '@/lib/use-url-state';
 import { AuditDaily } from '@/components/admin/audit-daily';
 import { AuditEntryItem } from '@/components/admin/audit-entry';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -82,6 +84,8 @@ export default function AuditTrailPage({
   const router = useRouter();
   const base = `/${tenant}/${locale}/${adminPath}`;
   const labels = getLabels(locale);
+  const t = useTranslations('audit.trail');
+  const tCommon = useTranslations('common');
 
   const staff = useStaffSession(tenant, base);
   // The trail is SUPER_ADMIN's and the auditor's: anyone else is sent to the dashboard and given no token.
@@ -100,7 +104,7 @@ export default function AuditTrailPage({
     tenant,
     base,
     token: session?.accessToken ?? null,
-    errorMessage: en ? 'Could not load the filters.' : 'تعذّر تحميل خيارات التصفية.',
+    errorMessage: t('facetsLoadFailed'),
   });
 
   /** A family is sent as the action codes the log actually holds for it. */
@@ -141,12 +145,14 @@ export default function AuditTrailPage({
     // `null` is how `useStaffQuery` is told not to run: the summary view has no
     // use for the entry list, and fetching both would double every filter change.
     token: view === 'detailed' ? (session?.accessToken ?? null) : null,
-    errorMessage: en ? 'Failed to load the audit trail.' : 'تعذّر تحميل سجل النشاطات.',
+    errorMessage: t('loadFailed'),
     keepPrevious: true,
   });
 
   const entries = useMemo(() => query.data?.items ?? [], [query.data]);
   const total = query.data?.total ?? 0;
+  /** A failed re-read keeps the timeline on screen and says so (STA-1). */
+  const trailView = readView(query.data, query.error);
   const pages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
   const filtered = Boolean(actorId || family || entityType || from || to);
 
@@ -191,37 +197,37 @@ export default function AuditTrailPage({
       />
 
       <section
-        aria-label={en ? 'Filters' : 'التصفية'}
+        aria-label={t('filtersLabel')}
         className="grid gap-3 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto_auto_auto] lg:items-end"
       >
-        <FilterField id="audit-actor" label={en ? 'Staff member' : 'الموظف'}>
+        <FilterField id="audit-actor" label={t('staffMember')}>
           <Select value={actorId || ANY} onValueChange={(value) => narrow({ actor: value === ANY ? '' : value })}>
             <SelectTrigger id="audit-actor" className="h-10">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ANY}>{en ? 'Everyone' : 'الجميع'}</SelectItem>
-              <SelectItem value={me}>{en ? `Me — ${session.user.name}` : `أنا — ${session.user.name}`}</SelectItem>
+              <SelectItem value={ANY}>{t('everyone')}</SelectItem>
+              <SelectItem value={me}>{t('me', { name: session.user.name })}</SelectItem>
               {actors
                 .filter((actor) => actor.id !== me)
                 .map((actor) => (
                   <SelectItem key={actor.id} value={actor.id}>
                     {actor.name}
                     {actor.role ? ` · ${(labels.staffRole as Record<string, string>)[actor.role] ?? actor.role}` : ''}
-                    {actor.isActive ? '' : en ? ' (inactive)' : ' (معطَّل)'}
+                    {actor.isActive ? '' : t('inactiveSuffix')}
                   </SelectItem>
                 ))}
             </SelectContent>
           </Select>
         </FilterField>
 
-        <FilterField id="audit-family" label={en ? 'Kind of activity' : 'نوع النشاط'}>
+        <FilterField id="audit-family" label={t('kindOfActivity')}>
           <Select value={family || ANY} onValueChange={(value) => narrow({ family: value === ANY ? '' : value })}>
             <SelectTrigger id="audit-family" className="h-10">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ANY}>{en ? 'All activity' : 'كل الأنشطة'}</SelectItem>
+              <SelectItem value={ANY}>{t('allActivity')}</SelectItem>
               {familiesPresent.map((candidate) => (
                 <SelectItem key={candidate.key} value={candidate.key}>
                   {en ? candidate.label[1] : candidate.label[0]}
@@ -231,7 +237,7 @@ export default function AuditTrailPage({
           </Select>
         </FilterField>
 
-        <FilterField id="audit-entity" label={en ? 'Record type' : 'نوع السجل'}>
+        <FilterField id="audit-entity" label={t('recordType')}>
           <Select
             value={entityType || ANY}
             onValueChange={(value) => narrow({ entity: value === ANY ? '' : value })}
@@ -240,7 +246,7 @@ export default function AuditTrailPage({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ANY}>{en ? 'All records' : 'كل السجلات'}</SelectItem>
+              <SelectItem value={ANY}>{t('allRecords')}</SelectItem>
               {(facets.data?.entityTypes ?? []).map((type) => (
                 <SelectItem key={type} value={type}>
                   {auditEntityLabel(type, locale)}
@@ -250,17 +256,17 @@ export default function AuditTrailPage({
           </Select>
         </FilterField>
 
-        <FilterField id="audit-from" label={en ? 'From' : 'من تاريخ'}>
+        <FilterField id="audit-from" label={t('from')}>
           <DatePicker id="audit-from" value={from} onChange={(value) => narrow({ from: value })} max={to || undefined} locale={en ? 'en' : 'ar'} />
         </FilterField>
 
-        <FilterField id="audit-to" label={en ? 'To' : 'إلى تاريخ'}>
+        <FilterField id="audit-to" label={t('to')}>
           <DatePicker id="audit-to" value={to} onChange={(value) => narrow({ to: value })} locale={en ? 'en' : 'ar'} />
         </FilterField>
 
         <Button variant="ghost" className="h-10 gap-1.5" onClick={clearFilters} disabled={!filtered}>
           <X className="size-4" aria-hidden />
-          {en ? 'Clear' : 'مسح'}
+          {tCommon('clear')}
         </Button>
       </section>
 
@@ -269,10 +275,10 @@ export default function AuditTrailPage({
         fullWidth={false}
         value={view}
         onChange={(value) => narrow({ view: value as (typeof VIEWS)[number] })}
-        aria-label={en ? 'How to read the log' : 'طريقة عرض السجل'}
+        aria-label={t('howToRead')}
         options={[
-          { value: 'daily', label: en ? 'Daily report' : 'التقرير اليومي', icon: CalendarDays },
-          { value: 'detailed', label: en ? 'Detailed' : 'مفصّل', icon: ListTree },
+          { value: 'daily', label: t('dailyReportView'), icon: CalendarDays },
+          { value: 'detailed', label: t('detailedView'), icon: ListTree },
         ]}
       />
 
@@ -295,22 +301,20 @@ export default function AuditTrailPage({
       <div ref={listTop} className="flex items-center justify-between gap-2 text-sm text-muted-foreground" aria-live="polite">
         <span className="flex items-center gap-1.5">
           <History className="size-4" aria-hidden />
-          {query.data
-            ? en
-              ? `${total.toLocaleString('en')} ${total === 1 ? 'entry' : 'entries'}`
-              : `${total.toLocaleString(FORMAT_LOCALE.ar)} نشاط`
-            : null}
+          {trailView.state === 'ready' ? t('entries', { count: total }) : null}
         </span>
         {pages > 1 ? (
-          <span className="tabular-nums">
-            {en ? `Page ${page + 1} of ${pages}` : `صفحة ${page + 1} من ${pages}`}
-          </span>
+          <span className="tabular-nums">{t('pageOf', { page: page + 1, pages })}</span>
         ) : null}
       </div>
 
-      {query.error ? (
-        <ErrorState description={query.error} offline={query.offline} onRetry={query.refetch} retryLabel={en ? 'Retry' : 'إعادة المحاولة'} />
-      ) : query.loading && !query.data ? (
+      {trailView.state === 'ready' && trailView.refreshFailed ? (
+        <RefreshFailedAlert message={trailView.refreshFailed} onRetry={query.refetch} />
+      ) : null}
+
+      {trailView.state === 'failed' ? (
+        <ErrorState description={trailView.error} offline={query.offline} onRetry={query.refetch} retryLabel={tCommon('retry')} />
+      ) : trailView.state === 'loading' ? (
         <div className="space-y-3" aria-busy>
           {[0, 1, 2].map((index) => (
             <div key={index} className="flex gap-3 rounded-xl border bg-card p-4">
@@ -326,18 +330,12 @@ export default function AuditTrailPage({
       ) : entries.length === 0 ? (
         <EmptyState
           icon={History}
-          title={filtered ? (en ? 'Nothing matches these filters' : 'لا نشاطات تطابق هذه التصفية') : en ? 'No activity recorded yet' : 'لم يُسجَّل أي نشاط بعد'}
-          description={
-            filtered
-              ? en
-                ? 'Widen the date range or clear a filter.'
-                : 'وسِّع نطاق التاريخ أو امسح أحد الفلاتر.'
-              : undefined
-          }
+          title={filtered ? t('emptyFilteredTitle') : t('emptyTitle')}
+          description={filtered ? t('emptyBody') : undefined}
           action={
             filtered ? (
               <Button variant="outline" onClick={clearFilters}>
-                {en ? 'Clear filters' : 'مسح التصفية'}
+                {t('clearFilters')}
               </Button>
             ) : undefined
           }
@@ -350,12 +348,12 @@ export default function AuditTrailPage({
                 id={`day-${day.key}`}
                 className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-foreground"
               >
-                {day.key === today ? (en ? 'Today' : 'اليوم') : day.key === yesterday ? (en ? 'Yesterday' : 'أمس') : null}
+                {day.key === today ? t('today') : day.key === yesterday ? t('yesterday') : null}
                 <span className={day.key === today || day.key === yesterday ? 'font-normal text-muted-foreground' : ''}>
                   {formatMonth(day.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, locale)}
                 </span>
                 <span className="ms-auto text-xs font-normal tabular-nums text-muted-foreground">
-                  {en ? `${day.entries.length} entries` : `${day.entries.length} نشاط`}
+                  {t('dayEntries', { count: day.entries.length })}
                 </span>
               </h2>
               <ol className="divide-y rounded-xl border bg-card px-4">

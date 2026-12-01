@@ -17,8 +17,11 @@ import {
   RETURNED,
   TENANT,
   UNASSIGNED_CHECK,
+  assignOptions,
+  assignPick,
   buttons,
   click,
+  field,
   heldRead,
   openScreen,
   openTab,
@@ -115,6 +118,8 @@ beforeEach(() => {
   api.completeQualityCheck.mockResolvedValue({});
   vi.spyOn(console, 'error').mockImplementation(() => {});
   dialog.props = null;
+  // The selects of the last screen are gone with it; their handlers must not answer this one's.
+  picks.clear();
   window.history.replaceState(null, '', PATH);
   screen = openScreen();
 });
@@ -201,27 +206,27 @@ describe('a decision on a record', () => {
     const send = () => buttons(screen, 'Send back')[0]!;
     expect(send().disabled).toBe(true);
     // A reason alone is not enough: the officer has to be told which field.
-    await type(screen, '#return-reason', 'Visit again');
+    await type(screen, '[name="return-reason"]', 'Visit again');
     expect(send().disabled).toBe(true);
-    await type(screen, '#return-reason', '');
+    await type(screen, '[name="return-reason"]', '');
     await click(screen, 'Phone / WhatsApp');
     await click(screen, 'Name');
     await click(screen, 'Name');
-    await type(screen, '#return-reason', '  abc ');
+    await type(screen, '[name="return-reason"]', '  abc ');
     expect(send().disabled).toBe(true);
-    await type(screen, '#return-reason', '  Visit again ');
+    await type(screen, '[name="return-reason"]', '  Visit again ');
     expect(send().disabled).toBe(false);
     await click(screen, 'Send back');
     expect(api.returnRecord).toHaveBeenCalledWith(TENANT, 'tok', FULL.registrationId, { reason: 'Visit again', fields: ['PHONE'] });
     expect(toast.success).toHaveBeenCalledWith('Returned to the officer');
-    expect(screen.container.querySelector('#return-reason')).toBeNull();
+    expect(field(screen, '[name="return-reason"]')).toBeNull();
   });
 
   it('closes the form on «cancel», sending nothing', async () => {
     await screen.mount(reviews());
     await click(screen, 'Return to the officer');
     await click(screen, 'Cancel');
-    expect(screen.container.querySelector('#return-reason')).toBeNull();
+    expect(field(screen, '[name="return-reason"]')).toBeNull();
     expect(api.returnRecord).not.toHaveBeenCalled();
   });
 
@@ -230,10 +235,10 @@ describe('a decision on a record', () => {
     await screen.mount(reviews());
     await click(screen, 'Return to the officer');
     await click(screen, 'Name');
-    await type(screen, '#return-reason', 'Visit again');
+    await type(screen, '[name="return-reason"]', 'Visit again');
     await click(screen, 'Send back');
     expect(toast.error).toHaveBeenCalledWith('Already decided');
-    expect(screen.container.querySelector<HTMLTextAreaElement>('#return-reason')!.value).toBe('Visit again');
+    expect(field<HTMLTextAreaElement>(screen, '[name="return-reason"]')!.value).toBe('Visit again');
     expect(buttons(screen, 'Send back')[0]!.disabled).toBe(false);
   });
 
@@ -283,7 +288,7 @@ describe('the words after a press, in each language', () => {
     await screen.mount(reviews(locale as Locale), locale as Locale);
     await click(screen, open);
     await click(screen, field);
-    await type(screen, '#return-reason', 'Visit again');
+    await type(screen, '[name="return-reason"]', 'Visit again');
     await click(screen, send);
     expect(toast.success).toHaveBeenCalledWith(done);
   });
@@ -308,7 +313,7 @@ describe('the words after a press, in each language', () => {
     ['ar', 'حُفظ الإسناد', 'سُجِّل التحقق', 'لم يُحفظ.', 'تسجيل ما وجدته', 'ما وجدته مطابق للسجل', 'حفظ'],
   ])('assigning and recording a check (%s)', async (locale, assigned, recorded, failed, open, matches, save) => {
     await screen.mount(checks(locale as Locale), locale as Locale);
-    await act(async () => picks.get(`assign-${UNASSIGNED_CHECK.id}`)!(OFFICERS[1]!.id));
+    await act(async () => assignPick(UNASSIGNED_CHECK.id)!(OFFICERS[1]!.id));
     await settle();
     expect(toast.success).toHaveBeenLastCalledWith(assigned);
     await click(screen, open);
@@ -316,7 +321,7 @@ describe('the words after a press, in each language', () => {
     await click(screen, save);
     expect(toast.success).toHaveBeenLastCalledWith(recorded);
     api.assignQualityCheck.mockRejectedValueOnce(new Error('network'));
-    await act(async () => picks.get(`assign-${UNASSIGNED_CHECK.id}`)!(OFFICERS[1]!.id));
+    await act(async () => assignPick(UNASSIGNED_CHECK.id)!(OFFICERS[1]!.id));
     await settle();
     expect(toast.error).toHaveBeenCalledWith(failed);
   });
@@ -365,7 +370,7 @@ describe('the sample', () => {
   it('is not offered to someone who only answers checks, nor is assigning', async () => {
     await screen.mount(checks('en', false));
     expect(buttons(screen, 'Draw a sample')).toHaveLength(0);
-    expect(picks.has(`assign-${ASSIGNED_CHECK.id}`) && screen.container.querySelector(`#assign-${ASSIGNED_CHECK.id}`)).toBeFalsy();
+    expect(assignPick(ASSIGNED_CHECK.id) && field(screen, `[id^="assign-${ASSIGNED_CHECK.id}-"]`)).toBeFalsy();
   });
 });
 
@@ -380,14 +385,12 @@ describe('a check', () => {
 
   it('can go to any officer but the one who filed it, or to anyone', async () => {
     await screen.mount(checks());
-    const offered = [...screen.container.querySelectorAll(`[data-list="assign-${UNASSIGNED_CHECK.id}"] [data-option]`)].map((node) =>
-      node.getAttribute('data-option'),
-    );
+    const offered = assignOptions(screen, UNASSIGNED_CHECK.id);
     expect(offered).toEqual(['UNASSIGNED', OFFICERS[1]!.id]);
-    await act(async () => picks.get(`assign-${ASSIGNED_CHECK.id}`)!('UNASSIGNED'));
+    await act(async () => assignPick(ASSIGNED_CHECK.id)!('UNASSIGNED'));
     await settle();
     expect(api.assignQualityCheck).toHaveBeenCalledWith(TENANT, 'tok', ASSIGNED_CHECK.id, null);
-    await act(async () => picks.get(`assign-${UNASSIGNED_CHECK.id}`)!(OFFICERS[1]!.id));
+    await act(async () => assignPick(UNASSIGNED_CHECK.id)!(OFFICERS[1]!.id));
     await settle();
     expect(api.assignQualityCheck).toHaveBeenCalledWith(TENANT, 'tok', UNASSIGNED_CHECK.id, OFFICERS[1]!.id);
   });
@@ -403,7 +406,7 @@ describe('a check', () => {
       differences: [],
       notes: undefined,
     });
-    expect(screen.container.querySelector('textarea')).toBeNull();
+    expect(field<HTMLTextAreaElement>(screen, 'textarea')).toBeNull();
     expect(buttons(screen, 'Save')).toHaveLength(0);
   });
 
@@ -432,15 +435,15 @@ describe('a check', () => {
     await type(screen, 'textarea', 'Another number');
     await click(screen, 'Save');
     expect(toast.error).toHaveBeenCalledWith('Someone else recorded it');
-    expect(screen.container.querySelector('textarea')!.value).toBe('Another number');
+    expect(field<HTMLTextAreaElement>(screen, 'textarea')!.value).toBe('Another number');
   });
 
   it('closes the answer on «cancel», sending nothing', async () => {
     await screen.mount(checks());
     await click(screen, 'Record what you found');
-    expect(screen.container.querySelector('[role="radiogroup"]')).not.toBeNull();
+    expect(field(screen, '[role="radiogroup"]')).not.toBeNull();
     await click(screen, 'Cancel');
-    expect(screen.container.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(field(screen, '[role="radiogroup"]')).toBeNull();
     expect(api.completeQualityCheck).not.toHaveBeenCalled();
     expect(buttons(screen, 'Record what you found')).toHaveLength(2);
   });
@@ -466,7 +469,7 @@ describe('one press, one write (STA-3)', () => {
     await screen.mount(reviews());
     await click(screen, 'Return to the officer');
     await click(screen, 'Name');
-    await type(screen, '#return-reason', 'Visit again');
+    await type(screen, '[name="return-reason"]', 'Visit again');
     await pressAtOnce('Send back');
     expect(api.returnRecord).toHaveBeenCalledTimes(1);
   });
@@ -513,7 +516,7 @@ describe('one press, one write (STA-3)', () => {
     await pressAtOnce('Save');
     expect(api.completeQualityCheck).toHaveBeenCalledTimes(1);
     // The same check cannot be assigned while its result is on the wire.
-    await act(async () => picks.get(`assign-${ASSIGNED_CHECK.id}`)!('UNASSIGNED'));
+    await act(async () => assignPick(ASSIGNED_CHECK.id)!('UNASSIGNED'));
     await settle();
     expect(api.assignQualityCheck).toHaveBeenCalledTimes(1);
     await results.answer();
@@ -522,14 +525,14 @@ describe('one press, one write (STA-3)', () => {
   it('assigns a check once, with its list off until the answer', async () => {
     held(api.assignQualityCheck);
     await screen.mount(checks());
-    const choose = picks.get(`assign-${UNASSIGNED_CHECK.id}`)!;
+    const choose = assignPick(UNASSIGNED_CHECK.id)!;
     await act(async () => {
       choose(OFFICERS[1]!.id);
       choose('UNASSIGNED');
     });
     await settle();
     expect(api.assignQualityCheck).toHaveBeenCalledTimes(1);
-    const list = (id: string) => screen.container.querySelector(`[data-list="assign-${id}"]`)!.getAttribute('data-disabled');
+    const list = (id: string) => field(screen, `[data-list^="assign-${id}-"]`)!.getAttribute('data-disabled');
     expect(list(UNASSIGNED_CHECK.id)).toBe('true');
     expect(list(ASSIGNED_CHECK.id)).toBe('false');
     expect(buttons(screen, 'Record what you found')[0]!.disabled).toBe(true);
@@ -542,9 +545,9 @@ describe('a half-written form survives another record’s answer', () => {
     await screen.mount(reviews());
     await click(screen, 'Approve', 0);
     await click(screen, 'Return to the officer', 1);
-    await type(screen, '#return-reason', 'Half written');
+    await type(screen, '[name="return-reason"]', 'Half written');
     await approvals.answer();
-    expect(screen.container.querySelector<HTMLTextAreaElement>('#return-reason')!.value).toBe('Half written');
+    expect(field<HTMLTextAreaElement>(screen, '[name="return-reason"]')!.value).toBe('Half written');
   });
 
   it('keeps the answer of one check when another’s result lands', async () => {
@@ -557,7 +560,7 @@ describe('a half-written form survives another record’s answer', () => {
     await click(screen, 'Something is different');
     await type(screen, 'textarea', 'Half written');
     await results.answer();
-    expect(screen.container.querySelector('textarea')!.value).toBe('Half written');
+    expect(field<HTMLTextAreaElement>(screen, 'textarea')!.value).toBe('Half written');
   });
 });
 
@@ -623,14 +626,14 @@ describe('a failed re-read keeps the list (STA-1)', () => {
   it('keeps a half-written return form through it', async () => {
     await screen.mount(reviews());
     await click(screen, 'Return to the officer');
-    await type(screen, '#return-reason', 'Half written');
+    await type(screen, '[name="return-reason"]', 'Half written');
     api.getReviewQueue.mockRejectedValueOnce(refused());
     await act(async () => {
       await screen.client.invalidateQueries({ queryKey: ['quality-reviews', TENANT] });
     });
     await settle();
     expect(text()).toContain(en.common.refreshFailed);
-    expect(screen.container.querySelector<HTMLTextAreaElement>('#return-reason')!.value).toBe('Half written');
+    expect(field<HTMLTextAreaElement>(screen, '[name="return-reason"]')!.value).toBe('Half written');
   });
 
   it('the checks', async () => {
@@ -666,6 +669,8 @@ describe('a list on the English page is joined with an English comma', () => {
     ['ar', '، ', 'A-1، A-2'],
   ])('%s', async (locale, fields, units) => {
     await screen.mount(reviews(locale as Locale), locale as Locale);
+    const details = locale === 'en' ? en.recordReview.table.details : ar.recordReview.table.details;
+    for (let rows = buttons(screen, details).length; rows > 0; rows -= 1) await click(screen, details);
     expect(text()).toContain(fields);
     await screen.mount(checks(locale as Locale), locale as Locale);
     expect(text()).toContain(units);

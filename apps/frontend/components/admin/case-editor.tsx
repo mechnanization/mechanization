@@ -25,16 +25,21 @@ import {
   valuesForPropertyType,
   type CaseFormValues,
 } from '@/lib/case-payload';
+import { CENSUS_KEY_SCOPES, replayWords, sendWithRetryKey } from '@/lib/census-retry-keys';
 import { clearSession } from '@/lib/session';
+import { readView } from '@/lib/read-view';
 import { useStaffSession } from '@/lib/use-staff-session';
+import { useStaffQuery } from '@/lib/use-staff-query';
 import { CASE_WRITE_ROLES, hasRole } from '@/lib/staff-roles';
 import { HeaderBackLink } from '@/components/admin/header-back-link';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { Alert } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useToast } from '@/components/ui/toast';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import {
   Select,
@@ -86,16 +91,12 @@ export function CaseEditor({
   const mayWrite = staff.user === null ? null : hasRole(CASE_WRITE_ROLES, staff.user.role);
   const token = mayWrite ? staff.token : null;
   const [values, setValues] = useState<CaseFormValues>(EMPTY);
-  const [loading, setLoading] = useState(editing);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  /** The case read never reached the server (ERR-06), and the bump that reads it again. */
-  const [loadOffline, setLoadOffline] = useState(false);
-  const [loadAttempt, setLoadAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
 
   const t = useTranslations('cases.editor');
+  const toast = useToast();
   const tCommon = useTranslations('common');
   const labels = getLabels(locale);
   const cancelHref = `${base}/cases`;
@@ -118,37 +119,35 @@ export function CaseEditor({
     if (mayWrite === false) router.replace(`${base}/cases`);
   }, [mayWrite, base, router]);
 
+  const query = useStaffQuery({
+    queryKey: ['case', tenant, caseId ?? ''],
+    queryFn: (tok) => getCase(tenant, tok, caseId as string),
+    tenant,
+    base,
+    token: editing ? token : null,
+    errorMessage: t('loadFailed'),
+  });
+  /** A failed re-read never touches the form; the record is read once, to seed it (STA-1). */
+  const view = readView(query.data, query.error);
+
+  /** Seeded once, the first time the record arrives — never again, so a later background re-read cannot overwrite what the clerk is typing. */
+  const seeded = useRef(false);
   useEffect(() => {
-    if (!token || !caseId) return;
-    let cancelled = false;
-    setLoading(true);
-    getCase(tenant, token, caseId)
-      .then((item) => {
-        if (cancelled) return;
-        setValues({
-          notes: item.notes,
-          propertyNumber: item.propertyNumber ?? '',
-          neighborhood: item.neighborhood ?? '',
-          propertyType: item.propertyType ?? '',
-          buildingName: item.buildingName ?? '',
-          floor: item.floor ?? '',
-          side: item.side ?? '',
-          landType: item.landType ?? '',
-          tentLocation: item.tentLocation ?? '',
-        });
-      })
-      .catch((caught) => {
-        if (cancelled) return;
-        setLoadOffline(caught instanceof ApiRequestError && caught.status === 0);
-        setLoadError(handleApiError(caught, t('loadFailed')));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [tenant, token, caseId, handleApiError, t, loadAttempt]);
+    if (!query.data || seeded.current) return;
+    seeded.current = true;
+    const item = query.data;
+    setValues({
+      notes: item.notes,
+      propertyNumber: item.propertyNumber ?? '',
+      neighborhood: item.neighborhood ?? '',
+      propertyType: item.propertyType ?? '',
+      buildingName: item.buildingName ?? '',
+      floor: item.floor ?? '',
+      side: item.side ?? '',
+      landType: item.landType ?? '',
+      tentLocation: item.tentLocation ?? '',
+    });
+  }, [query.data]);
 
   const set = (patch: Partial<CaseFormValues>) =>
     setValues((previous) => ({ ...previous, ...patch }));
@@ -193,7 +192,11 @@ export function CaseEditor({
       if (caseId) {
         await updateCase(tenant, token, caseId, caseUpdatePayload(values));
       } else {
-        await createCase(tenant, token, caseCreatePayload(values));
+        // The new case's retry key (SUBMIT-09): a press repeated after a lost answer gets the first case back.
+        const opened = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.newCase, (clientRequestId) =>
+          createCase(tenant, token, { ...caseCreatePayload(values), clientRequestId }),
+        );
+        if (opened.replayed) toast.warning(replayWords(locale)('caseOpened'));
       }
       landed = true;
       router.push(cancelHref);
@@ -205,23 +208,15 @@ export function CaseEditor({
         setSubmitting(false);
       }
     }
-  }, [token, complete, values, caseId, tenant, router, cancelHref, handleApiError, t]);
+  }, [token, complete, values, caseId, tenant, router, cancelHref, handleApiError, t, toast, locale]);
 
   if (!token) return null;
 
-  if (loadError) {
+  if (editing && view.state === 'failed') {
     return (
       <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <HeaderBackLink fallbackHref={cancelHref} label={t('back')} />
-        <ErrorState
-          compact
-          description={loadError}
-          offline={loadOffline}
-          onRetry={() => {
-            setLoadError(null);
-            setLoadAttempt((n) => n + 1);
-          }}
-        />
+        <ErrorState compact description={view.error} offline={query.offline} onRetry={query.refetch} />
         <Link href={cancelHref} className={buttonVariants({ variant: 'outline' })}>
           {t('back')}
         </Link>
@@ -229,11 +224,15 @@ export function CaseEditor({
     );
   }
 
-  if (loading) return <LoadingState fullHeight />;
+  if (editing && view.state === 'loading') return <LoadingState fullHeight />;
 
   return (
     <div className="w-full space-y-3.5 sm:space-y-6 px-3 py-3 sm:px-6 sm:py-6 lg:px-8 pb-20 sm:pb-8">
       <HeaderBackLink fallbackHref={cancelHref} label={t('back')} />
+
+      {editing && view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={query.refetch} />
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 border-b pb-3 sm:pb-4">
         <span

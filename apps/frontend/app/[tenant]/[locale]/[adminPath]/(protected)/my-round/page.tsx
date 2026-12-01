@@ -19,8 +19,10 @@ import { formatMoney } from '@/lib/currency';
 import { formatDateTime } from '@/lib/dates';
 import { hasRole } from '@/lib/staff-roles';
 import { municipalityNameFor } from '@/lib/municipality-name';
+import { readView } from '@/lib/read-view';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { useStaffSession } from '@/lib/use-staff-session';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { TreasuryAmount } from '@/components/admin/finance/treasury-amount';
 import { PaymentReceipt, type RecordedMovement } from '@/components/admin/payment-receipt';
 import { Alert } from '@/components/ui/alert';
@@ -160,6 +162,8 @@ export default function MyRoundPage({
   );
 
   const data = round.data;
+  /** A failed re-read keeps the pockets and the receipts on screen and says so; the error takes the page only while nothing has loaded (STA-1). */
+  const view = readView(round.data, round.error);
   const rows = data?.rows ?? [];
   const settings = context.data?.settings ?? null;
   /** Is there anything in any pocket? Decides which "no receipts" copy is true. */
@@ -169,13 +173,17 @@ export default function MyRoundPage({
     <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6">
       <PageHeader icon={Wallet} title={navLabel('myRound', locale)} />
 
-      {round.error ? (
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={round.refetch} />
+      ) : null}
+
+      {view.state === 'failed' ? (
         <Card>
           <CardContent className="p-0">
-            <ErrorState title={round.error} onRetry={round.refetch} retryLabel={tCommon('retry')} />
+            <ErrorState title={view.error} offline={round.offline} onRetry={round.refetch} retryLabel={tCommon('retry')} />
           </CardContent>
         </Card>
-      ) : round.loading && !data ? (
+      ) : view.state === 'loading' ? (
         <div className="space-y-3">
           <Skeleton className="h-28 w-full" />
           <Skeleton className="h-20 w-full" />

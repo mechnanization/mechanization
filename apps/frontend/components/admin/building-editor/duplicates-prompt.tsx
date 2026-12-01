@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import {
   getLabels,
@@ -23,7 +24,6 @@ import { DistanceBadge } from './distance-badge';
  */
 export function DuplicatesPrompt({
   duplicates,
-  en,
   trimmedParcel,
   rankedDuplicates,
   pin,
@@ -36,7 +36,6 @@ export function DuplicatesPrompt({
   setDuplicateReason,
 }: {
   duplicates: DuplicateBuildingCandidate[] | null;
-  en: boolean;
   trimmedParcel: string;
   rankedDuplicates: { row: DuplicateBuildingCandidate; distance: number | null; index: number; }[];
   pin: [number, number] | null;
@@ -48,28 +47,29 @@ export function DuplicatesPrompt({
   duplicateReason: string;
   setDuplicateReason: React.Dispatch<React.SetStateAction<string>>;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.duplicates');
   return (
     <>
       {duplicates && duplicates.length > 0 ? (
         <Alert
           variant="warning"
-          title={en
-            ? `${duplicates.length === 1 ? 'A structure is' : `${duplicates.length} structures are`} already recorded on parcel ${trimmedParcel}.`
-            : `${duplicates.length === 1 ? 'توجد منشأة مسجَّلة مسبقاً' : `توجد ${duplicates.length} منشآت مسجَّلة مسبقاً`} على العقار ${trimmedParcel}.`}
+          title={
+            duplicates.length === 1
+              ? t('titleOne', { parcel: trimmedParcel })
+              : t('titleMany', { parcel: trimmedParcel, count: duplicates.length })
+          }
         >
           <div className="space-y-3">
 
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {en
-                ? 'If the building you are standing at is one of these, open it and record there — do not create it again.'
-                : 'إن كان المبنى الذي تقف أمامه أحد هذه المنشآت فافتحه وسجِّل فيه — لا تُنشئه مرة ثانية.'}
+              {t('openInstead')}
             </p>
 
             <ul className="divide-y divide-border/30 rounded-lg border border-border/40 bg-background/50 text-xs">
               {rankedDuplicates.map(({ row, distance }) => (
                 <li key={row.id} className="p-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <DistanceBadge metres={distance} hasPin={Boolean(pin)} en={en} />
+                    <DistanceBadge metres={distance} hasPin={Boolean(pin)} />
                     <span dir="ltr" className="font-mono font-bold text-primary">
                       {row.code}
                     </span>
@@ -79,17 +79,15 @@ export function DuplicatesPrompt({
                     </span>
                     {row.sharesParcel && row.ownParcelNumber ? (
                       <Badge variant="soft-info" className="text-xs">
-                        {en
-                          ? `Also stands on this parcel — filed under ${row.ownParcelNumber}`
-                          : `يمتد على هذا العقار — عقاره الأساسي ${row.ownParcelNumber}`}
+                        {t('sharesParcel', { parcel: row.ownParcelNumber })}
                       </Badge>
                     ) : null}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     {row.postedNumber ? (
-                      <span>{en ? 'Posted:' : 'مكتوب:'} <span dir="ltr" className="font-mono">{row.postedNumber}</span></span>
+                      <span>{t('posted')} <span dir="ltr" className="font-mono">{row.postedNumber}</span></span>
                     ) : null}
-                    <span>{en ? `${row.unitsTotal} units` : `${row.unitsTotal} وحدة`}</span>
+                    <span>{t('units', { count: row.unitsTotal })}</span>
                     {/*
                       «هذه هي» — the answer the dialog had no button for.
                       Ticking «منفصلة» used to be the only way forward, so
@@ -102,7 +100,7 @@ export function DuplicatesPrompt({
                       onClick={cancelDraft}
                       className={buttonVariants({ variant: 'outline', size: 'sm', className: 'h-8 px-2.5 text-xs' })}
                     >
-                      {en ? 'This is the one — open it' : 'هذه هي المنشأة — افتحها'}
+                      {t('openThisOne')}
                     </Link>
                   </div>
                 </li>
@@ -117,9 +115,7 @@ export function DuplicatesPrompt({
                   className="mt-0.5"
                 />
                 <span className="font-medium leading-relaxed">
-                  {en
-                    ? 'I have verified in the field: this is a different structure from the existing ones above.'
-                    : 'تحقَّقت ميدانياً: هذه منشأة منفصلة ومختلفة عن المنشآت المذكورة أعلاه.'}
+                  {t('verifiedSeparate')}
                 </span>
               </label>
               {/*
@@ -130,10 +126,10 @@ export function DuplicatesPrompt({
               {acknowledgedDuplicates ? (
                 <div className="space-y-1">
                   <Label htmlFor="duplicate-reason" className="text-xs">
-                    {en ? 'What makes it a separate structure?' : 'ما الذي يجعلها منشأة منفصلة؟'}{' '}
+                    {t('reasonLabel')}{' '}
                     <span
                       className="font-bold text-destructive"
-                      aria-label={en ? 'Required field' : 'حقل إلزامي'}
+                      aria-label={t('requiredField')}
                     >
                       *
                     </span>
@@ -144,11 +140,7 @@ export function DuplicatesPrompt({
                     onChange={(event) => setDuplicateReason(event.target.value)}
                     maxLength={300}
                     className="min-h-[64px] text-sm"
-                    placeholder={
-                      en
-                        ? 'e.g. a separate house behind the building, with its own entrance'
-                        : 'مثال: بيت مستقل خلف المبنى بمدخل منفصل'
-                    }
+                    placeholder={t('reasonPlaceholder')}
                   />
                 </div>
               ) : null}

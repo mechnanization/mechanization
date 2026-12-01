@@ -1,15 +1,30 @@
 import { z } from 'zod';
 import { typeError } from './type-error';
-import { caseTypeSchema, landTypeSchema, propertyTypeSchema } from './enums';
+import { caseTypeSchema, landTypeSchema, propertyTypeSchema, type CaseType } from './enums';
 import { normalizeDigits, uuid } from './primitives';
 
 /**
  * A page of `GET /cases`: the default and the most one request may ask for
- * (PAG-02). Ours. The cases page asks for the most until it pages on the
- * server (PAG-03), and says «عرض N من M» when there are more.
+ * (PAG-02). Ours. The cases page asks for one page at a time (PAG-03).
  */
 export const CASES_PAGE_DEFAULT = 50;
 export const CASES_PAGE_MAX = 500;
+
+/**
+ * `GET /cases/summary` (PAG-03): figures over the whole register, never a page
+ * of it, so the queue counts and the conversion line say the same thing on
+ * every page and under every filter.
+ *
+ * `byType` is by `CaseType`; the cases page groups the types into its queues.
+ * A type with no case is absent. `resolvedLinked` counts the resolved cases
+ * that name the citizen whose registration answered them.
+ */
+export interface CaseRegisterSummary {
+  total: number;
+  byType: Partial<Record<CaseType, number>>;
+  resolved: number;
+  resolvedLinked: number;
+}
 
 /**
  * حالات — field visits that could not become a citizen registration.

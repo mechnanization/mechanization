@@ -66,7 +66,6 @@ export function useParcelLookup({
   token,
   editing,
   tEditor,
-  en,
   setPin,
   pinParcelRef,
   setPinError,
@@ -104,7 +103,6 @@ export function useParcelLookup({
   token: string | undefined;
   editing: boolean;
   tEditor: ReturnType<typeof useTranslations<'buildingEditor'>>;
-  en: boolean;
   setPin: React.Dispatch<React.SetStateAction<[number, number] | null>>;
   pinParcelRef: React.MutableRefObject<string | null>;
   setPinError: React.Dispatch<React.SetStateAction<string | null>>;
@@ -328,9 +326,7 @@ export function useParcelLookup({
             check === null
               ? tEditor('cadastreUnchecked')
               : check.inCadastre === false
-              ? en
-                ? 'This parcel number is not in the cadastre. It can still be saved — verify deed records first.'
-                : 'رقم العقار غير موجود في المسح العقاري. يمكن الحفظ رغم ذلك — راجع سند الملكية أولاً.'
+              ? tEditor('lookup.notInCadastre')
               : null,
           );
 
@@ -356,7 +352,7 @@ export function useParcelLookup({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [trimmedParcel, tenant, token, en, editing, tEditor, setResolving, setOutline, setResolvedParcel, setFallbackCentre, setOutlineChecked, setZoneCode, setZoneName, setCadastreHint, setDuplicates, setAcknowledgedDuplicates, setParcelFromMap, setSuffix, setPin, setPinError, pinParcelRef]);
+  }, [trimmedParcel, tenant, token, editing, tEditor, setResolving, setOutline, setResolvedParcel, setFallbackCentre, setOutlineChecked, setZoneCode, setZoneName, setCadastreHint, setDuplicates, setAcknowledgedDuplicates, setParcelFromMap, setSuffix, setPin, setPinError, pinParcelRef]);
 
   // Code preview derivation
   const codePreview = useMemo(
@@ -381,9 +377,7 @@ export function useParcelLookup({
       const verdict = validatePin(candidate);
       if (verdict === false) {
         setPinError(
-          en
-            ? 'That entrance point is outside this parcel. Place the entrance inside the boundary outline.'
-            : 'هذه النقطة خارج حدود العقار. ضع دبوس المدخل داخل المخطط.',
+          tEditor('lookup.pinOutside'),
         );
         return false;
       }
@@ -417,7 +411,7 @@ export function useParcelLookup({
       }
       return true;
     },
-    [validatePin, setPinError, setPin, trimmedParcel, parcelOutlines, en, pinParcelRef, setParcelNumber, setParcelFromMap],
+    [validatePin, setPinError, setPin, trimmedParcel, parcelOutlines, tEditor, pinParcelRef, setParcelNumber, setParcelFromMap],
   );
 
   const pinVerdict = pin ? validatePin(pin) : null;

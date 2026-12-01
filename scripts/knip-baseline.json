@@ -173,11 +173,6 @@
         "readableDetail"
       ]
     },
-    "apps/frontend/components/admin/quality/officer-quality.tsx": {
-      "types": [
-        "OfficerQualityRow"
-      ]
-    },
     "apps/frontend/components/admin/shell-nav.tsx": {
       "exports": [
         "shellNavigate"
@@ -432,11 +427,6 @@
       "exports": [
         "AWAY_HOME_STATUSES",
         "ESTATE_HOME_STATUSES"
-      ]
-    },
-    "apps/frontend/lib/settings-i18n.ts": {
-      "exports": [
-        "CURRENCIES"
       ]
     },
     "apps/frontend/lib/unit-types.ts": {

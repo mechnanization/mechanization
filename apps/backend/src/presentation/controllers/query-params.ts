@@ -136,3 +136,18 @@ export function optionalOneOf<T extends string>(value: string | undefined, allow
   }
   return value as T;
 }
+
+/**
+ * Several of a list's values, comma-separated (`?caseTypes=A,B`), or nothing.
+ * Each is held to the list as `optionalOneOf` holds one; empty items are
+ * dropped, and a list left empty is no filter.
+ */
+export function optionalListOf<T extends string>(value: string | undefined, allowed: readonly T[]): T[] | undefined {
+  if (value === undefined) return undefined;
+  const items = value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => optionalOneOf(item, allowed) as T);
+  return items.length ? [...new Set(items)] : undefined;
+}

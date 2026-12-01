@@ -7,8 +7,6 @@ import {
   OPEN_REQUEST_STATUSES,
   REQUEST_ATTACHMENTS_MAX,
   REQUEST_STATUSES_TAKING_ATTACHMENTS,
-  REQUEST_TYPE,
-  requestNeedsProperty,
   type CitizenRequestListResult,
   type CitizenRequestView,
   type ListRequestsQuery,
@@ -22,9 +20,7 @@ import {
   type RequestPropertyView,
   type RequestStatus,
   type RequestType,
-  type RequestTypeSettingView,
   type SubmitRequestResult,
-  type UpdateRequestTypeSettingInput,
 } from '@mechanization/shared-schemas';
 import { Prisma } from '../../../generated/tenant-client';
 import {
@@ -43,10 +39,23 @@ import { assertNotMergedAway } from '../citizens/merged-away';
 import { raiseOneOffBill } from '../fees/one-off-bill';
 import { ParcelDuesService } from '../fees/parcel-dues.service';
 import { isUniqueViolation, isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
+import { RequestAnswersService, type FormSubmissionInput } from '../request-forms/request-answers.service';
+import { answerViewsOf, fieldOfPaper, formRefOf, missingPapersOf } from '../request-forms/request-answers.plan';
 import { cancelRequestOfCancelledBill } from './cancelled-bill';
 import { settleRequestOfWrittenOffBill } from './written-off-bill';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, OnAppEvent, publish } from '../../common/events';
+
+/** A request on a form the manager defined (migration 0121); its answers are `RequestAnswersService`'s. */
+export interface SubmitInput extends FormSubmissionInput {
+  citizenId: string;
+  clientRequestId: string;
+}
+
+/** What each form charges now, read once for a list of requests (D1; F2: not versioned). */
+interface FeeTable {
+  of(row: { formId: string | null }): number | undefined;
+}
 
 /** Who is acting: a citizen through the portal, or a member of staff. */
 export type RequestActor = { kind: 'CITIZEN'; id: string } | ({ kind: 'STAFF' } & StaffActor);
@@ -107,8 +116,29 @@ const REQUEST_SELECT = {
     },
   },
   attachments: {
-    select: { id: true, type: true, mimeType: true, sizeBytes: true, createdAt: true, uploadedBy: { select: { kind: true } } },
+    select: { id: true, type: true, mimeType: true, sizeBytes: true, createdAt: true, fieldId: true, uploadedBy: { select: { kind: true } } },
     orderBy: { createdAt: 'asc' as const },
+  },
+  formId: true,
+  // The form this request was filled on, and its file questions (what a paper may answer, and what is still missing).
+  formVersion: {
+    select: {
+      id: true,
+      versionNumber: true,
+      form: { select: { id: true, nameAr: true, nameEn: true, statementTemplate: true, requiresNoDues: true } },
+      fields: {
+        where: { type: 'FILE' as const },
+        select: { id: true, key: true, labelAr: true, labelEn: true },
+        orderBy: { position: 'asc' as const },
+      },
+    },
+  },
+  answers: {
+    select: {
+      value: true,
+      origin: true,
+      field: { select: { key: true, position: true, type: true, labelAr: true, labelEn: true, config: true } },
+    },
   },
   createdBy: { select: { firstName: true, middleName: true, lastName: true } },
   readyBy: { select: { firstName: true, middleName: true, lastName: true } },
@@ -164,6 +194,7 @@ export class CitizenRequestsService {
     private readonly audit: AuditService,
     private readonly parcelDues: ParcelDuesService,
     private readonly events: EventEmitter2,
+    private readonly formAnswers: RequestAnswersService,
     @Inject(REQUEST_FILE_STORAGE) private readonly files: RequestFileStorage,
     /** Read for `isLive` only: whether a citizen can pay online at all (open-decisions §21). */
     @Inject(WHISH_GATEWAY) private readonly whish: Pick<WhishGateway, 'isLive'>,
@@ -177,70 +208,14 @@ export class CitizenRequestsService {
     return tenantSchemaRef(this.tenantContext.schemaName);
   }
 
-  // ─────────────────────────────  Request types (D1)  ─────────────────────────────
-
-  /** Every type, offered or not, with its fee — the manager's list, read by staff. */
-  async listTypes(): Promise<RequestTypeSettingView[]> {
-    const rows = await this.db.requestTypeSetting.findMany();
-    const byType = new Map(rows.map((row) => [row.requestType as RequestType, row]));
-    return REQUEST_TYPE.map((type) => {
-      const row = byType.get(type);
-      return {
-        requestType: type,
-        enabled: row?.enabled ?? false,
-        feeAmount: row ? Number(row.feeAmount) : 0,
-        needsProperty: requestNeedsProperty(type),
-        updatedAt: row?.updatedAt.toISOString() ?? null,
-      };
-    });
-  }
-
-  /** The types a citizen or a clerk may file now. */
-  async offeredTypes(): Promise<RequestTypeSettingView[]> {
-    return (await this.listTypes()).filter((type) => type.enabled);
-  }
-
-  async updateType(
-    type: RequestType,
-    input: UpdateRequestTypeSettingInput,
-    actor: StaffActor,
-  ): Promise<RequestTypeSettingView[]> {
-    await runInTenantTransaction(this.tenantContext, async () => {
-      const tx = this.db as Prisma.TransactionClient;
-      const before = await tx.requestTypeSetting.findUnique({ where: { requestType: type } });
-      await tx.requestTypeSetting.upsert({
-        where: { requestType: type },
-        create: { requestType: type, enabled: input.enabled, feeAmount: input.feeAmount, updatedById: actor.id },
-        update: { enabled: input.enabled, feeAmount: input.feeAmount, updatedById: actor.id },
-      });
-      await this.audit.recordInTransaction({
-        actorId: actor.id,
-        actorType: 'STAFF',
-        actorRole: actor.role,
-        action: 'REQUEST_TYPE_UPDATED',
-        entityType: 'RequestTypeSetting',
-        entityId: null,
-        before: before ? { requestType: type, enabled: before.enabled, feeAmount: Number(before.feeAmount) } : null,
-        after: { requestType: type, enabled: input.enabled, feeAmount: input.feeAmount },
-      });
-    });
-    return this.listTypes();
-  }
-
   // ─────────────────────────────  Submitting  ─────────────────────────────
 
-  async submit(
-    input: {
-      citizenId: string;
-      requestType: RequestType;
-      applicantCapacity: RequestRow['applicantCapacity'];
-      propertyEntryId?: string;
-      buildingUnitId?: string;
-      purpose?: string;
-      clientRequestId: string;
-    },
-    actor: RequestActor,
-  ): Promise<SubmitRequestResult> {
+  /**
+   * Every request is on a form the manager defined (open decisions §29; F1 as changed on 2026-11-22: there are no built-in
+   * types). The body names the form, the version the screen showed and the answers; what `resolveSubmission` judges is
+   * `RequestAnswersService`'s.
+   */
+  async submit(input: SubmitInput, actor: RequestActor): Promise<SubmitRequestResult> {
     try {
       return await runInTenantTransaction(this.tenantContext, () => this.submitInTransaction(input, actor));
     } catch (error) {
@@ -252,17 +227,12 @@ export class CitizenRequestsService {
         // The partial index on open requests: a race the friendly check below lost. The
         // winner is committed by now; its number is what the refusal's message names.
         const open = await this.db.citizenRequest.findFirst({
-          where: {
-            citizenId: input.citizenId,
-            requestType: input.requestType,
-            propertyEntryId: input.propertyEntryId ?? null,
-            status: { in: [...OPEN_REQUEST_STATUSES] },
-          },
+          where: { citizenId: input.citizenId, formId: input.formId, status: { in: [...OPEN_REQUEST_STATUSES] } },
           select: { requestNumber: true },
         });
         throw new ConflictError({
           code: 'REQUEST_ALREADY_OPEN',
-          message: 'An open request of this type exists.',
+          message: 'An open request on this form exists.',
           params: { number: open?.requestNumber ?? '—' },
         });
       }
@@ -270,10 +240,7 @@ export class CitizenRequestsService {
     }
   }
 
-  private async submitInTransaction(
-    input: Parameters<CitizenRequestsService['submit']>[0],
-    actor: RequestActor,
-  ): Promise<SubmitRequestResult> {
+  private async submitInTransaction(input: SubmitInput, actor: RequestActor): Promise<SubmitRequestResult> {
     const tx = this.db as Prisma.TransactionClient;
     const lockKey = `${this.tenantContext.schemaName}:citizen-request:${input.clientRequestId}`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
@@ -290,24 +257,14 @@ export class CitizenRequestsService {
     }
     await assertNotMergedAway(tx, citizen.id);
 
-    const setting = await tx.requestTypeSetting.findUnique({ where: { requestType: input.requestType } });
-    if (!setting?.enabled) {
-      throw new ValidationError({
-        code: 'REQUEST_TYPE_NOT_OFFERED',
-        message: 'This request type is not offered.',
-        params: { type: input.requestType },
-      });
-    }
-    if (requestNeedsProperty(input.requestType) && !input.propertyEntryId) {
-      throw new ValidationError({ code: 'REQUEST_PROPERTY_REQUIRED', message: 'This request names a property.' });
-    }
-    await this.assertOwnCard(tx, citizen.id, input.propertyEntryId, input.buildingUnitId);
+    const resolved = await this.formAnswers.resolveSubmission(input, citizen.id);
+    await this.assertOwnCard(tx, citizen.id, resolved.propertyEntryId ?? undefined, resolved.buildingUnitId ?? undefined);
 
     const open = await tx.citizenRequest.findFirst({
       where: {
         citizenId: citizen.id,
-        requestType: input.requestType,
-        propertyEntryId: input.propertyEntryId ?? null,
+        formId: resolved.formId,
+        propertyEntryId: resolved.propertyEntryId,
         status: { in: ['AWAITING_PAYMENT', 'IN_REVIEW', 'READY_FOR_PICKUP'] },
       },
       select: { requestNumber: true },
@@ -315,12 +272,12 @@ export class CitizenRequestsService {
     if (open) {
       throw new ConflictError({
         code: 'REQUEST_ALREADY_OPEN',
-        message: 'An open request of this type exists for this property.',
+        message: 'An open request on this form exists for this property.',
         params: { number: open.requestNumber },
       });
     }
 
-    const fee = Number(setting.feeAmount);
+    const fee = resolved.fee;
     const status: RequestStatus = fee > 0 ? 'AWAITING_PAYMENT' : 'IN_REVIEW';
     const requestNumber = await allocateDocumentNumber(tx, this.S, 'REQUEST');
     const channel = actor.kind === 'CITIZEN' ? 'ONLINE' : 'COUNTER';
@@ -329,31 +286,36 @@ export class CitizenRequestsService {
         requestNumber,
         citizenId: citizen.id,
         channel,
-        requestType: input.requestType,
-        applicantCapacity: input.applicantCapacity,
+        requestType: resolved.requestType,
+        applicantCapacity: resolved.applicantCapacity,
         status,
-        propertyEntryId: input.propertyEntryId ?? null,
-        buildingUnitId: input.buildingUnitId ?? null,
-        purpose: input.purpose ?? null,
+        propertyEntryId: resolved.propertyEntryId,
+        buildingUnitId: resolved.buildingUnitId,
+        purpose: resolved.purpose,
+        formId: resolved.formId,
+        formVersionId: resolved.formVersionId,
         clientRequestId: input.clientRequestId,
         createdById: actor.kind === 'STAFF' ? actor.id : null,
       },
       select: { id: true },
     });
+    await this.formAnswers.writeAnswers(created.id, resolved);
     await this.audit.recordInTransaction({
       ...this.actorEntry(actor),
       action: 'REQUEST_SUBMITTED',
       entityType: 'CitizenRequest',
       entityId: created.id,
-      // Ids, numbers and enums only: `purpose` is free text and may name a person.
+      // Ids, numbers and enums only: `purpose` is free text and may name a person, and an answer is never here.
       after: {
         requestNumber,
-        requestType: input.requestType,
+        requestType: resolved.requestType,
         channel,
         citizenId: citizen.id,
-        propertyEntryId: input.propertyEntryId ?? null,
+        propertyEntryId: resolved.propertyEntryId,
         fee,
         status,
+        formId: resolved.formId,
+        formVersionId: resolved.formVersionId,
       },
     });
     return { id: created.id, requestNumber, status, fee, replayed: false };
@@ -363,10 +325,7 @@ export class CitizenRequestsService {
    * A key already used: the same request answers again, flagged; a different
    * request under it is refused, never silently mapped onto the first.
    */
-  private async replay(
-    input: Parameters<CitizenRequestsService['submit']>[0],
-    actor: RequestActor,
-  ): Promise<SubmitRequestResult | null> {
+  private async replay(input: SubmitInput, actor: RequestActor): Promise<SubmitRequestResult | null> {
     const row = await this.db.citizenRequest.findUnique({
       where: { clientRequestId: input.clientRequestId },
       select: {
@@ -380,20 +339,17 @@ export class CitizenRequestsService {
         buildingUnitId: true,
         purpose: true,
         channel: true,
+        formId: true,
+        formVersionId: true,
         citizenPayment: { select: { amount: true } },
       },
     });
     if (!row) return null;
+    const channel = actor.kind === 'CITIZEN' ? 'ONLINE' : 'COUNTER';
     // Every field the paper reads: an edit made after a lost answer (another unit, another
-    // capacity) is another request, refused under this key, never answered as the first.
+    // capacity, another answer) is another request, refused under this key, never answered as the first.
     const same =
-      row.citizenId === input.citizenId &&
-      row.requestType === input.requestType &&
-      row.applicantCapacity === input.applicantCapacity &&
-      (row.propertyEntryId ?? null) === (input.propertyEntryId ?? null) &&
-      (row.buildingUnitId ?? null) === (input.buildingUnitId ?? null) &&
-      (row.purpose ?? null) === (input.purpose ?? null) &&
-      row.channel === (actor.kind === 'CITIZEN' ? 'ONLINE' : 'COUNTER');
+      row.citizenId === input.citizenId && row.channel === channel && (await this.formAnswers.sameSubmission(row, input));
     if (!same) {
       throw new ConflictError({
         code: 'REQUEST_KEY_REUSED',
@@ -401,7 +357,7 @@ export class CitizenRequestsService {
         params: { number: row.requestNumber },
       });
     }
-    const fee = row.citizenPayment ? Number(row.citizenPayment.amount) : await this.currentFee(row.requestType as RequestType);
+    const fee = row.citizenPayment ? Number(row.citizenPayment.amount) : await this.currentFee(row);
     return { id: row.id, requestNumber: row.requestNumber, status: row.status as RequestStatus, fee, replayed: true };
   }
 
@@ -431,9 +387,9 @@ export class CitizenRequestsService {
     }
   }
 
-  private async currentFee(type: RequestType): Promise<number> {
-    const setting = await this.db.requestTypeSetting.findUnique({ where: { requestType: type } });
-    return setting ? Number(setting.feeAmount) : 0;
+  /** What a request's fee is now: its form's (D1: the fee in force when the bill is raised). A row on no form has none. */
+  private async currentFee(row: { formId: string | null }): Promise<number> {
+    return row.formId ? this.formAnswers.feeOf(row.formId) : 0;
   }
 
   // ─────────────────────────────  Reading  ─────────────────────────────
@@ -443,7 +399,7 @@ export class CitizenRequestsService {
     const where: Prisma.CitizenRequestWhereInput = {
       ...(query.status ? { status: query.status } : {}),
       ...(query.channel ? { channel: query.channel } : {}),
-      ...(query.type ? { requestType: query.type } : {}),
+      ...(query.formId ? { formId: query.formId } : {}),
       ...(query.search
         ? {
             OR: [
@@ -468,6 +424,8 @@ export class CitizenRequestsService {
           status: true,
           channel: true,
           requestType: true,
+          formId: true,
+          formVersion: { select: { id: true, versionNumber: true, form: { select: { id: true, nameAr: true, nameEn: true } } } },
           citizenId: true,
           createdAt: true,
           citizen: { select: { firstName: true, middleName: true, lastName: true, residence: true } },
@@ -477,7 +435,7 @@ export class CitizenRequestsService {
         },
       }),
       this.db.citizenRequest.count({ where }),
-      this.feesByType(),
+      this.feeTable(),
     ]);
     return {
       total,
@@ -487,10 +445,11 @@ export class CitizenRequestsService {
         status: row.status as RequestStatus,
         channel: row.channel,
         requestType: row.requestType as RequestType,
+        form: formRefOf(row),
         citizenId: row.citizenId,
         citizenName: citizenDisplayName(row.citizen),
         propertyNumber: row.propertyEntry?.propertyNumber ?? null,
-        fee: feeShown(row, fees.get(row.requestType as RequestType)),
+        fee: feeShown(row, fees.of(row)),
         billStatus: row.citizenPayment ? billStatus(row.citizenPayment) : null,
         attachmentCount: row._count.attachments,
         createdAt: row.createdAt.toISOString(),
@@ -505,7 +464,7 @@ export class CitizenRequestsService {
     if (!row) throw new NotFoundError({ code: 'REQUEST_NOT_FOUND', message: `Request ${id} was not found` });
     // The type's current fee is read only for a request still waiting to be billed (`feeShown`).
     const awaitingBill = !row.citizenPayment && row.status === 'AWAITING_PAYMENT';
-    const currentFee = awaitingBill ? await this.currentFee(row.requestType as RequestType) : undefined;
+    const currentFee = awaitingBill ? await this.currentFee(row) : undefined;
     return this.staffView(row, feeShown(row, currentFee));
   }
 
@@ -517,7 +476,7 @@ export class CitizenRequestsService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: REQUEST_SELECT,
     });
-    const fees = await this.feesByType();
+    const fees = await this.feeTable();
     return rows.map((row) => this.citizenView(row, fees));
   }
 
@@ -525,12 +484,14 @@ export class CitizenRequestsService {
     await this.reconcile({ requestIds: [id] });
     const row = await this.db.citizenRequest.findFirst({ where: { id, citizenId }, select: REQUEST_SELECT });
     if (!row) throw new NotFoundError({ code: 'REQUEST_NOT_FOUND', message: `Request ${id} was not found` });
-    return this.citizenView(row, await this.feesByType());
+    return this.citizenView(row, await this.feeTable());
   }
 
-  private async feesByType(): Promise<Map<RequestType, number>> {
-    const rows = await this.db.requestTypeSetting.findMany({ select: { requestType: true, feeAmount: true } });
-    return new Map(rows.map((row) => [row.requestType as RequestType, Number(row.feeAmount)]));
+  /** The fee each form charges now, read once for a list of requests. */
+  private async feeTable(): Promise<FeeTable> {
+    const forms = await this.db.requestForm.findMany({ select: { id: true, feeAmount: true } });
+    const byForm = new Map(forms.map((row) => [row.id, Number(row.feeAmount)]));
+    return { of: (row) => (row.formId ? byForm.get(row.formId) : undefined) };
   }
 
   // ─────────────────────────────  The fee's bill  ─────────────────────────────
@@ -562,6 +523,8 @@ export class CitizenRequestsService {
         select: {
           requestNumber: true,
           requestType: true,
+          formId: true,
+          formVersion: { select: { form: { select: { nameAr: true } } } },
           channel: true,
           citizenId: true,
           citizenPayment: { select: { id: true, invoiceNumber: true, amount: true, currency: true } },
@@ -594,13 +557,15 @@ export class CitizenRequestsService {
           message: 'Attach a copy of an identity paper first.',
         });
       }
-      const fee = await this.currentFee(existing.requestType as RequestType);
+      // Every question of the request's form has its answer, papers included (F4), before a fee is asked of anyone.
+      if (existing.formId) await this.formAnswers.assertPapers(id);
+      const fee = await this.currentFee(existing);
       if (fee <= 0) {
         throw new ConflictError({ code: 'REQUEST_FREE_NO_BILL', message: 'This request type has no fee.' });
       }
       const bill = await raiseOneOffBill(tx, this.S, {
         citizenId: existing.citizenId,
-        title: billTitle(existing.requestType as RequestType),
+        title: existing.formVersion ? `رسم ${existing.formVersion.form.nameAr}` : billTitle(existing.requestType as RequestType),
         amount: fee,
         dueDate: dueDate(),
         // Who raised it (0091): the clerk at the counter; online, the citizen's own press, so nobody on the staff.
@@ -707,12 +672,12 @@ export class CitizenRequestsService {
              b."paymentStatus"::text AS "paymentStatus"
       FROM ${S}citizen_requests r
       LEFT JOIN ${S}citizen_payments b ON b."id" = r."citizenPaymentId"
-      LEFT JOIN ${S}request_type_settings t ON t."requestType" = r."requestType"
+      LEFT JOIN ${S}request_forms f ON f."id" = r."formId"
       WHERE ((r."status" = 'AWAITING_PAYMENT' AND b."paymentStatus" = 'PAID')
           OR (r."status" = 'AWAITING_PAYMENT' AND b."paymentStatus" = 'WRITTEN_OFF')
           OR (r."status" = 'IN_REVIEW' AND b."paymentStatus" NOT IN ('PAID', 'CANCELLED', 'WRITTEN_OFF'))
           OR (r."status" IN ('AWAITING_PAYMENT', 'IN_REVIEW') AND b."paymentStatus" = 'CANCELLED')
-          OR (r."status" = 'AWAITING_PAYMENT' AND r."citizenPaymentId" IS NULL AND t."feeAmount" = 0))
+          OR (r."status" = 'AWAITING_PAYMENT' AND r."citizenPaymentId" IS NULL AND f."feeAmount" = 0))
       ${byIds} ${byCitizen}
       ${lock ? Prisma.sql`FOR UPDATE OF r` : Prisma.empty}`;
     const candidates = await this.db.$queryRaw<Array<{ id: string }>>(moved(false));
@@ -783,12 +748,20 @@ export class CitizenRequestsService {
       const tx = this.db as Prisma.TransactionClient;
       const locked = await this.lock(tx, id);
       this.expectStatus(locked.status, ['IN_REVIEW']);
+      // A free form has no bill to hold its papers back, so approval asks for them too (F4).
+      await this.formAnswers.assertPapers(id);
       const row = await tx.citizenRequest.findUniqueOrThrow({
         where: { id },
-        select: { requestNumber: true, requestType: true, propertyEntry: { select: { propertyNumber: true } } },
+        select: {
+          requestNumber: true,
+          requestType: true,
+          propertyEntry: { select: { propertyNumber: true } },
+          formVersion: { select: { form: { select: { requiresNoDues: true } } } },
+        },
       });
       let clearance: RequestClearanceSnapshot | null = null;
-      if (row.requestType === 'CLEARANCE') {
+      // A form that asks for the dues check (F13): refused while the property owes.
+      if (row.formVersion?.form.requiresNoDues) {
         const propertyNumber = row.propertyEntry?.propertyNumber?.trim();
         if (!propertyNumber) {
           throw new ValidationError({
@@ -936,9 +909,10 @@ export class CitizenRequestsService {
   async addAttachment(
     id: string,
     file: { buffer: Buffer; size: number },
-    type: RequestAttachmentType,
+    type: RequestAttachmentType | undefined,
     actor: RequestActor,
     scope: Scope = {},
+    fieldKey?: string,
   ): Promise<RequestAttachmentView> {
     const open = actor.kind === 'CITIZEN' ? REQUEST_STATUSES_TAKING_ATTACHMENTS : ['AWAITING_PAYMENT', 'IN_REVIEW', 'READY_FOR_PICKUP'];
     const before = await this.db.citizenRequest.findFirst({
@@ -947,6 +921,8 @@ export class CitizenRequestsService {
     });
     if (!before) throw new NotFoundError({ code: 'REQUEST_NOT_FOUND', message: `Request ${id} was not found` });
     this.assertTakesAttachments(before.status as RequestStatus, before._count.attachments, open);
+    // A paper for a question of the request's form: the question decides its kind, how many and which files (F3).
+    const target = fieldKey ? await this.formAnswers.paperTarget(id, fieldKey, scope.citizenId) : null;
 
     if (!file.buffer || file.size === 0 || file.buffer.length === 0) {
       throw new ValidationError({ code: 'REQUEST_ATTACHMENT_EMPTY', message: 'The file is empty.' });
@@ -958,6 +934,8 @@ export class CitizenRequestsService {
         message: 'Only JPEG, PNG, WebP and PDF files are accepted.',
       });
     }
+    if (target) this.formAnswers.assertPaperKind(target, sniffed.mimeType);
+    const paperType: RequestAttachmentType = target?.type ?? type ?? 'OTHER';
 
     const { storagePath } = await this.files.put({
       tenantSlug: this.tenantContext.tenantSlug,
@@ -972,8 +950,23 @@ export class CitizenRequestsService {
         const locked = await this.lock(tx, id, scope);
         const count = await tx.citizenRequestAttachment.count({ where: { requestId: id } });
         this.assertTakesAttachments(locked.status, count, open);
+        if (target && (await this.formAnswers.papersFiledFor(id, target.fieldId)) >= target.maxFiles) {
+          throw new ValidationError({
+            code: 'REQUEST_ATTACHMENT_LIMIT',
+            message: 'This question takes no more papers.',
+            params: { max: target.maxFiles },
+          });
+        }
         const created = await tx.citizenRequestAttachment.create({
-          data: { requestId: id, type, storagePath, mimeType: sniffed.mimeType, sizeBytes: file.buffer.length, uploadedById: actor.id },
+          data: {
+            requestId: id,
+            type: paperType,
+            storagePath,
+            mimeType: sniffed.mimeType,
+            sizeBytes: file.buffer.length,
+            uploadedById: actor.id,
+            fieldId: target?.fieldId ?? null,
+          },
           select: { id: true, type: true, mimeType: true, sizeBytes: true, createdAt: true },
         });
         await this.audit.recordInTransaction({
@@ -984,7 +977,8 @@ export class CitizenRequestsService {
           after: {
             requestNumber: locked.requestNumber,
             attachmentId: created.id,
-            type,
+            type: paperType,
+            ...(fieldKey ? { fieldKey } : {}),
             mimeType: sniffed.mimeType,
             sizeBytes: file.buffer.length,
           },
@@ -996,6 +990,9 @@ export class CitizenRequestsService {
           sizeBytes: created.sizeBytes,
           createdAt: created.createdAt.toISOString(),
           uploadedByKind: actor.kind,
+          fieldKey: fieldKey ?? null,
+          fieldLabelAr: target?.label ?? null,
+          fieldLabelEn: null,
         };
       });
     } catch (error) {
@@ -1100,7 +1097,12 @@ export class CitizenRequestsService {
       statement: row.statement,
       rejectionReason: row.rejectionReason,
       clearance: (row.clearanceSnapshot as RequestClearanceSnapshot | null) ?? null,
-      attachments: row.attachments.map(attachmentView),
+      attachments: row.attachments.map((attachment) => attachmentView(row, attachment)),
+      form: formRefOf(row),
+      answers: answerViewsOf(row, 'STAFF'),
+      missingPapers: missingPapersOf(row),
+      statementTemplate: row.formVersion?.form.statementTemplate ?? null,
+      requiresNoDues: row.formVersion?.form.requiresNoDues ?? false,
       createdByName: row.createdBy ? citizenDisplayName(row.createdBy) : null,
       readyByName: row.readyBy ? citizenDisplayName(row.readyBy) : null,
       createdAt: row.createdAt.toISOString(),
@@ -1112,7 +1114,7 @@ export class CitizenRequestsService {
     };
   }
 
-  private citizenView(row: RequestRow, fees: Map<RequestType, number>): MyCitizenRequestView {
+  private citizenView(row: RequestRow, fees: FeeTable): MyCitizenRequestView {
     const type = row.requestType as RequestType;
     return {
       id: row.id,
@@ -1122,11 +1124,14 @@ export class CitizenRequestsService {
       requestType: type,
       applicantCapacity: row.applicantCapacity,
       property: propertyView(row),
-      fee: feeShown(row, fees.get(type)),
+      fee: feeShown(row, fees.of(row)),
       bill: billView(row),
       purpose: row.purpose,
       rejectionReason: row.rejectionReason,
-      attachments: row.attachments.map(attachmentView),
+      attachments: row.attachments.map((attachment) => attachmentView(row, attachment)),
+      form: formRefOf(row),
+      answers: answerViewsOf(row, 'CITIZEN'),
+      missingPapers: missingPapersOf(row),
       needsIdentityCopy:
         row.channel === 'ONLINE' &&
         row.status === 'AWAITING_PAYMENT' &&
@@ -1204,7 +1209,8 @@ function propertyView(row: RequestRow): RequestPropertyView | null {
   };
 }
 
-function attachmentView(attachment: RequestRow['attachments'][number]): RequestAttachmentView {
+function attachmentView(row: RequestRow, attachment: RequestRow['attachments'][number]): RequestAttachmentView {
+  const paperQuestion = fieldOfPaper(row, attachment);
   return {
     id: attachment.id,
     type: attachment.type as RequestAttachmentType,
@@ -1212,5 +1218,8 @@ function attachmentView(attachment: RequestRow['attachments'][number]): RequestA
     sizeBytes: attachment.sizeBytes,
     createdAt: attachment.createdAt.toISOString(),
     uploadedByKind: attachment.uploadedBy.kind === 'CITIZEN' ? 'CITIZEN' : 'STAFF',
+    fieldKey: paperQuestion?.key ?? null,
+    fieldLabelAr: paperQuestion?.labelAr ?? null,
+    fieldLabelEn: paperQuestion?.labelEn ?? null,
   };
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useMemo, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -19,25 +19,32 @@ import {
 } from '@/lib/api-client';
 import { clearSession } from '@/lib/session';
 import { useStaffSession } from '@/lib/use-staff-session';
+import { useStaffQuery } from '@/lib/use-staff-query';
+import { readView } from '@/lib/read-view';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/states';
 import { ZoneModal, type ZoneFormValues } from '@/components/admin/zone-modal';
 import { DraggablePanel } from '@/components/admin/draggable-panel';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/toast';
 import { navLabel } from '@/components/admin/nav';
 
+/** What shows while the map's code loads: a component, so its words can be the page's language. */
+function MapLoading() {
+  const t = useTranslations('zones.page');
+  return (
+    <div className="flex h-full w-full items-center justify-center gap-2 text-sm text-muted-foreground">
+      <Loader2 className="size-4 animate-spin" aria-hidden />
+      {t('loadingMap')}
+    </div>
+  );
+}
+
 const ZoneEditorMap = dynamic(
   () => import('@/components/admin/zone-editor-map').then((m) => m.ZoneEditorMap),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full w-full items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" aria-hidden />
-        جاري تهيئة الخريطة…
-      </div>
-    ),
-  },
+  { ssr: false, loading: () => <MapLoading /> },
 );
 
 /**
@@ -48,6 +55,11 @@ const ZoneEditorMap = dynamic(
  * editor. A sector is a shape before it is a record — its name and code mean
  * nothing without the parcels beside them — so the list and the map have to be
  * visible at the same time for the screen to be about anything.
+ *
+ * PAGE-09 (cleanup sprint, 2026-12-01): its words, the modal's and the map's are `zones.*` (they were inline pairs,
+ * the read failures Arabic only); the list and the per-sector reads that colour the map go through `useStaffQuery`
+ * under `['zones', tenant]` (they were effects); a failed first read is said as one with a retry, not as «no sectors
+ * yet», and a failed re-read keeps the list; a save runs once per press.
  */
 export default function ZonesPage({
   params,
@@ -57,10 +69,11 @@ export default function ZonesPage({
   const { tenant, locale, adminPath } = use(params);
   const router = useRouter();
   const base = `/${tenant}/${locale}/${adminPath}`;
+  const t = useTranslations('zones.page');
+  const tZones = useTranslations('zones');
 
   const { token, user: staffUser } = useStaffSession(tenant, base);
-  const [zones, setZones] = useState<ZoneSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  /** A failed *write*, or a sector that could not be opened. The list's read says its own failure. */
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -71,12 +84,13 @@ export default function ZonesPage({
 
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  /* Set before the state: two presses in one tick both read `saving` as it was, and made two sectors. */
+  const savingRef = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   /** The sector whose deletion is being confirmed, or null. */
   const [pendingDelete, setPendingDelete] = useState<ZoneSummary | null>(null);
   const toast = useToast();
-  const tZones = useTranslations('zones');
 
   const canEdit = staffUser?.role === 'SUPER_ADMIN';
   const editorOpen = drafting || editing !== null;
@@ -94,35 +108,62 @@ export default function ZonesPage({
     [tenant, base, router],
   );
 
-  /**
-   * Re-reads this screen's own list, and tells the rest of the portal.
-   *
-   * The sector list is a *reference* read elsewhere — «سجل المباني» holds it
-   * for the whole session rather than asking again on every visit, because the
-   * names of a municipality's قطاعات do not change while a clerk works. This
-   * is the screen where they do change, so it is the screen that has to say
-   * so: without the invalidation, renaming a sector here would leave the
-   * census filter offering the old name until the tab was closed.
-   */
-  const queryClient = useQueryClient();
-  const reload = useCallback(async () => {
-    if (!token) return;
-    try {
-      const response = await getZones(tenant, token);
-      setZones(response.zones);
-      setError(null);
-      await queryClient.invalidateQueries({ queryKey: ['zones', tenant] });
-    } catch (caught) {
-      setError(handleApiError(caught, 'تعذّر تحميل القطاعات.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [tenant, token, handleApiError, queryClient]);
+  /*
+    The sectors, under the key «سجل المباني», the map and «سجل الحالات» read them by. They hold it for the session
+    (`reference`); this is the screen where the names change, so it reads them on the ordinary policy and every
+    write here invalidates the key — which re-reads this list and brings those screens into step.
+  */
+  const zonesQuery = useStaffQuery({
+    queryKey: ['zones', tenant],
+    queryFn: (accessToken) => getZones(tenant, accessToken),
+    tenant,
+    base,
+    token,
+    errorMessage: t('loadFailed'),
+  });
+  const view = readView(zonesQuery.data, zonesQuery.error);
+  const zones = useMemo(() => zonesQuery.data?.zones ?? [], [zonesQuery.data]);
 
-  useEffect(() => {
-    if (!token) return;
-    void reload();
-  }, [token, reload]);
+  /**
+   * Parcel → colour for every saved sector.
+   *
+   * Read whenever the sector list is, not only while the editor is open: this
+   * is what draws the sectors on the map at all, so gating it on editing made a
+   * freshly-saved sector vanish the moment its editor closed and reappear only
+   * when it was reopened.
+   *
+   * The list endpoint carries counts rather than membership, so this reads
+   * each sector once per list — a handful of requests, not per-interaction —
+   * under the list's own prefix, so the same invalidation re-reads it. A
+   * failure here only costs the tint; the server still rejects a double
+   * assignment on save, so the rule itself is not bypassed.
+   */
+  const ownershipQuery = useStaffQuery({
+    queryKey: ['zones', tenant, 'ownership', zones.map((zone) => zone.id).join(',')],
+    queryFn: async (accessToken) => {
+      const details = await Promise.all(zones.map((zone) => getZone(tenant, accessToken, zone.id)));
+      const map: Record<string, string> = {};
+      for (const detail of details) {
+        for (const parcelNumber of detail.parcelNumbers) map[parcelNumber] = detail.color;
+      }
+      return map;
+    },
+    tenant,
+    base,
+    token: zones.length > 0 ? token : null,
+    errorMessage: t('loadFailed'),
+  });
+  const ownership = useMemo(
+    () => (zones.length > 0 ? (ownershipQuery.data ?? {}) : {}),
+    [zones.length, ownershipQuery.data],
+  );
+
+  /** Re-reads the sectors, their colours, and every screen holding them. */
+  const queryClient = useQueryClient();
+  const reload = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: ['zones', tenant] }),
+    [queryClient, tenant],
+  );
 
   // Auto-dismiss so a selection notice does not sit over the map indefinitely.
   useEffect(() => {
@@ -130,45 +171,6 @@ export default function ZonesPage({
     const timer = setTimeout(() => setNotice(null), 4000);
     return () => clearTimeout(timer);
   }, [notice]);
-
-  /**
-   * Parcel → colour for every saved sector.
-   *
-   * Loaded whenever the sector list is, not only while the editor is open: this
-   * is what draws the sectors on the map at all, so gating it on editing made a
-   * freshly-saved sector vanish the moment its editor closed and reappear only
-   * when it was reopened.
-   *
-   * The list endpoint carries counts rather than membership, so this fetches
-   * each sector once per list load — a handful of requests, not per-interaction.
-   */
-  const [ownership, setOwnership] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (!token || zones.length === 0) {
-      setOwnership({});
-      return;
-    }
-    let cancelled = false;
-
-    Promise.all(zones.map((zone) => getZone(tenant, token, zone.id)))
-      .then((details) => {
-        if (cancelled) return;
-        const map: Record<string, string> = {};
-        for (const detail of details) {
-          for (const parcelNumber of detail.parcelNumbers) map[parcelNumber] = detail.color;
-        }
-        setOwnership(map);
-      })
-      .catch(() => {
-        // A failure here only costs the tint; the server still rejects a double
-        // assignment on save, so the rule itself is not bypassed.
-        if (!cancelled) setOwnership({});
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [tenant, token, zones]);
 
   /**
    * The sector under edit is dropped from the "already taken" set so its parcels
@@ -190,7 +192,7 @@ export default function ZonesPage({
     setEditing(null);
     setDrafting(true);
     setSelectedParcels([]);
-    setNotice('انقر على العقارات لتحديدها، أو استخدم Shift + سحب');
+    setNotice(t('drawHint'));
   };
 
   const startEdit = async (zoneId: string) => {
@@ -201,7 +203,7 @@ export default function ZonesPage({
       setDrafting(false);
       setSelectedParcels(detail.parcelNumbers);
     } catch (caught) {
-      setError(handleApiError(caught, 'تعذّر فتح القطاع.'));
+      setError(handleApiError(caught, t('openFailed')));
     }
   };
 
@@ -214,7 +216,8 @@ export default function ZonesPage({
   };
 
   const handleSave = async (values: ZoneFormValues) => {
-    if (!token) return;
+    if (!token || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setSaveError(null);
     setFieldErrors({});
@@ -234,16 +237,17 @@ export default function ZonesPage({
       setModalOpen(false);
       closeEditor();
       await reload();
-      setNotice(editing ? 'تم حفظ تعديلات القطاع' : 'تم إنشاء القطاع');
+      setNotice(editing ? t('saved') : t('created'));
     } catch (caught) {
       logApiError(caught);
       if (caught instanceof ApiRequestError) {
         setFieldErrors(caught.fieldErrors);
         setSaveError(caught.message);
       } else {
-        setSaveError('تعذّر حفظ القطاع.');
+        setSaveError(t('saveFailed'));
       }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -255,7 +259,7 @@ export default function ZonesPage({
    * page and quotes the sector's Arabic name into a Latin-ordered sentence.
    */
   const handleDelete = async (zone: ZoneSummary) => {
-    if (!token) throw new Error('انتهت الجلسة.');
+    if (!token) throw new Error(t('sessionEnded'));
     try {
       await deleteZone(tenant, token, zone.id);
       if (editing?.id === zone.id) closeEditor();
@@ -264,7 +268,7 @@ export default function ZonesPage({
         description: tZones('deleted.description', { name: zone.name, count: zone.parcelCount }),
       });
     } catch (caught) {
-      const message = handleApiError(caught, 'تعذّر حذف القطاع.');
+      const message = handleApiError(caught, t('deleteFailed'));
       setError(message);
       throw new Error(message);
     }
@@ -282,11 +286,14 @@ export default function ZonesPage({
         leaving the page with no `<h1>` at all is not — it is what a screen
         reader announces the screen by, and every other screen here has one.
       */}
-      <h1 className="sr-only">{locale === 'en' ? 'Zones / Sectors' : 'القطاعات'}</h1>
+      <h1 className="sr-only">{t('heading')}</h1>
       {error ? (
         <Alert variant="destructive" live="alert" className="rounded-none border-x-0 border-t-0">
           {error}
         </Alert>
+      ) : null}
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={zonesQuery.refetch} />
       ) : null}
 
       <div className="relative flex min-h-0 flex-1">
@@ -295,8 +302,7 @@ export default function ZonesPage({
           As a fixed rail it covered whichever part of the town happened to be
           behind it, and the only way to see under it was to pan the map — which
           moves the thing being looked at.
-        */}
-        {/*
+
           The drag bar carries the title, so the editor's own heading row is
           gone — two headings stacked on a 288px panel was most of its top
           third. The selected-parcel count survives as the line under it, which
@@ -304,38 +310,26 @@ export default function ZonesPage({
         */}
         <DraggablePanel
           storageKey="zones-list"
-          title={
-            editorOpen
-              ? editing
-                ? (locale === 'en' ? `Edit: ${editing.name}` : `تعديل: ${editing.name}`)
-                : (locale === 'en' ? 'New Zone / Sector' : 'قطاع جديد')
-              : navLabel('zones', locale)
-          }
+          title={editorOpen ? (editing ? t('editTitle', { name: editing.name }) : t('newTitle')) : navLabel('zones', locale)}
         >
           {editorOpen ? (
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="border-b px-4 py-2">
-                <p className="text-xs text-muted-foreground">
-                  {selectedParcels.length} {locale === 'en' ? 'parcels selected' : 'عقار محدّد'}
-                </p>
+                <p className="text-xs text-muted-foreground">{t('selectedCount', { count: selectedParcels.length })}</p>
               </div>
 
               <div className="min-h-0 flex-1 overflow-y-auto p-2">
                 {selectedParcels.length === 0 ? (
-                  <p className="px-2 py-4 text-center text-xs text-muted-foreground">
-                    {locale === 'en' ? 'No parcels selected yet' : 'لم يتم تحديد أي عقار بعد'}
-                  </p>
+                  <p className="px-2 py-4 text-center text-xs text-muted-foreground">{t('noneSelected')}</p>
                 ) : (
                   <ul className="flex flex-wrap gap-1.5">
                     {selectedParcels.map((parcelNumber) => (
                       <li key={parcelNumber}>
                         <button
                           type="button"
-                          onClick={() =>
-                            setSelectedParcels((prev) => prev.filter((n) => n !== parcelNumber))
-                          }
+                          onClick={() => setSelectedParcels((prev) => prev.filter((n) => n !== parcelNumber))}
                           className="flex items-center gap-1 rounded-md border bg-accent/40 px-2 py-1 text-xs transition-colors hover:bg-destructive/10 hover:text-destructive"
-                          aria-label={locale === 'en' ? `Remove parcel ${parcelNumber}` : `إزالة العقار ${parcelNumber}`}
+                          aria-label={t('removeParcel', { number: parcelNumber })}
                         >
                           <span dir="ltr">{parcelNumber}</span>
                           <X className="size-3" aria-hidden />
@@ -354,27 +348,26 @@ export default function ZonesPage({
                     setModalOpen(true);
                   }}
                 >
-                  {editing
-                    ? (locale === 'en' ? 'Save Changes' : 'حفظ التعديلات')
-                    : (locale === 'en' ? 'Save Zone' : 'حفظ القطاع')}
+                  {editing ? t('saveChanges') : t('saveZone')}
                 </Button>
                 <Button variant="outline" onClick={closeEditor}>
-                  {locale === 'en' ? 'Cancel' : 'إلغاء'}
+                  {t('cancel')}
                 </Button>
               </div>
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {loading ? (
+              {view.state === 'loading' ? (
                 <div className="flex items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
                   <Loader2 className="size-4 animate-spin" aria-hidden />
-                  {locale === 'en' ? 'Loading…' : 'جاري التحميل…'}
+                  {t('loading')}
                 </div>
+              ) : view.state === 'failed' ? (
+                // Said as a failure, with a retry: «لا توجد قطاعات بعد» after a read that failed told the reader there were none.
+                <ErrorState compact description={view.error} offline={zonesQuery.offline} onRetry={zonesQuery.refetch} />
               ) : zones.length === 0 ? (
                 <div className="p-6 text-center">
-                  <p className="text-sm text-muted-foreground">
-                    {locale === 'en' ? 'No zones or sectors created yet' : 'لا توجد قطاعات بعد'}
-                  </p>
+                  <p className="text-sm text-muted-foreground">{t('empty')}</p>
                 </div>
               ) : (
                 <ul className="divide-y">
@@ -388,25 +381,20 @@ export default function ZonesPage({
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">{zone.name}</p>
                         <p className="text-xs text-muted-foreground">
-                          <span dir="ltr">{zone.code}</span> — {zone.parcelCount} {locale === 'en' ? 'parcels' : 'عقار'}
+                          <span dir="ltr">{zone.code}</span> — {t('parcelCount', { count: zone.parcelCount })}
                         </p>
                       </div>
                       {canEdit ? (
                         <div className="flex shrink-0 items-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-xs"
-                            onClick={() => void startEdit(zone.id)}
-                          >
-                            {locale === 'en' ? 'Edit' : 'تعديل'}
+                          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => void startEdit(zone.id)}>
+                            {t('edit')}
                           </Button>
                           <Button
                             variant="ghost"
                             size="icon"
                             className="size-7 text-muted-foreground hover:text-destructive"
                             onClick={() => setPendingDelete(zone)}
-                            aria-label={locale === 'en' ? `Delete ${zone.name}` : `حذف ${zone.name}`}
+                            aria-label={t('deleteZone', { name: zone.name })}
                           >
                             <Trash2 className="size-3.5" aria-hidden />
                           </Button>
@@ -426,7 +414,7 @@ export default function ZonesPage({
                 <div className="sticky bottom-0 border-t bg-card p-3">
                   <Button className="w-full" onClick={startNew}>
                     <Plus className="size-4" aria-hidden />
-                    {locale === 'en' ? 'New Zone' : 'قطاع جديد'}
+                    {t('newZone')}
                   </Button>
                 </div>
               ) : null}
@@ -445,12 +433,6 @@ export default function ZonesPage({
               onNotice={setNotice}
               locale={locale}
             />
-          ) : null}
-
-          {!editorOpen && !loading ? (
-            <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
-
-            </div>
           ) : null}
 
           {notice ? (
@@ -473,7 +455,6 @@ export default function ZonesPage({
         fieldErrors={fieldErrors}
         onSave={handleSave}
         onOpenChange={setModalOpen}
-        locale={locale}
       />
 
       <ConfirmDialog
@@ -481,27 +462,19 @@ export default function ZonesPage({
         onOpenChange={(open) => {
           if (!open) setPendingDelete(null);
         }}
-        title={locale === 'en' ? 'Delete Zone' : 'حذف القطاع'}
+        title={t('deleteDialog.title')}
         description={
-          pendingDelete ? (
-            <>
-              {locale === 'en' ? (
-                <>
-                  Zone <span className="font-semibold text-foreground">{pendingDelete.name}</span> will be deleted, and {pendingDelete.parcelCount} parcels will become unassigned. Parcels themselves are not deleted.
-                </>
-              ) : (
-                <>
-                  سيُحذف القطاع{' '}
-                  <span className="font-semibold text-foreground">{pendingDelete.name}</span>، وسيصبح{' '}
-                  {pendingDelete.parcelCount} عقار بلا قطاع. العقارات نفسها لا تتأثر.
-                </>
-              )}
-            </>
-          ) : null
+          pendingDelete
+            ? t.rich('deleteDialog.body', {
+                name: pendingDelete.name,
+                count: pendingDelete.parcelCount,
+                strong: (chunks) => <span className="font-semibold text-foreground">{chunks}</span>,
+              })
+            : null
         }
-        confirmLabel={locale === 'en' ? 'Delete Zone' : 'حذف القطاع'}
-        cancelLabel={locale === 'en' ? 'Cancel' : 'إلغاء'}
-        busyLabel={locale === 'en' ? 'Working…' : 'جارٍ التنفيذ…'}
+        confirmLabel={t('deleteDialog.confirm')}
+        cancelLabel={t('deleteDialog.cancel')}
+        busyLabel={t('deleteDialog.busy')}
         onConfirm={async () => {
           if (pendingDelete) await handleDelete(pendingDelete);
         }}
