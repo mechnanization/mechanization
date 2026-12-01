@@ -269,7 +269,85 @@
     "monthlyCollection": "Monthly Collection",
     "citizensShortcut": "Open Citizens Registry",
     "feesShortcut": "Open Fees & Billing",
-    "mapShortcut": "Open Map"
+    "mapShortcut": "Open Map",
+    "loadFailed": "Could not load the dashboard.",
+    "keyMetrics": "Key Metrics",
+    "householdsWithoutSize": "{count, plural, one {{shown} household without registered size} other {{shown} households without registered size}}",
+    "members": "{value} members",
+    "householdsZeroNote": "Households without registered size count as zero; total population may be higher than displayed.",
+    "overdueInvoices": "Overdue Invoices",
+    "overdueShare": "Share of Total Fees",
+    "overdueOfBilled": "Total Billed",
+    "trendCaption": "{current} vs {previous}",
+    "inspector": {
+      "label": "My Field Performance & Earnings",
+      "title": "My Field Survey Activity & Earnings",
+      "description": "Personal count of citizens and properties registered by you, and your $1 commission",
+      "open": "View My Full Profile & Payouts",
+      "citizens": "Citizens Registered by You",
+      "citizensHint": "Citizen profile",
+      "units": "Billable Units Registered by You",
+      "unitsHint": "Property / unit",
+      "earned": "Total Commission ($1/prop)",
+      "earnedHint": "$1 fixed rate per property",
+      "pending": "Pending Balance",
+      "paidHint": "Paid: {amount}",
+      "loadFailed": "Could not load your field figures."
+    },
+    "units": {
+      "title": "Buildings & Units",
+      "loading": "Loading…",
+      "summary": "{buildings} buildings · {units} units",
+      "source": "Counted from the building census — the same figures as the Census Ledger. Column floors and empty floors are excluded, as are units in structures that cannot hold households.",
+      "filings": "{filings} property filing(s) on {withFilings} of these buildings; {without} have none yet.",
+      "duplicates": "{properties} duplicate property filing(s) and {units} duplicate unit filing(s) already excluded from that figure — a unit rented from its registered owner is counted once, not twice.",
+      "cards": {
+        "APARTMENT": "Residential Apartments",
+        "INDEPENDENT_HOUSE": "Standalone Houses",
+        "SHOP": "Commercial Units & Shops",
+        "CLINIC": "Clinics & Dispensaries",
+        "WAREHOUSE": "Warehouses",
+        "GARAGE": "Garages",
+        "OFFICE": "Offices"
+      }
+    },
+    "analytics": {
+      "title": "Analytics",
+      "summary": "Household size distribution and monthly collection",
+      "familyTitle": "Household Size Distribution",
+      "familyDescription": "Registered households by member count",
+      "familySize": "Household Size",
+      "familyHouseholds": "Households",
+      "familyBucket": "{size} members",
+      "familyBucketCapped": "{size} members or more",
+      "monthlyTitle": "Monthly Collection & Arrears",
+      "monthlyDescription": "Past 6 months by due date — in {unit}",
+      "month": "Month",
+      "collected": "Collected",
+      "overdue": "Overdue",
+      "amountsIn": "Amounts in {unit}"
+    },
+    "moneyUnit": {
+      "billion": "B LBP",
+      "million": "M LBP",
+      "thousand": "k LBP",
+      "one": "LBP"
+    },
+    "quickAccess": "Quick Access",
+    "shortcuts": {
+      "citizens": "Citizens",
+      "citizensDescription": "Full registry, search and edit",
+      "fees": "Fees & Billing",
+      "feesDescription": "Issue bills and verify payments",
+      "map": "Cadastral Map",
+      "mapDescription": "Properties mapped on cadastre",
+      "zones": "Zones",
+      "zonesDescription": "Municipal district zones"
+    },
+    "fold": {
+      "collapse": "Collapse the section",
+      "expand": "Expand the section"
+    }
   },
   "payments": {
     "title": "Transactions Log",
