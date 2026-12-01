@@ -189,6 +189,67 @@
       "unlock": "تأكيد ومتابعة"
     }
   },
+  "myFile": {
+    "page": {
+      "amountDue": "المستحق عليك",
+      "settled": "المسدَّد",
+      "overdue": "متأخّرات",
+      "noOverdueClaims": "لا متأخّرات",
+      "loadFailed": "تعذّر تحميل ملفّك. يرجى المحاولة لاحقاً.",
+      "whishFailed": "تعذّر بدء الدفع عبر Whish.",
+      "loading": "جارٍ تحميل ملفّك…",
+      "incompleteTitle": "معلومات ناقصة في ملفّك",
+      "incompleteHint": "لم تتمكّن البلدية من تسجيل ما يلي. أحضرها إلى البلدية — أو أرسلها عبر واتساب — ليكتمل ملفّك.",
+      "notesTitle": "ملاحظات من البلدية",
+      "outstandingTitle": "رسوم مستحقة عليك",
+      "outstandingEmpty": "لا توجد رسوم مستحقة — ملفّك مسدَّد بالكامل.",
+      "settledTitle": "رسوم سدّدتها",
+      "settledEmpty": "لم تُسجَّل أي دفعة بعد.",
+      "propertiesTitle": "عقاراتك المسجّلة",
+      "propertiesEmpty": "لا توجد عقارات مسجّلة.",
+      "inquiries": "للاستفسار أو الاعتراض على أي مبلغ، يرجى مراجعة البلدية.",
+      "overdueCount": "{count} مطالبة تجاوزت موعدها"
+    },
+    "profile": {
+      "disabledAccount": "حساب معطّل",
+      "signOut": "خروج",
+      "phoneNumber": "رقم الهاتف",
+      "whatsapp": "واتساب",
+      "localContact": "جهة الاتصال المحلية",
+      "localContactPhone": "هاتف جهة الاتصال المحلية",
+      "identityDocument": "وثيقة الإثبات",
+      "nationality": "الجنسية",
+      "lebanese": "لبناني",
+      "residencyStatus": "صفة الإقامة",
+      "maritalStatus": "الحالة الاجتماعية",
+      "civilRecordNumber": "رقم السجل",
+      "propertiesCount": "عدد العقارات",
+      "copyReference": "نسخ الرقم المرجعي",
+      "residencePlace": "مكان الإقامة",
+      "maskedHint": "آخر ثلاثة أرقام فقط",
+      "householdMembers": "عدد أفراد الأسرة (المقيمين في المنزل)",
+      "registeredMembers": "إجمالي المسجلين في القيد",
+      "registered": "مسجّل منذ {date}",
+      "motherName": "اسم الأم وشهرتها"
+    },
+    "property": {
+      "unit": "وحدة",
+      "noParcelNumber": "رقم العقار غير مسجَّل",
+      "seasonalOwnerBilled": "مسجَّلة كمسكن موسمي — يبقى رسم الإشغال على المالك ما لم يُقدَّم تصريح بالشغور إلى البلدية.",
+      "area": "{area} م²",
+      "floor": "الطابق {floor}",
+      "shares": "الأسهم {shares}/2400",
+      "parcel": "رقم العقار <mono>{number}</mono>",
+      "owner": "المالك: {name}",
+      "vacancy": "سجّلت البلدية هذه الوحدة شاغرة بتاريخ {date} — إن لم تكن كذلك، يرجى إبلاغ البلدية.",
+      "presentMonths": "أشهر الحضور المسجَّلة: {months}"
+    },
+    "bills": {
+      "payWithWhish": "ادفع عبر Whish",
+      "paidOn": "سُدّد في {date}",
+      "due": "استحقاق {date}"
+    }
+  },
   "citizenPayments": {
     "page": {
       "signOut": "خروج",
