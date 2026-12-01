@@ -1931,8 +1931,17 @@ Each pass first lands the tasks already listed for its pages (named below); what
   (`readView`, `RefreshFailedAlert`) where it replaced them with an error. `lib/page-10.test.ts` renders the table's headers and actions, the tabs, the
   unlink confirmation and the unlink write in both languages. The group's other files were already clean: `buildings/worklists` (NAV-04) and
   `case-editor.tsx` (no inline copy, 414 lines). **Open:** the list's server paging, with its tab counts, the zone filter and the conversion strip,
-  waits for `GET cases` to take them (PAG-03, Hashem; D3-287). `link-case-citizen-dialog.tsx` has one inline pair of its own (`caseLinkUnit`'s fallback
+  waits for `GET cases` to take them (PAG-03, D3-287). `link-case-citizen-dialog.tsx` has one inline pair of its own (`caseLinkUnit`'s fallback
   label), outside this pass. **Not done:** nothing rendered in a browser.
+- **Done 2026-11-26 (`case-editor.tsx`, the group's other gap; stays In Progress on PAG-03):** `cases/new` and `cases/[caseId]/edit`
+  are thin wrappers around it — clean. The editor itself was missed by the first pass: it read its one case through a raw
+  `useEffect` fetch chain (CODE-2), with its own offline flag and retry counter, instead of `useStaffQuery` and `readView`.
+  Converted: the record is still read once and seeded into the form behind a ref (`seeded`), so a later background re-read
+  — a refocus while a clerk stands filling the form — never overwrites what is being typed; a failed first read is
+  `ErrorState` told `offline` by the status with `query.refetch` as the retry, and a failed background re-read is a
+  `RefreshFailedAlert` that leaves the form as it is. `lib/page-10.test.ts` (mounted) and `lib/localised-labels.test.ts`
+  (the ERR-06 shape, updated from the old `loadError`/`loadOffline` names). **Still open:** the list's server paging
+  (PAG-03, D3-287), which is what keeps PAGE-10 In Progress. **Not done:** tried in a browser, at any width.
 
 ## [PAGE-11] Bring the fees and collection pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
