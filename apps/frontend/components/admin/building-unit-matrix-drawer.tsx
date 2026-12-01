@@ -56,6 +56,7 @@ import {
   type UnitOccupant,
   type UnitWithOccupants,
 } from '@/lib/api-client';
+import { CENSUS_KEY_SCOPES, outcomeToast, replayWords, sendWithRetryKey, type WriteOutcome } from '@/lib/census-retry-keys';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -410,17 +411,19 @@ export function BuildingUnitMatrixDrawer({
 
   /** Every write funnels through here so the reload and the toast are never forgotten. */
   const run = useCallback(
-    async (task: () => Promise<string>, failure: string) => {
+    async (task: () => Promise<WriteOutcome>, failure: string) => {
       if (runRef.current) return;
       runRef.current = true;
       setBusy(true);
       setActionError(null);
       try {
-        const message = await task();
+        // A record an earlier press already wrote is a warning, never the fresh-success toast (SUBMIT-09).
+        const { tone, message } = outcomeToast(await task());
         await load();
         onChanged?.();
         setAction(null);
-        toast.success(message);
+        if (tone === 'warning') toast.warning(message);
+        else toast.success(message);
       } catch (caught) {
         logApiError(caught);
         const message = caught instanceof ApiRequestError ? caught.message : failure;
@@ -1453,15 +1456,19 @@ export function BuildingUnitMatrixDrawer({
                   onSubmit={(values) =>
                     void run(
                       async () => {
-                        await createCase(tenant, token, {
-                          notes: values.notes,
-                          caseType: values.caseType,
-                          buildingId: building.id,
-                          unitId: selectedUnit.id,
-                          propertyNumber: building.parcelNumber,
-                          buildingName: building.name ?? undefined,
-                          scheduledRevisitAt: values.revisitAt || undefined,
-                        });
+                        const opened = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.unitCase(selectedUnit.id), (clientRequestId) =>
+                          createCase(tenant, token, {
+                            notes: values.notes,
+                            caseType: values.caseType,
+                            buildingId: building.id,
+                            unitId: selectedUnit.id,
+                            propertyNumber: building.parcelNumber,
+                            buildingName: building.name ?? undefined,
+                            scheduledRevisitAt: values.revisitAt || undefined,
+                            clientRequestId,
+                          }),
+                        );
+                        if (opened.replayed) return { message: replayWords(locale)('caseOpened'), replayed: true };
                         // No survey-status side effect any more: the door that
                         // did not open is a visit, and `VisitForm` records it
                         // with its attempt. See `FOLLOW_UP_CASE`.
@@ -1519,7 +1526,11 @@ export function BuildingUnitMatrixDrawer({
                   onSubmit={(values) =>
                     void run(
                       async () => {
-                        await recordDamage(tenant, token, damageInput(values, { unitId: selectedUnit.id }));
+                        const target = { unitId: selectedUnit.id };
+                        const reading = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.damage(target), (clientRequestId) =>
+                          recordDamage(tenant, token, { ...damageInput(values, target), clientRequestId }),
+                        );
+                        if (reading.replayed) return { message: replayWords(locale)('damageRecorded'), replayed: true };
                         return en ? 'Assessment recorded' : 'تم تسجيل الكشف';
                       },
                       en ? 'Could not record the assessment.' : 'تعذّر تسجيل الكشف.',
@@ -1559,7 +1570,11 @@ export function BuildingUnitMatrixDrawer({
                 onSubmit={(values) =>
                   void run(
                     async () => {
-                      await recordDamage(tenant, token, damageInput(values, { buildingId: building.id }));
+                      const target = { buildingId: building.id };
+                      const reading = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.damage(target), (clientRequestId) =>
+                        recordDamage(tenant, token, { ...damageInput(values, target), clientRequestId }),
+                      );
+                      if (reading.replayed) return { message: replayWords(locale)('damageRecorded'), replayed: true };
                       return en ? 'Assessment recorded' : 'تم تسجيل الكشف';
                     },
                     en ? 'Could not record the assessment.' : 'تعذّر تسجيل الكشف.',
