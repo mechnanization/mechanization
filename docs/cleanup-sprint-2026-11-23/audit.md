@@ -1952,6 +1952,20 @@ Each pass first lands the tasks already listed for its pages (named below); what
   their rows for an error state when a re-read failed (now kept, with a notice; `readView`, `RefreshFailedAlert`); the test's
   four re-read cases fail on the old code. `map/page.tsx` (144 lines) already met the contract: no change. **Not done:** a
   browser render.
+- **Part 4 done 2026-12-01, the building editor's words** (same branch, its own commit). A net first
+  (`lib/page-09-editor-dialogs.test.ts`: «مراجعة التعديلات» in five states and «تصحيح رقم العقار» in ten — opened, the same
+  number, every finding a preview can carry, kept as a shared parcel, an unknown parcel, one card, a failed preview, two
+  corrections and a failed one — every word, placeholder and aria-label in both languages, held as text in
+  `lib/__fixtures__/page-09-editor-dialogs.json`, written from the old code), beside GOD-21's fingerprints and DOM test. Then:
+  `building-editor.tsx` (793 → 767), its sections and hooks, the review dialog and the parcel-correction dialog (533 → 457)
+  read `buildingEditor.*` (about 170 inline pairs, 193 keys: the plain pairs moved by a script that copied both texts, the
+  sentences built from templates written whole, each checked against the old literals); the `en` prop is gone from every
+  section but `EditorNotices` (it hands `en` to `floorLabel`, the pin picker's, GOD-34), `STEPS` is keyed, and
+  `gridFromUnits` / `undeletableReason` take a translator. The nets came back identical but for two English lines.
+  **Fixed:** the review's partition numbers and the correction's list of names were joined with «،» on `/en/`
+  (`common.listSeparator` now: the two fixture lines that changed); the distance badge wrote its metres with plain `'ar'`
+  (TYP-4, §17.6's open item: `FORMAT_LOCALE` now). **Left for PAGE-08:** `parcel-roster-dialog.tsx` (10 inline pairs and
+  a read in an effect) is drawn only by the citizen form. **Found:** ERR-10. **Not done:** a browser render.
 
 ## [PAGE-10] Bring the field-work pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
@@ -2139,6 +2153,7 @@ Filled in by whoever executes a task (section 0, step 4). One row per finding; t
 | GOD-33 | PAGE-09 | `components/admin/building-unit-forms.tsx` (1,157, 46) | What is left of the unit forms after GOD-19 and GOD-20 | No: as GOD-26 | docs/code-quality.md, the large-file row |
 | GOD-34 | PAGE-09 | `components/admin/parcel-pin-picker.tsx` (744, 5) | The building editor's map pin | No: as GOD-26 | docs/code-quality.md, the large-file row |
 | GOD-35 | PAGE-09 | `components/admin/units/occupants/add-person-form.tsx` (812, 21) | «إضافة شخص إلى الوحدة» | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| ERR-10 | PAGE-09 | `messages/en.json` and `messages/ar.json`, `errors.STAFF_NOT_FOUND` (lines 845 and 918 of each) | The key is written twice in both files. `JSON.parse` keeps the second, so the first, longer wording («…Refresh the page…») is dead text; the parity test reads the parsed object and cannot see it, and a script that parses and rewrites a message file drops one silently (PAGE-09 part 4 inserted its keys as text for that reason) | No: outside PAGE-09, and a choice of wording | docs/code-quality.md, Frontend |
 | DEAD-22 | DEAD-10 | `settings/settings-ui.tsx` `LocalOnlyNotice`, `settingsCopy.common.notConnected` / `notConnectedHint` | Written for the backup history; nothing renders it (already in the knip baseline) | No: `settings-ui.tsx` is outside this change and in Abed's DEAD-06 sweep | docs/code-quality.md, the frontend dead-modules row |
 
 ---

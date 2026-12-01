@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -22,7 +23,6 @@ import { cn } from '@/lib/utils';
 export function DesktopFooter({
   cancelHref,
   cancelDraft,
-  en,
   step,
   goBack,
   lastStep,
@@ -35,7 +35,6 @@ export function DesktopFooter({
 }: {
   cancelHref: string;
   cancelDraft: () => void;
-  en: boolean;
   step: 0 | 2 | 1;
   goBack: () => void;
   lastStep: 0 | 2 | 1;
@@ -44,8 +43,9 @@ export function DesktopFooter({
   handleSave: (confirmed?: boolean) => Promise<void>;
   saving: boolean;
   staleDraft: BuildingDetail | null;
-  saveLabel: "Save Changes" | "حفظ التعديلات" | "Save Building" | "حفظ المبنى" | "Create Building" | "إنشاء المبنى";
+  saveLabel: string;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.footer');
   return (
     <>
       <div className="hidden sm:flex items-center justify-between pt-2">
@@ -54,13 +54,13 @@ export function DesktopFooter({
           onClick={cancelDraft}
           className={buttonVariants({ variant: 'outline', size: 'sm' })}
         >
-          {en ? 'Cancel' : 'إلغاء'}
+          {t('cancel')}
         </Link>
         <div className="flex items-center gap-3">
           {step > 0 ? (
             <Button variant="outline" size="sm" onClick={goBack} className="gap-1.5 min-w-24">
               <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
-              {en ? 'Back' : 'السابق'}
+              {t('back')}
             </Button>
           ) : null}
           {step < lastStep ? (
@@ -70,7 +70,7 @@ export function DesktopFooter({
               disabled={!canGoNext}
               className="gap-1.5 min-w-28 shadow-xs"
             >
-              {en ? 'Next' : 'التالي'}
+              {t('next')}
               <ArrowRight className="size-4 rtl:rotate-180" aria-hidden />
             </Button>
           ) : (
@@ -104,7 +104,6 @@ export function DesktopFooter({
 export function MobileBar({
   step,
   goBack,
-  en,
   cancelHref,
   cancelDraft,
   lastStep,
@@ -117,7 +116,6 @@ export function MobileBar({
 }: {
   step: 0 | 2 | 1;
   goBack: () => void;
-  en: boolean;
   cancelHref: string;
   cancelDraft: () => void;
   lastStep: 0 | 2 | 1;
@@ -126,8 +124,9 @@ export function MobileBar({
   handleSave: (confirmed?: boolean) => Promise<void>;
   saving: boolean;
   staleDraft: BuildingDetail | null;
-  saveLabel: "Save Changes" | "حفظ التعديلات" | "Save Building" | "حفظ المبنى" | "Create Building" | "إنشاء المبنى";
+  saveLabel: string;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.footer');
   return (
     <>
       {/* ── Sticky Mobile Action Bar ── */}
@@ -135,7 +134,7 @@ export function MobileBar({
         {step > 0 ? (
           <Button variant="outline" onClick={goBack} className="h-11 px-4 text-xs gap-1.5">
             <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
-            {en ? 'Back' : 'السابق'}
+            {t('back')}
           </Button>
         ) : (
           <Link
@@ -143,12 +142,12 @@ export function MobileBar({
             onClick={cancelDraft}
             className={cn(buttonVariants({ variant: 'outline' }), 'flex-1 h-11 text-xs')}
           >
-            {en ? 'Cancel' : 'إلغاء'}
+            {t('cancel')}
           </Link>
         )}
         {step < lastStep ? (
           <Button onClick={goNext} disabled={!canGoNext} className="flex-1 h-11 text-xs gap-1.5 shadow-xs">
-            {en ? 'Next' : 'التالي'}
+            {t('next')}
             <ArrowRight className="size-4 rtl:rotate-180" aria-hidden />
           </Button>
         ) : (

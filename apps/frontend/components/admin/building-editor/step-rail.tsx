@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import type { STEPS } from './constants';
 import {
   Check,
@@ -17,14 +18,13 @@ export function StepRail({
   step,
   editing,
   goToStep,
-  en,
 }: {
   visibleSteps: readonly (typeof STEPS)[number][];
   step: 0 | 2 | 1;
   editing: boolean;
   goToStep: (next: 0 | 1 | 2) => void;
-  en: boolean;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.steps');
   return (
     <>
       {/* ── Step Indicator ── */}
@@ -42,7 +42,7 @@ export function StepRail({
           const reachable = editing || index < step;
           return (
             <li
-              key={item.en}
+              key={item.key}
               className={cn(
                 'flex items-center gap-2 sm:gap-3',
                 index < visibleSteps.length - 1 ? 'flex-1' : 'flex-none',
@@ -68,7 +68,7 @@ export function StepRail({
                   state === 'upcoming' ? 'text-muted-foreground' : 'text-foreground',
                 )}
               >
-                {en ? item.en : item.ar}
+                {t(item.key)}
               </span>
               {index < visibleSteps.length - 1 ? (
                 <div className={cn('h-px flex-1', index < step ? 'bg-primary' : 'bg-border')} />
@@ -81,7 +81,7 @@ export function StepRail({
       {/* Mobile Current Step Bar */}
       <div className="sm:hidden flex items-center justify-between text-xs px-2 text-muted-foreground max-w-sm mx-auto w-full">
         <span className="font-semibold text-foreground">
-          {en ? `Step ${step + 1}: ${visibleSteps[step]?.en}` : `الخطوة ${step + 1}: ${visibleSteps[step]?.ar}`}
+          {t('current', { number: step + 1, name: visibleSteps[step] ? t(visibleSteps[step].key) : '' })}
         </span>
         <span className="font-mono text-muted-foreground">
           {step + 1} / {visibleSteps.length}

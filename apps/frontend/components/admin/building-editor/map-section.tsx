@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 import {
   CheckCircle2,
@@ -23,7 +24,6 @@ import { StepField } from './step-field';
  * read from the editor's scope is a prop under the same name.
  */
 export function MapSection({
-  en,
   editing,
   zones,
   outline,
@@ -41,7 +41,6 @@ export function MapSection({
   noPinReason,
   setNoPinReason,
 }: {
-  en: boolean;
   editing: boolean;
   zones: ZoneSummary[];
   outline: Geometry | null;
@@ -59,6 +58,7 @@ export function MapSection({
   noPinReason: string | null;
   setNoPinReason: React.Dispatch<React.SetStateAction<string | null>>;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.map');
   return (
     <>
       {/*
@@ -75,9 +75,8 @@ export function MapSection({
         `applyPin`.
       */}
       <StepField
-        en={en}
         ordinal={!editing && zones.length > 0 ? 2 : 1}
-        title={en ? 'Building location on the map' : 'موقع المبنى على الخريطة'}
+        title={t('title')}
 
       >
         <ParcelPinPicker
@@ -105,7 +104,7 @@ export function MapSection({
           <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <CheckCircle2 className="size-3.5 text-success" />
-              {en ? 'Entrance pinned:' : 'تم تثبيت المدخل:'}
+              {t('entrancePinned')}
             </span>
             <span dir="ltr" className="font-mono font-medium text-foreground">
               {pin[1].toFixed(6)}, {pin[0].toFixed(6)}
@@ -115,9 +114,7 @@ export function MapSection({
           <div className="mt-2 flex items-start gap-2 rounded-lg border bg-muted/20 p-2.5 text-xs leading-relaxed text-muted-foreground">
             <Info className="size-3.5 shrink-0 mt-0.5 text-muted-foreground" />
             <p>
-              {en
-                ? 'No entrance pinned yet. Saving without a pin is permitted (residents will be represented at the parcel level).'
-                : 'لم يُحدَّد مدخل بعد. يمكن الحفظ دون دبوس (سيُعرض سكان المبنى على موقع العقار).'}
+              {t('noPin')}
             </p>
           </div>
         ) : (
@@ -129,7 +126,7 @@ export function MapSection({
                 className="mt-0.5"
               />
               <span className="font-medium">
-                {en ? 'The entrance could not be pinned now' : 'تعذّر تثبيت المدخل الآن'}
+                {t('noPinLabel')}
               </span>
             </label>
             {noPinReason !== null ? (
@@ -139,9 +136,7 @@ export function MapSection({
                 maxLength={300}
                 className="min-h-[56px] text-sm"
                 placeholder={
-                  en
-                    ? 'e.g. no GPS signal; map does not load here'
-                    : 'مثال: لا توجد إشارة GPS؛ الخريطة لا تُحمَّل هنا'
+                  t('noPinPlaceholder')
                 }
               />
             ) : null}

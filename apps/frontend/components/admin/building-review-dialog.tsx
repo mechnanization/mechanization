@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { ClipboardCheck } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
 import type { BuildingDetail, BuildingMatrixSave, BuildingMatrixSaveResult } from '@/lib/api-client';
@@ -40,7 +41,9 @@ export function BuildingReviewDialog({
   saving: boolean;
   locale?: string;
 }) {
-  const en = locale === 'en';
+  const t = useTranslations('buildingEditor.review');
+  /** The page's own comma: «،» in Arabic, «, » in English (it was «،» on both). */
+  const separator = useTranslations('common')('listSeparator');
   const labels = getLabels(locale);
   if (!review || !loaded) return null;
   const next = review.save.building;
@@ -48,8 +51,8 @@ export function BuildingReviewDialog({
 
   const text = (value: unknown): string => {
     if (value === null || value === undefined || value === '') return '—';
-    if (typeof value === 'boolean') return value ? (en ? 'Yes' : 'نعم') : en ? 'No' : 'لا';
-    if (Array.isArray(value)) return value.length ? value.join('، ') : '—';
+    if (typeof value === 'boolean') return value ? t('yes') : t('no');
+    if (Array.isArray(value)) return value.length ? value.join(separator) : '—';
     return String(value);
   };
   const lines: Array<{ label: string; before: string; after: string }> = [];
@@ -63,36 +66,36 @@ export function BuildingReviewDialog({
   const lifecycle = (value: unknown) =>
     (labels.buildingLifecycle as Record<string, string>)[String(value)] ?? text(value);
 
-  compare(en ? 'Name' : 'اسم المبنى', loaded.name, next.name);
-  compare(en ? 'Posted number' : 'الرقم المكتوب على المبنى', loaded.postedNumber, next.postedNumber);
-  compare(en ? 'Structure type' : 'نوع المنشأة', loaded.structureType, next.structureType, structure);
-  compare(en ? 'Lifecycle' : 'الحالة الإنشائية', loaded.lifecycleStatus, next.lifecycleStatus, lifecycle);
-  compare(en ? 'Partitioned' : 'مفروزة', loaded.isPartitioned === true, next.isPartitioned === true);
-  compare(en ? 'Partition numbers' : 'أرقام الأقسام', loaded.partitionNumbers ?? [], next.partitionNumbers);
-  compare(en ? 'Shared parcels' : 'العقارات المشتركة', loaded.sharedParcelNumbers ?? [], next.sharedParcelNumbers);
-  compare(en ? 'Floors' : 'عدد الطوابق', loaded.floorsCount, next.floorsCount);
-  compare(en ? 'Basements' : 'الطوابق السفلية', loaded.basementsCount ?? 0, next.basementsCount);
-  compare(en ? 'Notes' : 'الملاحظات', loaded.notes, next.notes);
+  compare(t('name'), loaded.name, next.name);
+  compare(t('postedNumber'), loaded.postedNumber, next.postedNumber);
+  compare(t('structureType'), loaded.structureType, next.structureType, structure);
+  compare(t('lifecycle'), loaded.lifecycleStatus, next.lifecycleStatus, lifecycle);
+  compare(t('partitioned'), loaded.isPartitioned === true, next.isPartitioned === true);
+  compare(t('partitionNumbers'), loaded.partitionNumbers ?? [], next.partitionNumbers);
+  compare(t('sharedParcels'), loaded.sharedParcelNumbers ?? [], next.sharedParcelNumbers);
+  compare(t('floors'), loaded.floorsCount, next.floorsCount);
+  compare(t('basements'), loaded.basementsCount ?? 0, next.basementsCount);
+  compare(t('notes'), loaded.notes, next.notes);
   const hadPin = loaded.latitude != null;
   const hasPin = next.latitude != null;
   if (hadPin !== hasPin || (hasPin && (loaded.latitude !== next.latitude || loaded.longitude !== next.longitude))) {
     lines.push({
-      label: en ? 'Entrance pin' : 'دبوس المدخل',
-      before: hadPin ? (en ? 'Pinned' : 'مثبَّت') : '—',
-      after: !hasPin ? (en ? 'Removed' : 'يُزال') : hadPin ? (en ? 'Moved' : 'نُقل') : en ? 'Pinned' : 'يُثبَّت',
+      label: t('entrancePin'),
+      before: hadPin ? t('pinned') : '—',
+      after: !hasPin ? t('removed') : hadPin ? t('moved') : t('pinning'),
     });
   }
 
   const matrix = [
-    removed.length ? { label: en ? 'Units removed' : 'وحدات تُحذف', codes: removed, tone: 'text-destructive' } : null,
-    updated.length ? { label: en ? 'Units changed' : 'وحدات تُعدَّل', codes: updated, tone: 'text-foreground' } : null,
-    added.length ? { label: en ? 'Units added' : 'وحدات تُضاف', codes: added, tone: 'text-success' } : null,
+    removed.length ? { label: t('unitsRemoved'), codes: removed, tone: 'text-destructive' } : null,
+    updated.length ? { label: t('unitsChanged'), codes: updated, tone: 'text-foreground' } : null,
+    added.length ? { label: t('unitsAdded'), codes: added, tone: 'text-success' } : null,
   ].filter((row): row is NonNullable<typeof row> => row !== null);
   const nothing = lines.length === 0 && matrix.length === 0;
 
   return (
     <Dialog open={open} onOpenChange={(value) => (value || saving ? undefined : onCancel())}>
-      <DialogContent className="max-w-lg" closeLabel={en ? 'Close' : 'إغلاق'}>
+      <DialogContent className="max-w-lg" closeLabel={t('close')}>
         <DialogHeader>
           <div className="flex items-start gap-3">
             <span
@@ -102,11 +105,9 @@ export function BuildingReviewDialog({
               <ClipboardCheck className="size-5" />
             </span>
             <div className="min-w-0 space-y-1.5 text-start">
-              <DialogTitle>{en ? 'Review the changes' : 'مراجعة التعديلات'}</DialogTitle>
+              <DialogTitle>{t('reviewChanges')}</DialogTitle>
               <DialogDescription>
-                {en
-                  ? 'The server checked this save without writing it. Nothing is saved until you confirm.'
-                  : 'تحقّق الخادم من هذا الحفظ دون تنفيذه. لا يُحفظ شيء قبل أن تؤكّد.'}
+                {t('theServerCheckedThis')}
               </DialogDescription>
             </div>
           </div>
@@ -114,7 +115,7 @@ export function BuildingReviewDialog({
 
         {nothing ? (
           <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
-            {en ? 'Nothing on the building changes.' : 'لا يتغيّر شيء في المبنى.'}
+            {t('nothingBuildingChanges')}
           </p>
         ) : (
           <div className="space-y-3">
@@ -151,7 +152,7 @@ export function BuildingReviewDialog({
 
         <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={onCancel} disabled={saving} className="h-11 w-full sm:h-10 sm:w-auto">
-            {en ? 'Back to the editor' : 'العودة إلى المحرّر'}
+            {t('backEditor')}
           </Button>
           <Button
             onClick={onConfirm}
@@ -159,7 +160,7 @@ export function BuildingReviewDialog({
             className="h-11 w-full transition-transform duration-150 ease-out active:scale-[0.97] motion-reduce:transform-none sm:h-10 sm:w-auto"
           >
             <ClipboardCheck className="size-4" aria-hidden />
-            {en ? 'Confirm and save' : 'تأكيد وحفظ'}
+            {t('confirmSave')}
           </Button>
         </DialogFooter>
       </DialogContent>

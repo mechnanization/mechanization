@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import {
   AlertTriangle,
 } from 'lucide-react';
@@ -17,7 +18,6 @@ import {
  * read from the editor's scope is a prop under the same name.
  */
 export function FacilityNotes({
-  en,
   fieldErrors,
   name,
   setName,
@@ -27,7 +27,6 @@ export function FacilityNotes({
   notes,
   setNotes,
 }: {
-  en: boolean;
   fieldErrors: Record<string, string>;
   name: string;
   setName: React.Dispatch<React.SetStateAction<string>>;
@@ -37,6 +36,7 @@ export function FacilityNotes({
   notes: string;
   setNotes: React.Dispatch<React.SetStateAction<string>>;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.notes');
   return (
     <>
       {/*
@@ -54,7 +54,7 @@ export function FacilityNotes({
         building quietly blank a plaque number somebody had recorded.
       */}
       <Field
-        label={en ? 'Building Name (Optional)' : 'اسم المبنى (اختياري)'}
+        label={t('buildingName')}
         htmlFor="building-name"
         error={fieldErrors.name}
       >
@@ -62,7 +62,7 @@ export function FacilityNotes({
           id="building-name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder={en ? 'Al-Nour Building' : 'بناية النور'}
+          placeholder={t('namePlaceholder')}
           className="h-10"
         />
       </Field>
@@ -70,9 +70,7 @@ export function FacilityNotes({
       {orphanedUnits.length > 0 ? (
         <p role="alert" className="flex items-center gap-1.5 text-xs text-destructive">
           <AlertTriangle className="size-3.5 shrink-0" />
-          {en
-            ? `${orphanedUnits.length} unit(s) sit outside the current height of the matrix. Open the unit matrix to raise it or remove them.`
-            : `${orphanedUnits.length} وحدة خارج ارتفاع المصفوفة الحالي. افتح مصفوفة الوحدات لرفع الارتفاع أو حذفها.`}
+          {t('orphanedUnits', { count: orphanedUnits.length })}
         </p>
       ) : null}
 
@@ -95,7 +93,7 @@ export function FacilityNotes({
       */}
 
       <Field
-        label={en ? 'Field Notes (Optional)' : 'ملاحظات ميدانية (اختياري)'}
+        label={t('fieldNotes')}
         htmlFor="building-notes"
         error={fieldErrors.notes}
 
@@ -107,16 +105,10 @@ export function FacilityNotes({
           onChange={(event) => setNotes(event.target.value)}
           placeholder={
             shellShortcut
-              ? en
-                ? 'e.g. Structure cleared after shelling; plot empty at the time of the visit…'
-                : 'مثال: أُزيلت المنشأة بعد القصف؛ العقار خالٍ وقت الزيارة…'
+              ? t('placeholderDemolished')
               : warDamaged
-                ? en
-                  ? 'e.g. Severe structural damage from shelling, uninhabitable, residents displaced; storeys counted from the street…'
-                  : 'مثال: أضرار إنشائية بالغة من القصف، غير صالحة للسكن، السكان نازحون؛ عُدّت الطوابق من الخارج…'
-                : en
-                  ? 'e.g. Side entrance via garden stairs…'
-                  : 'مثال: المدخل من الدرج الجانبي عبر الحديقة…'
+                ? t('placeholderWarDamaged')
+                : t('placeholder')
           }
           className="resize-none"
         />

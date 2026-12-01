@@ -4411,6 +4411,247 @@
     "unlinkedTotal": "Their total"
   },
   "buildingEditor": {
+    "page": {
+      "saveChanges": "Save Changes",
+      "saveBuilding": "Save Building",
+      "createBuilding": "Create Building",
+      "loadingBuilding": "Loading the building…",
+      "retry": "Retry",
+      "buildingCensus": "Building Census",
+      "back": "Back",
+      "edit": "Edit",
+      "newBuilding": "New Building",
+      "locationParcel": "Location & Parcel",
+      "clearPin": "Clear pin",
+      "facilityInformation": "Facility Information",
+      "facilityDescription": "Structure type, construction status, and physical attributes"
+    },
+    "footer": {
+      "cancel": "Cancel",
+      "back": "Back",
+      "next": "Next"
+    },
+    "duplicates": {
+      "posted": "Posted:",
+      "requiredField": "Required field",
+      "openInstead": "If the building you are standing at is one of these, open it and record there — do not create it again.",
+      "openThisOne": "This is the one — open it",
+      "verifiedSeparate": "I have verified in the field: this is a different structure from the existing ones above.",
+      "reasonLabel": "What makes it a separate structure?",
+      "reasonPlaceholder": "e.g. a separate house behind the building, with its own entrance",
+      "titleOne": "A structure is already recorded on parcel {parcel}.",
+      "titleMany": "{count} structures are already recorded on parcel {parcel}.",
+      "sharesParcel": "Also stands on this parcel — filed under {parcel}",
+      "units": "{count} units"
+    },
+    "header": {
+      "editBuilding": "Edit Building",
+      "newBuilding": "New Building",
+      "cancel": "Cancel",
+      "back": "Back",
+      "next": "Next",
+      "editIntro": "Correct the structure and its matrix — floors and units can be added here at any time.",
+      "createIntro": "Record the structure first — the units inside it are surveyed afterwards."
+    },
+    "notices": {
+      "unableSaveBuilding": "Unable to save building"
+    },
+    "facility": {
+      "constructionStatus": "Construction Status",
+      "demolished": "Structure classified as demolished — there are no storeys left to count, so the floor fields and the unit matrix are skipped automatically.",
+      "demolishedWithUnits": "This building already has units on file, so the matrix stays available — record what became of each one there.",
+      "demolishedNotes": "Describe what was observed in the field notes below.",
+      "liveOccupants": "{count} occupancy record(s) are still current in this building's units, and they keep being billed. Changing the building's status does not end them — after saving, end each one from the unit matrix («End tenancy» for a tenant; a new status for an owner's unit)."
+    },
+    "notes": {
+      "buildingName": "Building Name (Optional)",
+      "fieldNotes": "Field Notes (Optional)",
+      "namePlaceholder": "Al-Nour Building",
+      "placeholderDemolished": "e.g. Structure cleared after shelling; plot empty at the time of the visit…",
+      "placeholderWarDamaged": "e.g. Severe structural damage from shelling, uninhabitable, residents displaced; storeys counted from the street…",
+      "placeholder": "e.g. Side entrance via garden stairs…",
+      "orphanedUnits": "{count} unit(s) sit outside the current height of the matrix. Open the unit matrix to raise it or remove them."
+    },
+    "houseConfirm": {
+      "working": "Working…",
+      "title": "Change this from a house to a building?",
+      "confirm": "Yes, it is a building",
+      "keepHouse": "No, keep it a house",
+      "body": "A standalone house is a single dwelling, so it can hold only one unit. You have painted {count}. Confirming changes نوع المنشأة to «بناية سكنية» and keeps what you drew."
+    },
+    "map": {
+      "entrancePinned": "Entrance pinned:",
+      "title": "Building location on the map",
+      "noPin": "No entrance pinned yet. Saving without a pin is permitted (residents will be represented at the parcel level).",
+      "noPinLabel": "The entrance could not be pinned now",
+      "noPinPlaceholder": "e.g. no GPS signal; map does not load here"
+    },
+    "matrix": {
+      "unitMatrix": "Unit Matrix",
+      "hiddenUnits": "{count} unit(s) are not drawn on this grid ({codes}) — they are left exactly as they are. Correct them from the unit matrix."
+    },
+    "parcel": {
+      "parcelNumber": "Parcel Number (رقم العقار)",
+      "correctNumber": "Correct the number",
+      "clearParcelNumber": "Clear parcel number",
+      "readFromCadastre": "Read from the cadastre",
+      "derivedCensusCode": "Derived Census Code:",
+      "resolving": "Resolving…",
+      "allocated": "Allocated",
+      "provisional": "Provisional",
+      "zoneMismatch": "Parcel {parcel} is in sector {code} — {name}, not the one selected above. The code will carry {code}.",
+      "previousCodes": "Previously: <codes></codes> — still found by search."
+    },
+    "partition": {
+      "partitioned": "Partitioned (مفروزة)",
+      "partitionNumbers": "Partition numbers (أرقام الأقسام)",
+      "removeThisPartition": "Remove this partition",
+      "addPartitionNumber": "Add a partition number",
+      "addAnother": "Add another",
+      "title": "Partitioned on a parcel?",
+      "partitionNumber": "Partition number {number}"
+    },
+    "sector": {
+      "sector": "Sector (القطاع)",
+      "selectSector": "Select a sector…"
+    },
+    "sharedParcels": {
+      "removeThisParcel": "Remove this parcel",
+      "addSharedParcel": "Add a shared parcel",
+      "addAnother": "Add another",
+      "ownParcelRow": "The building’s own parcel is already recorded above — that row will not be saved.",
+      "title": "Shared across more than one parcel",
+      "sharedParcel": "Shared parcel {number}"
+    },
+    "stepField": {
+      "requiredField": "Required field",
+      "optional": "(optional)"
+    },
+    "summary": {
+      "structureSummary": "Structure Summary",
+      "reviewBeforeSaving": "Review before saving",
+      "parcelNumber": "Parcel Number",
+      "buildingCode": "Building Code",
+      "sector": "Sector",
+      "floorsUnits": "Floors & Units",
+      "floors": "floors",
+      "units": "units",
+      "entranceLocation": "Entrance Location",
+      "pinned": "Pinned",
+      "deskEntry": "Desk entry"
+    },
+    "save": {
+      "parcelNumberRequired": "Parcel number is required",
+      "pinRequired": "Pin the entrance on the map, or tick that it could not be pinned and say why.",
+      "pinOutside": "The entrance pin is outside the parcel boundary. Relocate it or clear it before saving.",
+      "sessionExpired": "Session expired. Please sign in again.",
+      "failed": "Could not save the building.",
+      "codeAllocated": "Building code allocated",
+      "queued": "Saved on this device",
+      "orphanedUnits": "{count} unit(s) are on floors above the current floor count ({floors}). Raise the floor count or remove them from the matrix.",
+      "tooManyUnits": "{count} units is more than the maximum of {max} allowed at once.",
+      "updated": "Building {code} updated",
+      "queuedProvisional": "{code} is provisional until network sync restores.",
+      "codeAllocatedBody": "Another building already claimed that letter. Allocated code: {code}.",
+      "created": "Building {code} created",
+      "unitsCreated": "{count} units created at «not surveyed»."
+    },
+    "lookup": {
+      "notInCadastre": "This parcel number is not in the cadastre. It can still be saved — verify deed records first.",
+      "pinOutside": "That entrance point is outside this parcel. Place the entrance inside the boundary outline."
+    },
+    "load": {
+      "failed": "Could not load the building."
+    },
+    "review": {
+      "yes": "Yes",
+      "no": "No",
+      "name": "Name",
+      "postedNumber": "Posted number",
+      "structureType": "Structure type",
+      "lifecycle": "Lifecycle",
+      "partitioned": "Partitioned",
+      "partitionNumbers": "Partition numbers",
+      "sharedParcels": "Shared parcels",
+      "floors": "Floors",
+      "basements": "Basements",
+      "notes": "Notes",
+      "entrancePin": "Entrance pin",
+      "pinned": "Pinned",
+      "removed": "Removed",
+      "moved": "Moved",
+      "unitsRemoved": "Units removed",
+      "unitsChanged": "Units changed",
+      "unitsAdded": "Units added",
+      "close": "Close",
+      "reviewChanges": "Review the changes",
+      "theServerCheckedThis": "The server checked this save without writing it. Nothing is saved until you confirm.",
+      "nothingBuildingChanges": "Nothing on the building changes.",
+      "backEditor": "Back to the editor",
+      "confirmSave": "Confirm and save",
+      "pinning": "Pinned"
+    },
+    "parcelCorrection": {
+      "title": "Correct the parcel number",
+      "close": "Close",
+      "cancel": "Cancel",
+      "intro": "Building <mono>{code}</mono> is filed under parcel <mono>{parcel}</mono>. Correcting it does not move it: its units, occupants and history stay, and it takes the code of the right parcel.",
+      "parcelLabel": "The correct parcel number",
+      "sameNumber": "This is the number it already has.",
+      "inCadastre": "In the cadastre",
+      "notInCadastre": "Not in the cadastre. It can still be used — check the property deed (الصحيفة العقارية) first.",
+      "previewFailed": "Could not check this parcel number.",
+      "buildingCode": "Building code",
+      "reclaimsOwnCode": "Its own code from before — it had been corrected away from this parcel.",
+      "sector": "Sector: {from} ← {to}",
+      "none": "none",
+      "pinOutside": "The entrance pin is outside parcel {parcel}'s outline. It is kept — check it on the map after correcting.",
+      "wasShared": "Parcel {parcel} is listed as one of this building's shared parcels; it becomes its own parcel.",
+      "neighboursOne": "Parcel {parcel} already has a building",
+      "neighboursMany": "Parcel {parcel} already has {count} buildings",
+      "neighbourUnits": "{count} units",
+      "neighbourDistance": " · {metres} m away",
+      "open": "Open",
+      "duplicateHint": "If this building is one of them, it is a duplicate record: do not correct the number — merge the duplicate instead.",
+      "acknowledge": "I checked: this building is none of them",
+      "keepOld": "It also stands on parcel <mono>{parcel}</mono> — keep it as a shared parcel",
+      "keepOldHint": "Only if the building really straddles both. Citizen cards naming the old number then stay as they are.",
+      "whatWillHappen": "What will happen",
+      "oldCode": "The old code <mono>{code}</mono> still finds this building in search, and is never given to another building.",
+      "cardsKept": "Citizen cards naming <mono>{parcel}</mono> stay as they are.",
+      "cardsRewritten": "The parcel number is corrected on {cards} citizen card(s) of {citizens} citizen(s)",
+      "cardsEnded": ", {count} of them ended",
+      "moreCitizens": " and {count} more",
+      "noCards": "No citizen card names the old number.",
+      "cases": "The number is corrected on {count} case(s) about this building.",
+      "underShared": "{count} card(s) filed under one of its shared parcels stay as they are.",
+      "otherNumber": "{count} card(s) linked to it name another number — left as they are; review them.",
+      "unlinkedOld": "{count} card(s) not linked to any building name parcel {parcel} — not changed, they may be another property there.",
+      "unlinkedNew": "{count} card(s) not linked to any building name parcel {parcel} — they may be this building; link them from their holder's file.",
+      "noBillChange": "No bill amount changes: the parcel number is not part of any fee. Bills already issued keep what they were issued with.",
+      "reasonLabel": "Reason for the correction",
+      "reasonPlaceholder": "e.g. the property deed says {next}, not {old}",
+      "reasonHelp": "Required. Kept with the retired code and in the audit trail, under your name.",
+      "correctFailed": "Could not correct the parcel number.",
+      "corrected": "Parcel corrected: {previous} is now {code}",
+      "correctedCards": "; {count} citizen card(s) followed"
+    },
+    "steps": {
+      "location": "Location & Parcel",
+      "facility": "Facility Information",
+      "matrix": "Unit Matrix",
+      "current": "Step {number}: {name}"
+    },
+    "distance": {
+      "unknown": "distance unknown — it has no pin",
+      "dropPin": "drop the entrance pin to see the distance",
+      "away": "{metres} m away",
+      "awayNear": "{metres} m away — very close"
+    },
+    "grid": {
+      "occupied": "Unit {code} has occupancy on record and cannot be removed. Correct it from the unit matrix instead.",
+      "visited": "Unit {code} has field visits on record and cannot be removed."
+    },
     "cadastreUnchecked": "The parcel number could not be checked against the cadastre. You can still continue and save — verify the deed records first.",
     "deduplicated": {
       "title": "This building was already saved",
