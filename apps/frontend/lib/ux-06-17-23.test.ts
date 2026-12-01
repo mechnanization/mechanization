@@ -68,7 +68,8 @@ describe('nothing animates with transition-all (UX-17, MOT-4)', () => {
   });
 
   it("the survey bar grows with scaleX from the reading start, in either direction", () => {
-    const source = read('app/[tenant]/[locale]/[adminPath]/(protected)/buildings/page.tsx');
+    // The ledger's columns are `components/admin/buildings/use-building-columns.tsx` since PAGE-09 (2026-12-01).
+    const source = read('components/admin/buildings/use-building-columns.tsx');
     expect(source).toMatch(/transform: `scaleX\(\$\{percent \/ 100\}\)`/);
     expect(source).toMatch(/origin-left[^']*rtl:origin-right/);
     expect(source).toMatch(/transition-transform/);
