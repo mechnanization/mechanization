@@ -62,13 +62,13 @@ describe('«الأخبار» in the sidebar (NAV-05)', () => {
     expect(links()).not.toContain('/t/ar/a/news/categories');
     expect(links()).not.toContain('/t/ar/a/news/publishers');
     expect(summaries()).not.toContain('الأخبار');
-    // One fold per group that has a heading, and none for the landing group or for News.
+    // One fold per group that has a heading, and none for the landing group, «الشكاوى» or News.
     const headed = visibleGroups('SUPER_ADMIN').filter((group) => group.key !== undefined).length;
     expect(container.querySelectorAll('details')).toHaveLength(headed);
     expect(container.querySelector('details a[href$="/news/articles"]')).toBeNull();
   });
 
-  it('draws two headingless groups without a React key clash, open and folded to the rail', async () => {
+  it('draws the headingless groups without a React key clash, open and folded to the rail', async () => {
     await sidebar({ role: 'SUPER_ADMIN' });
     await sidebar({ role: 'SUPER_ADMIN', collapsed: true });
     expect(links()).toContain('/t/ar/a/news/articles');

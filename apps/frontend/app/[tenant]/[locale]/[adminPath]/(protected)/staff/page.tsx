@@ -36,6 +36,7 @@ import {
 import type { StaffSummary } from '@/lib/api-client';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { complaintKeys, useComplaintsAvailability } from '@/lib/complaints';
 import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
 import { formatDate } from '@/lib/dates';
 import { hasRole, STAFF_READ_ROLES } from '@/lib/staff-roles';
@@ -61,6 +62,7 @@ import { useToast } from '@/components/ui/toast';
 import { ActionTooltip } from '@/components/ui/tooltip';
 import { StaffForm, type StaffFormValues } from '@/components/admin/staff-form';
 import { PresenceCell } from '@/components/admin/staff/presence-cell';
+import { ComplaintsStaffStatus } from '@/components/admin/staff/complaints-staff-status';
 import { DeletedStaffSection } from '@/components/admin/staff/deleted-staff-section';
 import { StaffSalaryDialog } from '@/components/admin/staff/staff-salary-dialog';
 import { InspectorPayoutDialog } from '@/components/admin/inspector-payout-dialog';
@@ -155,6 +157,9 @@ export default function StaffPage({
   */
   const tStaff = useTranslations('staff');
   const presence = useStaffPresence({ tenant, base, token, errorMessage: tStaff('presence.loadError') });
+  // Whether this municipality has Complaints on Day3ati: the form offers «يعالج الشكاوى» only where it does.
+  const complaints = useComplaintsAvailability(tenant, base, token, role ?? undefined);
+  const complaintsOn = complaints.data?.enabled === true;
 
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
   /*
@@ -189,6 +194,11 @@ export default function StaffPage({
       if (!token) return;
       setSubmitting(true);
       setFormError(null);
+      // Sent only where the form offers the switch, so a municipality without Complaints changes nothing.
+      const complaintsSwitch =
+        complaintsOn || editing?.handlesComplaints
+          ? { handlesComplaints: values.role !== 'VIEWER' && values.handlesComplaints }
+          : {};
       try {
         if (editing) {
           await updateStaff(tenant, token, editing.id, {
@@ -196,6 +206,7 @@ export default function StaffPage({
             lastName: values.lastName.trim(),
             email: values.email.trim(),
             role: values.role,
+            ...complaintsSwitch,
             // Absent means "keep the current one" — the server treats an
             // omitted password as no change rather than a reset.
             ...(values.password ? { password: values.password } : {}),
@@ -207,6 +218,7 @@ export default function StaffPage({
             email: values.email.trim(),
             password: values.password,
             role: values.role,
+            ...complaintsSwitch,
           });
 
           if (result.totp) {
@@ -221,6 +233,9 @@ export default function StaffPage({
         setFormOpen(false);
         setEditing(null);
         await load();
+        // The administrator may have switched themselves: the menu and the team lists read it again.
+        void queryClient.invalidateQueries({ queryKey: complaintKeys.availability(tenant) });
+        void queryClient.invalidateQueries({ queryKey: complaintKeys.officers(tenant) });
       } catch (caught) {
         logApiError(caught);
         setFormError(
@@ -230,7 +245,7 @@ export default function StaffPage({
         setSubmitting(false);
       }
     },
-    [tenant, token, editing, load],
+    [tenant, token, editing, load, complaintsOn, queryClient],
   );
 
   const toggleActive = useCallback(
@@ -348,6 +363,8 @@ export default function StaffPage({
     the treasury's working roles, and an accountant reaches it by the API.
   */
   const canPayCommission = role === 'SUPER_ADMIN';
+  /* «مزامنة مع دعيتي»: `POST staff/:id/day3ati-sync` is the administrator's. */
+  const canSyncDay3ati = role === 'SUPER_ADMIN';
 
   const columns = useMemo<ColumnDef<StaffSummary>[]>(
     () => [
@@ -418,6 +435,7 @@ export default function StaffPage({
                 </span>
               </ActionTooltip>
             ) : null}
+            <ComplaintsStaffStatus tenant={tenant} token={token} staff={row.original} canSync={canSyncDay3ati} />
           </div>
         ),
       },
@@ -573,7 +591,23 @@ export default function StaffPage({
         },
       },
     ],
-    [selfId, busyId, toggleActive, en, locale, roleLabel, base, router, presence, tStaff, canPaySalary, canPayCommission],
+    [
+      selfId,
+      busyId,
+      toggleActive,
+      en,
+      locale,
+      roleLabel,
+      base,
+      router,
+      presence,
+      tStaff,
+      canPaySalary,
+      canPayCommission,
+      canSyncDay3ati,
+      tenant,
+      token,
+    ],
   );
 
   /*
@@ -750,6 +784,7 @@ export default function StaffPage({
         }}
         onSubmit={(values) => void submitForm(values)}
         locale={locale}
+        complaintsOn={complaintsOn}
       />
 
       {/*

@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { getLabels, staffPasswordPairSchema } from '@mechanization/shared-schemas';
 import type { StaffSummary } from '@/lib/api-client';
+import { COMPLAINTS_OFFICER_ROLES, NEWS_EDITOR_ROLES, hasRole } from '@/lib/staff-roles';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -33,6 +36,8 @@ export interface StaffFormValues {
   password: string;
   confirmPassword: string;
   role: string;
+  /** «يعالج الشكاوى»: the account is a complaints officer on Day3ati, and not a News editor there. */
+  handlesComplaints: boolean;
 }
 
 const EMPTY: StaffFormValues = {
@@ -42,6 +47,7 @@ const EMPTY: StaffFormValues = {
   password: '',
   confirmPassword: '',
   role: 'FIELD_INSPECTOR',
+  handlesComplaints: false,
 };
 
 export function StaffForm({
@@ -52,6 +58,7 @@ export function StaffForm({
   onOpenChange,
   onSubmit,
   locale = 'ar',
+  complaintsOn = false,
 }: {
   open: boolean;
   /** null = creating. */
@@ -61,8 +68,11 @@ export function StaffForm({
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: StaffFormValues) => void;
   locale?: string;
+  /** This municipality has Complaints on Day3ati: the form offers «يعالج الشكاوى». */
+  complaintsOn?: boolean;
 }) {
   const labels = getLabels(locale);
+  const t = useTranslations('staff.complaints');
 
   const [values, setValues] = useState<StaffFormValues>(EMPTY);
   const [showPassword, setShowPassword] = useState(false);
@@ -81,6 +91,7 @@ export function StaffForm({
             password: '',
             confirmPassword: '',
             role: editing.role,
+            handlesComplaints: editing.handlesComplaints ?? false,
           }
         : EMPTY,
     );
@@ -108,6 +119,11 @@ export function StaffForm({
       ? (passwordCheck.error.issues.find((issue) => issue.path[0] === 'confirmPassword')
           ?.message ?? null)
       : null;
+
+  // Offered where Complaints is on, and wherever an account already has the switch, so it can be turned off.
+  const offersComplaints = complaintsOn || Boolean(editing?.handlesComplaints);
+  const mayHandleComplaints = hasRole(COMPLAINTS_OFFICER_ROLES, values.role);
+  const handlesComplaints = mayHandleComplaints && values.handlesComplaints;
 
   const complete =
     values.firstName.trim().length >= 2 &&
@@ -247,6 +263,26 @@ export function StaffForm({
               </SelectContent>
             </Select>
           </Field>
+
+          {offersComplaints ? (
+            <div className="space-y-2 rounded-lg border p-3">
+              <label className="flex items-start gap-3 text-sm">
+                <Checkbox
+                  checked={handlesComplaints}
+                  disabled={!mayHandleComplaints || submitting}
+                  aria-describedby="staff-complaints-hint"
+                  onCheckedChange={(on) => set({ handlesComplaints: on === true })}
+                />
+                <span className="font-medium">{t('switch')}</span>
+              </label>
+              <p id="staff-complaints-hint" className="text-xs text-muted-foreground">
+                {mayHandleComplaints ? t('switchHint') : t('viewerHint')}
+              </p>
+              {handlesComplaints && hasRole(NEWS_EDITOR_ROLES, values.role) ? (
+                <Alert variant="warning">{t('replacesNews')}</Alert>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <DialogFooter className="shrink-0 gap-2 border-t p-6">

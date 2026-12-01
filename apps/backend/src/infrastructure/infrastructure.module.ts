@@ -17,10 +17,12 @@ import {
   USER_REPOSITORY,
   ZONE_REPOSITORY,
 } from '../domain/interfaces/base-repository.interface';
+import { DAY3ATI_COMPLAINTS } from '../domain/interfaces/day3ati-complaints.interface';
 import { DAY3ATI_INTEGRATION } from '../domain/interfaces/day3ati-integration.interface';
 import { DAY3ATI_NEWS, DAY3ATI_VILLAGES } from '../domain/interfaces/day3ati-news.interface';
 import { DAY3ATI_TOKENS } from '../domain/interfaces/day3ati-tokens.interface';
 import { WHISH_GATEWAY } from '../domain/interfaces/whish-gateway.interface';
+import { Day3atiComplaintsClient } from './day3ati/day3ati-complaints.client';
 import { Day3atiIntegrationClient } from './day3ati/day3ati-integration.client';
 import { Day3atiNewsClient } from './day3ati/day3ati-news.client';
 import { Day3atiTokenService } from './day3ati/day3ati-token.service';
@@ -97,13 +99,14 @@ import { SmsProviderService } from './sms/sms-provider.service';
     { provide: EMAIL_SENDER, useClass: SmtpEmailSender },
     { provide: SMS_SENDER, useClass: SmsProviderService },
     { provide: WHISH_GATEWAY, useClass: WhishGatewayService },
-    // Day3ati's tokens, for the News partner API. Off, and harmless, until the four DAY3ATI_* settings are set.
+    // Day3ati's tokens, for the partner API (News, Complaints). Off, and harmless, until the four DAY3ATI_* settings are set.
     { provide: DAY3ATI_TOKENS, useClass: Day3atiTokenService },
     // Day3ati's staff accounts (/api/v1/integration), called with the client token. Same switch.
     { provide: DAY3ATI_INTEGRATION, useClass: Day3atiIntegrationClient },
-    // Where each municipality's News lives, and the one client every News screen calls Day3ati through.
+    // Where each municipality's News and Complaints live, and the one client each feature's screens call Day3ati through.
     { provide: DAY3ATI_VILLAGES, useClass: Day3atiVillageDirectory },
     { provide: DAY3ATI_NEWS, useClass: Day3atiNewsClient },
+    { provide: DAY3ATI_COMPLAINTS, useClass: Day3atiComplaintsClient },
     { provide: PASSWORD_HASHER, useClass: BcryptPasswordHasher },
     { provide: TOTP_SERVICE, useClass: OtplibTotpService },
   ],
@@ -134,6 +137,7 @@ import { SmsProviderService } from './sms/sms-provider.service';
     DAY3ATI_INTEGRATION,
     DAY3ATI_VILLAGES,
     DAY3ATI_NEWS,
+    DAY3ATI_COMPLAINTS,
     PASSWORD_HASHER,
     TOTP_SERVICE,
   ],

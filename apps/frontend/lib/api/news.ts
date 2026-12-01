@@ -1,5 +1,6 @@
 import { type CreateNewsCategoryInput, type CreateNewsPublisherInput, type NewsArticlePage, type NewsAvailability, type NewsArticleStatus, type NewsArticleView, type NewsCategoryView, type NewsMediaView, type NewsPlacementInput, type NewsPublisherView, type PublishNewsArticleInput, type SaveNewsArticleInput, type UpdateNewsCategoryInput, type UpdateNewsPublisherInput } from '@mechanization/shared-schemas';
-import { ApiRequestError, apiFetch, API_URL, ANSWERED_401, exchangeStaffToken, type ApiError } from './core';
+import { apiFetch } from './core';
+import { uploadWithProgress } from './upload';
 
 // ─────────────────────────────  «الأخبار» on Day3ati: categories and publishers  ─────────────────────────────
 
@@ -248,20 +249,11 @@ export async function setNewsArticlePlacement(
 
 // ─────────────────────────────  «الأخبار»: photos and PDFs of an article  ─────────────────────────────
 
-/** The body of an upload that could not be read: the refusal a screen shows is the generic one. */
-const UNREADABLE_REFUSAL = { code: 'UNKNOWN', message: 'تعذّر إتمام الطلب. حاول مرة أخرى.' } as const;
-
 /**
  * Sends one photo or PDF of an article and reports how much of it has gone
- * (`onProgress`, 0 to 1). It is `XMLHttpRequest` and not `fetch` because `fetch`
- * cannot say how far an upload has got, and a ten-megabyte photo over a village
- * connection is a minute of nothing without it.
- *
- * It renews the session the way `apiFetch` does: a 401 that is not an answer
- * exchanges the token and sends the file once more with the new one. A form
- * can go twice. Photos are accepted at once and prepared in the background by
- * Day3ati: the answer says `processing`, and the article is read again until
- * the photo is `ready` or `failed`.
+ * (`uploadWithProgress`). Photos are accepted at once and prepared in the
+ * background by Day3ati: the answer says `processing`, and the article is read
+ * again until the photo is `ready` or `failed`.
  *
  * `form` holds `file` and, optionally, `isCover`, `captionAr`, `captionEn`,
  * `captionFr` and `replacesMediaId` (the failed photo this one replaces).
@@ -274,53 +266,13 @@ export function uploadNewsMedia(
   form: FormData,
   options: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
 ): Promise<NewsMediaView> {
-  const url = `${API_URL}/t/${tenant}${newsArticlePath(articleId)}/media${newsLang(locale)}`;
-
-  const attempt = (bearer: string, exchangesLeft: number): Promise<NewsMediaView> =>
-    new Promise<NewsMediaView>((resolve, reject) => {
-      const request = new XMLHttpRequest();
-      request.open('POST', url);
-      request.setRequestHeader('Authorization', `Bearer ${bearer}`);
-      request.responseType = 'text';
-
-      request.upload.onprogress = (event) => {
-        if (event.lengthComputable && event.total > 0) options.onProgress?.(event.loaded / event.total);
-      };
-      request.onerror = () =>
-        reject(new ApiRequestError(0, { code: 'NETWORK_ERROR', message: 'تعذّر الاتصال. تحقّق من الشبكة وحاول مرة أخرى.' }));
-      request.onabort = () => reject(new DOMException('The upload was cancelled', 'AbortError'));
-      request.onload = () => {
-        let body: unknown;
-        try {
-          body = JSON.parse(request.responseText);
-        } catch {
-          body = undefined;
-        }
-
-        if (request.status >= 200 && request.status < 300) {
-          resolve(body as NewsMediaView);
-          return;
-        }
-
-        const refusal = (body as ApiError | undefined) ?? UNREADABLE_REFUSAL;
-        if (request.status === 401 && exchangesLeft > 0 && !(refusal.code && ANSWERED_401.has(refusal.code))) {
-          exchangeStaffToken(tenant, bearer).then(
-            (fresh) =>
-              fresh && fresh.token !== bearer
-                ? resolve(attempt(fresh.token, 0))
-                : reject(new ApiRequestError(request.status, refusal)),
-            reject,
-          );
-          return;
-        }
-        reject(new ApiRequestError(request.status, refusal));
-      };
-
-      options.signal?.addEventListener('abort', () => request.abort(), { once: true });
-      request.send(form);
-    });
-
-  return attempt(token, 1);
+  return uploadWithProgress<NewsMediaView>(
+    tenant,
+    token,
+    `${newsArticlePath(articleId)}/media${newsLang(locale)}`,
+    form,
+    options,
+  );
 }
 
 /** Makes a ready photo the cover of its article. */

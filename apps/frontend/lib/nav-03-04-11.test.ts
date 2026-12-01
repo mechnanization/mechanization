@@ -129,9 +129,10 @@ describe('the old addresses forward (NAV-03, NAV-04)', () => {
 });
 
 describe('the sidebar after NAV-03, NAV-04 and NAV-11', () => {
-  // 35 before NAV-02, 28 after NAV-03/04/11, 26 once NAV-05 folded the news rows: the approved map (§25).
-  it('has 26 rows, the approved map', () => {
-    expect(rows).toHaveLength(26);
+  // 35 before NAV-02, 28 after NAV-03/04/11, 26 once NAV-05 folded the news rows: the approved map (§25);
+  // 27 with «الشكاوى» (MECH Sprint 4, 2026-12-01).
+  it('has 27 rows: the approved map and «الشكاوى»', () => {
+    expect(rows).toHaveLength(27);
   });
 
   it('has one «الجودة» row, which owns the four old addresses and keeps the reviewers', () => {

@@ -1,8 +1,10 @@
+import { uuid } from '@mechanization/shared-schemas';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   Day3atiApiError,
   type Day3atiIntegration,
+  type Day3atiProvisionedStaff,
   type Day3atiStaffAccount,
   type Day3atiVillage,
 } from '../../domain/interfaces/day3ati-integration.interface';
@@ -36,8 +38,19 @@ function moduleKeysOf(modules: unknown): string[] {
   });
 }
 
+/** The id in a provisioning's answer (`ProvisionedStaffResponse`), or `null` when it holds none we can read. */
+async function userIdOf(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { userId?: unknown } | null;
+    const parsed = uuid.safeParse(body?.userId);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The staff accounts Day3ati keeps for the users who manage News
+ * The staff accounts Day3ati keeps for the users who manage News or handle complaints
  * (`/api/v1/integration/tenants/{tenant}/staff/{userId}`) and the list of
  * villages (`/api/v1/integration/villages`), called with the system's own client
  * token.
@@ -66,8 +79,9 @@ export class Day3atiIntegrationClient implements Day3atiIntegration {
     return this.tokens.isConfigured;
   }
 
-  async upsertStaff(tenantSlug: string, userId: string, account: Day3atiStaffAccount): Promise<void> {
-    await this.call('PUT', staffPath(tenantSlug, userId), account);
+  async upsertStaff(tenantSlug: string, userId: string, account: Day3atiStaffAccount): Promise<Day3atiProvisionedStaff> {
+    const response = await this.call('PUT', staffPath(tenantSlug, userId), account);
+    return { userId: await userIdOf(response) };
   }
 
   async removeStaff(tenantSlug: string, userId: string): Promise<void> {

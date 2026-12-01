@@ -22,6 +22,7 @@ import {
   BUILDING_TYPE_ADMIN_ROLES as SHARED_BUILDING_TYPE_ADMIN_ROLES,
   UNIT_TYPE_ADMIN_ROLES as SHARED_UNIT_TYPE_ADMIN_ROLES,
   NEWS_EDITOR_ROLES as SHARED_NEWS_EDITOR_ROLES,
+  COMPLAINTS_OFFICER_ROLES as SHARED_COMPLAINTS_OFFICER_ROLES,
   FEE_EXEMPTION_GRANT_ROLES as SHARED_FEE_EXEMPTION_GRANT_ROLES,
   FEE_EXEMPTION_READ_ROLES as SHARED_FEE_EXEMPTION_READ_ROLES,
   REQUEST_READ_ROLES as SHARED_REQUEST_READ_ROLES,
@@ -222,6 +223,11 @@ export const ARREARS_REPORT_ROLES: readonly string[] = SHARED_ARREARS_REPORT_ROL
 export const BILL_WRITE_OFF_ROLES: readonly string[] = SHARED_BILL_WRITE_OFF_ROLES;
 /** «الأخبار»: the staff who manage News on Day3ati — the administrator and the administrative officer. */
 export const NEWS_EDITOR_ROLES: readonly string[] = SHARED_NEWS_EDITOR_ROLES;
+/**
+ * «الشكاوى»: the roles that may be switched on to handle complaints — every
+ * working role, never «مشاهد فقط». The switch on the account decides who does.
+ */
+export const COMPLAINTS_OFFICER_ROLES: readonly string[] = SHARED_COMPLAINTS_OFFICER_ROLES;
 
 /** The audit trail — `AuditController`. */
 export const AUDIT_READ_ROLES: readonly string[] = SHARED_AUDIT_READ_ROLES;

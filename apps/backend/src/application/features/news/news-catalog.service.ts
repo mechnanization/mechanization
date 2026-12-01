@@ -12,7 +12,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ConflictError } from '../../../domain/errors/domain-error';
 import { DAY3ATI_NEWS, type Day3atiNews } from '../../../domain/interfaces/day3ati-news.interface';
 import { emitNewsChanged, type NewsActor } from './news-changes';
-import { readAll, toCategoryView, toPublisherView } from './news-views';
+import { readAll } from '../day3ati/day3ati-reading';
+import { toCategoryView, toPublisherView } from './news-views';
 
 export type { NewsActor } from './news-changes';
 

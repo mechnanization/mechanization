@@ -157,6 +157,8 @@ export const createStaffUserSchema = z.object({
   firstName: z.string().trim().min(2, 'الاسم قصير جداً').max(60),
   lastName: z.string().trim().min(2, 'الشهرة قصيرة جداً').max(60),
   role: staffRoleSchema,
+  /** «يعالج الشكاوى» (0119). Absent means no. Read it as `=== true`. */
+  handlesComplaints: z.boolean().optional(),
 });
 
 /**
@@ -171,6 +173,8 @@ export const updateStaffUserSchema = z
     firstName: z.string().trim().min(2, 'الاسم قصير جداً').max(60).optional(),
     lastName: z.string().trim().min(2, 'الشهرة قصيرة جداً').max(60).optional(),
     role: staffRoleSchema.optional(),
+    /** «يعالج الشكاوى» (0119). Absent leaves the switch as it is. */
+    handlesComplaints: z.boolean().optional(),
   })
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: 'لا يوجد ما يتم تحديثه',

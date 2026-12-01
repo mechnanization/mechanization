@@ -174,6 +174,7 @@ export interface UserRepository {
     firstName: string;
     lastName: string;
     role: StaffRole;
+    handlesComplaints?: boolean;
   }): Promise<string>;
 
   updateStaff(
@@ -184,8 +185,17 @@ export interface UserRepository {
       firstName?: string;
       lastName?: string;
       role?: StaffRole;
+      handlesComplaints?: boolean;
     },
   ): Promise<void>;
+
+  /**
+   * The Day3ati id of a staff account accepted there as a complaints officer, or
+   * null when it no longer is one (0119). Staff only; it changes no session.
+   */
+  setDay3atiUserId(id: string, day3atiUserId: string | null): Promise<void>;
+  /** Every account switched on to handle complaints and not deleted, disabled ones included. */
+  listComplaintOfficers(): Promise<ComplaintOfficerRow[]>;
 
   /** Soft delete — the row stays so its audit trail keeps a name attached. */
   setStaffActive(id: string, isActive: boolean): Promise<void>;
@@ -201,6 +211,15 @@ export interface UserRepository {
   restoreStaff(id: string): Promise<void>;
   /** The accounts a super admin has deleted, most recent first. */
   listDeletedStaff(): Promise<DeletedStaffSummary[]>;
+}
+
+/** An account switched on to handle complaints (0119). */
+export interface ComplaintOfficerRow {
+  id: string;
+  fullName: string;
+  role: StaffRole;
+  isActive: boolean;
+  day3atiUserId: string | null;
 }
 
 /** A deleted staff account, as the «الموظفون المحذوفون» list shows it. */
@@ -221,6 +240,10 @@ export interface StaffSummary {
   role: StaffRole;
   isActive: boolean;
   hasConfirmedTotp?: boolean;
+  /** «يعالج الشكاوى» (0119). */
+  handlesComplaints: boolean;
+  /** Day3ati has accepted the account as a complaints officer. */
+  complaintsReady: boolean;
   /** Performance & commission metrics for field inspectors */
   registeredCitizensCount?: number;
   registeredPropertiesCount?: number;

@@ -28,7 +28,9 @@ import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-error
 import { TreasuryLedgerService } from '../treasury/treasury-ledger.service';
 import {
   COMMISSION_RATE,
+  COMPLAINTS_OFFICER_ROLES,
   cardsCreditedTo,
+  hasStaffRole,
   cardsFiledOn,
   creditBillableUnits,
   municipalToday,
@@ -51,6 +53,16 @@ import {
 import { sameId } from '../../common/ids';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
+
+/** «يعالج الشكاوى» goes only on a role that works the system (`COMPLAINTS_OFFICER_ROLES`). */
+function assertMayHandleComplaints(role: string | undefined): void {
+  if (!hasStaffRole(COMPLAINTS_OFFICER_ROLES, role)) {
+    throw new ConflictError({
+      code: 'STAFF_COMPLAINTS_ROLE_NOT_ELIGIBLE',
+      message: 'This role may not handle complaints',
+    });
+  }
+}
 
 /**
  * Staff accounts, managed by a SUPER_ADMIN.
@@ -127,8 +139,11 @@ export class StaffService {
     firstName: string;
     lastName: string;
     role: StaffRole;
+    handlesComplaints?: boolean;
     actor: StaffActor;
   }): Promise<{ id: string; totp?: { secret: string; keyUri: string } }> {
+    const handlesComplaints = input.handlesComplaints === true;
+    if (handlesComplaints) assertMayHandleComplaints(input.role);
     const passwordHash = await this.hasher.hash(input.password);
     const id = await this.users.createStaff({
       tenantSlug: input.tenantSlug,
@@ -137,6 +152,7 @@ export class StaffService {
       firstName: input.firstName,
       lastName: input.lastName,
       role: input.role,
+      handlesComplaints,
     });
 
     /**
@@ -164,6 +180,7 @@ export class StaffService {
       staffId: id,
       email: input.email,
       role: input.role,
+      ...(handlesComplaints ? { handlesComplaints } : {}),
       actorId: input.actor.id,
       actorRole: input.actor.role,
     });
@@ -204,6 +221,7 @@ export class StaffService {
     firstName?: string;
     lastName?: string;
     role?: StaffRole;
+    handlesComplaints?: boolean;
     actor: StaffActor;
   }): Promise<void> {
     const target = await this.users.findById(input.id);
@@ -223,11 +241,20 @@ export class StaffService {
       });
     }
 
+    // The switch as it will stand, judged against the role as it will stand: a role that may not carry it
+    // («مشاهد فقط») is refused while it is on, whichever of the two this edit moves.
+    const handlesComplaints = input.handlesComplaints ?? target.handlesComplaints;
+    if (handlesComplaints && (input.role !== undefined || input.handlesComplaints !== undefined)) {
+      assertMayHandleComplaints(input.role ?? target.role);
+    }
+    const switched = handlesComplaints !== target.handlesComplaints;
+
     await this.users.updateStaff(input.id, {
       email: input.email,
       firstName: input.firstName,
       lastName: input.lastName,
       role: input.role,
+      ...(switched ? { handlesComplaints } : {}),
       ...(input.password ? { passwordHash: await this.hasher.hash(input.password) } : {}),
     });
 
@@ -250,7 +277,10 @@ export class StaffService {
         ...(input.lastName ? { lastName: true } : {}),
         ...(input.role ? { role: true } : {}),
         ...(input.password ? { password: true } : {}),
+        ...(switched ? { handlesComplaints: true } : {}),
       }),
+      // The new value of the switch, for the trail: who was given the municipality's complaints.
+      ...(switched ? { handlesComplaints } : {}),
       actorId: input.actor.id,
       actorRole: input.actor.role,
     });

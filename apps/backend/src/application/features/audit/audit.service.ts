@@ -20,6 +20,7 @@ import {
   type CadastreImported,
   type CaseChange,
   type CitizenChange,
+  type ComplaintsChange,
   type DamageRecorded,
   type DocumentViewed,
   type FeeIssued,
@@ -152,6 +153,8 @@ export class AuditService {
         ...(payload.email ? { email: payload.email } : {}),
         ...(payload.role ? { role: payload.role } : {}),
         ...(payload.changed ? { changed: payload.changed } : {}),
+        ...(payload.handlesComplaints !== undefined ? { handlesComplaints: payload.handlesComplaints } : {}),
+        ...(payload.day3ati ? { day3ati: payload.day3ati } : {}),
       },
     });
   }
@@ -163,6 +166,25 @@ export class AuditService {
    */
   @OnAppEvent(EVENTS.NEWS_CHANGED)
   async onNewsChanged(payload: NewsChange): Promise<void> {
+    await this.record({
+      actorId: payload.actorId,
+      actorType: 'STAFF',
+      actorRole: payload.actorRole as never,
+      action: payload.action,
+      entityType: payload.entityType,
+      entityId: payload.entityId,
+      after: payload.after,
+    });
+  }
+
+  /**
+   * A change to Complaints on Day3ati — a category, status, team or setting, or a
+   * step taken on a report — after Day3ati accepted it. The report is a
+   * resident's and stays on Day3ati; who acted on it is ours. `after` holds ids
+   * and switches, never any text.
+   */
+  @OnAppEvent(EVENTS.COMPLAINTS_CHANGED)
+  async onComplaintsChanged(payload: ComplaintsChange): Promise<void> {
     await this.record({
       actorId: payload.actorId,
       actorType: 'STAFF',

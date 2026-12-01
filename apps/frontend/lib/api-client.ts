@@ -116,6 +116,8 @@ export {
 } from './api/news';
 export * from './api/news';
 
+export * from './api/complaints';
+
 export {
   checkPropertyNumber,
   peekPropertyNumberCheck,

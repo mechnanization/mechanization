@@ -8,6 +8,7 @@ import {
 } from '../../domain/errors/domain-error';
 import { Day3atiApiError } from '../../domain/interfaces/day3ati-integration.interface';
 import { Day3atiAuthError } from '../../domain/interfaces/day3ati-tokens.interface';
+import type { Day3atiProblem } from './day3ati-problem';
 
 /**
  * What Day3ati refuses with, as the refusals a News screen can explain.
@@ -31,52 +32,6 @@ import { Day3atiAuthError } from '../../domain/interfaces/day3ati-tokens.interfa
  * | any other refusal | `NEWS_REQUEST_REFUSED` |
  */
 
-/** The most field messages passed on, and the longest each may be: a form shows a few, not a page. */
-const MAX_FIELD_MESSAGES = 20;
-const MAX_FIELD_MESSAGE_LENGTH = 300;
-
-export interface NewsProblem {
-  /** The partner's stable code, when it sent a readable one. */
-  code?: string;
-  /** The partner's one-line title, cut short: the words for a refusal that names no field. */
-  title?: string;
-  /** One entry per message, the field named as the form names it. */
-  fields: Array<{ path: string; message: string }>;
-}
-
-/**
- * The code and the per-field errors of a ProblemDetails body.
- *
- * ASP.NET names a field the way the model does (`Title`, `Items[0].Name`); the
- * form's fields are camel case, so the first letter of each part is lowered.
- */
-export function readProblem(body: unknown): NewsProblem {
-  const problem: NewsProblem = { fields: [] };
-  if (typeof body !== 'object' || body === null) return problem;
-
-  const { code, title, errors } = body as { code?: unknown; title?: unknown; errors?: unknown };
-  if (typeof code === 'string' && /^[a-z0-9_.]{1,64}$/i.test(code)) problem.code = code;
-  if (typeof title === 'string' && title !== '') problem.title = title.slice(0, MAX_FIELD_MESSAGE_LENGTH);
-
-  if (typeof errors === 'object' && errors !== null && !Array.isArray(errors)) {
-    for (const [field, messages] of Object.entries(errors)) {
-      const list = Array.isArray(messages) ? messages : [messages];
-      for (const message of list) {
-        if (typeof message !== 'string' || message === '') continue;
-        if (problem.fields.length >= MAX_FIELD_MESSAGES) return problem;
-        problem.fields.push({
-          path: field
-            .split('.')
-            .map((part) => part.charAt(0).toLowerCase() + part.slice(1))
-            .join('.'),
-          message: message.slice(0, MAX_FIELD_MESSAGE_LENGTH),
-        });
-      }
-    }
-  }
-  return problem;
-}
-
 export const newsUnavailable = (message: string): DomainError =>
   new ConflictError({ code: 'NEWS_UNAVAILABLE', message });
 
@@ -84,7 +39,7 @@ export const newsVillageNotLinked = (message: string): DomainError =>
   new ConflictError({ code: 'NEWS_VILLAGE_NOT_LINKED', message });
 
 /** The refusal for an answer Day3ati sent to a village call. */
-export function newsErrorFromAnswer(status: number, problem: NewsProblem): DomainError {
+export function newsErrorFromAnswer(status: number, problem: Day3atiProblem): DomainError {
   // A refusal that belongs to one field of a form (a key already taken) is shown under that field,
   // whatever status it came with; the screen words the code, and the partner's title is the fallback.
   const fieldCode =

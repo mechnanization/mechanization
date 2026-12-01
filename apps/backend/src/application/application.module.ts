@@ -67,6 +67,10 @@ import { NewsArticlesService } from './features/news/news-articles.service';
 import { NewsAvailabilityService } from './features/news/news-availability.service';
 import { NewsCatalogService } from './features/news/news-catalog.service';
 import { NewsMediaService } from './features/news/news-media.service';
+import { ComplaintsAvailabilityService } from './features/complaints/complaints-availability.service';
+import { ComplaintsOfficersService } from './features/complaints/complaints-officers.service';
+import { ComplaintsReportsService } from './features/complaints/complaints-reports.service';
+import { ComplaintsSetupService } from './features/complaints/complaints-setup.service';
 import { StaffService } from './features/staff/staff.service';
 import { ZonesService } from './features/zones/zones.service';
 import { DataQualityService } from './features/quality/data-quality.service';
@@ -141,6 +145,10 @@ import { RecordReviewService } from './features/quality/record-review.service';
     NewsArticlesService,
     NewsMediaService,
     NewsAvailabilityService,
+    ComplaintsAvailabilityService,
+    ComplaintsOfficersService,
+    ComplaintsSetupService,
+    ComplaintsReportsService,
     ZonesService,
     CasesService,
     BuildingsService,
@@ -212,6 +220,10 @@ import { RecordReviewService } from './features/quality/record-review.service';
     NewsArticlesService,
     NewsMediaService,
     NewsAvailabilityService,
+    ComplaintsAvailabilityService,
+    ComplaintsOfficersService,
+    ComplaintsSetupService,
+    ComplaintsReportsService,
     ZonesService,
     CasesService,
     BuildingsService,

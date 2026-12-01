@@ -1,4 +1,5 @@
-import { readAll, toCategoryView, toPublisherView } from './news-views';
+import { readAll } from '../day3ati/day3ati-reading';
+import { toCategoryView, toPublisherView } from './news-views';
 
 describe('toCategoryView', () => {
   const raw = {

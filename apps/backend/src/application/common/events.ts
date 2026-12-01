@@ -26,6 +26,7 @@ export const EVENTS = {
   CADASTRE_IMPORTED: 'cadastre.imported',
   CASE_CHANGED: 'case.changed',
   CITIZEN_CHANGED: 'citizen.changed',
+  COMPLAINTS_CHANGED: 'complaints.changed',
   DAMAGE_RECORDED: 'damage.recorded',
   DOCUMENT_VIEWED: 'document.viewed',
   FEE_ISSUED: 'fee.issued',
@@ -111,6 +112,10 @@ export interface StaffChange {
   action: string;
   email?: string;
   role?: string;
+  /** «يعالج الشكاوى» as it now stands, when this change set it (0119). */
+  handlesComplaints?: boolean;
+  /** What a sync by hand with Day3ati did (`STAFF_DAY3ATI_SYNCED`): the outcome and Day3ati's code. */
+  day3ati?: { outcome: string; code: string | null };
   /** Which fields moved, never their values. */
   changed?: string[];
   actorId: string;
@@ -119,6 +124,17 @@ export interface StaffChange {
 
 /** A change to News on Day3ati, after Day3ati accepted it. `after` holds ids and switches, never a name. */
 export interface NewsChange {
+  tenantSlug: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  after?: Record<string, unknown>;
+  actorId: string;
+  actorRole: string;
+}
+
+/** A change to Complaints on Day3ati, after Day3ati accepted it. `after` holds ids and switches, never any text. */
+export interface ComplaintsChange {
   tenantSlug: string;
   action: string;
   entityType: string;
@@ -268,6 +284,7 @@ export interface EventPayloads {
   [EVENTS.DAMAGE_RECORDED]: DamageRecorded;
   [EVENTS.DOCUMENT_VIEWED]: DocumentViewed;
   [EVENTS.FEE_ISSUED]: FeeIssued;
+  [EVENTS.COMPLAINTS_CHANGED]: ComplaintsChange;
   [EVENTS.NEWS_CHANGED]: NewsChange;
   [EVENTS.PAYMENT_CANCELLED]: PaymentCancelled;
   [EVENTS.PAYMENT_DECLARED]: PaymentDeclared;

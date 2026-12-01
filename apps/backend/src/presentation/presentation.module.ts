@@ -14,6 +14,9 @@ import { UnitTypesController } from './controllers/unit-types.controller';
 import { NewsArticlesController } from './controllers/news-articles.controller';
 import { NewsController } from './controllers/news.controller';
 import { NewsMediaController } from './controllers/news-media.controller';
+import { ComplaintsController } from './controllers/complaints.controller';
+import { ComplaintsSetupController } from './controllers/complaints-setup.controller';
+import { ComplaintsReportsController } from './controllers/complaints-reports.controller';
 import { TreasuryController } from './controllers/treasury.controller';
 import { ExpensesController } from './controllers/expenses.controller';
 import { IncomeController } from './controllers/income.controller';
@@ -69,6 +72,9 @@ import { SingleQueryValuePipe } from './pipes/single-query-value.pipe';
     NewsController,
     NewsArticlesController,
     NewsMediaController,
+    ComplaintsController,
+    ComplaintsSetupController,
+    ComplaintsReportsController,
     TreasuryController,
     ExpensesController,
     IncomeController,
