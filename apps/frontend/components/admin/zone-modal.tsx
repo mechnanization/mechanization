@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import {
   Dialog,
@@ -24,8 +25,20 @@ import type { ZoneDetail } from '@/lib/api-client';
  * told apart at a glance — a choice a native colour input actively works
  * against, since it makes two barely-distinguishable blues as easy to pick as
  * two opposite hues. These eight are spaced around the wheel and hold up
- * against both satellite imagery and the light basemap.
+ * against both satellite imagery and the light basemap. Each is named in
+ * `zones.modal.colors`, for its button's screen-reader label.
  */
+const PALETTE = [
+  { hex: '#3B82F6', name: 'blue' },
+  { hex: '#10B981', name: 'green' },
+  { hex: '#F59E0B', name: 'orange' },
+  { hex: '#EF4444', name: 'red' },
+  { hex: '#8B5CF6', name: 'purple' },
+  { hex: '#EC4899', name: 'pink' },
+  { hex: '#14B8A6', name: 'teal' },
+  { hex: '#84CC16', name: 'lime' },
+] as const;
+
 export interface ZoneFormValues {
   name: string;
   code: string;
@@ -33,6 +46,12 @@ export interface ZoneFormValues {
   description: string;
 }
 
+/**
+ * A sector's name, code, colour and notes, asked when its parcels are saved.
+ *
+ * PAGE-09 (cleanup sprint, 2026-12-01): its words are `zones.modal`; they were inline pairs. The page's locale is
+ * next-intl's, so the prop it was given is gone.
+ */
 export function ZoneModal({
   open,
   zone,
@@ -42,7 +61,6 @@ export function ZoneModal({
   fieldErrors,
   onSave,
   onOpenChange,
-  locale = 'ar',
 }: {
   open: boolean;
   /** The sector being edited, or null when creating a new one. */
@@ -54,26 +72,12 @@ export function ZoneModal({
   fieldErrors: Record<string, string>;
   onSave: (values: ZoneFormValues) => void;
   onOpenChange: (open: boolean) => void;
-  locale?: string;
 }) {
-  const palette = useMemo(
-    () => [
-      { hex: '#3B82F6', label: locale === 'en' ? 'Blue' : 'أزرق' },
-      { hex: '#10B981', label: locale === 'en' ? 'Green' : 'أخضر' },
-      { hex: '#F59E0B', label: locale === 'en' ? 'Orange' : 'برتقالي' },
-      { hex: '#EF4444', label: locale === 'en' ? 'Red' : 'أحمر' },
-      { hex: '#8B5CF6', label: locale === 'en' ? 'Purple' : 'بنفسجي' },
-      { hex: '#EC4899', label: locale === 'en' ? 'Pink' : 'وردي' },
-      { hex: '#14B8A6', label: locale === 'en' ? 'Teal' : 'فيروزي' },
-      { hex: '#84CC16', label: locale === 'en' ? 'Lime' : 'ليموني' },
-    ],
-    [locale],
-  );
-
+  const t = useTranslations('zones.modal');
   const [values, setValues] = useState<ZoneFormValues>({
     name: '',
     code: '',
-    color: palette[0].hex,
+    color: PALETTE[0].hex,
     description: '',
   });
 
@@ -82,51 +86,35 @@ export function ZoneModal({
     setValues({
       name: zone?.name ?? '',
       code: zone?.code ?? '',
-      color: zone?.color ?? palette[0].hex,
+      color: zone?.color ?? PALETTE[0].hex,
       description: zone?.description ?? '',
     });
-  }, [open, zone, palette]);
+  }, [open, zone]);
 
   const set = <K extends keyof ZoneFormValues>(key: K, value: ZoneFormValues[K]) =>
     setValues((prev) => ({ ...prev, [key]: value }));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel={locale === 'en' ? 'Close' : 'إغلاق'} className="max-w-md">
+      <DialogContent closeLabel={t('close')} className="max-w-md">
         <DialogHeader>
-          <DialogTitle>
-            {zone
-              ? (locale === 'en' ? 'Edit Sector' : 'تعديل القطاع')
-              : (locale === 'en' ? 'New Sector' : 'قطاع جديد')}
-          </DialogTitle>
+          <DialogTitle>{zone ? t('editTitle') : t('newTitle')}</DialogTitle>
           <DialogDescription>
-            {parcelCount > 0
-              ? (locale === 'en' ? `${parcelCount} parcel(s) selected on map` : `${parcelCount} عقار محدّد على الخريطة`)
-              : (locale === 'en' ? 'No parcels selected yet — can be assigned later' : 'لم يتم تحديد أي عقار بعد — يمكن حفظ القطاع وإضافة العقارات لاحقاً')}
+            {parcelCount > 0 ? t('selectedOnMap', { count: parcelCount }) : t('noneYet')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <Field
-            label={locale === 'en' ? 'Sector Name' : 'اسم القطاع'}
-            htmlFor="zone-name"
-            required
-            error={fieldErrors.name}
-          >
+          <Field label={t('name')} htmlFor="zone-name" required error={fieldErrors.name}>
             <Input
               id="zone-name"
               value={values.name}
               onChange={(e) => set('name', e.target.value)}
-              placeholder={locale === 'en' ? 'East Region - Sector A' : 'المنطقة الشرقية - قطاع أ'}
+              placeholder={t('namePlaceholder')}
             />
           </Field>
 
-          <Field
-            label={locale === 'en' ? 'Sector Code' : 'رمز القطاع'}
-            htmlFor="zone-code"
-            required
-            error={fieldErrors.code}
-          >
+          <Field label={t('code')} htmlFor="zone-code" required error={fieldErrors.code}>
             <Input
               id="zone-code"
               value={values.code}
@@ -137,21 +125,16 @@ export function ZoneModal({
             />
           </Field>
 
-          <Field
-            label={locale === 'en' ? 'Sector Color' : 'لون القطاع'}
-            htmlFor="zone-color"
-            required
-            error={fieldErrors.color}
-          >
+          <Field label={t('color')} htmlFor="zone-color" required error={fieldErrors.color}>
             <div id="zone-color" className="flex flex-wrap gap-2">
-              {palette.map((swatch) => {
+              {PALETTE.map((swatch) => {
                 const active = values.color.toUpperCase() === swatch.hex;
                 return (
                   <button
                     key={swatch.hex}
                     type="button"
                     onClick={() => set('color', swatch.hex)}
-                    aria-label={swatch.label}
+                    aria-label={t(`colors.${swatch.name}`)}
                     aria-pressed={active}
                     className={`size-9 rounded-full border-2 transition-transform ${
                       active
@@ -165,17 +148,13 @@ export function ZoneModal({
             </div>
           </Field>
 
-          <Field
-            label={locale === 'en' ? 'Notes / Description' : 'ملاحظات'}
-            htmlFor="zone-description"
-            error={fieldErrors.description}
-          >
+          <Field label={t('notes')} htmlFor="zone-description" error={fieldErrors.description}>
             <Textarea
               id="zone-description"
               value={values.description}
               onChange={(e) => set('description', e.target.value)}
               rows={2}
-              placeholder={locale === 'en' ? 'Brief description of the sector' : 'وصف مختصر للقطاع'}
+              placeholder={t('notesPlaceholder')}
             />
           </Field>
 
@@ -188,16 +167,11 @@ export function ZoneModal({
 
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            {locale === 'en' ? 'Cancel' : 'إلغاء'}
+            {t('cancel')}
           </Button>
-          <Button
-            onClick={() => onSave(values)}
-            disabled={saving || !values.name.trim() || !values.code.trim()}
-          >
+          <Button onClick={() => onSave(values)} disabled={saving || !values.name.trim() || !values.code.trim()}>
             {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-            {zone
-              ? (locale === 'en' ? 'Save Changes' : 'حفظ التعديلات')
-              : (locale === 'en' ? 'Create Sector' : 'إنشاء القطاع')}
+            {zone ? t('saveChanges') : t('create')}
           </Button>
         </DialogFooter>
       </DialogContent>

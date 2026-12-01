@@ -300,6 +300,74 @@
     "askAtMunicipality": "Visit the municipality with your ID card and a clerk will look it up."
   },
   "zones": {
+    "page": {
+      "heading": "Zones / Sectors",
+      "loadingMap": "Preparing the map…",
+      "loading": "Loading…",
+      "loadFailed": "Could not load the sectors.",
+      "openFailed": "Could not open the sector.",
+      "drawHint": "Click parcels to select them, or use Shift + drag",
+      "saved": "Sector changes saved",
+      "created": "Sector created",
+      "saveFailed": "Could not save the sector.",
+      "sessionEnded": "The session has ended.",
+      "deleteFailed": "Could not delete the sector.",
+      "newTitle": "New Zone / Sector",
+      "editTitle": "Edit: {name}",
+      "selectedCount": "{count} parcels selected",
+      "noneSelected": "No parcels selected yet",
+      "removeParcel": "Remove parcel {number}",
+      "saveChanges": "Save Changes",
+      "saveZone": "Save Zone",
+      "cancel": "Cancel",
+      "empty": "No zones or sectors created yet",
+      "parcelCount": "{count} parcels",
+      "edit": "Edit",
+      "deleteZone": "Delete {name}",
+      "newZone": "New Zone",
+      "deleteDialog": {
+        "title": "Delete Zone",
+        "body": "Zone <strong>{name}</strong> will be deleted, and {count} parcels will become unassigned. Parcels themselves are not deleted.",
+        "confirm": "Delete Zone",
+        "cancel": "Cancel",
+        "busy": "Working…"
+      }
+    },
+    "modal": {
+      "close": "Close",
+      "newTitle": "New Sector",
+      "editTitle": "Edit Sector",
+      "selectedOnMap": "{count} parcel(s) selected on map",
+      "noneYet": "No parcels selected yet — can be assigned later",
+      "name": "Sector Name",
+      "namePlaceholder": "East Region - Sector A",
+      "code": "Sector Code",
+      "color": "Sector Color",
+      "notes": "Notes / Description",
+      "notesPlaceholder": "Brief description of the sector",
+      "cancel": "Cancel",
+      "saveChanges": "Save Changes",
+      "create": "Create Sector",
+      "colors": {
+        "blue": "Blue",
+        "green": "Green",
+        "orange": "Orange",
+        "red": "Red",
+        "purple": "Purple",
+        "pink": "Pink",
+        "teal": "Teal",
+        "lime": "Lime"
+      }
+    },
+    "map": {
+      "label": "Sector selection map",
+      "clickHint": "Click to select parcel",
+      "shiftHint": "Shift + Drag to select area",
+      "loading": "Loading parcel boundaries…",
+      "blockedOne": "Parcel #{number} is already assigned to another sector",
+      "blockedMany": "{count} parcels were excluded because they belong to other sectors",
+      "noneInBox": "No parcel was selected inside the box"
+    },
     "deleted": {
       "title": "Zone deleted",
       "description": "{name} — its {count} parcels now have no zone."

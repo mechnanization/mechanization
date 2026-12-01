@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import type { Polygon } from 'geojson';
+import { useTranslations } from 'next-intl';
 import { Loader2, MousePointerClick, SquareDashedMousePointer } from 'lucide-react';
 import { fetchCadastreAsset } from '@/lib/cadastre-assets';
 import { MAPBOX_ACCESS_TOKEN } from '@/lib/public-config';
@@ -64,6 +65,8 @@ export function ZoneEditorMap({
   onNotice,
   locale = 'ar',
 }: ZoneEditorMapProps) {
+  // PAGE-09 (2026-12-01): the map's words are `zones.map`; they were inline pairs.
+  const t = useTranslations('zones.map');
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const hoveredRef = useRef<string | null>(null);
@@ -84,6 +87,9 @@ export function ZoneEditorMap({
   onSelectedChangeRef.current = onSelectedChange;
   const onNoticeRef = useRef(onNotice);
   onNoticeRef.current = onNotice;
+  // Read by the box-select handler the map holds, like the props above: the handler outlives the render.
+  const tRef = useRef(t);
+  tRef.current = t;
   const tokenRef = useRef(token);
   tokenRef.current = token;
 
@@ -109,17 +115,13 @@ export function ZoneEditorMap({
     if (blocked.length > 0) {
       onNoticeRef.current(
         blocked.length === 1
-          ? (locale === 'en'
-              ? `Parcel #${blocked[0]} is already assigned to another sector`
-              : `العقار رقم ${blocked[0]} مضاف بالفعل إلى قطاع آخر`)
-          : (locale === 'en'
-              ? `${blocked.length} parcels were excluded because they belong to other sectors`
-              : `تم استبعاد ${blocked.length} عقار لأنها مضافة إلى قطاعات أخرى`),
+          ? t('blockedOne', { number: blocked[0] })
+          : t('blockedMany', { count: blocked.length }),
       );
     }
 
     onSelectedChangeRef.current([...current]);
-  }, [locale]);
+  }, [t]);
 
   // ── Layers ─────────────────────────────────────────────────────────
   const attachLayers = useCallback(
@@ -423,7 +425,7 @@ export function ZoneEditorMap({
       ];
 
       if (parcelNumbers.length === 0) {
-        onNoticeRef.current('لم يتم تحديد أي عقار داخل المربع');
+        onNoticeRef.current(tRef.current('noneInBox'));
         return;
       }
       toggleParcels(parcelNumbers, 'add');
@@ -510,7 +512,7 @@ export function ZoneEditorMap({
       <div
         ref={containerRef}
         className="h-full w-full"
-        aria-label={locale === 'en' ? 'Sector selection map' : 'خريطة تحديد القطاعات'}
+        aria-label={t('label')}
       />
 
       {/* How to select, stated plainly */}
@@ -518,13 +520,13 @@ export function ZoneEditorMap({
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <MousePointerClick className="size-3.5" aria-hidden />
-            {locale === 'en' ? 'Click to select parcel' : 'انقر لتحديد عقار'}
+            {t('clickHint')}
           </span>
           <span
             className={`flex items-center gap-1.5 ${boxSelecting ? 'font-bold text-primary' : ''}`}
           >
             <SquareDashedMousePointer className="size-3.5" aria-hidden />
-            {locale === 'en' ? 'Shift + Drag to select area' : 'Shift + سحب لتحديد منطقة'}
+            {t('shiftHint')}
           </span>
         </div>
       </div>
@@ -533,7 +535,7 @@ export function ZoneEditorMap({
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <div className="flex items-center gap-2 rounded-lg border bg-card/95 px-4 py-2 text-sm shadow-sm backdrop-blur">
             <Loader2 className="size-4 animate-spin" aria-hidden />
-            {locale === 'en' ? 'Loading parcel boundaries…' : 'جاري تحميل حدود العقارات…'}
+            {t('loading')}
           </div>
         </div>
       ) : null}

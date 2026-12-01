@@ -300,6 +300,74 @@
     "askAtMunicipality": "راجع البلدية مع بطاقة هويتك، وسيستخرجه لك الموظف."
   },
   "zones": {
+    "page": {
+      "heading": "القطاعات",
+      "loadingMap": "جاري تهيئة الخريطة…",
+      "loading": "جاري التحميل…",
+      "loadFailed": "تعذّر تحميل القطاعات.",
+      "openFailed": "تعذّر فتح القطاع.",
+      "drawHint": "انقر على العقارات لتحديدها، أو استخدم Shift + سحب",
+      "saved": "تم حفظ تعديلات القطاع",
+      "created": "تم إنشاء القطاع",
+      "saveFailed": "تعذّر حفظ القطاع.",
+      "sessionEnded": "انتهت الجلسة.",
+      "deleteFailed": "تعذّر حذف القطاع.",
+      "newTitle": "قطاع جديد",
+      "editTitle": "تعديل: {name}",
+      "selectedCount": "{count} عقار محدّد",
+      "noneSelected": "لم يتم تحديد أي عقار بعد",
+      "removeParcel": "إزالة العقار {number}",
+      "saveChanges": "حفظ التعديلات",
+      "saveZone": "حفظ القطاع",
+      "cancel": "إلغاء",
+      "empty": "لا توجد قطاعات بعد",
+      "parcelCount": "{count} عقار",
+      "edit": "تعديل",
+      "deleteZone": "حذف {name}",
+      "newZone": "قطاع جديد",
+      "deleteDialog": {
+        "title": "حذف القطاع",
+        "body": "سيُحذف القطاع <strong>{name}</strong>، وسيصبح {count} عقار بلا قطاع. العقارات نفسها لا تتأثر.",
+        "confirm": "حذف القطاع",
+        "cancel": "إلغاء",
+        "busy": "جارٍ التنفيذ…"
+      }
+    },
+    "modal": {
+      "close": "إغلاق",
+      "newTitle": "قطاع جديد",
+      "editTitle": "تعديل القطاع",
+      "selectedOnMap": "{count} عقار محدّد على الخريطة",
+      "noneYet": "لم يتم تحديد أي عقار بعد — يمكن حفظ القطاع وإضافة العقارات لاحقاً",
+      "name": "اسم القطاع",
+      "namePlaceholder": "المنطقة الشرقية - قطاع أ",
+      "code": "رمز القطاع",
+      "color": "لون القطاع",
+      "notes": "ملاحظات",
+      "notesPlaceholder": "وصف مختصر للقطاع",
+      "cancel": "إلغاء",
+      "saveChanges": "حفظ التعديلات",
+      "create": "إنشاء القطاع",
+      "colors": {
+        "blue": "أزرق",
+        "green": "أخضر",
+        "orange": "برتقالي",
+        "red": "أحمر",
+        "purple": "بنفسجي",
+        "pink": "وردي",
+        "teal": "فيروزي",
+        "lime": "ليموني"
+      }
+    },
+    "map": {
+      "label": "خريطة تحديد القطاعات",
+      "clickHint": "انقر لتحديد عقار",
+      "shiftHint": "Shift + سحب لتحديد منطقة",
+      "loading": "جاري تحميل حدود العقارات…",
+      "blockedOne": "العقار رقم {number} مضاف بالفعل إلى قطاع آخر",
+      "blockedMany": "تم استبعاد {count} عقار لأنها مضافة إلى قطاعات أخرى",
+      "noneInBox": "لم يتم تحديد أي عقار داخل المربع"
+    },
     "deleted": {
       "title": "تم حذف القطاع",
       "description": "{name} — أصبح {count} عقار بلا قطاع."

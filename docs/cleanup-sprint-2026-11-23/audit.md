@@ -1932,6 +1932,18 @@ Each pass first lands the tasks already listed for its pages (named below); what
   rows and figures for an error state (now kept, with a notice; `readView`); the three read failures were Arabic only; a
   double press of «تصدير CSV» read the whole census twice and downloaded it twice (a ref now). **Not done:** a browser
   render.
+- **Part 2 done 2026-12-01, «القطاعات»** (same branch, its own commit). A net first (`lib/page-09-zones.test.ts`: the
+  list and the per-sector reads that colour the map, a new sector drawn and saved — the panel, the chips, the modal and
+  what it sends — an existing one opened and saved, a deletion, an empty list; Arabic and English, the map stood in for
+  since jsdom has no WebGL; it passed on the old code and passes unchanged). Then: the page's, the modal's and the map's
+  words into `zones.page`, `zones.modal` and `zones.map` (about 49 inline pairs and Arabic-only literals, 58 keys); the
+  list and the per-sector reads off their effects onto `useStaffQuery`, under `['zones', tenant]`, the key the census, the
+  map and the cases already read the sectors by; `zone-modal.tsx` reads the page's locale itself (its `locale` prop
+  gone). **Fixed:** on `/en/` the drawing hint «انقر على العقارات لتحديدها…», the save and create notices, the map's
+  «لم يتم تحديد أي عقار داخل المربع» and the three read failures were Arabic; a failed first read showed «لا توجد قطاعات بعد»
+  under the error, which told the reader there were none (now the failure, with a retry); a failed re-read had nothing to
+  keep (now the list stays, with a notice); a double press of «إنشاء القطاع» created two sectors (an in-flight ref).
+  **Not done:** a browser render.
 
 ## [PAGE-10] Bring the field-work pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
