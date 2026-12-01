@@ -34,12 +34,14 @@ const GUARDS: ReadonlyArray<readonly [string, string]> = [
   ['duplex-merge-dialog.tsx', 'submittingRef'],
   ['parcel-correction-dialog.tsx', 'runningRef'],
   ['unit-correction-delete-dialog.tsx', 'submittingRef'],
-  // SUBMIT-04: account security
-  ['settings/security-section.tsx', 'emailChangeRef'],
+  // SUBMIT-04: account security (its cards in `settings/security/` since PAGE-15, 2026-12-01)
+  ['settings/security/email-card.tsx', 'sendingRef'],
   // No enrollingRef since SEC-02 (#228): every enrolment starts from the reconfigure dialog, which reconfiguringRef guards.
-  ['settings/security-section.tsx', 'confirming2FARef'],
-  ['settings/security-section.tsx', 'disablingRef'],
-  ['settings/security-section.tsx', 'reconfiguringRef'],
+  ['settings/security/two-factor-card.tsx', 'confirmingRef'],
+  ['settings/security/two-factor-dialogs.tsx', 'disablingRef'],
+  ['settings/security/two-factor-dialogs.tsx', 'reconfiguringRef'],
+  // PAGE-15: the reset link, which a double press sent twice.
+  ['settings/security/password-card.tsx', 'sendingResetRef'],
   // SUBMIT-04: staff, citizens, settings
   ['staff/deleted-staff-section.tsx', 'restoringRef'],
   ['residence-change-dialog.tsx', 'deactivatingRef'],
@@ -139,8 +141,8 @@ describe('the ref is the first thing a handler does, before the state it also se
   });
 
   it('the disable and reconfigure forms return silently while a press is in flight, rather than saying «password required»', () => {
-    const source = read('settings/security-section.tsx');
-    expect(source).toMatch(/if \(disablingRef\.current\) return;\s*\n\s*if \(!disablePassword/);
-    expect(source).toMatch(/if \(reconfiguringRef\.current\) return;\s*\n\s*if \(!reconfigurePassword/);
+    const source = read('settings/security/two-factor-dialogs.tsx');
+    expect(source).toMatch(/if \(disablingRef\.current\) return;\s*\n\s*if \(!password/);
+    expect(source).toMatch(/if \(reconfiguringRef\.current\) return;\s*\n\s*if \(!password/);
   });
 });

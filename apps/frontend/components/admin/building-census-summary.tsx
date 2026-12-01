@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { getLabels, isOccupiableLifecycle } from '@mechanization/shared-schemas';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 
@@ -36,6 +37,9 @@ export interface BuildingCensusFacts {
  * فرز, which is three-valued: «لم يُسأل» is the default for every building
  * recorded before the column existed, and printing «غير مفروزة» for those
  * would be asserting a finding nobody made — see `Building.isPartitioned`.
+ *
+ * PAGE-09 (cleanup sprint, 2026-12-01): its words are `buildingSummary` (they were inline pairs); lists are joined
+ * with the page's own comma, `common.listSeparator`. `locale` stays for the enum labels (`getLabels`).
  */
 export function BuildingCensusSummary({
   building,
@@ -56,7 +60,8 @@ export function BuildingCensusSummary({
   damageLevel?: string | null;
   locale?: string;
 }) {
-  const en = locale === 'en';
+  const t = useTranslations('buildingSummary');
+  const separator = useTranslations('common')('listSeparator');
   const labels = getLabels(locale);
   const label = (map: Record<string, string>, value: string) => map[value] ?? value;
   const occupiable = isOccupiableLifecycle(building.lifecycleStatus as never);
@@ -64,23 +69,21 @@ export function BuildingCensusSummary({
   const rows = (
     <>
       {code ? (
-        <SummaryRow label={en ? 'Building code' : 'رمز المبنى'} className="font-mono">
+        <SummaryRow label={t('code')} className="font-mono">
           {code}
         </SummaryRow>
       ) : null}
 
-      <SummaryRow label={en ? 'Structure Type' : 'نوع المنشأة'}>
-        {label(labels.structureType, building.structureType)}
-      </SummaryRow>
+      <SummaryRow label={t('structure')}>{label(labels.structureType, building.structureType)}</SummaryRow>
 
       {building.lifecycleStatus !== 'IN_USE' ? (
-        <SummaryRow label={en ? 'Construction Status' : 'الحالة الإنشائية'} className="text-warning">
+        <SummaryRow label={t('lifecycle')} className="text-warning">
           {label(labels.buildingLifecycle, building.lifecycleStatus)}
         </SummaryRow>
       ) : null}
 
-      <SummaryRow label={en ? 'Floors' : 'الطوابق'}>
-        {en ? `${building.floorsCount} floors` : `${building.floorsCount} طابق`}
+      <SummaryRow label={t('floors')}>
+        {t('floorsCount', { count: building.floorsCount })}
         {/* The range the floors are labelled by — «B1–B2» — so it names the rows the matrix shows. */}
         {building.basementsCount
           ? ` · ${building.basementsCount === 1 ? 'B1' : `B1–B${building.basementsCount}`}`
@@ -92,7 +95,7 @@ export function BuildingCensusSummary({
         outstanding work — and the ledger's figures leave it out.
       */}
       <SummaryRow
-        label={en ? 'Units' : 'الوحدات'}
+        label={t('units')}
         className={
           occupiable && building.unitsTotal > 0 && building.unitsSurveyed === building.unitsTotal
             ? 'text-success'
@@ -100,35 +103,31 @@ export function BuildingCensusSummary({
         }
       >
         {!occupiable
-          ? en
-            ? `${building.unitsTotal} units recorded — not counted as survey work`
-            : `${building.unitsTotal} وحدة مسجَّلة — غير محتسبة ضمن أعمال المسح`
-          : en
-            ? `${building.unitsSurveyed} of ${building.unitsTotal} units surveyed`
-            : `${building.unitsSurveyed} من ${building.unitsTotal} وحدة ممسوحة`}
+          ? t('unitsNotWork', { total: building.unitsTotal })
+          : t('unitsSurveyed', { surveyed: building.unitsSurveyed, total: building.unitsTotal })}
       </SummaryRow>
 
       {damageLevel ? (
-        <SummaryRow label={en ? 'Damage level' : 'مستوى الضرر'} className="text-destructive">
+        <SummaryRow label={t('damage')} className="text-destructive">
           {label(labels.damageLevel, damageLevel)}
         </SummaryRow>
       ) : null}
 
       {building.postedNumber ? (
-        <SummaryRow label={en ? 'Posted number' : 'الرقم المكتوب'} className="font-mono">
+        <SummaryRow label={t('posted')} className="font-mono">
           {building.postedNumber}
         </SummaryRow>
       ) : null}
 
       {omitParcel ? null : (
-        <SummaryRow label={en ? 'Parcel Number' : 'رقم العقار'} className="font-mono">
+        <SummaryRow label={t('parcel')} className="font-mono">
           {building.parcelNumber}
         </SummaryRow>
       )}
 
       {building.sharedParcelNumbers?.length ? (
-        <SummaryRow label={en ? 'Shared parcels' : 'عقارات مشتركة'} className="font-mono">
-          {building.sharedParcelNumbers.join(en ? ', ' : '، ')}
+        <SummaryRow label={t('shared')} className="font-mono">
+          {building.sharedParcelNumbers.join(separator)}
         </SummaryRow>
       ) : null}
 
@@ -138,35 +137,23 @@ export function BuildingCensusSummary({
         ticked فرز with no numbers yet is still stated.
       */}
       {building.isPartitioned != null ? (
-        <SummaryRow label={en ? 'Partition' : 'الفرز'}>
+        <SummaryRow label={t('partition')}>
           {building.isPartitioned
             ? building.partitionNumbers?.length
-              ? en
-                ? `Partitioned — parts ${building.partitionNumbers.join(', ')}`
-                : `مفروزة — الأقسام ${building.partitionNumbers.join('، ')}`
-              : en
-                ? 'Partitioned'
-                : 'مفروزة'
-            : en
-              ? 'Not partitioned'
-              : 'غير مفروزة'}
+              ? t('partitionedParts', { parts: building.partitionNumbers.join(separator) })
+              : t('partitioned')
+            : t('notPartitioned')}
         </SummaryRow>
       ) : null}
 
       {building.zoneName ? (
-        <SummaryRow label={en ? 'Sector' : 'القطاع'}>
+        <SummaryRow label={t('sector')}>
           {building.zoneCode ? `${building.zoneCode} · ${building.zoneName}` : building.zoneName}
         </SummaryRow>
       ) : null}
 
-      <SummaryRow label={en ? 'Location' : 'الموقع'} className={building.located ? undefined : 'text-muted-foreground'}>
-        {building.located
-          ? en
-            ? 'Located'
-            : 'محدَّد الموقع'
-          : en
-            ? 'Not on the map'
-            : 'غير محدَّد على الخريطة'}
+      <SummaryRow label={t('location')} className={building.located ? undefined : 'text-muted-foreground'}>
+        {building.located ? t('located') : t('notLocated')}
       </SummaryRow>
     </>
   );

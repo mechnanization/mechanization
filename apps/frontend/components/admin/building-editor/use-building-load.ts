@@ -5,6 +5,7 @@ import {
   useState,
 } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 import {
   type BuildingLifecycle,
@@ -56,7 +57,6 @@ export function useBuildingLoad({
   setSuffix,
   setSavedCode,
   markDraftBase,
-  en,
   setHiddenUnits,
   setName,
   setPostedNumber,
@@ -101,7 +101,6 @@ export function useBuildingLoad({
   setSuffix: React.Dispatch<React.SetStateAction<string>>;
   setSavedCode: React.Dispatch<React.SetStateAction<string | null>>;
   markDraftBase: (updatedAt: string | null) => void;
-  en: boolean;
   setHiddenUnits: React.Dispatch<React.SetStateAction<UnitWithOccupants[]>>;
   setName: React.Dispatch<React.SetStateAction<string>>;
   setPostedNumber: React.Dispatch<React.SetStateAction<string>>;
@@ -140,6 +139,9 @@ export function useBuildingLoad({
   setZones: React.Dispatch<React.SetStateAction<ZoneSummary[]>>;
   setZoneIndex: React.Dispatch<React.SetStateAction<Record<string, { id: string; code: string; name: string; color: string; }>>>;
 }) {
+  const t = useTranslations('buildingEditor.load');
+  /** Why a unit cannot be removed, in the page's language (`gridFromUnits`). */
+  const tGrid = useTranslations('buildingEditor.grid');
   /**
    * The building's `updatedAt` as last loaded, sent with the save so a colleague's
    * change made since is not silently replaced. Refreshed on every load — except
@@ -231,7 +233,7 @@ export function useBuildingLoad({
       setSuffix(detail.codeSuffix);
       setSavedCode(detail.code);
 
-      const { drafts, hidden, columns, floors, basements } = gridFromUnits(detail.units, en);
+      const { drafts, hidden, columns, floors, basements } = gridFromUnits(detail.units, tGrid);
       setHiddenUnits(hidden);
       if (!keepEdits) {
         const loaded: EditDraftFields = {
@@ -295,7 +297,7 @@ export function useBuildingLoad({
           ]),
       );
     },
-    [baselineRef, en, markDraftBase, pinParcelRef, pristineRef, setBasementsCount, setBuildingTypeId, setFloorsCount, setGridSize, setGridUnits, setHiddenUnits, setIsPartitioned, setLifecycleStatus, setName, setNotes, setParcelNumber, setPartitionNumbers, setPin, setPostedNumber, setSavedCode, setSharedParcels, setStructureType, setSuffix],
+    [baselineRef, tGrid, markDraftBase, pinParcelRef, pristineRef, setBasementsCount, setBuildingTypeId, setFloorsCount, setGridSize, setGridUnits, setHiddenUnits, setIsPartitioned, setLifecycleStatus, setName, setNotes, setParcelNumber, setPartitionNumbers, setPin, setPostedNumber, setSavedCode, setSharedParcels, setStructureType, setSuffix],
   );
 
   const loadDetail = useCallback(async () => {
@@ -333,14 +335,12 @@ export function useBuildingLoad({
       setLoadError(
         caught instanceof ApiRequestError
           ? caught.message
-          : en
-            ? 'Could not load the building.'
-            : 'تعذّر تحميل المبنى.',
+          : t('failed'),
       );
     } finally {
       setLoadingDetail(false);
     }
-  }, [buildingId, token, setLoadingDetail, setLoadError, tenant, draftRestoredRef, hydrate, draftBaseRef, setStaleDraft, en, router, base]);
+  }, [buildingId, token, setLoadingDetail, setLoadError, tenant, draftRestoredRef, hydrate, draftBaseRef, setStaleDraft, t, router, base]);
 
   useEffect(() => {
     void loadDetail();

@@ -1,16 +1,10 @@
 'use client';
 
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Building2, Clock, MapPin, Phone, Trash2, UploadCloud } from 'lucide-react';
-import {
-  ApiRequestError,
-  getMunicipalitySettings,
-  logApiError,
-  updateMunicipalitySettings,
-} from '@/lib/api-client';
+import { ApiRequestError, logApiError, updateMunicipalitySettings } from '@/lib/api-client';
 import type { MunicipalitySettings } from '@/lib/api-client';
-import type { SettingsCopy } from '@/lib/settings-i18n';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FileInput } from '@/components/ui/file-input';
@@ -25,6 +19,7 @@ import {
   FieldGroup,
   SettingsField,
 } from './settings-ui';
+import { SettingsReadNotice, useMunicipalitySettings } from './use-municipality-settings';
 
 /**
  * The profile fields, all of which `PATCH /fees/settings` now accepts.
@@ -104,50 +99,40 @@ function toProfile(settings: MunicipalitySettings): Profile {
 export function ProfileSection({
   tenant,
   token,
-  copy,
+  base,
 }: {
   tenant: string;
   token: string;
-  copy: SettingsCopy;
+  base: string;
 }) {
   const toast = useToast();
-  const locale = useLocale();
+  const t = useTranslations('settings.profile');
+  const tCommon = useTranslations('settings.common');
   const logoInputId = useId();
+  /*
+    PAGE-15 (2026-12-01): read through `useMunicipalitySettings` (it was an effect) and seeded once, so a re-read
+    never overwrites what is being typed; the words are `settings.profile`.
+  */
+  const settings = useMunicipalitySettings({ tenant, base, token, includeLogo: true });
+  const read = settings.view.state === 'ready' ? settings.view.data : undefined;
 
   const [saved, setSaved] = useState<Profile | null>(null);
   const [draft, setDraft] = useState<Profile>(EMPTY);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   // SUBMIT-04: `saving` is React state, set asynchronously, so a double-click can pass
   // its stale read. The ref is checked and set first, and released when the write settles.
   const savingRef = useRef(false);
+  /** A failed *save*. The read says its own failure (`SettingsReadNotice`). */
   const [error, setError] = useState<string | null>(null);
 
+  // Seeded from the first answer only: a later re-read must not replace what is being typed.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const result = await getMunicipalitySettings(tenant, token, { includeLogo: true });
-        if (cancelled) return;
-        const next = toProfile(result);
-        setSaved(next);
-        setDraft(next);
-        setError(null);
-      } catch (caught) {
-        logApiError(caught);
-        if (!cancelled) {
-          setError(
-            caught instanceof ApiRequestError ? caught.message : copy.common.loadError,
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tenant, token, copy.common.loadError]);
+    if (read && saved === null) {
+      const next = toProfile(read);
+      setSaved(next);
+      setDraft(next);
+    }
+  }, [read, saved]);
 
   const dirty = useMemo(
     () => saved !== null && JSON.stringify(draft) !== JSON.stringify(saved),
@@ -160,25 +145,26 @@ export function ProfileSection({
     setSaving(true);
     try {
       const result = await updateMunicipalitySettings(tenant, token, draft);
+      settings.written(result);
       const next = toProfile(result);
       // Re-seeded from the response, not from the draft: the server trims and
       // normalises, so echoing the draft back would leave the form looking
       // clean while holding a value the database does not have.
       setSaved(next);
       setDraft(next);
-      toast.success(copy.common.saved);
+      toast.success(tCommon('saved'));
       setError(null);
     } catch (caught) {
       logApiError(caught);
       const message =
-        caught instanceof ApiRequestError ? caught.message : copy.common.saveError;
+        caught instanceof ApiRequestError ? caught.message : tCommon('saveError');
       setError(message);
       toast.error(message);
     } finally {
       setSaving(false);
       savingRef.current = false;
     }
-  }, [tenant, token, draft, toast, copy.common]);
+  }, [tenant, token, draft, toast, tCommon, settings]);
 
   const discard = useCallback(() => {
     if (saved) setDraft(saved);
@@ -196,11 +182,11 @@ export function ProfileSection({
   const readLogo = useCallback(
     (file: File) => {
       if (!file.type.startsWith('image/')) {
-        toast.error(copy.profile.logoWrongType);
+        toast.error(t('logoWrongType'));
         return;
       }
       if (file.size > MAX_LOGO_BYTES) {
-        toast.error(copy.profile.logoTooLarge, { description: copy.profile.logoConstraints });
+        toast.error(t('logoTooLarge'), { description: t('logoConstraints') });
         return;
       }
       const reader = new FileReader();
@@ -211,15 +197,19 @@ export function ProfileSection({
       };
       reader.readAsDataURL(file);
     },
-    [draft, toast, copy.profile],
+    [draft, toast, t],
   );
 
-  if (loading) {
+  if (settings.view.state === 'failed') {
+    return <SettingsReadNotice settings={settings} />;
+  }
+  if (saved === null) {
     return <Skeleton className="h-[40rem] rounded-lg" />;
   }
 
   return (
     <div className="space-y-4">
+      <SettingsReadNotice settings={settings} />
       {error ? (
         <Alert variant="destructive" live="alert">
           {error}
@@ -235,14 +225,14 @@ export function ProfileSection({
       */}
       <SettingsCard
         icon={Building2}
-        title={copy.profile.title}
-        hint={copy.profile.description}
+        title={t('title')}
+        hint={t('description')}
       >
         <div className="space-y-5">
-          <FieldGroup icon={Building2} title={copy.profile.identityHeading}>
+          <FieldGroup icon={Building2} title={t('identityHeading')}>
             <AlignedFieldGrid>
               <SettingsField
-                label={copy.profile.nameAr}
+                label={t('nameAr')}
                 htmlFor="name-ar"
               >
                 <Input
@@ -253,7 +243,7 @@ export function ProfileSection({
                 />
               </SettingsField>
               <SettingsField
-                label={copy.profile.nameEn}
+                label={t('nameEn')}
                 htmlFor="name-en"
               >
                 <Input
@@ -267,10 +257,10 @@ export function ProfileSection({
             </AlignedFieldGrid>
           </FieldGroup>
 
-          <FieldGroup icon={Phone} title={copy.profile.contactHeading}>
+          <FieldGroup icon={Phone} title={t('contactHeading')}>
             <AlignedFieldGrid>
               <SettingsField
-                label={copy.profile.phone}
+                label={t('phone')}
                 htmlFor="phone"
               >
                 <Input
@@ -284,7 +274,7 @@ export function ProfileSection({
                 />
               </SettingsField>
               <SettingsField
-                label={copy.profile.whatsapp}
+                label={t('whatsapp')}
                 htmlFor="whatsapp"
               >
                 <Input
@@ -297,7 +287,7 @@ export function ProfileSection({
                   onChange={(e) => setDraft({ ...draft, whatsappNumber: e.target.value })}
                 />
               </SettingsField>
-              <SettingsField label={copy.profile.email} htmlFor="email">
+              <SettingsField label={t('email')} htmlFor="email">
                 <Input
                   id="email"
                   type="email"
@@ -308,7 +298,7 @@ export function ProfileSection({
                   onChange={(e) => setDraft({ ...draft, contactEmail: e.target.value })}
                 />
               </SettingsField>
-              <SettingsField label={copy.profile.website} htmlFor="website">
+              <SettingsField label={t('website')} htmlFor="website">
                 <Input
                   id="website"
                   type="url"
@@ -322,23 +312,23 @@ export function ProfileSection({
             </AlignedFieldGrid>
           </FieldGroup>
 
-          <FieldGroup icon={MapPin} title={copy.profile.regionHeading}>
+          <FieldGroup icon={MapPin} title={t('regionHeading')}>
             <AlignedFieldGrid>
-              <SettingsField label={copy.profile.governorate} htmlFor="governorate">
+              <SettingsField label={t('governorate')} htmlFor="governorate">
                 <Input
                   id="governorate"
                   value={draft.governorate}
                   onChange={(e) => setDraft({ ...draft, governorate: e.target.value })}
                 />
               </SettingsField>
-              <SettingsField label={copy.profile.district} htmlFor="district">
+              <SettingsField label={t('district')} htmlFor="district">
                 <Input
                   id="district"
                   value={draft.district}
                   onChange={(e) => setDraft({ ...draft, district: e.target.value })}
                 />
               </SettingsField>
-              <SettingsField label={copy.profile.town} htmlFor="town">
+              <SettingsField label={t('town')} htmlFor="town">
                 <Input
                   id="town"
                   value={draft.town}
@@ -357,12 +347,12 @@ export function ProfileSection({
             */}
             <AlignedFieldGrid>
               <SettingsField
-                label={copy.profile.councilDecisionRef}
+                label={t('councilDecisionRef')}
                 htmlFor="council-decision-ref"
               >
                 <Input
                   id="council-decision-ref"
-                  placeholder={locale === 'en' ? 'Decision no. 12 dated 14/03/2026' : 'قرار رقم ١٢ تاريخ ٢٠٢٦/٠٣/١٤'}
+                  placeholder={t('councilDecisionPlaceholder')}
                   value={draft.councilDecisionRef}
                   onChange={(e) => setDraft({ ...draft, councilDecisionRef: e.target.value })}
                 />
@@ -370,20 +360,20 @@ export function ProfileSection({
             </AlignedFieldGrid>
           </FieldGroup>
 
-          <FieldGroup icon={Clock} title={copy.profile.officeHeading}>
+          <FieldGroup icon={Clock} title={t('officeHeading')}>
             <AlignedFieldGrid>
-              <SettingsField label={copy.profile.officeHours} htmlFor="office-hours">
+              <SettingsField label={t('officeHours')} htmlFor="office-hours">
                 <Input
                   id="office-hours"
-                  placeholder={copy.profile.officeHoursPlaceholder}
+                  placeholder={t('officeHoursPlaceholder')}
                   value={draft.cashOfficeHours}
                   onChange={(e) => setDraft({ ...draft, cashOfficeHours: e.target.value })}
                 />
               </SettingsField>
-              <SettingsField label={copy.profile.officeAddress} htmlFor="office-address">
+              <SettingsField label={t('officeAddress')} htmlFor="office-address">
                 <Input
                   id="office-address"
-                  placeholder={copy.profile.officeAddressPlaceholder}
+                  placeholder={t('officeAddressPlaceholder')}
                   value={draft.cashOfficeAddress}
                   onChange={(e) => setDraft({ ...draft, cashOfficeAddress: e.target.value })}
                 />
@@ -402,10 +392,10 @@ export function ProfileSection({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <UploadCloud className="size-4 text-primary" aria-hidden />
-                {copy.profile.logoHeading}
+                {t('logoHeading')}
               </div>
               <span className="text-xs text-muted-foreground">
-                {copy.profile.logoConstraints}
+                {t('logoConstraints')}
               </span>
             </div>
 
@@ -427,16 +417,16 @@ export function ProfileSection({
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={draft.logoDataUri}
-                      alt={copy.profile.logoAlt}
+                      alt={t('logoAlt')}
                       className="size-full object-contain"
                     />
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">
-                      {draft.nameAr || copy.profile.logoAlt}
+                      {draft.nameAr || t('logoAlt')}
                     </p>
                     <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                      {copy.profile.logoHint}
+                      {t('logoHint')}
                     </p>
                   </div>
                 </div>
@@ -448,7 +438,7 @@ export function ProfileSection({
                     onClick={() => setDraft({ ...draft, logoDataUri: '' })}
                   >
                     <Trash2 className="size-4" aria-hidden />
-                    {copy.profile.logoRemove}
+                    {t('logoRemove')}
                   </Button>
                 </div>
               </div>
@@ -461,14 +451,13 @@ export function ProfileSection({
                 const file = files[0];
                 if (file) readLogo(file);
               }}
-              label={`${draft.logoDataUri ? copy.profile.logoReplace : copy.profile.logoUpload} ${copy.profile.logoDropHint}`}
-              hint={copy.profile.logoConstraints}
+              label={`${draft.logoDataUri ? t('logoReplace') : t('logoUpload')} ${t('logoDropHint')}`}
+              hint={t('logoConstraints')}
             />
           </div>
         </div>
 
         <SectionSaveRow
-          copy={copy}
           dirty={dirty}
           saving={saving}
           onSave={() => void save()}

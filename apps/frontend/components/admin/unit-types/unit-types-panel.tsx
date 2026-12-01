@@ -10,7 +10,9 @@ import { ApiRequestError, logApiError, updateUnitType } from '@/lib/api-client';
 import { UNIT_TYPE_ADMIN_ROLES, hasRole } from '@/lib/staff-roles';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { useUnitTypes } from '@/lib/unit-types';
+import { readView } from '@/lib/read-view';
 import { UnitTypeDialog } from '@/components/admin/unit-types/unit-type-dialog';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -49,6 +51,8 @@ export function UnitTypesPanel({
 
   const query = useUnitTypes(tenant, base, token, { includeInactive: true, errorMessage: t('loadError') });
   const types = useMemo(() => query.data ?? [], [query.data]);
+  /** A failed first read is the table's; a failed re-read keeps the rows with a notice (PAGE-09). */
+  const list = readView(query.data, query.error);
 
   /** The dialog: undefined closed, null adding, a type editing it. */
   const [editing, setEditing] = useState<UnitTypeView | null | undefined>(undefined);
@@ -139,6 +143,10 @@ export function UnitTypesPanel({
         ) : null}
       </div>
 
+      {list.state === 'ready' && list.refreshFailed ? (
+        <RefreshFailedAlert message={list.refreshFailed} onRetry={query.refetch} />
+      ) : null}
+
       {/* `DataTable` draws its own frame; a card around it would be the double frame BAN-4 refuses. */}
       <DataTable
         columns={columns}
@@ -149,7 +157,7 @@ export function UnitTypesPanel({
         sortable={false}
         paginated={false}
         loading={query.loading}
-        error={query.error}
+        error={list.state === 'failed' ? list.error : null}
         onRetry={query.refetch}
       />
 

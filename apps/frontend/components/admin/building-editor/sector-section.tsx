@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import {
   type ZoneSummary,
 } from '@/lib/api-client';
@@ -21,16 +22,15 @@ import { StepField } from './step-field';
 export function SectorSection({
   editing,
   zones,
-  en,
   zoneId,
   setZoneId,
 }: {
   editing: boolean;
   zones: ZoneSummary[];
-  en: boolean;
   zoneId: string;
   setZoneId: React.Dispatch<React.SetStateAction<string>>;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.sector');
   return (
     <>
       {/*
@@ -52,15 +52,14 @@ export function SectorSection({
       */}
       {!editing && zones.length > 0 ? (
         <StepField
-          en={en}
           ordinal={1}
-          title={en ? 'Sector (القطاع)' : 'القطاع'}
+          title={t('sector')}
 
           htmlFor="building-zone"
         >
           <Select value={zoneId} onValueChange={setZoneId}>
             <SelectTrigger id="building-zone" className="h-10">
-              <SelectValue placeholder={en ? 'Select a sector…' : 'اختر القطاع…'} />
+              <SelectValue placeholder={t('selectSector')} />
             </SelectTrigger>
             <SelectContent>
               {zones.map((zone) => (

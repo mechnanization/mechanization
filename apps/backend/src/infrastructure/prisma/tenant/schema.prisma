@@ -3709,7 +3709,7 @@ model CitizenRequestAttachment {
 // ─────────────────────  Request forms (0120, 0121)  ─────────────────────
 //
 // Forms the manager defines instead of a code change. Plan, decisions and flow:
-// docs/request-forms-plan.md and docs/open-decisions.md §24. Every rule the database holds
+// docs/request-forms-plan.md and docs/open-decisions.md §29. Every rule the database holds
 // is in 0121's header; the partial unique indexes and the triggers are not expressible in
 // Prisma 5 and are named on the models below.
 

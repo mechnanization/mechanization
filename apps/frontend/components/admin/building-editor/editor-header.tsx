@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -23,7 +24,6 @@ import { Button, buttonVariants } from '@/components/ui/button';
 export function EditorHeader({
   headingRef,
   editing,
-  en,
   displayCode,
   cancelHref,
   cancelDraft,
@@ -39,7 +39,6 @@ export function EditorHeader({
 }: {
   headingRef: React.MutableRefObject<HTMLHeadingElement | null>;
   editing: boolean;
-  en: boolean;
   displayCode: string | null;
   cancelHref: string;
   cancelDraft: () => void;
@@ -51,8 +50,9 @@ export function EditorHeader({
   handleSave: (confirmed?: boolean) => Promise<void>;
   saving: boolean;
   staleDraft: BuildingDetail | null;
-  saveLabel: "Save Changes" | "حفظ التعديلات" | "Save Building" | "حفظ المبنى" | "Create Building" | "إنشاء المبنى";
+  saveLabel: string;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.header');
   return (
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/80 pb-5">
@@ -68,12 +68,8 @@ export function EditorHeader({
                 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground outline-none"
               >
                 {editing
-                  ? en
-                    ? 'Edit Building'
-                    : 'تعديل المبنى'
-                  : en
-                    ? 'New Building'
-                    : 'إضافة مبنى جديد'}
+                  ? t('editBuilding')
+                  : t('newBuilding')}
               </h1>
               {displayCode ? (
                 <Badge variant="outline" className="font-mono text-xs px-2 py-0.5 border-primary/40 bg-primary/5 text-primary">
@@ -83,12 +79,8 @@ export function EditorHeader({
             </div>
             <p className="text-xs sm:text-sm text-muted-foreground">
               {editing
-                ? en
-                  ? 'Correct the structure and its matrix — floors and units can be added here at any time.'
-                  : 'صحّح بيانات المنشأة ومصفوفتها — يمكن إضافة الطوابق والوحدات من هنا في أي وقت.'
-                : en
-                  ? 'Record the structure first — the units inside it are surveyed afterwards.'
-                  : ''}
+                ? t('editIntro')
+                : t('createIntro')}
             </p>
           </div>
         </div>
@@ -96,12 +88,12 @@ export function EditorHeader({
         {/* Desktop Action Buttons */}
         <div className="hidden sm:flex items-center gap-2.5 shrink-0">
           <Link href={cancelHref} onClick={cancelDraft} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-            {en ? 'Cancel' : 'إلغاء'}
+            {t('cancel')}
           </Link>
           {step > 0 ? (
             <Button variant="outline" size="sm" onClick={goBack} className="gap-1.5">
               <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
-              {en ? 'Back' : 'السابق'}
+              {t('back')}
             </Button>
           ) : null}
           {step < lastStep ? (
@@ -111,7 +103,7 @@ export function EditorHeader({
               disabled={!canGoNext}
               className="gap-1.5 min-w-28 shadow-xs"
             >
-              {en ? 'Next' : 'التالي'}
+              {t('next')}
               <ArrowRight className="size-4 rtl:rotate-180" aria-hidden />
             </Button>
           ) : (

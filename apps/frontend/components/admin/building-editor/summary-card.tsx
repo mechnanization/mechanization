@@ -34,7 +34,6 @@ import {
 export function SummaryCard({
   step,
   lastStep,
-  en,
   codePreview,
   trimmedParcel,
   zoneCode,
@@ -53,7 +52,6 @@ export function SummaryCard({
 }: {
   step: 0 | 2 | 1;
   lastStep: 0 | 2 | 1;
-  en: boolean;
   codePreview: string | null;
   trimmedParcel: string;
   zoneCode: string | null;
@@ -70,6 +68,7 @@ export function SummaryCard({
   pin: [number, number] | null;
   name: string;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.summary');
   return (
     <>
       {/*
@@ -94,11 +93,11 @@ export function SummaryCard({
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
                 <ClipboardCheck className="size-4 text-primary" />
-                <span>{en ? 'Structure Summary' : 'ملخص المنشأة'}</span>
+                <span>{t('structureSummary')}</span>
               </CardTitle>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground hidden sm:inline">
-                  {en ? 'Review before saving' : 'راجع قبل الحفظ'}
+                  {t('reviewBeforeSaving')}
                 </span>
                 <span dir="ltr" className="font-mono text-xs font-semibold text-primary">
                   {codePreview ?? '—'}
@@ -108,15 +107,15 @@ export function SummaryCard({
           </CardHeader>
           <CardContent className="py-1">
             <SummaryList>
-              <SummaryRow label={en ? 'Parcel Number' : 'رقم العقار'} className="font-mono font-bold">
+              <SummaryRow label={t('parcelNumber')} className="font-mono font-bold">
                 {trimmedParcel || '—'}
               </SummaryRow>
 
-              <SummaryRow label={en ? 'Building Code' : 'رمز المبنى'} className="font-mono font-bold text-primary">
+              <SummaryRow label={t('buildingCode')} className="font-mono font-bold text-primary">
                 {codePreview || '—'}
               </SummaryRow>
 
-              <SummaryRow label={en ? 'Sector' : 'القطاع'}>
+              <SummaryRow label={t('sector')}>
                 {zoneCode ? `${zoneCode} · ${zoneName ?? ''}` : trimmedParcel ? UNZONED_CODE : '—'}
               </SummaryRow>
 
@@ -124,17 +123,17 @@ export function SummaryCard({
                 {chosenType ? buildingTypeName(chosenType, locale) : labels.structureType[structureType]}
               </SummaryRow>
 
-              <SummaryRow label={en ? 'Floors & Units' : 'الطوابق والوحدات'}>
-                {`${floorsCount} ${en ? 'floors' : 'طوابق'}`}
+              <SummaryRow label={t('floorsUnits')}>
+                {`${floorsCount} ${t('floors')}`}
                 {Number(basementsCount) > 0 ? ` + B${Number(basementsCount)}` : ''}{' '}
-                · {gridUnits.length + hiddenUnits.length} {en ? 'units' : 'وحدة'}
+                · {gridUnits.length + hiddenUnits.length} {t('units')}
               </SummaryRow>
 
               <SummaryRow
-                label={en ? 'Entrance Location' : 'موقع المدخل'}
+                label={t('entranceLocation')}
                 className={pin ? 'text-success' : 'text-muted-foreground'}
               >
-                {pin ? (en ? 'Pinned' : 'مُثبت') : en ? 'Desk entry' : 'غير مُثبت'}
+                {pin ? (t('pinned')) : t('deskEntry')}
                 {name ? (
                   <span className="text-xs font-normal text-muted-foreground hidden lg:inline">
                     {' '}· {name}

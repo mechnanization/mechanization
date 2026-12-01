@@ -2,17 +2,13 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  BadgeDollarSign,
-  HandCoins,
-  Receipt,
-  RefreshCw,
-  UsersRound,
-} from 'lucide-react';
+import { BadgeDollarSign, HandCoins, Receipt, UsersRound } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
 import { getStaff } from '@/lib/api-client';
 import type { StaffSummary } from '@/lib/api-client';
+import { FORMAT_LOCALE } from '@/lib/api-errors';
 import { formatDate } from '@/lib/dates';
 import { readView } from '@/lib/read-view';
 import { useStaffQuery } from '@/lib/use-staff-query';
@@ -25,7 +21,6 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatItem, StatStrip } from '@/components/ui/stat-strip';
 import { EmptyState, ErrorState } from '@/components/ui/states';
-import { ActionTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { navLabel } from '@/components/admin/nav';
 
@@ -35,6 +30,11 @@ function money(value: number, locale: string): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+}
+
+/** A count in the page's language with Latin digits: plain `ar` prints Arabic-Indic ones (TYP-4). */
+function count(value: number, locale: string): string {
+  return value.toLocaleString(locale === 'en' ? FORMAT_LOCALE.en : FORMAT_LOCALE.ar);
 }
 
 /**
@@ -76,6 +76,8 @@ export function InspectorEarningsRoster({
   token: string | null;
 }): React.JSX.Element {
   const isAr = locale !== 'en';
+  const t = useTranslations('inspectorEarnings.roster');
+  const tProfile = useTranslations('inspectorEarnings.profile');
   const labels = getLabels(locale);
   const queryClient = useQueryClient();
 
@@ -93,13 +95,13 @@ export function InspectorEarningsRoster({
     «إجمالي المدفوع» after the fact. Keyed under ['staff', tenant] so every
     invalidation of the staff list (a payout, a delete, a restore) reaches it.
   */
-  const { data, loading, fetching, error, refetch } = useStaffQuery<{ items: StaffSummary[] }>({
+  const { data, loading, error, offline, refetch } = useStaffQuery<{ items: StaffSummary[] }>({
     queryKey: ['staff', tenant, 'with-deleted-earners'],
     queryFn: (tok, signal) => getStaff(tenant, tok, signal, { includeDeletedEarners: true }),
     tenant,
     base,
     token,
-    errorMessage: isAr ? 'تعذّر تحميل قائمة الموظفين' : 'Failed to load the staff list',
+    errorMessage: t('loadFailed'),
   });
   /*
     A failed re-read — a refocus past the stale time — keeps the roster, and the
@@ -146,20 +148,8 @@ export function InspectorEarningsRoster({
     [inspectors],
   );
 
-  const header = (
-    <PageHeader
-      icon={BadgeDollarSign}
-      title={navLabel('earnings', isAr ? 'ar' : 'en')}
-      actions={
-        <ActionTooltip label={isAr ? 'تحديث البيانات' : 'Refresh'}>
-          <Button variant="outline" size="icon-sm" disabled={fetching} onClick={() => refetch()}>
-            <RefreshCw className={`size-4 ${fetching ? 'animate-spin' : ''}`} aria-hidden />
-            <span className="sr-only">{isAr ? 'تحديث' : 'Refresh'}</span>
-          </Button>
-        </ActionTooltip>
-      }
-    />
-  );
+  // No «تحديث» (contract item 2): the read is TanStack's, which re-reads on its own and after a payout.
+  const header = <PageHeader icon={BadgeDollarSign} title={navLabel('earnings', isAr ? 'ar' : 'en')} />;
 
   if (loading || !token) {
     return (
@@ -178,7 +168,7 @@ export function InspectorEarningsRoster({
         {header}
         <Card>
           <CardContent className="p-0">
-            <ErrorState description={view.error} onRetry={() => refetch()} />
+            <ErrorState description={view.error} offline={offline} onRetry={() => refetch()} />
           </CardContent>
         </Card>
       </div>
@@ -203,30 +193,21 @@ export function InspectorEarningsRoster({
           // Not «المفتشون الميدانيون» any more: the list now includes anyone who
           // filed work, and a cell that counts them under an inspector's title
           // would misname the admin row sitting underneath it.
-          label={isAr ? 'من سجّل بيانات' : 'People who filed'}
-          value={inspectors.length.toLocaleString(locale)}
+          label={t('filed')}
+          value={count(inspectors.length, locale)}
         />
         <StatItem
-          label={isAr ? 'الوحدات المحتسبة' : 'Billable units'}
-          value={totals.properties.toLocaleString(locale)}
-          hint={`${totals.citizens.toLocaleString(locale)} ${isAr ? 'مواطن مسجَّل' : 'citizens registered'}`}
+          label={tProfile('units')}
+          value={count(totals.properties, locale)}
+          // `count` picks the plural; `shown` is the figure with its separators, in Latin digits.
+          hint={t('citizensHint', { count: totals.citizens, shown: count(totals.citizens, locale) })}
         />
+        <StatItem label={tProfile('earned')} value={`$${money(totals.earned, locale)}`} />
+        <StatItem label={t('totalPaid')} value={`$${money(totals.paid, locale)}`} />
         <StatItem
-          label={isAr ? 'إجمالي الأرباح' : 'Total earned'}
-          value={`$${money(totals.earned, locale)}`}
-        />
-        <StatItem
-          label={isAr ? 'إجمالي المدفوع' : 'Total paid'}
-          value={`$${money(totals.paid, locale)}`}
-        />
-        <StatItem
-          label={isAr ? 'إجمالي المتبقي' : 'Total pending'}
+          label={t('totalPending')}
           value={`$${money(totals.pending, locale)}`}
-          hint={
-            totals.overpaid > 0
-              ? `$${money(totals.overpaid, locale)} ${isAr ? 'مدفوع بالزيادة' : 'overpaid'}`
-              : undefined
-          }
+          hint={totals.overpaid > 0 ? t('overpaidHint', { amount: `$${money(totals.overpaid, locale)}` }) : undefined}
           className="text-warning"
         />
       </StatStrip>
@@ -236,15 +217,11 @@ export function InspectorEarningsRoster({
           <CardContent className="p-0">
             <EmptyState
               icon={UsersRound}
-              title={isAr ? 'لا يوجد مفتشون ميدانيون' : 'No field inspectors'}
-              description={
-                isAr
-                  ? 'أضف حساباً بدور «مفتش ميداني» من صفحة الموظفين ليظهر هنا برصيده.'
-                  : 'Create an account with the Field Inspector role on the staff page and it will appear here with its balance.'
-              }
+              title={t('emptyTitle')}
+              description={t('emptyBody')}
               action={
                 <Button asChild variant="outline" size="sm">
-                  <Link href={`${base}/staff`}>{isAr ? 'إدارة الموظفين' : 'Manage staff'}</Link>
+                  <Link href={`${base}/staff`}>{t('manageStaff')}</Link>
                 </Button>
               }
             />
@@ -310,7 +287,8 @@ function InspectorCard({
   roleLabel: string;
   onPay: () => void;
 }): React.JSX.Element {
-  const isAr = locale !== 'en';
+  const t = useTranslations('inspectorEarnings.roster');
+  const tProfile = useTranslations('inspectorEarnings.profile');
   const citizens = inspector.registeredCitizensCount ?? 0;
   const properties = inspector.registeredPropertiesCount ?? 0;
   const earned = inspector.totalEarnings ?? 0;
@@ -321,43 +299,28 @@ function InspectorCard({
   const overpaid = inspector.overpaidBalance ?? 0;
 
   const facts: Array<{ label: string; value: string; className?: string }> = [
-    { label: isAr ? 'الصفة' : 'Role', value: roleLabel },
+    { label: tProfile('role'), value: roleLabel },
     {
-      label: isAr ? 'الحساب' : 'Account',
-      value: inspector.isActive ? (isAr ? 'فعّال' : 'Active') : isAr ? 'معطّل' : 'Disabled',
+      label: tProfile('account'),
+      value: inspector.isActive ? tProfile('active') : tProfile('disabled'),
       // «معطّل» is the one thing here nobody should miss — as text, not a pill.
-      className: inspector.isActive
-        ? 'text-success'
-        : 'text-destructive',
+      className: inspector.isActive ? 'text-success' : 'text-destructive',
     },
-    ...(inspector.email
-      ? [{ label: isAr ? 'البريد' : 'Email', value: inspector.email }]
-      : []),
-    { label: isAr ? 'انضم في' : 'Joined', value: formatDate(inspector.createdAt) },
+    ...(inspector.email ? [{ label: tProfile('email'), value: inspector.email }] : []),
+    { label: tProfile('joined'), value: formatDate(inspector.createdAt) },
     {
-      label: isAr ? 'آخر دخول' : 'Last login',
-      value: inspector.lastLoginAt
-        ? formatDate(inspector.lastLoginAt)
-        : isAr
-          ? 'لم يدخل بعد'
-          : 'never',
+      label: tProfile('lastLogin'),
+      value: inspector.lastLoginAt ? formatDate(inspector.lastLoginAt) : t('neverLoggedIn'),
     },
   ];
 
   const figures: Array<{ label: string; value: string; className?: string }> = [
-    { label: isAr ? 'المواطنون' : 'Citizens', value: citizens.toLocaleString(locale) },
+    { label: t('citizens'), value: count(citizens, locale) },
+    { label: tProfile('units'), value: count(properties, locale) },
+    { label: t('earned'), value: `$${money(earned, locale)}` },
+    { label: tProfile('paid'), value: `$${money(paid, locale)}`, className: 'text-success' },
     {
-      label: isAr ? 'الوحدات المحتسبة' : 'Billable units',
-      value: properties.toLocaleString(locale),
-    },
-    { label: isAr ? 'إجمالي الأرباح' : 'Earned', value: `$${money(earned, locale)}` },
-    {
-      label: isAr ? 'المدفوع' : 'Paid',
-      value: `$${money(paid, locale)}`,
-      className: 'text-success',
-    },
-    {
-      label: overpaid > 0 ? (isAr ? 'مدفوع بالزيادة' : 'Overpaid') : isAr ? 'المتبقي المستحق' : 'Pending',
+      label: overpaid > 0 ? tProfile('overpaid') : tProfile('pending'),
       value: `$${money(overpaid > 0 ? overpaid : pending, locale)}`,
       className: cn(
         'font-bold',
@@ -389,7 +352,7 @@ function InspectorCard({
             >
               {inspector.fullName}
             </Link>
-            {inspector.deletedAt ? <Badge variant="soft-muted">{isAr ? 'محذوف' : 'Deleted'}</Badge> : null}
+            {inspector.deletedAt ? <Badge variant="soft-muted">{t('deleted')}</Badge> : null}
           </div>
 
           {/* Two equal columns: the same width whatever each label says, full width on a phone. */}
@@ -402,12 +365,12 @@ function InspectorCard({
               disabled={Boolean(inspector.deletedAt)}
             >
               <HandCoins className="size-4" aria-hidden />
-              {isAr ? 'تسجيل دفعة' : 'Pay'}
+              {tProfile('pay')}
             </Button>
             <Button asChild variant="outline" size="sm" className="gap-1.5">
               <Link href={`${base}/inspector/profile/${inspector.id}/payouts`}>
                 <Receipt className="size-4" aria-hidden />
-                {isAr ? 'سجل الدفعات' : 'History'}
+                {tProfile('history')}
               </Link>
             </Button>
           </div>

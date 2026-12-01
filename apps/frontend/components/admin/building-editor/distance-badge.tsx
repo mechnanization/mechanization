@@ -1,3 +1,5 @@
+import { useLocale, useTranslations } from 'next-intl';
+import { FORMAT_LOCALE } from '@/lib/api-errors';
 import { Badge } from '@/components/ui/badge';
 import { NEAR_DUPLICATE_METRES } from './constants';
 
@@ -11,32 +13,25 @@ import { NEAR_DUPLICATE_METRES } from './constants';
 export function DistanceBadge({
   metres,
   hasPin,
-  en,
 }: {
   metres: number | null;
   hasPin: boolean;
-  en: boolean;
 }) {
+  const t = useTranslations('buildingEditor.distance');
+  const locale = useLocale();
   if (metres == null) {
     return (
       <Badge variant="soft-muted" className="text-xs">
-        {hasPin
-          ? en
-            ? 'distance unknown — it has no pin'
-            : 'المسافة غير معروفة — لا مدخل مثبت لها'
-          : en
-            ? 'drop the entrance pin to see the distance'
-            : 'ثبِّت دبوس المدخل لمعرفة المسافة'}
+        {hasPin ? t('unknown') : t('dropPin')}
       </Badge>
     );
   }
   const near = metres < NEAR_DUPLICATE_METRES;
-  const formatted = metres.toLocaleString(en ? 'en' : 'ar');
+  // Latin digits in Arabic too (TYP-4): plain 'ar' printed «٤» beside the Latin figures around it.
+  const formatted = metres.toLocaleString(FORMAT_LOCALE[locale === 'en' ? 'en' : 'ar']);
   return (
     <Badge variant={near ? 'soft-destructive' : 'soft-warning'} className="text-xs font-semibold">
-      {en
-        ? `${formatted} m away${near ? ' — very close' : ''}`
-        : `على بُعد ${formatted} م${near ? ' — قريبة جداً' : ''}`}
+      {t(near ? 'awayNear' : 'away', { metres: formatted })}
     </Badge>
   );
 }

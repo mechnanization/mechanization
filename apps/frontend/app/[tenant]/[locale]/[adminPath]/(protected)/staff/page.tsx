@@ -1,28 +1,10 @@
 'use client';
 
-import { use, useCallback, useEffect, useMemo, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import type { ColumnDef } from '@tanstack/react-table';
-import {
-  Archive,
-  BadgeDollarSign,
-  Ban,
-  Banknote,
-  Check,
-  CheckCircle2,
-  Copy,
-  HandCoins,
-  KeyRound,
-  Loader2,
-  Pencil,
-  RotateCcw,
-  ShieldCheck,
-  Trash2,
-  UserPlus,
-  UsersRound,
-} from 'lucide-react';
+import { Archive, UserPlus, UsersRound } from 'lucide-react';
 import { getLabels, STAFF_ROLE, TREASURY_WORK_ROLES } from '@mechanization/shared-schemas';
 import {
   ApiRequestError,
@@ -37,33 +19,24 @@ import type { StaffSummary } from '@/lib/api-client';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
-import { formatDate } from '@/lib/dates';
 import { hasRole, STAFF_READ_ROLES } from '@/lib/staff-roles';
 import { useTableLabels } from '@/lib/use-table-labels';
+import { readView } from '@/lib/read-view';
 import { Alert } from '@/components/ui/alert';
-import { CellTag } from '@/components/ui/cell-tag';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { DataTable } from '@/components/ui/data-table';
 import { PageHeader } from '@/components/ui/page-header';
 import { ChipGroup, SegmentedControl } from '@/components/ui/segmented-control';
 import { StatItem, StatStrip } from '@/components/ui/stat-strip';
-import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/toast';
-import { ActionTooltip } from '@/components/ui/tooltip';
 import { StaffForm, type StaffFormValues } from '@/components/admin/staff-form';
-import { PresenceCell } from '@/components/admin/staff/presence-cell';
 import { DeletedStaffSection } from '@/components/admin/staff/deleted-staff-section';
 import { StaffSalaryDialog } from '@/components/admin/staff/staff-salary-dialog';
+import { CreatedTotpDialog, type CreatedTotp } from '@/components/admin/staff/created-totp-dialog';
+import { useStaffColumns, type StaffRowActions } from '@/components/admin/staff/use-staff-columns';
 import { InspectorPayoutDialog } from '@/components/admin/inspector-payout-dialog';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { useStaffPresence } from '@/lib/use-staff-presence';
 import { navLabel } from '@/components/admin/nav';
 
@@ -94,6 +67,10 @@ const FILTERS = {
  * is `@Roles('SUPER_ADMIN')` on the server. Redirecting rather than rendering
  * a permission error keeps a page that can only ever say "no" out of an
  * auditor's way.
+ *
+ * PAGE-15 (cleanup sprint, 2026-12-01): its words in `staff.directory` and `staff.totp`, the columns in
+ * `components/admin/staff/use-staff-columns.tsx`, the one-time key in `created-totp-dialog.tsx`; a failed re-read
+ * keeps the directory (`readView`), and a save or a switch on or off runs once per press (in-flight refs).
  */
 export default function StaffPage({
   params,
@@ -103,6 +80,8 @@ export default function StaffPage({
   const { tenant, locale, adminPath } = use(params);
   const router = useRouter();
   const base = `/${tenant}/${locale}/${adminPath}`;
+  const tStaff = useTranslations('staff');
+  const t = useTranslations('staff.directory');
 
   const staff = useStaffSession(tenant, base);
   // SUPER_ADMIN's alone: anyone else is sent to the dashboard and given no token meanwhile.
@@ -124,6 +103,14 @@ export default function StaffPage({
   const [paying, setPaying] = useState<StaffSummary | null>(null);
   /** The inspector a commission is being paid to, or null. */
   const [payingCommission, setPayingCommission] = useState<StaffSummary | null>(null);
+  /** The one-time authenticator key of an administrator just created, or null. */
+  const [createdTotp, setCreatedTotp] = useState<CreatedTotp | null>(null);
+  /*
+    Set before the state each write also sets: two presses in one tick both read
+    `submitting` or `busyId` as it was, and a double press made two accounts.
+  */
+  const submittingRef = useRef(false);
+  const togglingRef = useRef(false);
   const toast = useToast();
 
   useEffect(() => {
@@ -145,29 +132,23 @@ export default function StaffPage({
     tenant,
     base,
     token,
-    errorMessage: 'تعذّر تحميل الموظفين.',
+    errorMessage: t('loadFailed'),
   });
+  /*
+    A failed first read is the table's: it has no rows to show and needs the
+    retry. A failed *re*-read keeps the rows on screen with a notice above them,
+    rather than swapping the directory for an error state under an open dialog.
+  */
+  const view = readView(query.data, query.error);
   /*
     «متصل الآن» stops being true on its own, with nothing on this page to
     invalidate it — so presence is its own light read, polled once a minute on
     the server's clock (`useStaffPresence`), and the roster above, which
     computes every inspector's earnings, is read once.
   */
-  const tStaff = useTranslations('staff');
   const presence = useStaffPresence({ tenant, base, token, errorMessage: tStaff('presence.loadError') });
 
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
-  /*
-    The banner above the page and the state inside the table say different
-    things, and used to say the same one twice.
-
-    A failed *read* belongs to the table: it is the table that has no rows to
-    show, it is the table that needs the retry button, and a table rendering
-    «لا توجد نتائج» after a request failed is telling the reader the register is
-    empty when it is only unreachable. A failed *write* has no such home — the
-    rows are fine, an action was refused — so that is what the banner is for.
-  */
-  const error = actionError;
 
   /** Re-reads the accounts after a create, an edit, a deactivation or a reset. */
   const queryClient = useQueryClient();
@@ -176,17 +157,10 @@ export default function StaffPage({
     [queryClient, tenant],
   );
 
-  const [createdTotp, setCreatedTotp] = useState<{
-    email: string;
-    name: string;
-    secret: string;
-    keyUri: string;
-  } | null>(null);
-  const [copiedSecret, setCopiedSecret] = useState(false);
-
   const submitForm = useCallback(
     async (values: StaffFormValues) => {
-      if (!token) return;
+      if (!token || submittingRef.current) return;
+      submittingRef.current = true;
       setSubmitting(true);
       setFormError(null);
       try {
@@ -223,19 +197,19 @@ export default function StaffPage({
         await load();
       } catch (caught) {
         logApiError(caught);
-        setFormError(
-          caught instanceof ApiRequestError ? caught.message : 'تعذّر حفظ الحساب.',
-        );
+        setFormError(caught instanceof ApiRequestError ? caught.message : t('saveFailed'));
       } finally {
+        submittingRef.current = false;
         setSubmitting(false);
       }
     },
-    [tenant, token, editing, load],
+    [tenant, token, editing, load, t],
   );
 
   const toggleActive = useCallback(
     async (staff: StaffSummary) => {
-      if (!token) return;
+      if (!token || togglingRef.current) return;
+      togglingRef.current = true;
       setBusyId(staff.id);
       const reactivating = !staff.isActive;
       try {
@@ -252,6 +226,7 @@ export default function StaffPage({
         setActionError(message);
         toast.error(tStaff('toast.updateFailed'), { description: message });
       } finally {
+        togglingRef.current = false;
         setBusyId(null);
       }
     },
@@ -260,7 +235,7 @@ export default function StaffPage({
 
   const removeStaff = useCallback(
     async (staff: StaffSummary) => {
-      if (!token) throw new Error('انتهت الجلسة.');
+      if (!token) throw new Error(t('sessionEnded'));
       setBusyId(staff.id);
       try {
         await deleteStaff(tenant, token, staff.id);
@@ -279,11 +254,10 @@ export default function StaffPage({
         setBusyId(null);
       }
     },
-    [tenant, token, load, toast, tStaff],
+    [tenant, token, load, toast, tStaff, t],
   );
 
   const labels = getLabels(locale);
-  const en = locale === 'en';
   const roleLabel = useCallback(
     (role: string) => labels.staffRole?.[role as never] ?? role,
     [labels],
@@ -349,232 +323,31 @@ export default function StaffPage({
   */
   const canPayCommission = role === 'SUPER_ADMIN';
 
-  const columns = useMemo<ColumnDef<StaffSummary>[]>(
-    () => [
-      {
-        // Name and email in one searchable value — the search box promises both.
-        id: 'fullName',
-        accessorFn: (row) => `${row.fullName} ${row.email}`,
-        header: en ? 'Staff member' : 'الموظف',
-        cell: ({ row }) => {
-          const staff = row.original;
-          return (
-            <div className="flex min-w-0 items-center gap-3">
-              <span
-                aria-hidden
-                className={cn(
-                  'flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold',
-                  staff.isActive ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
-                )}
-              >
-                {initials(staff)}
-              </span>
-              <div className="min-w-0">
-                <p className="flex items-center gap-2 truncate font-medium">
-                  <span className="truncate">{staff.fullName}</span>
-                  {staff.id === selfId ? <CellTag tone="muted">{en ? 'You' : 'أنت'}</CellTag> : null}
-                </p>
-                <a
-                  href={`mailto:${staff.email}`}
-                  dir="ltr"
-                  className="block truncate text-xs text-muted-foreground hover:text-primary hover:underline"
-                >
-                  {staff.email}
-                </a>
-              </div>
-            </div>
-          );
-        },
+  const rowActions = useMemo<StaffRowActions>(
+    () => ({
+      openProfile: (staff) => router.push(`${base}/inspector/profile/${staff.id}`),
+      paySalary: setPaying,
+      payCommission: setPayingCommission,
+      edit: (staff) => {
+        setEditing(staff);
+        setFormError(null);
+        setFormOpen(true);
       },
-      {
-        accessorKey: 'role',
-        header: en ? 'Role' : 'الصلاحية',
-        cell: ({ row }) => (
-          <CellTag tone={row.original.role === 'SUPER_ADMIN' ? 'primary' : 'neutral'}>
-            {roleLabel(row.original.role)}
-          </CellTag>
-        ),
-      },
-      {
-        accessorKey: 'isActive',
-        header: en ? 'Status' : 'الحالة',
-        cell: ({ row }) => (
-          <div className="flex items-center gap-1.5">
-            {row.original.isActive ? (
-              <CellTag tone="success">
-                <CheckCircle2 className="size-3.5" aria-hidden />
-                {en ? 'Active' : 'فعّال'}
-              </CellTag>
-            ) : (
-              <CellTag tone="muted">
-                <Ban className="size-3.5" aria-hidden />
-                {en ? 'Disabled' : 'معطّل'}
-              </CellTag>
-            )}
-            {row.original.hasConfirmedTotp ? (
-              <ActionTooltip label={en ? 'Two-factor sign-in set up' : 'التحقق بخطوتين مفعّل'}>
-                <span className="text-muted-foreground">
-                  <ShieldCheck className="size-4" aria-label={en ? '2FA on' : 'تحقق ثنائي'} />
-                </span>
-              </ActionTooltip>
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        /*
-          «الحضور» — here now, or when they last were.
-
-          Its own column rather than another tag in «الحالة», because the two
-          answer different questions: «الحالة» is whether this account *may*
-          sign in, «الحضور» is whether somebody is using it. An account can be
-          فعّال and away for a week, which is the normal state of most of them.
-
-          Sorted on the raw timestamp, so «متصل الآن» sorts above «منذ ٥
-          دقائق» above «لم يظهر بعد» — an administrator asking "who is on right
-          now" gets them at one end of one sort.
-        */
-        id: 'presence',
-        // The presence read's stamp, fresher than the roster's; the roster's until it arrives.
-        accessorFn: (row) => {
-          const seen = presence.lastSeen(row.id) ?? row.lastSeenAt ?? null;
-          return seen ? new Date(seen).getTime() : 0;
-        },
-        header: tStaff('presence.header'),
-        cell: ({ row }) => (
-          <PresenceCell
-            online={row.original.isActive && presence.isOnline(row.original.id)}
-            lastSeenAt={presence.lastSeen(row.original.id) ?? row.original.lastSeenAt ?? null}
-            now={presence.now()}
-            locale={locale}
-          />
-        ),
-      },
-      {
-        accessorKey: 'lastLoginAt',
-        header: en ? 'Last login' : 'آخر دخول',
-        cell: ({ row }) =>
-          row.original.lastLoginAt ? (
-            <span className="tabular-nums">{formatDate(row.original.lastLoginAt)}</span>
-          ) : (
-            <span className="text-xs text-muted-foreground">{en ? 'Never' : 'لم يدخل بعد'}</span>
-          ),
-      },
-      {
-        id: 'actions',
-        header: en ? 'Actions' : 'إجراءات',
-        enableSorting: false,
-        meta: { mobile: 'actions' },
-        cell: ({ row }) => {
-          const staff = row.original;
-          const isSelf = staff.id === selfId;
-          const busy = busyId === staff.id;
-          return (
-            <div className="flex items-center gap-1.5">
-              {staff.role === 'FIELD_INSPECTOR' ? (
-                <ActionTooltip label={en ? 'Performance & earnings' : 'الأداء والعمولات'}>
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={en ? 'Performance & earnings' : 'الأداء والعمولات'}
-                    onClick={() => router.push(`${base}/inspector/profile/${staff.id}`)}
-                  >
-                    <BadgeDollarSign className="size-4" aria-hidden />
-                  </Button>
-                </ActionTooltip>
-              ) : null}
-
-              {/* Active accounts only: the directory is who works here now. */}
-              {canPaySalary && staff.isActive ? (
-                <ActionTooltip label={tStaff('payout.paySalary')}>
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={tStaff('payout.paySalary')}
-                    disabled={busy}
-                    onClick={() => setPaying(staff)}
-                  >
-                    <Banknote className="size-4" aria-hidden />
-                  </Button>
-                </ActionTooltip>
-              ) : null}
-
-              {/* Disabled inspectors too: what was earned is owed whether or not they still work here. */}
-              {canPayCommission && staff.role === 'FIELD_INSPECTOR' ? (
-                <ActionTooltip label={tStaff('commission.action')}>
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={tStaff('commission.action')}
-                    disabled={busy}
-                    onClick={() => setPayingCommission(staff)}
-                  >
-                    <HandCoins className="size-4" aria-hidden />
-                  </Button>
-                </ActionTooltip>
-              ) : null}
-
-              <ActionTooltip label={en ? 'Edit' : 'تعديل'}>
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label={en ? 'Edit' : 'تعديل'}
-                  disabled={busy}
-                  onClick={() => {
-                    setEditing(staff);
-                    setFormError(null);
-                    setFormOpen(true);
-                  }}
-                >
-                  <Pencil className="size-4" aria-hidden />
-                </Button>
-              </ActionTooltip>
-
-              {!isSelf ? (
-                <ActionTooltip
-                  label={
-                    staff.isActive ? tStaff('toggle.disableHint') : tStaff('toggle.reactivateHint')
-                  }
-                >
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={staff.isActive ? tStaff('toggle.disable') : tStaff('toggle.reactivate')}
-                    disabled={busy}
-                    onClick={() => void toggleActive(staff)}
-                  >
-                    {busy ? (
-                      <Loader2 className="size-4 animate-spin" aria-hidden />
-                    ) : staff.isActive ? (
-                      <Ban className="size-4" aria-hidden />
-                    ) : (
-                      <RotateCcw className="size-4" aria-hidden />
-                    )}
-                  </Button>
-                </ActionTooltip>
-              ) : null}
-
-              {!isSelf ? (
-                <ActionTooltip label={en ? 'Delete' : 'حذف'}>
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={en ? 'Delete' : 'حذف'}
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    disabled={busy}
-                    onClick={() => setPendingDelete(staff)}
-                  >
-                    <Trash2 className="size-4" aria-hidden />
-                  </Button>
-                </ActionTooltip>
-              ) : null}
-            </div>
-          );
-        },
-      },
-    ],
-    [selfId, busyId, toggleActive, en, locale, roleLabel, base, router, presence, tStaff, canPaySalary, canPayCommission],
+      toggleActive: (staff) => void toggleActive(staff),
+      remove: setPendingDelete,
+    }),
+    [router, base, toggleActive],
   );
+  const columns = useStaffColumns({
+    selfId,
+    busyId,
+    locale,
+    roleLabel,
+    presence,
+    canPaySalary,
+    canPayCommission,
+    actions: rowActions,
+  });
 
   /*
     The directory's table labels: the shared ones, with what this table says
@@ -583,26 +356,16 @@ export default function StaffPage({
     `staff.archive` messages: an empty table means "nobody has been added yet" in the
     directory and "nobody has been disabled" in the archive, and saying the
     first in the second told an admin their staff had vanished (STA-1).
+    `searchApplied` and `totalRows` are templates the table fills in itself, read raw.
   */
   const tableLabels = useTableLabels({
-    ...(en
-      ? {
-          searchAriaLabel: 'Search staff',
-          searchPlaceholder: 'Search by name or email…',
-          searchApplied: 'Search: "{term}"',
-          empty: 'No staff accounts yet.',
-          loadError: 'Failed to load staff accounts.',
-          totalRows: '{count} staff members',
-        }
-      : {
-          searchAriaLabel: 'بحث في الموظفين',
-          searchPlaceholder: 'ابحث بالاسم أو البريد الإلكتروني…',
-          searchApplied: 'بحث: «{term}»',
-          empty: 'لا يوجد موظفون بعد.',
-          emptySearch: 'لا نتائج مطابقة لبحثك.',
-          loadError: 'تعذّر تحميل الموظفين.',
-          totalRows: '{count} موظف',
-        }),
+    searchAriaLabel: t('searchAriaLabel'),
+    searchPlaceholder: t('searchPlaceholder'),
+    searchApplied: t.raw('searchApplied') as string,
+    empty: t('empty'),
+    emptySearch: t('emptySearch'),
+    loadError: t('tableLoadError'),
+    totalRows: t.raw('totalRows') as string,
     ...(archived ? { searchAriaLabel: tStaff('archive.search'), empty: tStaff('archive.empty') } : {}),
   }, { columnsMenu: true });
 
@@ -622,15 +385,18 @@ export default function StaffPage({
             }}
           >
             <UserPlus className="size-4" aria-hidden />
-            {en ? 'Add staff member' : 'إضافة موظف'}
+            {t('add')}
           </Button>
         }
       />
 
-      {error ? (
+      {actionError ? (
         <Alert variant="destructive" live="alert">
-          {error}
+          {actionError}
         </Alert>
+      ) : null}
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={query.refetch} />
       ) : null}
 
       {/* ── At a glance ─────────────────────────────────────────────── */}
@@ -674,14 +440,14 @@ export default function StaffPage({
         />
         {roles.length > 1 ? (
           <ChipGroup
-            aria-label={en ? 'Role' : 'الصلاحية'}
+            aria-label={t('role')}
             value={roleFilter}
             // Back to page one in the same write, as the table did when its rows changed.
             onChange={(role) =>
               setFilters({ role: role as (typeof ROLE_FILTERS)[number] }, { clear: ['page'] })
             }
             options={[
-              { value: 'all', label: `${en ? 'All' : 'الكل'} (${pool.length})` },
+              { value: 'all', label: t('allRoles', { count: pool.length }) },
               ...roles.map(([role, count]) => ({ value: role, label: `${roleLabel(role)} (${count})` })),
             ]}
           />
@@ -694,7 +460,7 @@ export default function StaffPage({
           columnStorageKey="staff"
           getRowId={(row) => row.id}
           loading={query.loading}
-          error={query.error}
+          error={view.state === 'failed' ? view.error : null}
           onRetry={query.refetch}
           pagination={pagination}
           onPaginationChange={setPagination}
@@ -783,102 +549,7 @@ export default function StaffPage({
         }}
       />
 
-      <Dialog
-        open={createdTotp !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setCreatedTotp(null);
-            setCopiedSecret(false);
-          }
-        }}
-      >
-        <DialogContent className="max-w-md" closeLabel={locale === 'en' ? 'Close' : 'إغلاق'}>
-          <DialogHeader>
-            <div className="mx-auto mb-2 flex size-12 items-center justify-center rounded-xl bg-warning/10 text-warning ring-1 ring-warning/20">
-              <KeyRound className="size-6" />
-            </div>
-            <DialogTitle className="text-center text-xl font-bold">
-              {locale === 'en' ? 'Two-Factor Authentication (2FA)' : 'رمز التحقق بخطوتين (2FA)'}
-            </DialogTitle>
-            <DialogDescription className="text-center text-sm leading-relaxed">
-              {locale === 'en' ? (
-                <>
-                  Admin account <span className="font-semibold text-foreground">{createdTotp?.name}</span> created successfully. Provide this setup key to the administrator to enter into their authenticator app (Google Authenticator).
-                </>
-              ) : (
-                <>
-                  تم إنشاء حساب المسؤول <span className="font-semibold text-foreground">{createdTotp?.name}</span> بنجاح. سلّم هذا المفتاح للمسؤول لإدخاله في تطبيق المصادقة (Google Authenticator).
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2">
-            <div className="rounded-xl border border-border/80 bg-muted/40 p-4 space-y-2">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>{locale === 'en' ? 'Setup Key:' : 'مفتاح الإعداد (Setup Key):'}</span>
-                <span className="font-mono">{createdTotp?.email}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 rounded-lg border bg-background px-3 py-2.5 text-center font-mono text-base font-bold tracking-widest text-primary selection:bg-primary/20">
-                  {createdTotp?.secret}
-                </code>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="default"
-                  className="shrink-0 gap-1.5"
-                  onClick={() => {
-                    if (createdTotp) {
-                      void navigator.clipboard.writeText(createdTotp.secret);
-                      setCopiedSecret(true);
-                      setTimeout(() => setCopiedSecret(false), 2000);
-                    }
-                  }}
-                >
-                  {copiedSecret ? (
-                    <>
-                      <Check className="size-4 text-success" />
-                      <span className="text-xs">{locale === 'en' ? 'Copied' : 'تم النسخ'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="size-4" />
-                      <span className="text-xs">{locale === 'en' ? 'Copy' : 'نسخ'}</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-
-            <Alert variant="warning" title={locale === 'en' ? 'Notice' : 'تنبيه'}>
-              {locale === 'en' ? (
-                <>This key is displayed <strong>only once</strong> now and cannot be retrieved later from the site. If lost, it can be reset via the CLI.</>
-              ) : (
-                <>هذا المفتاح يُعرض <strong>لمرة واحدة فقط</strong> الآن ولن يمكن استرجاعه لاحقاً من الموقع. في حال فقدانه يمكن إعادة تعيينه عبر موجه الأوامر (CLI).</>
-              )}
-            </Alert>
-          </div>
-
-          <DialogFooter>
-            <Button
-              type="button"
-              className="w-full"
-              onClick={() => {
-                setCreatedTotp(null);
-                setCopiedSecret(false);
-              }}
-            >
-              {locale === 'en' ? 'Saved & Close' : 'تم الحفظ والإغلاق'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CreatedTotpDialog created={createdTotp} onClose={() => setCreatedTotp(null)} />
     </div>
   );
-}
-
-/** Two letters for a staff member's avatar: their first and last initials. */
-function initials(staff: StaffSummary): string {
-  return `${staff.firstName.trim().charAt(0)}${staff.lastName.trim().charAt(0)}`.toUpperCase();
 }

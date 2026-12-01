@@ -25,19 +25,17 @@ export interface UnitBaseline {
  * so this hides the button where it is certainly futile, and the server's own
  * refusal is surfaced verbatim for the rest.
  */
-export function undeletableReason(unit: UnitWithOccupants, en: boolean): string | undefined {
-  if (unit.occupants.length > 0) {
-    return en
-      ? `Unit ${unit.unitCode} has occupancy on record and cannot be removed. Correct it from the unit matrix instead.`
-      : `الوحدة ${unit.unitCode} مسجَّل عليها إشغال ولا يمكن حذفها. صحّحها من مصفوفة الوحدات.`;
-  }
-  if (unit.visitCount > 0) {
-    return en
-      ? `Unit ${unit.unitCode} has field visits on record and cannot be removed.`
-      : `الوحدة ${unit.unitCode} مسجَّلة عليها زيارات ميدانية ولا يمكن حذفها.`;
-  }
+export function undeletableReason(unit: UnitWithOccupants, t: GridWords): string | undefined {
+  if (unit.occupants.length > 0) return t('occupied', { code: unit.unitCode });
+  if (unit.visitCount > 0) return t('visited', { code: unit.unitCode });
   return undefined;
 }
+
+/**
+ * The reasons' words: `buildingEditor.grid` in the page's language (PAGE-09), a
+ * translator handed in by the caller so this stays a plain function.
+ */
+export type GridWords = (key: 'occupied' | 'visited', values: { code: string }) => string;
 
 /**
  * The census matrix, redrawn on the wizard's grid.
@@ -56,7 +54,7 @@ export function undeletableReason(unit: UnitWithOccupants, en: boolean): string 
  */
 export function gridFromUnits(
   units: UnitWithOccupants[],
-  en: boolean,
+  t: GridWords,
 ): {
   drafts: GridUnitDraft[];
   hidden: UnitWithOccupants[];
@@ -97,7 +95,7 @@ export function gridFromUnits(
         colorIndex: colorIndex++,
         existingId: unit.id,
         unitCode: unit.unitCode,
-        undeletableReason: undeletableReason(unit, en),
+        undeletableReason: undeletableReason(unit, t),
         unitStatus: effectiveUnitStatus(unit),
         levels: unit.levels ?? 1,
       });

@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -14,7 +15,6 @@ import {
 import { useStaffSession } from '@/lib/use-staff-session';
 import { hasRole, SETTINGS_ROLES } from '@/lib/staff-roles';
 import { param, useUrlState } from '@/lib/use-url-state';
-import { settingsCopy, type SettingsCopy } from '@/lib/settings-i18n';
 import { PageHeader } from '@/components/ui/page-header';
 import { ProfileSection } from '@/components/admin/settings/profile-section';
 import { FinanceSection } from '@/components/admin/settings/finance-section';
@@ -29,7 +29,6 @@ type SectionId = (typeof SECTION_IDS)[number];
 interface SectionDef {
   id: SectionId;
   icon: LucideIcon;
-  label: (copy: SettingsCopy) => string;
 }
 
 /**
@@ -41,9 +40,9 @@ interface SectionDef {
  * profile, `URL_STATE`'s default.
  */
 const SECTIONS: SectionDef[] = [
-  { id: 'profile', icon: Building2, label: (copy) => copy.nav.profile },
-  { id: 'finance', icon: Coins, label: (copy) => copy.nav.finance },
-  { id: 'cadastre', icon: MapIcon, label: (copy) => copy.nav.cadastre },
+  { id: 'profile', icon: Building2 },
+  { id: 'finance', icon: Coins },
+  { id: 'cadastre', icon: MapIcon },
 ];
 
 /**
@@ -68,7 +67,8 @@ export default function SettingsPage({
   const { tenant, locale, adminPath } = use(params);
   const router = useRouter();
   const base = `/${tenant}/${locale}/${adminPath}`;
-  const copy = settingsCopy(locale);
+  // PAGE-15 (2026-12-01): the page's and its sections' words are `settings.*` messages; `settingsCopy` is gone.
+  const t = useTranslations('settings');
 
   const staff = useStaffSession(tenant, base);
   // SUPER_ADMIN's alone: anyone else is sent to the dashboard and given no token meanwhile.
@@ -112,7 +112,7 @@ export default function SettingsPage({
           className="inline-flex items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shadow-2xs"
         >
           <ShieldCheck className="size-4 text-primary" />
-          <span>{locale === 'en' ? 'My Account & Security' : 'أمان الحساب الشخصي'}</span>
+          <span>{t('accountLink')}</span>
         </Link>
       </div>
 
@@ -121,23 +121,19 @@ export default function SettingsPage({
           items={SECTIONS.map((section) => ({
             id: section.id,
             icon: section.icon,
-            label: section.label(copy),
+            label: t(`nav.${section.id}`),
           }))}
           active={active}
           onSelect={(id) => setUrl({ tab: id })}
-          label={copy.nav.label}
+          label={t('nav.label')}
         />
 
         <div className="min-w-0">
-          {active === 'profile' ? (
-            <ProfileSection tenant={tenant} token={token} copy={copy} />
-          ) : null}
+          {active === 'profile' ? <ProfileSection tenant={tenant} token={token} base={base} /> : null}
           {active === 'finance' ? (
-            <FinanceSection tenant={tenant} token={token} locale={locale} copy={copy} />
+            <FinanceSection tenant={tenant} token={token} base={base} locale={locale} />
           ) : null}
-          {active === 'cadastre' ? (
-            <CadastreSection tenant={tenant} token={token} copy={copy} />
-          ) : null}
+          {active === 'cadastre' ? <CadastreSection tenant={tenant} token={token} /> : null}
         </div>
       </div>
     </div>

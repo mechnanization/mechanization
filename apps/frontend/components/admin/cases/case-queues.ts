@@ -1,4 +1,4 @@
-import type { CaseType } from '@mechanization/shared-schemas';
+import type { CaseRegisterSummary, CaseType } from '@mechanization/shared-schemas';
 import { param } from '@/lib/use-url-state';
 
 /**
@@ -22,6 +22,21 @@ export const CASE_TABS: ReadonlyArray<{
   { id: 'disputes', types: ['ACCESS_REFUSED', 'OWNERSHIP_DISPUTE'] },
   { id: 'notes', types: ['GENERAL_NOTE'] },
 ];
+
+/**
+ * How many cases each queue holds, from the register's own counts by type
+ * (`GET cases/summary`, PAG-03): a queue is the sum of its types, «الكل» every
+ * case. Zero for every queue until the summary has been read.
+ */
+export function queueCounts(summary: CaseRegisterSummary | undefined): Record<(typeof CASE_TABS)[number]['id'], number> {
+  const counts = {} as Record<(typeof CASE_TABS)[number]['id'], number>;
+  for (const entry of CASE_TABS) {
+    counts[entry.id] = entry.types
+      ? entry.types.reduce((sum, type) => sum + (summary?.byType[type] ?? 0), 0)
+      : (summary?.total ?? 0);
+  }
+  return counts;
+}
 
 /**
  * The queue, the census filters and an open matrix, all in the query string so

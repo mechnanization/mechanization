@@ -8,7 +8,7 @@ import {
   logApiError,
   type CadastreImportResult,
 } from '@/lib/api-client';
-import type { SettingsCopy } from '@/lib/settings-i18n';
+import { useTranslations } from 'next-intl';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { FileInput } from '@/components/ui/file-input';
@@ -32,12 +32,11 @@ import { cn } from '@/lib/utils';
 export function CadastreSection({
   tenant,
   token,
-  copy,
 }: {
   tenant: string;
   token: string;
-  copy: SettingsCopy;
 }) {
+  const t = useTranslations('settings.cadastre');
   const toast = useToast();
   const fileInputId = useId();
 
@@ -54,7 +53,7 @@ export function CadastreSection({
       // client-side guess about GeoJSON structure would either duplicate that
       // check or contradict it.
       if (!/\.(geojson|json)$/i.test(file.name)) {
-        toast.error(copy.cadastre.wrongFormat);
+        toast.error(t('wrongFormat'));
         return;
       }
 
@@ -66,11 +65,11 @@ export function CadastreSection({
       try {
         const imported = await importCadastre(tenant, token, file);
         setResult(imported);
-        toast.success(copy.cadastre.imported);
+        toast.success(t('imported'));
       } catch (caught) {
         logApiError(caught);
         const message =
-          caught instanceof ApiRequestError ? caught.message : copy.cadastre.failed;
+          caught instanceof ApiRequestError ? caught.message : t('failed');
         setError(message);
         toast.error(message);
       } finally {
@@ -78,18 +77,18 @@ export function CadastreSection({
         uploadingRef.current = false;
       }
     },
-    [tenant, token, toast, copy.cadastre],
+    [tenant, token, toast, t],
   );
 
   return (
     <div className="space-y-4">
       <SettingsCard
         icon={MapIcon}
-        title={copy.cadastre.heading}
-        hint={copy.cadastre.hint}
+        title={t('heading')}
+        hint={t('hint')}
       >
         <div className="space-y-4">
-          <Notice title={copy.cadastre.replaceWarning}>{copy.cadastre.replaceWarningWhy}</Notice>
+          <Notice title={t('replaceWarning')}>{t('replaceWarningWhy')}</Notice>
 
           {error ? (
             <Alert variant="destructive" live="alert">
@@ -105,21 +104,21 @@ export function CadastreSection({
               const file = files[0];
               if (file) void upload(file);
             }}
-            label={uploading ? copy.cadastre.uploading : `${copy.cadastre.upload} ${copy.cadastre.dropHint}`}
-            hint={copy.cadastre.constraints}
+            label={uploading ? t('uploading') : `${t('upload')} ${t('dropHint')}`}
+            hint={t('constraints')}
           />
 
           {result ? (
             <div className="grid gap-3 sm:grid-cols-3">
               <StatusTile
-                label={copy.cadastre.parcelsImported}
+                label={t('parcelsImported')}
                 icon={<CheckCircle2 className="size-3.5 text-success" aria-hidden />}
               >
                 <p className="font-medium tabular-nums" dir="ltr">
                   {result.parcelsImported.toLocaleString('en-US')}
                 </p>
               </StatusTile>
-              <StatusTile label={copy.cadastre.linesImported}>
+              <StatusTile label={t('linesImported')}>
                 <p className="font-medium tabular-nums" dir="ltr">
                   {result.linesImported.toLocaleString('en-US')}
                 </p>
@@ -130,7 +129,7 @@ export function CadastreSection({
                 municipality only finds the gap when a parcel it expects is not
                 on the map.
               */}
-              <StatusTile label={copy.cadastre.parcelsSkipped}>
+              <StatusTile label={t('parcelsSkipped')}>
                 <p
                   className={cn(
                     'font-medium tabular-nums',
@@ -146,8 +145,8 @@ export function CadastreSection({
 
           {result ? (
             <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <Badge variant="soft-success">{copy.cadastre.imported}</Badge>
-              {copy.cadastre.reloadMapHint}
+              <Badge variant="soft-success">{t('imported')}</Badge>
+              {t('reloadMapHint')}
             </p>
           ) : null}
         </div>
