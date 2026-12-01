@@ -27,9 +27,12 @@ import {
   startWhishCheckout,
 } from '@/lib/api-client';
 import type { CitizenPaymentItem, CitizenPortalSettings } from '@/lib/api-client';
-import { clearSession, loadSession } from '@/lib/session';
+import { useCitizenSession } from '@/lib/use-citizen-session';
+import { readView } from '@/lib/read-view';
 import { formatLbp } from '@/lib/currency';
 import { Alert } from '@/components/ui/alert';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { billFigure, citizenPaymentTotals, isPartlyPaid, isPayable, partlyPaidFigures } from '@/lib/citizen-payments';
 import { ONLINE_PAYMENT_OPEN } from '@/lib/online-payment';
 import { Badge } from '@/components/ui/badge';
@@ -73,16 +76,23 @@ export default function CitizenPayments({
   const { tenant, locale } = use(params);
   const router = useRouter();
   const labels = getLabels(locale);
+  const t = useTranslations('citizenPayments.page');
   const tCitizen = useTranslations('citizen');
   const tPay = useTranslations('onlinePayment');
   const tArrears = useTranslations('arrearsBill');
 
-  const [token, setToken] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [items, setItems] = useState<CitizenPaymentItem[]>([]);
-  const [settings, setSettings] = useState<CitizenPortalSettings | null>(null);
-  const [loading, setLoading] = useState(true);
+  const base = `/${tenant}/${locale}`;
+  // The pay-only door (decision U-23): a visitor with no citizen session goes to its own sign-in, not the front door.
+  const { token, name, endIfSignedOut } = useCitizenSession(tenant, `${base}/payments/login`);
+  /** The bills and the portal's three settings, once read; undefined until the first answer (PAGE-16). */
+  const [data, setData] = useState<{ items: CitizenPaymentItem[]; settings: CitizenPortalSettings } | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  /** The read never reached the server: its remedy is the connection, not the bills. */
+  const [offline, setOffline] = useState(false);
+  /** A Whish checkout that could not start: that press's failure, not the page's read. */
+  const [actionError, setActionError] = useState<string | null>(null);
+  /** The words of a failed read, outside the read's callback so it depends on them and not on the translator. */
+  const loadFailed = t('loadFailed');
 
   const [paying, setPaying] = useState<CitizenPaymentItem | null>(null);
   const [payingOnlineId, setPayingOnlineId] = useState<string | null>(null);
@@ -93,17 +103,13 @@ export default function CitizenPayments({
   // commits. These refs are checked and set synchronously (SUBMIT-05).
   const payingOnlineRef = useRef<string | null>(null);
   const decliningRef = useRef(false);
+  /** «خروج» ends the session on the server: one press, and the page leaves (it never fails, `signOutCitizen`). */
+  const signingOutRef = useRef(false);
 
-  useEffect(() => {
-    const session = loadSession(tenant);
-    if (!session || session.user.kind !== 'CITIZEN') {
-      router.replace(`/${tenant}/${locale}/payments/login`);
-      return;
-    }
-    setToken(session.accessToken);
-    setName(session.user.name);
-  }, [tenant, locale, router]);
-
+  /*
+    A failed read with nothing on screen is the page's answer (an error and a retry, never «no fees» and «0 owed»);
+    with the bills already shown, they stay and the failure is said above them (STA-1, PAGE-16).
+  */
   const load = useCallback(async () => {
     if (!token) return;
     try {
@@ -111,23 +117,23 @@ export default function CitizenPayments({
         getMyPayments(tenant, token),
         getCitizenPortalSettings(tenant, token),
       ]);
-      setItems(paymentsResult.items);
-      setSettings(settingsResult);
+      setData({ items: paymentsResult.items, settings: settingsResult });
       setError(null);
     } catch (caught) {
       logApiError(caught);
-      if (caught instanceof ApiRequestError && caught.status === 401) {
-        clearSession(tenant);
-        router.replace(`/${tenant}/${locale}/payments/login`);
-        return;
-      }
-      setError(locale === 'en' ? 'Failed to load your fees and dues.' : 'تعذّر تحميل مستحقاتك.');
-    } finally {
-      setLoading(false);
+      if (endIfSignedOut(caught)) return;
+      setOffline(caught instanceof ApiRequestError && caught.status === 0);
+      setError(loadFailed);
     }
-  }, [tenant, token, locale, router]);
+  }, [tenant, token, endIfSignedOut, loadFailed]);
 
   useEffect(() => {
+    void load();
+  }, [load]);
+
+  /** The first read again, from its own wait: the error is cleared first, so the page shows it is reading. */
+  const retryFirstRead = useCallback(() => {
+    setError(null);
     void load();
   }, [load]);
 
@@ -143,17 +149,14 @@ export default function CitizenPayments({
         await load();
       } catch (caught) {
         logApiError(caught);
-        setDeclareError(
-          caught instanceof ApiRequestError
-            ? caught.message
-            : (locale === 'en' ? 'Failed to record payment declaration.' : 'تعذّر تسجيل الدفعة.'),
-        );
+        if (endIfSignedOut(caught)) return;
+        setDeclareError(caught instanceof ApiRequestError ? caught.message : t('declareFailed'));
       } finally {
         setDeclaring(false);
         decliningRef.current = false;
       }
     },
-    [tenant, token, paying, load, locale],
+    [tenant, token, paying, load, endIfSignedOut, t],
   );
 
   const payWithWhish = useCallback(
@@ -161,7 +164,7 @@ export default function CitizenPayments({
       if (!token || payingOnlineRef.current) return;
       payingOnlineRef.current = paymentId;
       setPayingOnlineId(paymentId);
-      setError(null);
+      setActionError(null);
       try {
         const { redirectUrl } = await startWhishCheckout(tenant, token, paymentId);
         // Navigating away: the ref is left set so the button cannot be
@@ -169,20 +172,20 @@ export default function CitizenPayments({
         window.location.href = redirectUrl;
       } catch (caught) {
         logApiError(caught);
-        setError(
-          caught instanceof ApiRequestError
-            ? caught.message
-            : (locale === 'en' ? 'Failed to start Whish checkout.' : 'تعذّر بدء الدفع عبر Whish.'),
-        );
+        if (endIfSignedOut(caught)) return;
+        setActionError(caught instanceof ApiRequestError ? caught.message : t('whishFailed'));
         setPayingOnlineId(null);
         payingOnlineRef.current = null;
       }
     },
-    [tenant, token, locale],
+    [tenant, token, endIfSignedOut, t],
   );
 
   if (!token) return null;
 
+  const view = readView(data, error);
+  const loading = view.state === 'loading';
+  const items = view.state === 'ready' ? view.data.items : [];
   const outstanding = items.filter(isPayable);
   // What is left on each bill and everything paid, part-payments included — not the face values.
   const { outstanding: unpaidTotal, paid: paidTotal } = citizenPaymentTotals(items);
@@ -200,48 +203,58 @@ export default function CitizenPayments({
         <div className="space-y-1">
           <h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight">
             <Receipt className="size-7 text-primary" aria-hidden />
-            {locale === 'en' ? 'Fees & Payments' : 'الرسوم والمدفوعات'}
+            {t('title')}
           </h1>
           {name ? (
             <p className="text-muted-foreground">
-              {locale === 'en' ? `Welcome, ${name}` : `أهلاً ${name}`}
+              {t('welcome', { name })}
             </p>
           ) : null}
         </div>
         <Button
           variant="ghost"
           onClick={async () => {
+            if (signingOutRef.current) return;
+            signingOutRef.current = true;
             // Ended on the server too, not only forgotten here (S14).
             await signOutCitizen(tenant);
-            router.push(`/${tenant}/${locale}`);
+            router.push(base);
           }}
         >
-          {locale === 'en' ? 'Sign Out' : 'خروج'}
+          {t('signOut')}
         </Button>
       </header>
 
-      {error ? (
+      {actionError ? (
         <Alert variant="destructive" live="alert">
-          {error}
+          {actionError}
         </Alert>
+      ) : null}
+
+      {view.state === 'failed' ? (
+        <ErrorState description={view.error} offline={offline} onRetry={retryFirstRead} />
+      ) : (
+        <>
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={() => void load()} />
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <SummaryCard
-          label={locale === 'en' ? 'Total Dues' : 'إجمالي المستحقات'}
+          label={t('totalDues')}
           value={formatLbp(unpaidTotal, locale)}
           icon={<Wallet className="size-6" aria-hidden />}
           tone={unpaidTotal > 0 ? 'text-destructive' : 'text-muted-foreground'}
           loading={loading}
         />
         <SummaryCard
-          label={locale === 'en' ? 'Earliest Due Date' : 'أقرب موعد استحقاق'}
+          label={t('earliestDueDate')}
           value={nextDue ? formatDate(nextDue) : '—'}
           icon={<CalendarClock className="size-6" aria-hidden />}
           loading={loading}
         />
         <SummaryCard
-          label={locale === 'en' ? 'Total Paid' : 'إجمالي المسدّد'}
+          label={t('totalPaid')}
           value={formatLbp(paidTotal, locale)}
           icon={<BadgeCheck className="size-6" aria-hidden />}
           tone="text-success"
@@ -251,27 +264,20 @@ export default function CitizenPayments({
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">
-          {locale === 'en' ? 'My Fee Invoices' : 'مطالباتي'}
+          {t('invoices')}
         </h2>
 
-        {loading ? (
-          <p className="text-muted-foreground">
-            {locale === 'en' ? 'Loading…' : 'جارٍ التحميل…'}
-          </p>
-        ) : null}
+        {loading ? <LoadingState compact label={t('loading')} /> : null}
 
-        {!loading && items.length === 0 ? (
+        {view.state === 'ready' && items.length === 0 ? (
           <Card>
-            <CardContent className="space-y-2 p-8 text-center">
-              <CheckCircle2 className="mx-auto size-8 text-success" aria-hidden />
-              <p className="text-lg font-medium">
-                {locale === 'en' ? 'No outstanding fees on file.' : 'لا توجد رسوم مستحقة عليك.'}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {locale === 'en'
-                  ? 'Any newly issued fees by the municipality will appear here.'
-                  : 'ستظهر هنا أي رسوم تصدرها البلدية لاحقاً.'}
-              </p>
+            <CardContent className="p-0">
+              {/* Good news, so the tick keeps its colour. */}
+              <EmptyState
+                iconNode={<CheckCircle2 className="text-success" />}
+                title={t('emptyTitle')}
+                description={t('emptyHint')}
+              />
             </CardContent>
           </Card>
         ) : null}
@@ -315,8 +321,7 @@ export default function CitizenPayments({
                       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                         <span className="inline-flex items-center gap-1.5">
                           <CalendarClock className="size-3.5" aria-hidden />
-                          {locale === 'en' ? 'Due ' : 'استحقاق '}
-                          {formatDate(item.dueDate)}
+                          {t('due', { date: formatDate(item.dueDate) })}
                         </span>
                         {item.frequency ? (
                           <Badge variant="outline">
@@ -355,9 +360,7 @@ export default function CitizenPayments({
 
                   {item.paymentStatus === 'PENDING_REVIEW' ? (
                     <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-                      {locale === 'en'
-                        ? 'Your payment declaration was received. A staff member will confirm it after verifying the transfer.'
-                        : 'تم استلام إبلاغك بالدفع. سيؤكّده موظف البلدية بعد التحقق من وصول المبلغ.'}
+                      {t('underReview')}
                     </p>
                   ) : null}
 
@@ -365,9 +368,7 @@ export default function CitizenPayments({
                     <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
                       {writtenOff
                         ? tCitizen('writtenOff')
-                        : locale === 'en'
-                          ? 'The municipality cancelled this charge. Nothing is owed on it.'
-                          : 'ألغت البلدية هذه المطالبة، ولا مبلغ مستحقاً عليها.'}
+                        : t('cancelled')}
                     </p>
                   ) : null}
 
@@ -400,11 +401,11 @@ export default function CitizenPayments({
                             ) : (
                               <CreditCard className="size-4" aria-hidden />
                             )}
-                            {locale === 'en' ? 'Pay with Whish' : 'ادفع عبر Whish'}
+                            {t('payWithWhish')}
                           </Button>
                           <Button variant="outline" size="sm" onClick={() => setPaying(item)}>
                             <Wallet className="size-4" aria-hidden />
-                            {locale === 'en' ? 'Other Methods' : 'طرق أخرى'}
+                            {t('otherMethods')}
                           </Button>
                         </>
                       ) : (
@@ -426,10 +427,12 @@ export default function CitizenPayments({
           })}
         </div>
       </section>
+        </>
+      )}
 
       <PayDialog
         payment={paying}
-        settings={settings}
+        settings={view.state === 'ready' ? view.data.settings : null}
         submitting={declaring}
         error={declareError}
         locale={locale}
