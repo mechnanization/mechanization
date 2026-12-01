@@ -2023,6 +2023,22 @@ Each pass first lands the tasks already listed for its pages (named below); what
   given neither `locale` nor `councilDecisionRef`, so on `/en/` it printed in Arabic and it never carried the council's
   decision the fees register's reprint carries; a bill missing from the citizen's file ended the press with nothing on
   screen (now `billReceipts.recordNotFound`, as on the register). **Not done:** a browser render.
+- **Part 3 of 4 done 2026-12-01, «تسجيل دفعة»** (`refactor/cleanup-page-11-settle`). A net first
+  (`lib/page-11-settle.test.ts`, 13 cases), on the money first: one payment per double press with the body the key is bound
+  to; the key `settle:<paymentId>` kept across a lost answer and the bill not re-read; `PAYMENT_IDEMPOTENCY_KEY_REUSED`
+  spending it, naming the earlier receipt and re-reading the bill, the typed sum kept and judged against it, the next press
+  under a new key; `PAYMENT_FIGURES_CHANGED` keeping it; a failed re-read holding the press until a retry answers; the
+  success state locked, the receipt from the citizen's file, a failed file read said under the receipt's number with a retry
+  of the read alone. Then what is seen: the bill, the methods, the seeded amount, too large an amount, a missing bill, a
+  cancelled one, a collector's own form with no staff list read, a shared bill's responsible owner as the payer. In Arabic
+  and English; it passed on the old page and passes unchanged. Then: the page 850 → 534 lines; its reads `useSettleReads`
+  (`useStaffQuery`; one `load()` in an effect before, CODE-2), the bill under `['fees-payments', tenant, 'bill', <id>]` with a
+  404 answered as `null`, the staff list, tenant config and settings under the keys other screens share; the form seeded
+  once, so a re-read never refills the amount; the form and the summary in `components/admin/fees/settle/`; the amount's
+  unit `currencyUnit` (the inline pair). **Fixed:** after a payment, or a refusal that spends the key, the register, its
+  figures and «سجل العمليات» showed the bill as it was for up to the provider's 30 s (they are marked stale now); the bill is
+  re-read on a refocus like every other read, and a failed background re-read is said over the form, the press still judged
+  by the bill as last read. **Not done:** a browser render.
 
 ## [PAGE-12] Bring the treasury pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
