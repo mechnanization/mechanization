@@ -1,4 +1,26 @@
 {
+  "buildingSummary": {
+    "code": "رمز المبنى",
+    "structure": "نوع المنشأة",
+    "lifecycle": "الحالة الإنشائية",
+    "floors": "الطوابق",
+    "floorsCount": "{count} طابق",
+    "units": "الوحدات",
+    "unitsNotWork": "{total} وحدة مسجَّلة — غير محتسبة ضمن أعمال المسح",
+    "unitsSurveyed": "{surveyed} من {total} وحدة ممسوحة",
+    "damage": "مستوى الضرر",
+    "posted": "الرقم المكتوب",
+    "parcel": "رقم العقار",
+    "shared": "عقارات مشتركة",
+    "partition": "الفرز",
+    "partitionedParts": "مفروزة — الأقسام {parts}",
+    "partitioned": "مفروزة",
+    "notPartitioned": "غير مفروزة",
+    "sector": "القطاع",
+    "location": "الموقع",
+    "located": "محدَّد الموقع",
+    "notLocated": "غير محدَّد على الخريطة"
+  },
   "buildingsLedger": {
     "loadFailed": "تعذّر تحميل سجل المباني.",
     "zonesLoadFailed": "تعذّر تحميل القطاعات.",

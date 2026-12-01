@@ -1,4 +1,26 @@
 {
+  "buildingSummary": {
+    "code": "Building code",
+    "structure": "Structure Type",
+    "lifecycle": "Construction Status",
+    "floors": "Floors",
+    "floorsCount": "{count} floors",
+    "units": "Units",
+    "unitsNotWork": "{total} units recorded — not counted as survey work",
+    "unitsSurveyed": "{surveyed} of {total} units surveyed",
+    "damage": "Damage level",
+    "posted": "Posted number",
+    "parcel": "Parcel Number",
+    "shared": "Shared parcels",
+    "partition": "Partition",
+    "partitionedParts": "Partitioned — parts {parts}",
+    "partitioned": "Partitioned",
+    "notPartitioned": "Not partitioned",
+    "sector": "Sector",
+    "location": "Location",
+    "located": "Located",
+    "notLocated": "Not on the map"
+  },
   "buildingsLedger": {
     "loadFailed": "Could not load the census.",
     "zonesLoadFailed": "Could not load the sectors.",

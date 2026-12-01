@@ -1944,6 +1944,14 @@ Each pass first lands the tasks already listed for its pages (named below); what
   under the error, which told the reader there were none (now the failure, with a retry); a failed re-read had nothing to
   keep (now the list stays, with a notice); a double press of «إنشاء القطاع» created two sectors (an in-flight ref).
   **Not done:** a browser render.
+- **Part 3 done 2026-12-01, «أنواع المباني» and the census summary** (`refactor/cleanup-page-09-rest`, stacked on part 2).
+  Nets first: `lib/page-09-census-summary.test.ts` renders `BuildingCensusSummary` (the matrix's and «فحص الملف»'s summary)
+  for three buildings in both languages and compares every row; it passed on the old component and passes unchanged.
+  `lib/page-09-types.test.ts` mounts `buildings/types` on each tab in both languages. Then: the summary's 20 inline pairs
+  into `buildingSummary`, lists joined with `common.listSeparator`. **Fixed:** «أنواع المباني» and «أنواع الوحدات» swapped
+  their rows for an error state when a re-read failed (now kept, with a notice; `readView`, `RefreshFailedAlert`); the test's
+  four re-read cases fail on the old code. `map/page.tsx` (144 lines) already met the contract: no change. **Not done:** a
+  browser render.
 
 ## [PAGE-10] Bring the field-work pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
