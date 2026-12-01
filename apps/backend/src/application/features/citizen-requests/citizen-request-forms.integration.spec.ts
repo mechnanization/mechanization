@@ -48,8 +48,8 @@ describeIfDb('requests on a form', () => {
   let answers: RequestAnswersService;
   let files: { put: jest.Mock; createSignedUrl: jest.Mock; remove: jest.Mock };
   const whish = { isLive: false };
-  const manager = { id: randomUUID(), role: 'SUPER_ADMIN' };
-  const clerk = { id: randomUUID(), role: 'ADMINISTRATIVE_OFFICER' };
+  const manager = { id: randomUUID(), role: 'SUPER_ADMIN' as const };
+  const clerk = { id: randomUUID(), role: 'ADMINISTRATIVE_OFFICER' as const };
   const staffActor: RequestActor = { kind: 'STAFF', ...clerk };
 
   const within = <T>(work: () => Promise<T>): Promise<T> =>

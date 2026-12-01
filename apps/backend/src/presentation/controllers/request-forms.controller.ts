@@ -10,15 +10,11 @@ import {
   type UpdateRequestFormInput,
 } from '@mechanization/shared-schemas';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
-import type { SessionClaims } from '../../application/features/identity/identity.service';
 import { RequestFormsService } from '../../application/features/request-forms/request-forms.service';
-import { CurrentUser } from '../decorators/current-user.decorator';
+import { StaffActor } from '../../application/common/actor';
+import { CurrentActor } from '../decorators/current-actor.decorator';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
-
-function staff(user: SessionClaims): { id: string; role: string } {
-  return { id: user.sub, role: user.role ?? '' };
-}
 
 /**
  * «نماذج الإفادات» — the request forms the manager defines (migrations 0120, 0121; docs/request-forms-plan.md §5).
@@ -47,9 +43,9 @@ export class RequestFormsController {
   @Post()
   create(
     @Body(new ZodValidationPipe(createRequestFormSchema)) body: CreateRequestFormInput,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
-    return this.forms.create(body, staff(user));
+    return this.forms.create(body, actor);
   }
 
   @Roles(...REQUEST_SETTINGS_ROLES)
@@ -57,16 +53,16 @@ export class RequestFormsController {
   update(
     @Param('id', new UuidPipe()) id: string,
     @Body(new ZodValidationPipe(updateRequestFormSchema)) body: UpdateRequestFormInput,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
-    return this.forms.update(id, body, staff(user));
+    return this.forms.update(id, body, actor);
   }
 
   /** «تعديل النموذج»: the draft to edit, started from the published version when there is none. */
   @Roles(...REQUEST_SETTINGS_ROLES)
   @Post(':id/draft')
-  startDraft(@Param('id', new UuidPipe()) id: string, @CurrentUser() user: SessionClaims) {
-    return this.forms.startDraft(id, staff(user));
+  startDraft(@Param('id', new UuidPipe()) id: string, @CurrentActor() actor: StaffActor) {
+    return this.forms.startDraft(id, actor);
   }
 
   @Roles(...REQUEST_SETTINGS_ROLES)
@@ -74,39 +70,39 @@ export class RequestFormsController {
   saveDraft(
     @Param('id', new UuidPipe()) id: string,
     @Body(new ZodValidationPipe(saveRequestFormDraftSchema)) body: SaveRequestFormDraftInput,
-    @CurrentUser() user: SessionClaims,
+    @CurrentActor() actor: StaffActor,
   ) {
-    return this.forms.saveDraft(id, body, staff(user));
+    return this.forms.saveDraft(id, body, actor);
   }
 
   @Roles(...REQUEST_SETTINGS_ROLES)
   @Post(':id/publish')
-  publish(@Param('id', new UuidPipe()) id: string, @CurrentUser() user: SessionClaims) {
-    return this.forms.publish(id, staff(user));
+  publish(@Param('id', new UuidPipe()) id: string, @CurrentActor() actor: StaffActor) {
+    return this.forms.publish(id, actor);
   }
 
   @Roles(...REQUEST_SETTINGS_ROLES)
   @Post(':id/enable')
-  enable(@Param('id', new UuidPipe()) id: string, @CurrentUser() user: SessionClaims) {
-    return this.forms.setEnabled(id, true, staff(user));
+  enable(@Param('id', new UuidPipe()) id: string, @CurrentActor() actor: StaffActor) {
+    return this.forms.setEnabled(id, true, actor);
   }
 
   @Roles(...REQUEST_SETTINGS_ROLES)
   @Post(':id/disable')
-  disable(@Param('id', new UuidPipe()) id: string, @CurrentUser() user: SessionClaims) {
-    return this.forms.setEnabled(id, false, staff(user));
+  disable(@Param('id', new UuidPipe()) id: string, @CurrentActor() actor: StaffActor) {
+    return this.forms.setEnabled(id, false, actor);
   }
 
   @Roles(...REQUEST_SETTINGS_ROLES)
   @Post(':id/archive')
-  archive(@Param('id', new UuidPipe()) id: string, @CurrentUser() user: SessionClaims) {
-    return this.forms.archive(id, staff(user));
+  archive(@Param('id', new UuidPipe()) id: string, @CurrentActor() actor: StaffActor) {
+    return this.forms.archive(id, actor);
   }
 
   @Roles(...REQUEST_SETTINGS_ROLES)
   @Delete(':id')
-  async remove(@Param('id', new UuidPipe()) id: string, @CurrentUser() user: SessionClaims) {
-    await this.forms.remove(id, staff(user));
+  async remove(@Param('id', new UuidPipe()) id: string, @CurrentActor() actor: StaffActor) {
+    await this.forms.remove(id, actor);
     return { id };
   }
 }
