@@ -21,7 +21,7 @@ import { parseResetLink, type ResetLink } from '@/lib/reset-link';
 
 /**
  * Where every "send-reset-password-email" lands — see
- * `SecuritySection.handleSendResetPasswordEmail`. The token is in the URL's
+ * `PasswordCard`'s `sendResetLink` (`components/admin/settings/security/password-card.tsx`). The token is in the URL's
  * fragment, read by the rule the server wrote it with (`parseResetLink`).
  *
  * Reached with no session: whoever clicked the email link may not be signed

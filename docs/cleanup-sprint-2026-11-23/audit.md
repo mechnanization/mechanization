@@ -2028,8 +2028,17 @@ Each pass first lands the tasks already listed for its pages (named below); what
   switch on or off sent it twice (in-flight refs set before the state; the ref on `createStaff` that SUBMIT-04 recorded was the
   settings «المستخدمون» tab's, deleted with PAGE-01). The `loadSession` and the emoji the files line names were already gone
   (ARCH-18, UX-13). Items 1–2 ✓ (the title is the row's, «إضافة موظف» the one action). **Not done:** a browser render.
-  **Left:** part 2, «أمان الحساب» (`security-section.tsx`, 1,185 lines, its own-account read in an effect, about 36 inline
-  strings); part 3, the settings sections' reads and `settingsCopy`.
+- **Part 2 of 3 done 2026-12-01, «أمان الحساب»** (`refactor/cleanup-page-15-account`). A net first
+  (`lib/page-15-account.test.ts`: the three cards, the email form, the reset link's toast, the 2FA setup with its dialog and
+  key, and both dialogs of an account whose factor is on, in Arabic and English; it passed on the old section and passes
+  unchanged). Then: `security-section.tsx` 1,185 → 89 lines, the own-account read through `useStaffQuery` (it was an effect:
+  CODE-2), the cards in `components/admin/settings/security/` (the largest 304 lines); about 60 strings into `accountSecurity`
+  (the section and the account page read no `settingsCopy`). **Fixed:** a failed re-read put the error over the page and turned
+  the 2FA card off (now the account as read stays, with a `RefreshFailedAlert`); a failure other than an `ApiRequestError` was
+  stored as `''` and never shown; a double press of «إرسال رابط إعادة تعيين كلمة المرور» sent two emails (in-flight ref); the
+  copy-key button had no accessible name. The English page was already English (its strings were inline pairs). **Not done:**
+  a browser render. **Left:** part 3, the settings sections' reads and `settingsCopy` (whose `security` block only a test
+  reads now).
 
 ## [PAGE-16] Bring the citizen portal to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
