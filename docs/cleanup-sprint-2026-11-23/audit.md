@@ -2025,6 +2025,27 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Problem:** Citizens on phones, many elderly (PRODUCT.md): 360px and slow connections first; SUBMIT-05 for the payment buttons.
 - **Depends on:** PAGE-02, SUBMIT-05
 - **Acceptance criteria / Verification:** as PAGE-07, staff-only items adapted; `citizen-payments.test.ts` passes.
+- **Measured 2026-12-01 on `develop@a0bfcec9`:** PAGE-02 and SUBMIT-05 are on develop (#203, #204). About 107 inline pairs:
+  «ملفّي» 54 (1,202 lines, over 600), «مدفوعاتي» 18, the pay dialog 20, the payments sign-in 7, the request wizard 2 (668
+  lines, over 600), the request page, «طلباتي», the front door 1 each, the layout 3. **The staff-only items, adapted:** the
+  portal mounts no query cache, toasts or tooltips (frontend CLAUDE.md), so its reads stay its own; the session goes
+  through `useCitizenSession`, a failed re-read keeps what is shown (`readView`), and the lists stay cards (a citizen's own
+  bills: no paging or search). «مدفوعاتي» keeps its own sign-in by رقم مرجعي and phone, the pay-only door decision U-23
+  kept. In three stacked parts: the payments door, «ملفّي» (with its split), the requests (with the wizard's split), the
+  front door and the layout.
+- **Part 1 done 2026-12-01, the payments door** (`refactor/cleanup-page-16-payments`, on `develop@a0bfcec9`). A net first
+  (`lib/page-16-payments.test.ts`: every kind of bill with online payment paused and open, none, a failed read, the pay
+  dialog with and without a Whish number and on cash, a report sent, refused and followed by a failed re-read, a Whish
+  checkout that could not start, and the sign-in empty, refused and done; every word in both languages, held as text in
+  `lib/__fixtures__/page-16-payments.json`, written from the old code). Words moved first and checked alone: the fixture
+  came back identical but for the dialog's step digits. Then: «مدفوعاتي», its sign-in and the pay dialog read
+  `citizenPayments.page`, `citizenPayments.login` and `payDialog` (41 keys); the session through `useCitizenSession`
+  (which takes the sign-in path and gives the `name` now), the kit's `LoadingState` / `EmptyState` / `ErrorState`.
+  **Fixed:** a failed first read showed «لا توجد رسوم مستحقة عليك» and «0 ل.ل» owed under the error — on a page about
+  money, an answer nobody gave (now the failure, with a retry); a failed re-read after a report had no retry (now
+  `RefreshFailedAlert`); «خروج» and «دخول» were not guarded (two presses: two sign-outs, two sign-ins; now refs); the
+  dialog's Whish steps were «١. ٢. ٣.» in Arabic (TYP-4). The four contract cases fail on the old code. **Not done:** a
+  browser render at 360px.
 
 ---
 

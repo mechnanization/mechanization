@@ -1,7 +1,8 @@
 'use client';
 
-import { use, useState } from 'react';
+import { use, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { Loader2, Receipt } from 'lucide-react';
 import { ApiRequestError, loginByReference, logApiError } from '@/lib/api-client';
 import { saveSession } from '@/lib/session';
@@ -28,13 +29,18 @@ export default function PaymentsLogin({
 }) {
   const { tenant, locale } = use(params);
   const router = useRouter();
+  const t = useTranslations('citizenPayments.login');
 
   const [referenceNumber, setReferenceNumber] = useState('');
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   async function submit() {
+    // `busy` is state, set asynchronously: a double press could pass its stale read and sign in twice (PAGE-16).
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -43,16 +49,13 @@ export default function PaymentsLogin({
         phone: phone.trim(),
       });
       saveSession(tenant, session);
+      // Signed in: the button stays held while the page moves on.
       router.push(`/${tenant}/${locale}/payments`);
     } catch (caught) {
       logApiError(caught);
-      setError(
-        caught instanceof ApiRequestError
-          ? caught.message
-          : (locale === 'en' ? 'Failed to sign in.' : 'تعذّر تسجيل الدخول.'),
-      );
-    } finally {
+      setError(caught instanceof ApiRequestError ? caught.message : t('failed'));
       setBusy(false);
+      submittingRef.current = false;
     }
   }
 
@@ -66,12 +69,10 @@ export default function PaymentsLogin({
         </div>
         <div className="space-y-1">
           <h1 className="text-3xl font-bold tracking-tight">
-            {locale === 'en' ? 'Fees & Payments' : 'الرسوم والمدفوعات'}
+            {t('title')}
           </h1>
           <p className="text-muted-foreground">
-            {locale === 'en'
-              ? 'Enter your reference number and phone number to view your dues.'
-              : 'ادخل برقمك المرجعي ورقم هاتفك لعرض مستحقاتك.'}
+            {t('hint')}
           </p>
         </div>
       </div>
@@ -85,7 +86,7 @@ export default function PaymentsLogin({
           ) : null}
 
           <Field
-            label={locale === 'en' ? 'Reference Number' : 'الرقم المرجعي'}
+            label={t('referenceNumber')}
             htmlFor="reference"
             required
           >
@@ -98,7 +99,7 @@ export default function PaymentsLogin({
             />
           </Field>
 
-          <Field label={locale === 'en' ? 'Phone Number' : 'رقم الهاتف'} htmlFor="phone" required>
+          <Field label={t('phoneNumber')} htmlFor="phone" required>
             <Input
               id="phone"
               type="tel"
@@ -117,13 +118,11 @@ export default function PaymentsLogin({
             onClick={() => void submit()}
           >
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-            {locale === 'en' ? 'Sign In' : 'دخول'}
+            {t('signIn')}
           </Button>
 
           <p className="rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
-            {locale === 'en'
-              ? 'If you forgot your reference number, you can visit the municipality with your ID card to look it up.'
-              : 'إذا نسيت رقمك المرجعي، يمكنك مراجعة البلدية مع هويتك وسيتمكن الموظف من استخراجه لك.'}
+            {t('forgotReference')}
           </p>
         </CardContent>
       </Card>
