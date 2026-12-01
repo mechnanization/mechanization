@@ -448,7 +448,8 @@ describe('the case editor, mounted: a background re-read never overwrites what i
               children: createElement(
                 QueryClientProvider,
                 { client },
-                createElement(CaseEditor, { tenant: 't', locale: 'en', adminPath: 'a', caseId }),
+                // The protected layout's provider: the editor toasts a replayed new case (SUBMIT-09, #273).
+                createElement(ToastProvider, null, createElement(CaseEditor, { tenant: 't', locale: 'en', adminPath: 'a', caseId })),
               ),
             }),
           );
