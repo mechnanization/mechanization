@@ -16,6 +16,12 @@
  * first account, and this is that way: an explicit, deliberate act, the same
  * shape as provisioning itself.
  *
+ * A new account is then sent to Day3ati as the dashboard's would be
+ * (`provisionOnDay3ati`): an administrator or administrative officer gets their
+ * News account at once. This writes the row itself, so no `staff.changed`
+ * reaches `Day3atiStaffSyncService`; before this, a municipality's first
+ * administrator was never sent and News refused them (`oauth.invalid_grant`).
+ *
  * A SUPER_ADMIN cannot sign in without a confirmed authenticator, so the secret
  * is issued here and printed once. `--reset-totp` reissues it for an account
  * whose secret never reached its owner — the only recovery path for a role that
@@ -27,6 +33,7 @@ import { authenticator } from 'otplib';
 import { PrismaClient as RegistryPrismaClient } from '../generated/registry-client';
 import { PrismaClient as TenantPrismaClient } from '../generated/tenant-client';
 import { TenantSlug } from '../domain/value-objects/tenant-slug.vo';
+import { backfillDay3atiStaff, Day3atiNotConfiguredError } from './day3ati-backfill-staff';
 
 /** Every staff role, from the one shared list — a role added there can be created here. */
 type Role = StaffRole;
@@ -152,7 +159,8 @@ export async function createStaff(args: Args): Promise<void> {
       const secret = args.role === 'SUPER_ADMIN' ? authenticator.generateSecret() : null;
       const passwordHash = await bcrypt.hash(args.password!, 12);
 
-      await db.user.create({
+      const created = await db.user.create({
+        select: { id: true },
         data: {
           kind: 'STAFF',
           tenantSlug: slug.value,
@@ -167,11 +175,33 @@ export async function createStaff(args: Args): Promise<void> {
 
       report(args.email, secret, slug.value, args.role);
       console.log(`  sign in at: /${slug.value}/ar/${tenant.adminPathSegment}`);
+      await provisionOnDay3ati(slug.value, created.id);
     } finally {
       await db.$disconnect();
     }
   } finally {
     await registry.$disconnect();
+  }
+}
+
+/**
+ * Sends the new account to Day3ati by the sync's own rules (a role that has no
+ * Day3ati account is not sent). Never undoes the account: a Day3ati that is not
+ * set up, down or refusing is reported with the command that puts it right.
+ */
+async function provisionOnDay3ati(slug: string, staffId: string): Promise<void> {
+  const retry = `pnpm --filter @mechanization/backend day3ati:backfill-staff --slug ${slug} --apply`;
+  try {
+    console.log('\n  Day3ati:');
+    if (!(await backfillDay3atiStaff({ slug, apply: true, staffIds: [staffId] }))) {
+      console.warn(`  ! Day3ati did not take the account. Once it does, run: ${retry}`);
+    }
+  } catch (error) {
+    if (error instanceof Day3atiNotConfiguredError) {
+      console.log('  not set up here (no DAY3ATI_* settings): the account was not sent');
+      return;
+    }
+    console.warn(`  ! could not reach Day3ati (${error instanceof Error ? error.name : 'unknown error'}). Run: ${retry}`);
   }
 }
 

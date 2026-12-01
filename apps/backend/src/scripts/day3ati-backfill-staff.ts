@@ -22,7 +22,12 @@
  * run it against staging only with a temporary env file and a tunnel
  * (docs/database-environments.md). `pnpm day3ati:backfill-staff` against the
  * local database sends the seeded staff to whatever `DAY3ATI_*` names.
- * Day3ati settings that are not all set are refused before anything is read.
+ * Day3ati settings that are not all set are refused before anything is read
+ * (`Day3atiNotConfiguredError`).
+ *
+ * `staff:create` runs the same walk, with `--apply`, for the one account it has
+ * just made (`staffIds`): it writes the row itself, so no `staff.changed` reaches
+ * the sync.
  */
 import { ConfigService } from '@nestjs/config';
 import { PrismaClient as RegistryPrismaClient } from '../generated/registry-client';
@@ -35,6 +40,16 @@ import { Day3atiTokenService } from '../infrastructure/day3ati/day3ati-token.ser
 interface Args {
   slug: string;
   apply: boolean;
+  /** Only these accounts (`staff:create`'s new one); every staff account when absent. */
+  staffIds?: readonly string[];
+}
+
+/** The four `DAY3ATI_*` settings are not all set: nothing was read or sent. */
+export class Day3atiNotConfiguredError extends Error {
+  constructor() {
+    super('Day3ati is not configured: set DAY3ATI_API_BASE_URL, DAY3ATI_TOKEN_URL, DAY3ATI_CLIENT_ID and DAY3ATI_CLIENT_SECRET');
+    this.name = 'Day3atiNotConfiguredError';
+  }
 }
 
 function parseArgs(argv: string[]): Args {
@@ -62,9 +77,7 @@ export async function backfillDay3atiStaff(args: Args): Promise<boolean> {
   const config = new ConfigService();
   const tokens = new Day3atiTokenService(config);
   const integration = new Day3atiIntegrationClient(config, tokens);
-  if (!integration.isConfigured) {
-    throw new Error('Day3ati is not configured: set DAY3ATI_API_BASE_URL, DAY3ATI_TOKEN_URL, DAY3ATI_CLIENT_ID and DAY3ATI_CLIENT_SECRET');
-  }
+  if (!integration.isConfigured) throw new Day3atiNotConfiguredError();
 
   const slug = TenantSlug.parse(args.slug);
   const registry = new RegistryPrismaClient();
@@ -79,7 +92,7 @@ export async function backfillDay3atiStaff(args: Args): Promise<boolean> {
     try {
       // Deleted accounts were never sent and are not now; a deactivated one is, so a stale account is removed.
       const staff = await db.user.findMany({
-        where: { kind: 'STAFF', deletedAt: null },
+        where: { kind: 'STAFF', deletedAt: null, ...(args.staffIds ? { id: { in: [...args.staffIds] } } : {}) },
         select: { id: true, role: true, isActive: true, firstName: true, lastName: true },
         orderBy: { createdAt: 'asc' },
       });
