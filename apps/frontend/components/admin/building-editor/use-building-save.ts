@@ -67,7 +67,6 @@ export function useBuildingSave({
   staleDraftRef,
   trimmedParcel,
   setFieldErrors,
-  en,
   goToStep,
   pinAnswered,
   setPinError,
@@ -118,7 +117,6 @@ export function useBuildingSave({
   staleDraftRef: React.MutableRefObject<HTMLDivElement | null>;
   trimmedParcel: string;
   setFieldErrors: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  en: boolean;
   goToStep: (next: 0 | 1 | 2) => void;
   pinAnswered: ReturnType<typeof pinIsAnswered>;
   setPinError: React.Dispatch<React.SetStateAction<string | null>>;
@@ -243,34 +241,26 @@ export function useBuildingSave({
       return;
     }
     if (!trimmedParcel) {
-      setFieldErrors({ parcelNumber: en ? 'Parcel number is required' : 'رقم العقار مطلوب' });
+      setFieldErrors({ parcelNumber: tEditor('save.parcelNumberRequired') });
       goToStep(0);
       return;
     }
     if (!pinAnswered) {
       setPinError(
-        en
-          ? 'Pin the entrance on the map, or tick that it could not be pinned and say why.'
-          : 'ثبِّت المدخل على الخريطة، أو أشِر إلى تعذّر ذلك واذكر السبب.',
+        tEditor('save.pinRequired'),
       );
       goToStep(0);
       return;
     }
     if (pin && pinVerdict === false) {
       setPinError(
-        en
-          ? 'The entrance pin is outside the parcel boundary. Relocate it or clear it before saving.'
-          : 'دبوس المدخل خارج حدود العقار. حرّكه أو احذفه قبل الحفظ.',
+        tEditor('save.pinOutside'),
       );
       goToStep(0);
       return;
     }
     if (orphanedUnits.length > 0) {
-      setError(
-        en
-          ? `${orphanedUnits.length} unit(s) are on floors above the current floor count (${floorsCount}). Raise the floor count or remove them from the matrix.`
-          : `${orphanedUnits.length} وحدة موضوعة على طوابق أعلى من عدد الطوابق الحالي (${floorsCount}). ارفع عدد الطوابق أو احذف هذه الوحدات من المصفوفة.`,
-      );
+      setError(tEditor('save.orphanedUnits', { count: orphanedUnits.length, floors: String(floorsCount) }));
       // The matrix step, because that is where the floor count now lives —
       // both halves of the fix this message asks for are on the same screen.
       // A pass with no matrix step (a shell, «تعديل معلومات المبنى») stays put.
@@ -282,11 +272,7 @@ export function useBuildingSave({
      *  already rows and are diffed, not re-sent. */
     const units = flattenGridUnits(gridUnits.filter((unit) => !unit.existingId));
     if (units.length > MAX_GRID_UNITS) {
-      setError(
-        en
-          ? `${units.length} units is more than the maximum of ${MAX_GRID_UNITS} allowed at once.`
-          : `عدد الوحدات (${units.length}) يتجاوز الحد الأقصى ${MAX_GRID_UNITS} في العملية الواحدة.`,
-      );
+      setError(tEditor('save.tooManyUnits', { count: units.length, max: MAX_GRID_UNITS }));
       return;
     }
 
@@ -301,7 +287,7 @@ export function useBuildingSave({
       if (editing && buildingId) {
         if (!token) {
           throw new Error(
-            en ? 'Session expired. Please sign in again.' : 'انتهت الجلسة. يرجى تسجيل الدخول مجدداً.',
+            tEditor('save.sessionExpired'),
           );
         }
 
@@ -326,9 +312,7 @@ export function useBuildingSave({
         landed = true;
 
         clearBuildingDraft(tenant, buildingId);
-        toast.success(
-          en ? `Building ${savedCode ?? ''} updated` : `تم تحديث المبنى ${savedCode ?? ''}`,
-        );
+        toast.success(tEditor('save.updated', { code: savedCode ?? '' }));
         router.push(`${base}/buildings/${encodeURIComponent(buildingId)}/matrix`);
         return;
       }
@@ -381,10 +365,8 @@ export function useBuildingSave({
         spendKey(tenant, creationScope);
 
         clearBuildingDraft(tenant, buildingId);
-        toast.info(en ? 'Saved on this device' : 'حُفظ على هذا الجهاز', {
-          description: en
-            ? `${codePreview ?? trimmedParcel} is provisional until network sync restores.`
-            : `الرمز ${codePreview ?? trimmedParcel} مؤقت وسيُرسل للخادم فور توفّر الاتصال.`,
+        toast.info(tEditor('save.queued'), {
+          description: tEditor('save.queuedProvisional', { code: codePreview ?? trimmedParcel }),
         });
 
         router.push(`${base}/buildings`);
@@ -392,7 +374,7 @@ export function useBuildingSave({
       }
 
       if (!token) {
-        throw new Error(en ? 'Session expired. Please sign in again.' : 'انتهت الجلسة. يرجى تسجيل الدخول مجدداً.');
+        throw new Error(tEditor('save.sessionExpired'));
       }
 
       // 2. Online: create the building shell and its units in one transactional call
@@ -447,23 +429,13 @@ export function useBuildingSave({
       }
 
       if (reconciled) {
-        toast.warning(en ? 'Building code allocated' : 'تغيّر رمز المبنى عند الحفظ', {
-          description: en
-            ? `Another building already claimed that letter. Allocated code: ${saved.code}.`
-            : `تم اعتماد الرمز النهائي المخصّص من الخادم: ${saved.code}.`,
+        toast.warning(tEditor('save.codeAllocated'), {
+          description: tEditor('save.codeAllocatedBody', { code: saved.code }),
         });
       } else if (!response.deduplicated) {
-        toast.success(
-          en ? `Building ${saved.code} created` : `تم إنشاء المبنى ${saved.code}`,
-          {
-            description:
-              units.length > 0
-                ? en
-                  ? `${units.length} units created at «not surveyed».`
-                  : `تم إنشاء ${units.length} وحدة بحالة «غير ممسوحة».`
-                : undefined,
-          },
-        );
+        toast.success(tEditor('save.created', { code: saved.code }), {
+          description: units.length > 0 ? tEditor('save.unitsCreated', { count: units.length }) : undefined,
+        });
       }
 
       // Land on the full-page unit matrix — the tool for filling in any
@@ -506,7 +478,7 @@ export function useBuildingSave({
         setFieldErrors(caught.fieldErrors);
         setError(caught.message);
       } else {
-        setError(en ? 'Could not save the building.' : 'تعذّر حفظ المبنى.');
+        setError(tEditor('save.failed'));
       }
     } finally {
       // After a save that landed the button stays off: the page is leaving (see `inFlight`).

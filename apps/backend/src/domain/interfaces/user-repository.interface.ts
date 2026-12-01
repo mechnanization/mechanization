@@ -191,7 +191,7 @@ export interface UserRepository {
 
   /**
    * The Day3ati id of a staff account accepted there as a complaints officer, or
-   * null when it no longer is one (0119). Staff only; it changes no session.
+   * null when it no longer is one (0123). Staff only; it changes no session.
    */
   setDay3atiUserId(id: string, day3atiUserId: string | null): Promise<void>;
   /** Every account switched on to handle complaints and not deleted, disabled ones included. */
@@ -213,7 +213,7 @@ export interface UserRepository {
   listDeletedStaff(): Promise<DeletedStaffSummary[]>;
 }
 
-/** An account switched on to handle complaints (0119). */
+/** An account switched on to handle complaints (0123). */
 export interface ComplaintOfficerRow {
   id: string;
   fullName: string;
@@ -240,7 +240,7 @@ export interface StaffSummary {
   role: StaffRole;
   isActive: boolean;
   hasConfirmedTotp?: boolean;
-  /** «يعالج الشكاوى» (0119). */
+  /** «يعالج الشكاوى» (0123). */
   handlesComplaints: boolean;
   /** Day3ati has accepted the account as a complaints officer. */
   complaintsReady: boolean;

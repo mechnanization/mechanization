@@ -112,7 +112,7 @@ export interface StaffChange {
   action: string;
   email?: string;
   role?: string;
-  /** «يعالج الشكاوى» as it now stands, when this change set it (0119). */
+  /** «يعالج الشكاوى» as it now stands, when this change set it (0123). */
   handlesComplaints?: boolean;
   /** What a sync by hand with Day3ati did (`STAFF_DAY3ATI_SYNCED`): the outcome and Day3ati's code. */
   day3ati?: { outcome: string; code: string | null };

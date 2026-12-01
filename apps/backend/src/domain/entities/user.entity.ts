@@ -30,9 +30,9 @@ export interface StaffProps {
   totpPendingSecret?: string | null;
   /** While in the future, no code is checked for this account (0101). */
   totpLockedUntil?: Date | null;
-  /** «يعالج الشكاوى» (0119): this account handles the municipality's complaints on Day3ati. */
+  /** «يعالج الشكاوى» (0123): this account handles the municipality's complaints on Day3ati. */
   handlesComplaints?: boolean;
-  /** Its Day3ati id once Day3ati accepted it as a complaints officer (0119), else null. */
+  /** Its Day3ati id once Day3ati accepted it as a complaints officer (0123), else null. */
   day3atiUserId?: string | null;
 }
 
@@ -173,12 +173,12 @@ export class User extends AggregateRoot<typeof DOMAIN_EVENTS.USER_LOGGED_IN> {
     return Boolean(this.attrs.totpSecret && this.attrs.totpConfirmedAt);
   }
 
-  /** «يعالج الشكاوى» (0119): the switch alone; whether the role may carry it is the caller's check. */
+  /** «يعالج الشكاوى» (0123): the switch alone; whether the role may carry it is the caller's check. */
   get handlesComplaints(): boolean {
     return this.attrs.handlesComplaints === true;
   }
 
-  /** The Day3ati id this account has as a complaints officer (0119), if Day3ati accepted it. */
+  /** The Day3ati id this account has as a complaints officer (0123), if Day3ati accepted it. */
   get day3atiUserId(): string | undefined {
     return (this.attrs.day3atiUserId as string | null | undefined) ?? undefined;
   }

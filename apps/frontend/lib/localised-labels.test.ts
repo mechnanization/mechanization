@@ -84,7 +84,6 @@ describe('ERR-06: ErrorState is told, not guessing, that the connection dropped'
 
   it.each([
     ['components/admin/parcel-roster-dialog.tsx', 'error', /<ErrorState compact description=\{error\} offline=\{offline\} onRetry=/],
-    ['components/admin/case-editor.tsx', 'loadError', /<ErrorState\s+compact\s+description=\{loadError\}\s+offline=\{loadOffline\}\s+onRetry=/],
     ['components/admin/citizen-editor.tsx', 'loadError', /<ErrorState\s+compact\s+description=\{loadError\}\s+offline=\{loadOffline\}\s+onRetry=/],
   ])('%s draws its failed read as an ErrorState with a retry', (file, variable, shape) => {
     const source = read(...file.split('/'));
@@ -94,8 +93,20 @@ describe('ERR-06: ErrorState is told, not guessing, that the connection dropped'
     expect(source).not.toMatch(new RegExp(`<Alert variant="destructive" live="alert">\\s*\\{loadError\\}\\s*</Alert>`));
   });
 
-  it('a retry of the case and citizen editors reads again (the attempt is in the effect’s deps)', () => {
-    expect(read('components', 'admin', 'case-editor.tsx')).toMatch(/\[tenant, token, caseId, handleApiError, t, loadAttempt\]/);
+  /*
+    PAGE-10 (cleanup sprint, 2026-11-26): the case editor's own fetch chain
+    (CODE-2) became `useStaffQuery` and `readView`, so its failed read is an
+    `ErrorState` driven by `view.error` / `query.offline`, and its retry is
+    `query.refetch` rather than a hand-rolled attempt counter in an effect's
+    deps. The citizen editor is unconverted and keeps its own shape.
+  */
+  it('the case editor draws its failed read as an ErrorState told by readView, with a retry through useStaffQuery', () => {
+    const source = read('components', 'admin', 'case-editor.tsx');
+    expect(source).toMatch(/<ErrorState compact description=\{view\.error\} offline=\{query\.offline\} onRetry=\{query\.refetch\}/);
+    expect(source).not.toMatch(/<Alert variant="destructive" live="alert">\s*\{loadError\}\s*<\/Alert>/);
+  });
+
+  it('a retry of the citizen editor reads again (the attempt is in the effect’s deps)', () => {
     expect(read('components', 'admin', 'citizen-editor.tsx')).toMatch(/token,\s+loadAttempt,\s+citizenId,/);
   });
 });

@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { getLabels, UNIT_STATUS, unitLevelsLabel } from '@mechanization/shared-schemas';
 import type { FeeMatrixBracket, FeeNoticePreviewInput, FeeNoticePreviewResult } from '@mechanization/shared-schemas';
 import { FormSection } from '@/components/admin/fees/form-section';
-import { typesSummary } from '@/components/admin/fees/tiered-matrix-editor';
+import { typesSummary } from '@/components/admin/fees/tiered-matrix-cells';
 import { useUnassessableWords } from '@/components/admin/fees/unassessable-words';
 import { Alert } from '@/components/ui/alert';
 import { DataTable } from '@/components/ui/data-table';

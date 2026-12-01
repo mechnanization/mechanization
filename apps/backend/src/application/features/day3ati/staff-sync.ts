@@ -11,7 +11,7 @@ import {
  *
  * Who has one is decided here, once: a staff account that is active and not
  * deleted has a `complaints_officer` account in Day3ati when it is switched on
- * to handle complaints (`isComplaintsOfficer`, 0119), otherwise a `news_editor`
+ * to handle complaints (`isComplaintsOfficer`, 0123), otherwise a `news_editor`
  * one when it is in `NEWS_EDITOR_ROLES`, otherwise none. Day3ati gives a user
  * one role, so a complaints officer is not a News editor too. `planStaffSync`
  * reads the account as it is now and says what Day3ati must be told, so a
@@ -43,7 +43,7 @@ export interface StaffSyncUser {
   isActive: boolean;
   /** «first last», as every screen names a staff member. */
   fullName: string;
-  /** «يعالج الشكاوى» (0119). */
+  /** «يعالج الشكاوى» (0123). */
   handlesComplaints?: boolean;
 }
 

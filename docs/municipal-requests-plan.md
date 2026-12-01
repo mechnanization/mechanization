@@ -13,8 +13,12 @@
 > `develop@5e8f5c3` on 2026-10-12; where a **Proposal** name differs from §7, §7 and the
 > code win.
 >
-> **Forms the manager defines** (a new kind of paper without a code change) are planned, not built, in
-> [request-forms-plan.md](request-forms-plan.md) (2026-11-21); it builds on D1–D10 here.
+> **Request forms (2026-11-22, `feat/request-forms-submit`):** a request may now be filled on a form the manager defined
+> (migrations 0120 and 0121): `submit` takes `formId` + `answers` beside the old body, the fee is the form's, `raiseBill` and
+> `approve` ask for a paper on every file question, and the one-open rule is per citizen and form. **The built-in request types were removed on 2026-11-22
+> (`feat/request-forms-no-builtins`, F1):** every request is filed on a form, `request_type_settings` is no longer read, the types routes
+> and screen are gone, and the dues check (براءة ذمة) is a setting of a form (F13, `0122`). What this plan says of types is history. The plan and the decisions: `request-forms-plan.md`,
+> [open-decisions.md §29](open-decisions.md).
 
 A citizen asks the municipality for a paper — a براءة ذمة, a إفادة سكن, a lease
 registered — pays its fee, and collects the stamped paper at the counter. Staff

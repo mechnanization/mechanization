@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import {
   defaultUnitTypeFor,
 } from '@mechanization/shared-schemas';
@@ -22,7 +23,6 @@ import {
 export function HouseConfirm({
   pendingUnits,
   setPendingUnits,
-  en,
   promotedFromHouse,
   setStructureType,
   setGridUnits,
@@ -31,13 +31,13 @@ export function HouseConfirm({
 }: {
   pendingUnits: GridUnitDraft[] | null;
   setPendingUnits: React.Dispatch<React.SetStateAction<GridUnitDraft[] | null>>;
-  en: boolean;
   promotedFromHouse: React.MutableRefObject<boolean>;
   setStructureType: React.Dispatch<React.SetStateAction<"INDEPENDENT_HOUSE" | "RESIDENTIAL_BUILDING" | "COMMERCIAL_CENTER" | "WAREHOUSE_HANGAR" | "MIXED_USE" | "TENT_SHELTER" | "PUBLIC_INSTITUTION">>;
   setGridUnits: React.Dispatch<React.SetStateAction<GridUnitDraft[]>>;
   setGridSize: React.Dispatch<React.SetStateAction<number>>;
   setFloorsCount: React.Dispatch<React.SetStateAction<string>>;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.houseConfirm');
   return (
     <>
         {/*
@@ -59,29 +59,11 @@ export function HouseConfirm({
           if (!open) setPendingUnits(null);
         }}
         destructive={false}
-        title={
-          en
-            ? 'Change this from a house to a building?'
-            : 'هل تريد تحويلها من منزل مستقل إلى بناية؟'
-        }
-        description={
-          en ? (
-            <>
-              A standalone house is a single dwelling, so it can hold only one unit. You have
-              painted {pendingUnits?.length ?? 0}. Confirming changes نوع المنشأة to
-              «بناية سكنية» and keeps what you drew.
-            </>
-          ) : (
-            <>
-              المنزل المستقل مسكن واحد ولا يقبل أكثر من وحدة، وقد رسمت{' '}
-              {pendingUnits?.length ?? 0} وحدات. التأكيد يغيّر «نوع المنشأة» إلى «بناية سكنية»
-              ويُبقي ما رسمته.
-            </>
-          )
-        }
-        confirmLabel={en ? 'Yes, it is a building' : 'نعم، هي بناية'}
-        cancelLabel={en ? 'No, keep it a house' : 'لا، أبقِها منزلاً'}
-        busyLabel={en ? 'Working…' : 'جارٍ التنفيذ…'}
+        title={t('title')}
+        description={t('body', { count: pendingUnits?.length ?? 0 })}
+        confirmLabel={t('confirm')}
+        cancelLabel={t('keepHouse')}
+        busyLabel={t('working')}
         onConfirm={() => {
           const next = pendingUnits;
           setPendingUnits(null);

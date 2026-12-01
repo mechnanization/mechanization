@@ -90,6 +90,7 @@ export function BuildingEditor({
   const router = useRouter();
   const toast = useToast();
   const tFloors = useTranslations('floorCount');
+  /** Only for `EditorNotices`, which hands it to `floorLabel` (the map pin picker's, GOD-34). Every word is in `buildingEditor`. */
   const en = locale === 'en';
   const tFeeExemption = useTranslations('feeExemption');
   const tEditor = useTranslations('buildingEditor');
@@ -198,7 +199,6 @@ export function BuildingEditor({
     setSuffix,
     setSavedCode,
     markDraftBase,
-    en,
     setHiddenUnits,
     setName,
     setPostedNumber,
@@ -267,7 +267,6 @@ export function BuildingEditor({
     token,
     editing,
     tEditor,
-    en,
     setPin,
     pinParcelRef,
     setPinError,
@@ -335,7 +334,6 @@ export function BuildingEditor({
     staleDraftRef,
     trimmedParcel,
     setFieldErrors,
-    en,
     goToStep,
     pinAnswered,
     setPinError,
@@ -379,26 +377,20 @@ export function BuildingEditor({
    *  preview on a creation. */
   const displayCode = editing ? (savedCode ?? codePreview) : codePreview;
   const saveLabel = editing
-    ? en
-      ? 'Save Changes'
-      : 'حفظ التعديلات'
+    ? tEditor('page.saveChanges')
     : shellShortcut
       ? /* «حفظ المبنى» rather than «إنشاء المبنى» on a shortened wizard: the
            officer is on step 2 of 2 and the button is where «التالي» stood a
            moment ago, so it has to read as the end of the form, not as a
            second way of starting one. */
-        en
-        ? 'Save Building'
-        : 'حفظ المبنى'
-      : en
-        ? 'Create Building'
-        : 'إنشاء المبنى';
+        tEditor('page.saveBuilding')
+      : tEditor('page.createBuilding');
 
   if (editing && loadingDetail) {
     return (
       <div className="flex items-center justify-center gap-2 py-24 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" aria-hidden />
-        {en ? 'Loading the building…' : 'جاري تحميل المبنى…'}
+        {tEditor('page.loadingBuilding')}
       </div>
     );
   }
@@ -411,10 +403,10 @@ export function BuildingEditor({
         </p>
         <div className="flex items-center justify-center gap-2">
           <Button variant="outline" size="sm" onClick={() => void loadDetail()}>
-            {en ? 'Retry' : 'إعادة المحاولة'}
+            {tEditor('page.retry')}
           </Button>
           <Link href={cancelHref} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-            {en ? 'Building Census' : 'سجل المباني'}
+            {tEditor('page.buildingCensus')}
           </Link>
         </div>
       </div>
@@ -445,7 +437,7 @@ export function BuildingEditor({
         takes the page's horizontal scroll with it.
       */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-muted-foreground">
-        <BackLink fallbackHref={cancelHref} label={en ? 'Back' : 'رجوع'} />
+        <BackLink fallbackHref={cancelHref} label={tEditor('page.back')} />
         <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
         {/* No `cancelDraft` here — see its comment. Leaving to look a code up
             and coming back must keep the work. */}
@@ -453,7 +445,7 @@ export function BuildingEditor({
           href={cancelHref}
           className="transition-colors hover:text-foreground font-medium"
         >
-          <span>{en ? 'Building Census' : 'سجل المباني'}</span>
+          <span>{tEditor('page.buildingCensus')}</span>
         </Link>
         <ChevronRight className="size-3.5 rtl:rotate-180 text-muted-foreground/60" aria-hidden />
         {editing && buildingId ? (
@@ -466,10 +458,10 @@ export function BuildingEditor({
               {savedCode ?? '—'}
             </Link>
             <ChevronRight className="size-3.5 rtl:rotate-180 text-muted-foreground/60" aria-hidden />
-            <span className="text-foreground font-semibold">{en ? 'Edit' : 'تعديل'}</span>
+            <span className="text-foreground font-semibold">{tEditor('page.edit')}</span>
           </>
         ) : (
-          <span className="text-foreground font-semibold">{en ? 'New Building' : 'مبنى جديد'}</span>
+          <span className="text-foreground font-semibold">{tEditor('page.newBuilding')}</span>
         )}
       </div>
 
@@ -477,7 +469,6 @@ export function BuildingEditor({
       <EditorHeader
         headingRef={headingRef}
         editing={editing}
-        en={en}
         displayCode={displayCode}
         cancelHref={cancelHref}
         cancelDraft={cancelDraft}
@@ -497,7 +488,6 @@ export function BuildingEditor({
         step={step}
         editing={editing}
         goToStep={goToStep}
-        en={en}
       />
 
       <EditorNotices
@@ -530,7 +520,7 @@ export function BuildingEditor({
                   </div>
                   <div>
                     <CardTitle className="text-base font-semibold">
-                      {en ? 'Location & Parcel' : 'الموقع والعقار'}
+                      {tEditor('page.locationParcel')}
                     </CardTitle>
 
                   </div>
@@ -547,7 +537,7 @@ export function BuildingEditor({
                     }}
                     className="h-8 px-2 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   >
-                    {en ? 'Clear pin' : 'حذف الدبوس'}
+                    {tEditor('page.clearPin')}
                   </Button>
                 ) : null}
               </div>
@@ -556,13 +546,11 @@ export function BuildingEditor({
               <SectorSection
                 editing={editing}
                 zones={zones}
-                en={en}
                 zoneId={zoneId}
                 setZoneId={setZoneId}
               />
 
               <MapSection
-                en={en}
                 editing={editing}
                 zones={zones}
                 outline={outline}
@@ -582,7 +570,6 @@ export function BuildingEditor({
               />
 
               <ParcelSection
-                en={en}
                 editing={editing}
                 zones={zones}
                 fieldErrors={fieldErrors}
@@ -595,7 +582,6 @@ export function BuildingEditor({
                 loadedUpdatedAtRef={loadedUpdatedAtRef}
                 correctingParcel={correctingParcel}
                 applyParcelCorrection={applyParcelCorrection}
-                locale={locale}
                 parcelNumber={parcelNumber}
                 setParcelNumber={setParcelNumber}
                 setParcelFromMap={setParcelFromMap}
@@ -609,7 +595,6 @@ export function BuildingEditor({
               />
 
               <PartitionSection
-                en={en}
                 editing={editing}
                 zones={zones}
                 isPartitioned={isPartitioned}
@@ -619,7 +604,6 @@ export function BuildingEditor({
               />
 
               <SharedParcelsSection
-                en={en}
                 editing={editing}
                 zones={zones}
                 sharedParcels={sharedParcels}
@@ -639,12 +623,10 @@ export function BuildingEditor({
                 </div>
                 <div>
                   <CardTitle className="text-base font-semibold">
-                    {en ? 'Facility Information' : 'بيانات المنشأة'}
+                    {tEditor('page.facilityInformation')}
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    {en
-                      ? 'Structure type, construction status, and physical attributes'
-                      : 'نوع المنشأة، الحالة الإنشائية، والمواصفات الفيزيائية'}
+                    {tEditor('page.facilityDescription')}
                   </CardDescription>
 
                 </div>
@@ -661,7 +643,6 @@ export function BuildingEditor({
                 structureType={structureType}
                 setStructureType={setStructureType}
                 labels={labels}
-                en={en}
                 lifecycleStatus={lifecycleStatus}
                 setLifecycleStatus={setLifecycleStatus}
                 tFeeExemption={tFeeExemption}
@@ -672,7 +653,6 @@ export function BuildingEditor({
               />
               <DuplicatesPrompt
                 duplicates={duplicates}
-                en={en}
                 trimmedParcel={trimmedParcel}
                 rankedDuplicates={rankedDuplicates}
                 pin={pin}
@@ -686,7 +666,6 @@ export function BuildingEditor({
               />
 
               <FacilityNotes
-                en={en}
                 fieldErrors={fieldErrors}
                 name={name}
                 setName={setName}
@@ -702,7 +681,6 @@ export function BuildingEditor({
 
         {step === 2 ? (
           <MatrixCard
-            en={en}
             locale={locale}
             structureType={structureType}
             chosenType={chosenType}
@@ -728,7 +706,6 @@ export function BuildingEditor({
         <SummaryCard
           step={step}
           lastStep={lastStep}
-          en={en}
           codePreview={codePreview}
           trimmedParcel={trimmedParcel}
           zoneCode={zoneCode}
@@ -749,7 +726,6 @@ export function BuildingEditor({
         <HouseConfirm
           pendingUnits={pendingUnits}
           setPendingUnits={setPendingUnits}
-          en={en}
           promotedFromHouse={promotedFromHouse}
           setStructureType={setStructureType}
           setGridUnits={setGridUnits}
@@ -760,7 +736,6 @@ export function BuildingEditor({
         <DesktopFooter
           cancelHref={cancelHref}
           cancelDraft={cancelDraft}
-          en={en}
           step={step}
           goBack={goBack}
           lastStep={lastStep}
@@ -776,7 +751,6 @@ export function BuildingEditor({
       <MobileBar
         step={step}
         goBack={goBack}
-        en={en}
         cancelHref={cancelHref}
         cancelDraft={cancelDraft}
         lastStep={lastStep}

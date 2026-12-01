@@ -24,7 +24,7 @@ import { VillageModule } from '../day3ati/village-module';
  *
  * The account's half is one answer, `HANDLES_COMPLAINTS`: Day3ati made it a
  * complaints officer, whose role replaces the News one, so its News calls would
- * be refused. Only once Day3ati has accepted it (`day3atiUserId`, 0119): an
+ * be refused. Only once Day3ati has accepted it (`day3atiUserId`, 0123): an
  * account switched on that Day3ati has not accepted is still an editor there.
  *
  * It does not otherwise say whether the signed-in user may use News (that is

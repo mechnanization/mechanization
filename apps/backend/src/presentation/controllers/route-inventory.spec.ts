@@ -47,7 +47,7 @@ const SELF_SERVICE = [
   'FeesController.whishCheckout',
   'FeesController.declare',
   'CitizenRequestsController.mine',
-  'CitizenRequestsController.mineTypes',
+  'CitizenRequestsController.mineForms',
   'CitizenRequestsController.submitMine',
   'CitizenRequestsController.mineOne',
   'CitizenRequestsController.uploadMine',
@@ -146,6 +146,7 @@ describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’
       'BuildingsController.unsurveyedUnits',
       'BuildingsController.reinspections',
       'CasesController.list',
+      'CasesController.summary',
       'FeesController.summary',
     ]) {
       expect(names).toContain(name);
@@ -408,11 +409,11 @@ describe('the municipal request routes', () => {
   const HANDLE = ['ADMINISTRATIVE_OFFICER', 'SUPER_ADMIN'];
   const expected: Record<string, string[]> = {
     'CitizenRequestsController.queue': READ,
-    'CitizenRequestsController.types': READ,
     'CitizenRequestsController.get': READ,
     'CitizenRequestsController.attachmentUrl': READ,
-    'CitizenRequestsController.updateType': ['SUPER_ADMIN'],
     'CitizenRequestsController.submit': HANDLE,
+    'CitizenRequestsController.forms': HANDLE,
+    'CitizenRequestsController.prefill': HANDLE,
     'CitizenRequestsController.approve': HANDLE,
     'CitizenRequestsController.reject': HANDLE,
     'CitizenRequestsController.complete': HANDLE,
@@ -428,10 +429,48 @@ describe('the municipal request routes', () => {
     expect([...(route?.roles ?? [])].sort()).toEqual([...roles].sort());
   });
 
-  it('reads «mine» and «types» as paths, not as ids', () => {
+  it('reads «mine» and «forms» as paths, not as ids', () => {
     const paths = all.filter((route) => route.name.startsWith('CitizenRequestsController.')).map((route) => route.path);
     expect(paths.indexOf('mine')).toBeLessThan(paths.indexOf(':id'));
-    expect(paths.indexOf('types')).toBeLessThan(paths.indexOf(':id'));
+    expect(paths.indexOf('forms')).toBeLessThan(paths.indexOf(':id'));
+    expect(paths.indexOf('mine/forms')).toBeLessThan(paths.indexOf('mine/:id'));
+  });
+});
+
+/*
+  «نماذج الإفادات» (migrations 0120 and 0121, open decisions §29 F5). The forms are read by the staff who read
+  requests (the answers on a request are theirs to see) and built by the manager alone. A form is deleted only while
+  nothing was filed on it, so DELETE exists and is the manager's too; a citizen never reaches these routes.
+*/
+describe('the request form routes', () => {
+  const READ = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'SUPER_ADMIN'];
+  const MANAGER = ['SUPER_ADMIN'];
+  const expected: Record<string, { method: RequestMethod; path: string; roles: string[] }> = {
+    'RequestFormsController.list': { method: RequestMethod.GET, path: '/', roles: READ },
+    'RequestFormsController.get': { method: RequestMethod.GET, path: ':id', roles: READ },
+    'RequestFormsController.create': { method: RequestMethod.POST, path: '/', roles: MANAGER },
+    'RequestFormsController.update': { method: RequestMethod.PUT, path: ':id', roles: MANAGER },
+    'RequestFormsController.startDraft': { method: RequestMethod.POST, path: ':id/draft', roles: MANAGER },
+    'RequestFormsController.saveDraft': { method: RequestMethod.PUT, path: ':id/draft', roles: MANAGER },
+    'RequestFormsController.publish': { method: RequestMethod.POST, path: ':id/publish', roles: MANAGER },
+    'RequestFormsController.enable': { method: RequestMethod.POST, path: ':id/enable', roles: MANAGER },
+    'RequestFormsController.disable': { method: RequestMethod.POST, path: ':id/disable', roles: MANAGER },
+    'RequestFormsController.archive': { method: RequestMethod.POST, path: ':id/archive', roles: MANAGER },
+    'RequestFormsController.remove': { method: RequestMethod.DELETE, path: ':id', roles: MANAGER },
+  };
+  const all = routes();
+
+  it.each(Object.entries(expected))('%s admits exactly its roles, on its method and path', (name, want) => {
+    const route = all.find((candidate) => candidate.name === name);
+    expect(route).toBeDefined();
+    expect([...(route?.roles ?? [])].sort()).toEqual([...want.roles].sort());
+    expect(route?.method).toBe(want.method);
+    expect(route?.path).toBe(want.path);
+  });
+
+  it('knows every request form handler', () => {
+    const handlers = all.filter((route) => route.name.startsWith('RequestFormsController.'));
+    expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
   });
 });
 

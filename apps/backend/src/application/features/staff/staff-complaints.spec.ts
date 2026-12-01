@@ -1,6 +1,6 @@
 import { StaffService } from './staff.service';
 
-/** «يعالج الشكاوى» on a staff account (0119): which roles may carry it, and what a change records. */
+/** «يعالج الشكاوى» on a staff account (0123): which roles may carry it, and what a change records. */
 describe('StaffService and the complaints switch', () => {
   const target = (over: Record<string, unknown> = {}) => ({
     kind: 'STAFF',

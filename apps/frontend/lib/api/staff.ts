@@ -12,7 +12,7 @@ export interface StaffSummary {
   role: string;
   isActive: boolean;
   hasConfirmedTotp?: boolean;
-  /** «يعالج الشكاوى» (0119). */
+  /** «يعالج الشكاوى» (0123). */
   handlesComplaints?: boolean;
   /** Day3ati has accepted the account as a complaints officer. */
   complaintsReady?: boolean;

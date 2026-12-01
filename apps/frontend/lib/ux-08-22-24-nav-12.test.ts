@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { settingsCopy } from '@/lib/settings-i18n';
+import ar from '../messages/ar.json';
+import en from '../messages/en.json';
 
 /*
   UX-08, UX-22, UX-24 and NAV-12 (cleanup sprint, 2026-11-24): a Tabs primitive
@@ -107,8 +108,10 @@ describe('«أمان الحساب» shows no invented sign-ins (UX-22)', () => {
   });
 
   it('and the copy that was written for it, in both languages', () => {
-    for (const locale of ['ar', 'en']) {
-      const security = settingsCopy(locale).security as unknown as Record<string, unknown>;
+    // `settingsCopy` is gone whole since PAGE-15 (2026-12-01); the account page's words are `accountSecurity`.
+    expect(existsSync(join(FRONTEND, 'lib/settings-i18n.ts'))).toBe(false);
+    for (const messages of [ar, en]) {
+      const security = messages.accountSecurity as unknown as Record<string, unknown>;
       for (const key of [
         'historyHeading',
         'historyHint',
@@ -122,10 +125,10 @@ describe('«أمان الحساب» shows no invented sign-ins (UX-22)', () => {
         'resultSuccess',
         'resultFailed',
       ]) {
-        expect(security, `${locale} ${key}`).not.toHaveProperty(key);
+        expect(security, key).not.toHaveProperty(key);
+        for (const group of Object.values(security)) expect(group, key).not.toHaveProperty(key);
       }
     }
-    expect(Object.keys(settingsCopy('ar').security).sort()).toEqual(Object.keys(settingsCopy('en').security).sort());
   });
 
 });

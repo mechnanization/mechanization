@@ -310,6 +310,18 @@ describe('saving', () => {
     expect(form.container.querySelector('[data-section-invalid="true"]'), 'a page marked invalid').toBeTruthy();
   });
 
+  it('a refused save whose form is gone before its scroll never reaches for the page afterwards', async () => {
+    // The scroll to the page with an error waits 50 ms. A test run that ended inside that wait failed
+    // on «document is not defined» (CI on #271 and #280), so the form must cancel it when it goes.
+    const form = await mount(record());
+    await click(buttonWithText(form.container, 'Save & Create'));
+    const lookups = vi.spyOn(document, 'querySelector');
+    for (const root of roots.splice(0)) await act(async () => root.unmount());
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(lookups.mock.calls.filter(([selector]) => selector === '[data-section-invalid="true"]')).toEqual([]);
+    lookups.mockRestore();
+  });
+
   it('a record with everything the first page needs is handed to the parent once', async () => {
     const onSubmit = vi.fn();
     const form = await mount(record(), { onSubmit });

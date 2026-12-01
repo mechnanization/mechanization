@@ -22,7 +22,7 @@ interface StaffChangedEvent {
 /**
  * Creates, updates and removes a user's Day3ati staff account as their account
  * here changes (`staff.changed`, the event `StaffService` already emits), and
- * keeps the Day3ati id of a complaints officer (`users.day3atiUserId`, 0119).
+ * keeps the Day3ati id of a complaints officer (`users.day3atiUserId`, 0123).
  *
  * - **Never in the way of the save.** The listener starts the work and returns;
  *   a Day3ati that is down, slow or refusing is logged by its code (never a

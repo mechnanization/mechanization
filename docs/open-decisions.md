@@ -1448,7 +1448,7 @@ bill an online request nobody has identified.
 ## 30. Complaints on Day3ati: who handles them (decided 2026-11-30)
 
 **Who is a complaints officer.** Decided by Hashem: a per-person switch. An administrator marks chosen staff
-accounts as handling complaints («يعالج الشكاوى», `users.handlesComplaints`, 0119); those accounts become Day3ati
+accounts as handling complaints («يعالج الشكاوى», `users.handlesComplaints`, 0123); those accounts become Day3ati
 `complaints_officer`s and give up News, because Day3ati gives a user one role. Nobody else changes. Any role but
 «مشاهد فقط» may be switched on.
 

@@ -11,7 +11,7 @@
  * account's next change, so this walks every staff account of one municipality
  * and brings Day3ati to the state the sync rules describe (`planStaffSync`):
  * an active account switched on for complaints is a `complaints_officer`, whose
- * Day3ati id is saved (`users.day3atiUserId`, 0119); otherwise an active
+ * Day3ati id is saved (`users.day3atiUserId`, 0123); otherwise an active
  * administrator or administrative officer has a `news_editor` account; a
  * deactivated one, and one still holding an officer id it should no longer have,
  * is removed; every other account is not sent at all.

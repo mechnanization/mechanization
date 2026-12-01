@@ -68,7 +68,8 @@ describe('nothing animates with transition-all (UX-17, MOT-4)', () => {
   });
 
   it("the survey bar grows with scaleX from the reading start, in either direction", () => {
-    const source = read('app/[tenant]/[locale]/[adminPath]/(protected)/buildings/page.tsx');
+    // The ledger's columns are `components/admin/buildings/use-building-columns.tsx` since PAGE-09 (2026-12-01).
+    const source = read('components/admin/buildings/use-building-columns.tsx');
     expect(source).toMatch(/transform: `scaleX\(\$\{percent \/ 100\}\)`/);
     expect(source).toMatch(/origin-left[^']*rtl:origin-right/);
     expect(source).toMatch(/transition-transform/);
@@ -105,9 +106,10 @@ describe('step numbers and counts are Latin digits (UX-23, TYP-4)', () => {
     expect(source).not.toMatch(/\bstep:\s*'[٠-٩۰-۹]'/);
   });
 
-  it("the audit page counts with FORMAT_LOCALE, not plain 'ar'", () => {
+  it('the audit page’s entry count is read from messages, its count written as {count} rather than formatted per locale (PAGE-13, 2026-11-26)', () => {
     const source = read('app/[tenant]/[locale]/[adminPath]/(protected)/audit/page.tsx');
-    expect(source).toMatch(/total\.toLocaleString\(FORMAT_LOCALE\.ar\)/);
+    expect(source).toMatch(/t\('entries', \{ count: total \}\)/);
+    expect(source).not.toMatch(/toLocaleString\(/);
   });
 
   it("no screen formats a number with the bare 'ar' or 'ar-LB' locale, which prints Arabic-Indic digits", () => {
