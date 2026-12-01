@@ -1,4 +1,65 @@
 {
+  "myFile": {
+    "page": {
+      "amountDue": "Amount Due",
+      "settled": "Settled",
+      "overdue": "Overdue",
+      "noOverdueClaims": "No overdue claims",
+      "loadFailed": "Failed to load your file. Please try again later.",
+      "whishFailed": "Failed to start Whish checkout.",
+      "loading": "Loading your file…",
+      "incompleteTitle": "Incomplete Information",
+      "incompleteHint": "The municipality could not record the following. Bring them to the municipality — or send them on WhatsApp — and your file is complete.",
+      "notesTitle": "Notes from Municipality",
+      "outstandingTitle": "Outstanding Fees",
+      "outstandingEmpty": "No outstanding fees — your file is fully settled.",
+      "settledTitle": "Settled Fees",
+      "settledEmpty": "No recorded payments yet.",
+      "propertiesTitle": "Registered Properties",
+      "propertiesEmpty": "No registered properties.",
+      "inquiries": "For inquiries or objections regarding any amount, please visit the municipality.",
+      "overdueCount": "{count, plural, one {# claim} other {# claims}} past due date"
+    },
+    "profile": {
+      "disabledAccount": "Disabled Account",
+      "signOut": "Sign Out",
+      "phoneNumber": "Phone Number",
+      "whatsapp": "WhatsApp",
+      "localContact": "Local Contact",
+      "localContactPhone": "Local Contact Phone",
+      "identityDocument": "Identity Document",
+      "nationality": "Nationality",
+      "lebanese": "Lebanese",
+      "residencyStatus": "Residency Status",
+      "maritalStatus": "Marital Status",
+      "civilRecordNumber": "Civil Record Number",
+      "propertiesCount": "Properties Count",
+      "copyReference": "Copy reference number",
+      "residencePlace": "Place of Residence",
+      "maskedHint": "Last 3 digits only",
+      "householdMembers": "Family Members (Living in House)",
+      "registeredMembers": "Total Registered (Civil Record)",
+      "registered": "Registered {date}",
+      "motherName": "Mother's Full Name"
+    },
+    "property": {
+      "unit": "Unit",
+      "noParcelNumber": "Parcel number not recorded",
+      "seasonalOwnerBilled": "Recorded as a seasonal home — the occupancy fee stays with the owner unless a vacancy declaration is filed with the municipality.",
+      "area": "{area} m²",
+      "floor": "Floor {floor}",
+      "shares": "Shares {shares}/2400",
+      "parcel": "Parcel #<mono>{number}</mono>",
+      "owner": "Owner: {name}",
+      "vacancy": "The municipality recorded this unit as vacant on {date} — if that is not the case, please tell the municipality.",
+      "presentMonths": "Recorded as present: {months}"
+    },
+    "bills": {
+      "payWithWhish": "Pay with Whish",
+      "paidOn": "Paid on {date}",
+      "due": "Due {date}"
+    }
+  },
   "citizenPayments": {
     "page": {
       "signOut": "Sign Out",
