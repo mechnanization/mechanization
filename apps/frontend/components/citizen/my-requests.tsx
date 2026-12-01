@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ChevronLeft, ChevronRight, FileCheck, Plus } from 'lucide-react';
+import { ChevronRight, FileCheck, Plus } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
 import { logApiError } from '@/lib/api-client';
 import { formatDate } from '@/lib/dates';
@@ -45,7 +45,6 @@ export function MyRequests({
   const labels = getLabels(locale);
   const [requests, setRequests] = useState<MyCitizenRequestView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const Chevron = locale === 'en' ? ChevronRight : ChevronLeft;
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -138,7 +137,7 @@ export function MyRequests({
                       </span>
                       {step ? <span className="block text-sm text-foreground">{step}</span> : null}
                     </span>
-                    <Chevron className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <ChevronRight className="size-4 shrink-0 rtl:rotate-180 text-muted-foreground" aria-hidden />
                   </Link>
                 </li>
               );
