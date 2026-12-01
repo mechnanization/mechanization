@@ -429,11 +429,6 @@
         "ESTATE_HOME_STATUSES"
       ]
     },
-    "apps/frontend/lib/settings-i18n.ts": {
-      "exports": [
-        "CURRENCIES"
-      ]
-    },
     "apps/frontend/lib/unit-types.ts": {
       "exports": [
         "UNIT_TYPES_REFERENCE"

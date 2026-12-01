@@ -61,7 +61,8 @@ describe('a file is picked through FileInput (UX-12, CTL-13)', () => {
 
   it('the profile section has one zone for both states, and no «استبدال» button beside a logo', () => {
     const source = code('components/admin/settings/profile-section.tsx');
-    expect(source).toMatch(/draft\.logoDataUri \? copy\.profile\.logoReplace : copy\.profile\.logoUpload/);
+    // Its words are `settings.profile` messages since PAGE-15 (2026-12-01).
+    expect(source).toMatch(/draft\.logoDataUri \? t\('logoReplace'\) : t\('logoUpload'\)/);
     expect(source).not.toMatch(/\.click\(\)/);
   });
 

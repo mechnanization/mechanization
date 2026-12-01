@@ -2037,8 +2037,19 @@ Each pass first lands the tasks already listed for its pages (named below); what
   the 2FA card off (now the account as read stays, with a `RefreshFailedAlert`); a failure other than an `ApiRequestError` was
   stored as `''` and never shown; a double press of «إرسال رابط إعادة تعيين كلمة المرور» sent two emails (in-flight ref); the
   copy-key button had no accessible name. The English page was already English (its strings were inline pairs). **Not done:**
-  a browser render. **Left:** part 3, the settings sections' reads and `settingsCopy` (whose `security` block only a test
-  reads now).
+  a browser render.
+- **Part 3 of 3 done 2026-12-01, «إعدادات البلدية»** (`refactor/cleanup-page-15-settings`), which closes PAGE-15. A net
+  first (`lib/page-15-settings.test.ts`: each tab in Arabic and English, its words, the values it is seeded with, an edit,
+  «تراجع», a save and what it sends, a refused term, the crest's and the cadastre file's checks, an import's result; it
+  passed on the old page and passes unchanged). Then: the profile and finance reads through `useMunicipalitySettings`
+  (`useStaffQuery`; they were effects, CODE-2), seeded once; `finance-section.tsx` 659 → 380 lines; `lib/settings-i18n.ts`
+  deleted (TXT-1), its words still read moved to `settings.*` (about 80 keys), which also closes DEAD-22. **Fixed:** a
+  failed first read drew the form empty under a red banner, with no retry (now an `ErrorState` with one); a failed re-read
+  now keeps the form and what was typed in it, with a notice; a save reaches every screen that reads the settings through
+  TanStack (`['municipality-settings', tenant]`: the counter, the treasury forms, the bulk dialog) at once, where before
+  they could show the old values for up to the 30 s the query provider keeps an answer fresh. The English page was already English. Measured against the ten items: title = row label ✓;
+  no «تحديث» ✓; reads through `useStaffQuery` ✓; state in the URL ✓ (`?tab=`); every write behind a ref ✓; copy in messages
+  ✓; no file over 600 ✓ (the largest is 470). **Not done:** a browser render, for any of the three parts.
 
 ## [PAGE-16] Bring the citizen portal to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
