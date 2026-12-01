@@ -2184,6 +2184,63 @@
     "outsideTableUnits": "{count} outside the bracket table"
   },
   "fees": {
+    "corrections": {
+      "loadFailed": "Could not load the bills affected by corrections.",
+      "loading": "Comparing open bills with the register…",
+      "filterLabel": "Which bills",
+      "showOpen": "Awaiting a decision",
+      "showAll": "Including reviewed",
+      "count": "{count} bill(s)",
+      "tooMuch": "{amount} more than the corrected record supports",
+      "tooLittle": "{amount} less",
+      "unassessable": "{count} cannot be worked out today",
+      "emptyOpen": "No bill is waiting for a decision",
+      "emptyAll": "No open bill was affected by a correction",
+      "emptyBody": "A bill appears here when a correction to the record it was raised on changes what it would be today.",
+      "saved": "Decision recorded. The bill is unchanged.",
+      "saveFailed": "Could not save the decision.",
+      "card": {
+        "citizen": "Citizen",
+        "oneOff": "one-off",
+        "due": "Due {date}",
+        "raised": "Raised {date}",
+        "onBill": "On the bill",
+        "paidSoFar": "Paid so far {amount}",
+        "ifToday": "If raised today",
+        "difference": "Difference",
+        "asksMore": "The bill asks for more than the corrected record supports.",
+        "asksLess": "The bill asks for less than the corrected record supports.",
+        "chargedNoLonger": "Charged, no longer held",
+        "heldNotCharged": "Held, not charged",
+        "lineWhere": "on parcel {number}",
+        "lineArea": "{area} m²",
+        "notTargeted": "Not charged — holds none of what this fee is for",
+        "unassessableFigure": "Cannot be worked out: {reason}",
+        "changesShow": "Show what was recorded since the bill ({count})",
+        "changesHide": "Hide what was recorded since the bill ({count})",
+        "kind": {
+          "CORRECTION": "Correction",
+          "DATED_CHANGE": "Real change",
+          "EDIT": "Edit to the record"
+        },
+        "tookEffect": "took effect {date}",
+        "recordedOn": "recorded {date}",
+        "reviewedBy": "Reviewed by {name} on {date}: «{note}»",
+        "someone": "a staff member",
+        "reviewStale": "— before a later correction; the figure has changed since.",
+        "notReviewed": "Not reviewed yet.",
+        "record": "Record the decision"
+      },
+      "dialog": {
+        "title": "Record the decision",
+        "body": "{title} for {citizen}: {billed} on the bill, {today} today.",
+        "notice": "The bill is not changed. This records, under your name, that you reviewed it at today’s figure and what was decided. If a later correction moves the figure, the bill comes back to the list.",
+        "decided": "What was decided",
+        "placeholder": "e.g. The citizen was told; the council will decide on a refund.",
+        "cancel": "Cancel",
+        "save": "Save the decision"
+      }
+    },
     "header": {
       "issue": "Issue New Fee",
       "directCharge": "Direct Charge",

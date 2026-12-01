@@ -29,7 +29,8 @@ import type { FeeBasis, FeeBearer, FeeFrequency, FeeNoticePreviewResult } from '
 import { FormSection } from '@/components/admin/fees/form-section';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
 import { NoticeScopeFields, SCOPE_FIELD_ID, ScopeWarnings } from '@/components/admin/fees/notice-scope';
-import { bracketFieldId, MATRIX_ADD_ID, TieredMatrixEditor } from '@/components/admin/fees/tiered-matrix-editor';
+import { MATRIX_ADD_ID, TieredMatrixEditor } from '@/components/admin/fees/tiered-matrix-editor';
+import { bracketFieldId } from '@/components/admin/fees/tiered-matrix-cells';
 import {
   duplicatesConfirmed,
   matrixIssues,
