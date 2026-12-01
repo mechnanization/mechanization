@@ -443,6 +443,17 @@ income, transfers, treasury movements and `ExpensesService`. Arrears controller:
 - **Found during PAG-02:** the queue tabs and the zone filter work on the loaded rows, so past `CASES_PAGE_MAX` cases
   their counts are of the newest 500. Server paging needs the tab (`caseType`) and status as query filters, which the
   route already takes; the zone filter (parcel → sector, client-side today) has no server filter.
+- **Deferred 2026-11-25, then done 2026-12-01 (both halves, the backend's included, at the owner's word):** `GET cases`
+  narrows for the page — `caseTypes` (a queue's group, comma-separated, `optionalListOf`), `zoneId` (the sector's
+  `Zone.parcelNumbers`; an unknown sector matches nothing), `buildingCode` (part of it, any case) and `search` (notes,
+  neighbourhood, رقم العقار), composed under `AND` with the old filters — and `GET cases/summary` gives the register's
+  counts by type, resolved, and resolved naming a citizen (`EVERY_STAFF_ROLE`, pinned for «مشاهد فقط»). The page reads one
+  page under a key that names every filter, with `keepPrevious`; a `manualPagination manualFiltering` `DataTable`,
+  `sortable={false}`; the queue counts (`queueCounts`) and the conversion line from the summary, so no page or filter
+  changes them; the sector list from the shared `['zones', tenant]` read, where it loaded every sector's parcels to filter
+  in the browser; `cases.page.truncated` removed. No migration: no column, index or enum changed. Suites:
+  `cases-server-paging.integration.spec.ts` (Postgres 17), `paged-lists.spec.ts`, `query-params.spec.ts`,
+  `lib/pag-03.test.ts`, `lib/page-10.test.ts`. **Not done:** tried in a browser, at any width.
 
 ## [PAG-04] Page GET fees/notices on the server
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Pagination
@@ -1942,6 +1953,9 @@ Each pass first lands the tasks already listed for its pages (named below); what
   `RefreshFailedAlert` that leaves the form as it is. `lib/page-10.test.ts` (mounted) and `lib/localised-labels.test.ts`
   (the ERR-06 shape, updated from the old `loadError`/`loadOffline` names). **Still open:** the list's server paging
   (PAG-03, D3-287), which is what keeps PAGE-10 In Progress. **Not done:** tried in a browser, at any width.
+- **Done 2026-12-01 (the list's server paging, with PAG-03; the pass is done):** «الحالات» reads one page from the
+  server with its queue, sector, parcel, building, day range and search, and its queue counts and conversion line from
+  the register's summary (see PAG-03). Contract item 4 holds. **Not done:** tried in a browser, at any width.
 
 ## [PAGE-11] Bring the fees and collection pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX

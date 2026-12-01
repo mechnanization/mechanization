@@ -4906,8 +4906,7 @@
         "emptySearch": "لا نتائج مطابقة لبحثك.",
         "loadError": "تعذّر تحميل الحالات.",
         "totalRows": "{count} حالة"
-      },
-      "truncated": "تُعرض أحدث {shown} حالة من أصل {total}."
+      }
     }
   },
   "feeExemptions": {

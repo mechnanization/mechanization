@@ -69,6 +69,25 @@ export interface CaseListFilter {
    */
   from?: Date;
   to?: Date;
+  /**
+   * The cases page's own narrowing (PAG-03), so it can ask for one page:
+   * several types at once (a queue groups two), a sector (a parcel in that
+   * `Zone.parcelNumbers`; a sector that does not exist matches nothing), a
+   * building code (part of it, any case) and a free-text term over the notes,
+   * the neighbourhood and the رقم العقار.
+   */
+  caseTypes?: string[];
+  zoneId?: string;
+  buildingCode?: string;
+  search?: string;
+}
+
+/** Figures over the whole register (PAG-03): how many cases, by type, and how many resolved ones name a citizen. */
+export interface CaseRegisterCounts {
+  total: number;
+  byType: Record<string, number>;
+  resolved: number;
+  resolvedLinked: number;
 }
 
 /** The columns a case may carry beyond what the doorstep form collects. */
@@ -86,6 +105,9 @@ export interface CaseRepository {
 
   /** One page of the cases list, newest first, and how many match in all (PAG-02). */
   findPage(filter: CaseListFilter, page: { limit: number; offset: number }): Promise<{ items: Case[]; total: number }>;
+
+  /** The register's counts, unfiltered: the queue counts and the conversion line (PAG-03). */
+  counts(): Promise<CaseRegisterCounts>;
 
   findById(id: string): Promise<Case | null>;
 

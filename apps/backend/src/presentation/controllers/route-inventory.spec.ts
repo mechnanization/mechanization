@@ -145,6 +145,7 @@ describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’
       'BuildingsController.unsurveyedUnits',
       'BuildingsController.reinspections',
       'CasesController.list',
+      'CasesController.summary',
       'FeesController.summary',
     ]) {
       expect(names).toContain(name);

@@ -4906,8 +4906,7 @@
         "emptySearch": "No results match your search.",
         "loadError": "Failed to load cases.",
         "totalRows": "{count} cases"
-      },
-      "truncated": "Showing the latest {shown} of {total} cases."
+      }
     }
   },
   "feeExemptions": {
