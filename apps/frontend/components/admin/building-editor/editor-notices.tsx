@@ -103,7 +103,7 @@ export function EditorNotices({
         <Alert
           variant="destructive"
           live="alert"
-          title={en ? 'Unable to save building' : 'تعذّر حفظ المبنى'}
+          title={tEditor('notices.unableSaveBuilding')}
         >
           {error}
         </Alert>

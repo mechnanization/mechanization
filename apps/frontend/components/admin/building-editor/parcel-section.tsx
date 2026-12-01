@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import {
   CheckCircle2,
   Hash,
@@ -24,7 +25,6 @@ import { StepField } from './step-field';
  * read from the editor's scope is a prop under the same name.
  */
 export function ParcelSection({
-  en,
   editing,
   zones,
   fieldErrors,
@@ -37,7 +37,6 @@ export function ParcelSection({
   loadedUpdatedAtRef,
   correctingParcel,
   applyParcelCorrection,
-  locale,
   parcelNumber,
   setParcelNumber,
   setParcelFromMap,
@@ -49,7 +48,6 @@ export function ParcelSection({
   resolving,
   previousCodes,
 }: {
-  en: boolean;
   editing: boolean;
   zones: ZoneSummary[];
   fieldErrors: Record<string, string>;
@@ -62,7 +60,6 @@ export function ParcelSection({
   loadedUpdatedAtRef: React.MutableRefObject<string | null>;
   correctingParcel: boolean;
   applyParcelCorrection: (result: ParcelCorrectionResult, oldParcel: string) => void;
-  locale: string;
   parcelNumber: string;
   setParcelNumber: React.Dispatch<React.SetStateAction<string>>;
   setParcelFromMap: React.Dispatch<React.SetStateAction<boolean>>;
@@ -74,6 +71,8 @@ export function ParcelSection({
   resolving: boolean;
   previousCodes: { code: string; parcelNumber: string; reason: string; retiredAt: string; }[];
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.parcel');
+  const separator = useTranslations('common')('listSeparator');
   return (
     <>
       {/*
@@ -87,9 +86,8 @@ export function ParcelSection({
         `updateBuildingSchema` does not accept the field at all.
       */}
       <StepField
-        en={en}
         ordinal={!editing && zones.length > 0 ? 3 : 2}
-        title={en ? 'Parcel Number (رقم العقار)' : 'رقم العقار'}
+        title={t('parcelNumber')}
         htmlFor="building-parcel"
         required={!editing}
         error={fieldErrors.parcelNumber}
@@ -112,7 +110,7 @@ export function ParcelSection({
                   onClick={() => setCorrectingParcel(true)}
                 >
                   <Hash className="size-4" aria-hidden />
-                  {en ? 'Correct the number' : 'تصحيح رقم العقار'}
+                  {t('correctNumber')}
                 </Button>
               ) : null}
             </div>
@@ -129,7 +127,6 @@ export function ParcelSection({
                 open={correctingParcel}
                 onOpenChange={setCorrectingParcel}
                 onCorrected={(result) => applyParcelCorrection(result, trimmedParcel)}
-                locale={locale}
               />
             ) : null}
           </>
@@ -158,7 +155,7 @@ export function ParcelSection({
                   setParcelFromMap(false);
                 }}
                 className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground rounded-full"
-                aria-label={en ? 'Clear parcel number' : 'مسح رقم العقار'}
+                aria-label={t('clearParcelNumber')}
               >
                 <X className="size-3.5" />
               </button>
@@ -169,7 +166,7 @@ export function ParcelSection({
         {parcelFromMap ? (
           <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-success">
             <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
-            {en ? 'Read from the cadastre' : 'مأخوذ من المسح العقاري'}
+            {t('readFromCadastre')}
           </p>
         ) : null}
 
@@ -182,9 +179,7 @@ export function ParcelSection({
         */}
         {zoneMismatch ? (
           <Alert variant="warning" className="mt-2">
-            {en
-              ? `Parcel ${trimmedParcel} is in sector ${parcelZone!.code} — ${parcelZone!.name}, not the one selected above. The code will carry ${parcelZone!.code}.`
-              : `العقار ${trimmedParcel} يقع في القطاع ${parcelZone!.code} — ${parcelZone!.name}، لا القطاع المختار أعلاه. سيحمل الرمز ${parcelZone!.code}.`}
+            {t('zoneMismatch', { parcel: trimmedParcel, code: parcelZone!.code, name: parcelZone!.name })}
           </Alert>
         ) : null}
 
@@ -198,7 +193,7 @@ export function ParcelSection({
           <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
             <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
               <Hash className="size-3.5" />
-              {en ? 'Derived Census Code:' : 'رمز المبنى المشتق:'}
+              {t('derivedCensusCode')}
             </span>
             <span className="font-mono text-lg sm:text-xl font-bold tracking-tight text-foreground" dir="ltr">
               {displayCode ?? '—'}
@@ -206,31 +201,32 @@ export function ParcelSection({
             {resolving && !editing ? (
               <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 <Loader2 className="size-3 animate-spin" />
-                {en ? 'Resolving…' : 'جاري التحقق…'}
+                {t('resolving')}
               </span>
             ) : editing ? (
               <Badge variant="soft-success" className="text-xs px-2 py-0.5">
-                {en ? 'Allocated' : 'معتمد'}
+                {t('allocated')}
               </Badge>
             ) : (
               <Badge variant="soft-warning" className="text-xs px-2 py-0.5">
-                {en ? 'Provisional' : 'مؤقت'}
+                {t('provisional')}
               </Badge>
             )}
           </div>
           {/* Retired by a correction — still what old forms and receipts quote. */}
           {editing && previousCodes.length > 0 ? (
             <p className="mt-1.5 text-xs text-muted-foreground">
-              {en ? 'Previously: ' : 'رموزه السابقة: '}
-              {previousCodes.map((row, index) => (
-                <span key={row.code}>
-                  {index > 0 ? '، ' : null}
-                  <bdi dir="ltr" className="font-mono">
-                    {row.code}
-                  </bdi>
-                </span>
-              ))}
-              {en ? ' — still found by search.' : ' — ما زالت تدلّ عليه في البحث.'}
+              {t.rich('previousCodes', {
+                codes: () =>
+                  previousCodes.map((row, index) => (
+                    <span key={row.code}>
+                      {index > 0 ? separator : null}
+                      <bdi dir="ltr" className="font-mono">
+                        {row.code}
+                      </bdi>
+                    </span>
+                  )),
+              })}
             </p>
           ) : null}
         </div>

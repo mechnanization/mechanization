@@ -39,7 +39,6 @@ export function FacilityFields({
   structureType,
   setStructureType,
   labels,
-  en,
   lifecycleStatus,
   setLifecycleStatus,
   tFeeExemption,
@@ -57,7 +56,6 @@ export function FacilityFields({
   structureType: "INDEPENDENT_HOUSE" | "RESIDENTIAL_BUILDING" | "COMMERCIAL_CENTER" | "WAREHOUSE_HANGAR" | "MIXED_USE" | "TENT_SHELTER" | "PUBLIC_INSTITUTION";
   setStructureType: React.Dispatch<React.SetStateAction<"INDEPENDENT_HOUSE" | "RESIDENTIAL_BUILDING" | "COMMERCIAL_CENTER" | "WAREHOUSE_HANGAR" | "MIXED_USE" | "TENT_SHELTER" | "PUBLIC_INSTITUTION">>;
   labels: ReturnType<typeof getLabels>;
-  en: boolean;
   lifecycleStatus: "UNDER_CONSTRUCTION" | "PERMITTED" | "IN_USE" | "DERELICT" | "WAR_DAMAGED_UNINHABITED" | "DEMOLISHED" | "NOT_REALISED";
   setLifecycleStatus: React.Dispatch<React.SetStateAction<"UNDER_CONSTRUCTION" | "PERMITTED" | "IN_USE" | "DERELICT" | "WAR_DAMAGED_UNINHABITED" | "DEMOLISHED" | "NOT_REALISED">>;
   tFeeExemption: ReturnType<typeof useTranslations<'feeExemption'>>;
@@ -66,6 +64,7 @@ export function FacilityFields({
   loadedLifecycle: "UNDER_CONSTRUCTION" | "PERMITTED" | "IN_USE" | "DERELICT" | "WAR_DAMAGED_UNINHABITED" | "DEMOLISHED" | "NOT_REALISED" | null;
   hasRecordedUnits: boolean;
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.facility');
   return (
     <>
       <div className="grid gap-4">
@@ -110,7 +109,7 @@ export function FacilityFields({
         </Field>
 
         <Field
-          label={en ? 'Construction Status' : 'الحالة الإنشائية'}
+          label={t('constructionStatus')}
           htmlFor="building-lifecycle"
           required
           error={fieldErrors.lifecycleStatus}
@@ -163,9 +162,7 @@ export function FacilityFields({
       isOccupiableLifecycle(loadedLifecycle) &&
       !isOccupiableLifecycle(lifecycleStatus) ? (
         <Alert variant="warning" role="note">
-          {en
-            ? `${liveOccupants} occupancy record(s) are still current in this building's units, and they keep being billed. Changing the building's status does not end them — after saving, end each one from the unit matrix («End tenancy» for a tenant; a new status for an owner's unit).`
-            : `ما زال ${liveOccupants} إشغال قائماً على وحدات هذا المبنى، ويُحصَّل الرسم منه. تغيير حالة المبنى لا يُنهيه — بعد الحفظ أنهِ كل إشغال من مصفوفة الوحدات («إنهاء الإيجار» للمستأجر، وحالة جديدة لوحدة المالك).`}
+          {t('liveOccupants', { count: liveOccupants })}
         </Alert>
       ) : null}
 
@@ -179,17 +176,11 @@ export function FacilityFields({
       {isUnsurveyableShell(lifecycleStatus) ? (
         <Alert
           variant="info"
-          title={en
-            ? 'Structure classified as demolished — there are no storeys left to count, so the floor fields and the unit matrix are skipped automatically.'
-            : 'المنشأة مصنَّفة مهدومة — لم يبقَ طوابق تُعدّ، لذا يُتخطّى عدد الطوابق ومصفوفة الوحدات تلقائياً.'}
+          title={t('demolished')}
         >
           {hasRecordedUnits
-            ? en
-              ? 'This building already has units on file, so the matrix stays available — record what became of each one there.'
-              : 'لهذا المبنى وحدات مسجَّلة مسبقاً، لذا تبقى المصفوفة متاحة — سجِّل مصير كل وحدة فيها.'
-            : en
-              ? 'Describe what was observed in the field notes below.'
-              : 'دوِّن ما شوهد ميدانياً في الملاحظات أدناه.'}
+            ? t('demolishedWithUnits')
+            : t('demolishedNotes')}
         </Alert>
       ) : null}
 
