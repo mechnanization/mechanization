@@ -1,4 +1,35 @@
 {
+  "citizenPayments": {
+    "page": {
+      "signOut": "Sign Out",
+      "totalDues": "Total Dues",
+      "earliestDueDate": "Earliest Due Date",
+      "totalPaid": "Total Paid",
+      "loading": "Loading…",
+      "payWithWhish": "Pay with Whish",
+      "otherMethods": "Other Methods",
+      "loadFailed": "Failed to load your fees and dues.",
+      "declareFailed": "Failed to record payment declaration.",
+      "whishFailed": "Failed to start Whish checkout.",
+      "title": "Fees & Payments",
+      "invoices": "My Fee Invoices",
+      "emptyTitle": "No outstanding fees on file.",
+      "emptyHint": "Any newly issued fees by the municipality will appear here.",
+      "underReview": "Your payment declaration was received. A staff member will confirm it after verifying the transfer.",
+      "cancelled": "The municipality cancelled this charge. Nothing is owed on it.",
+      "welcome": "Welcome, {name}",
+      "due": "Due {date}"
+    },
+    "login": {
+      "referenceNumber": "Reference Number",
+      "phoneNumber": "Phone Number",
+      "failed": "Failed to sign in.",
+      "title": "Fees & Payments",
+      "hint": "Enter your reference number and phone number to view your dues.",
+      "signIn": "Sign In",
+      "forgotReference": "If you forgot your reference number, you can visit the municipality with your ID card to look it up."
+    }
+  },
   "buildingSummary": {
     "code": "Building code",
     "structure": "Structure Type",
@@ -2295,6 +2326,22 @@
     "howToPay": "How to pay"
   },
   "payDialog": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "cashTitle": "Cash at Municipality",
+    "cashHint": "Pay at the municipal finance office and receive an official receipt.",
+    "whishTitle": "Transfer via Whish Money",
+    "whishHint": "Transfer the amount then enter the transaction reference.",
+    "defaultOffice": "Municipal Building — Finance Department",
+    "defaultHours": "During official working hours",
+    "cashNote": "Bring your reference number. Payment status is updated once recorded by the clerk.",
+    "stepKeepReceipt": "Keep the transaction receipt and enter its reference below.",
+    "stepPendingReview": "Payment status becomes \"Pending Review\" until confirmed by staff.",
+    "referenceLabel": "Transfer Reference Number",
+    "declare": "Declare Payment",
+    "title": "Pay {title}",
+    "amountDue": "Amount due: <amount></amount>",
+    "transferTo": "Open Whish Money app and transfer <amount></amount> to number:",
     "cashDone": "OK"
   },
   "citizenArchive": {
