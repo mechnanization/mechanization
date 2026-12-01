@@ -2059,6 +2059,29 @@ Each pass first lands the tasks already listed for its pages (named below); what
   بالكامل» (now the failure, a retry and «خروج»); «خروج» was not guarded; «1 claims past due date» (now a plural); a flat's
   shared rights were joined with «, » in Arabic. `citizen-payments.test.ts` reads «ملفّي» as the page and its pieces now.
   The three contract cases fail on the old page. **Not done:** a browser render at 360px.
+- **Part 3 done 2026-12-01, the requests, the front door and the layout** (`refactor/cleanup-page-16-requests`, stacked
+  on part 2, the last). A net first (`lib/page-16-requests.test.ts`: the wizard's first step, a load that failed, the
+  property step once a type needing no property is chosen, a required-field error clearing once answered; a filed
+  request ready, a first read that failed, two regressions on a re-read that fails after it; «طلباتي» with requests and
+  with none; the front door empty, opening a file, a failed open, a double press; every word in both languages, held as
+  text in `lib/__fixtures__/page-16-requests.json`, written from the old code). Then the split, by moving the wizard's
+  four step bodies unchanged into `components/citizen/request-wizard/` (`type-step.tsx`, `property-step.tsx`,
+  `papers-step.tsx`, `review-step.tsx`; `new/page.tsx` 668 → 425, under 600 now). **Fixed:** three direction icons
+  (the wizard's «السابق»/«التالي», the filed request page's «ملفّي» link, «طلباتي»'s row chevron) read a
+  `locale === 'en' ? ArrowLeft : ArrowRight` (or `ChevronLeft`/`ChevronRight`) pair instead of the rest of the app's one
+  icon with `rtl:rotate-180` (TXT-1-adjacent, found during the split); the filed request's own page replaced its whole
+  content with the generic error on a re-read that failed after a stalled «ادفع الآن» or an added paper, instead of
+  keeping the request on screen (now `readView`/`RefreshFailedAlert`, the same class PAGE-16 parts 1 and 2 fixed on
+  their own pages); the front door's «عرض ملفّي» had no synchronous guard against a double press (SUBMIT-01's pattern,
+  now a ref) and worded a failed open as an inline `locale === 'en' ? '…' : '…'` sentence instead of a message
+  (`citizen.openFailed`); the citizen layout (`(citizen)/layout.tsx`, a server component) read its subtitle and
+  support line the same way — the subtitle now reads the already-written, unread `citizen.serviceTitle`, the support
+  line the new `citizen.supportContact` (the municipality-name ternary above them is left alone: it picks between two
+  already-localized data fields, `config.name`/`config.nameAr`, not two hardcoded strings). The contract cases marked
+  PAGE-16 in the test file (the two re-read regressions, the front door's double-press guard) fail on the old code.
+  **Not done:** a browser render at 360px; the layout's own words cannot be driven through this
+  suite's `vitest` (`getTranslations` needs the `react-server` build condition, which plain `vitest` never sets), so
+  they are read by `lib/messages-parity.test.ts` and by `pnpm typecheck`/`build:check` instead.
 
 ---
 

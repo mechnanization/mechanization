@@ -278,6 +278,8 @@
     "referenceMaskHint": "Printed on your payment receipt and registration certificate. Dashes are added automatically.",
     "viewMyFile": "View my file",
     "dontKnowReference": "Do not know your reference number?",
+    "openFailed": "Failed to open file. Please try again later.",
+    "supportContact": "For assistance, contact the municipality: ",
     "signInSms": "Sign in via SMS",
     "serviceTitle": "Property & Housing Unit Registration",
     "billsTitle": "Fees & Billing Register",

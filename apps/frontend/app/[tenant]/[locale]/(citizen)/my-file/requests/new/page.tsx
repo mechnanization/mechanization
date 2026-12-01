@@ -3,11 +3,9 @@
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, ArrowRight, FileText, Loader2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import {
-  APPLICANT_CAPACITY,
   getLabels,
-  REQUEST_ATTACHMENT_TYPE,
   REQUEST_ATTACHMENTS_MAX,
   requestNeedsProperty,
   submitOnlineRequestSchema,
@@ -17,8 +15,7 @@ import {
 } from '@mechanization/shared-schemas';
 import { getMySummary, logApiError, type CitizenProfileProperty } from '@/lib/api-client';
 import { compressPaper } from '@/lib/image-compression';
-import { onlineCopy } from '@/lib/online-payment';
-import { attachmentProblem, REQUEST_ATTACHMENT_ACCEPT, REQUEST_ATTACHMENT_MAX_MB } from '@/lib/request-attachments';
+import { attachmentProblem, REQUEST_ATTACHMENT_MAX_MB } from '@/lib/request-attachments';
 import {
   heldInDoubt,
   heldKey,
@@ -39,27 +36,18 @@ import { param } from '@/lib/url-state';
 import { useCitizenSession } from '@/lib/use-citizen-session';
 import { useUrlState } from '@/lib/use-url-state';
 import { cn } from '@/lib/utils';
+import { PapersStep, type Paper } from '@/components/citizen/request-wizard/papers-step';
+import { PropertyStep } from '@/components/citizen/request-wizard/property-step';
+import { ReviewStep } from '@/components/citizen/request-wizard/review-step';
+import { TypeStep } from '@/components/citizen/request-wizard/type-step';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { ChoiceCard, Field } from '@/components/ui/field';
-import { FileInput } from '@/components/ui/file-input';
-import { Money } from '@/components/ui/money';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
-import { Textarea } from '@/components/ui/textarea';
 
 const STEPS = ['type', 'property', 'papers', 'review'] as const;
 type Step = (typeof STEPS)[number];
 const URL_STATE = { step: param.oneOf(STEPS, 'type') };
-
-/** A paper picked in the wizard, sent once the request exists. */
-interface Paper {
-  key: string;
-  file: File;
-  type: RequestAttachmentType;
-}
 
 /** The card's tenancy, read as the capacity the citizen most likely asks in. */
 const CAPACITY_FROM_OCCUPANCY: Partial<Record<string, ApplicantCapacity>> = {
@@ -339,261 +327,64 @@ export default function NewMyRequestPage({
           ) : types.length === 0 ? (
             <Alert variant="info">{t('noTypes')}</Alert>
           ) : step === 'type' ? (
-            <div role="radiogroup" aria-label={t('steps.type')} className="grid gap-2 sm:grid-cols-2">
-              {types.map((setting) => (
-                <ChoiceCard
-                  key={setting.requestType}
-                  name="request-type"
-                  value={setting.requestType}
-                  checked={requestType === setting.requestType}
-                  onChange={(value) => {
-                    setRequestType(value as RequestType);
-                    setStepError(null);
-                  }}
-                  title={labels.requestType[setting.requestType]}
-                  description={
-                    setting.feeAmount > 0 ? <Money amount={setting.feeAmount} locale={locale} exact /> : t('free')
-                  }
-                  className="min-h-touch"
-                />
-              ))}
-            </div>
+            <TypeStep
+              t={t}
+              locale={locale}
+              types={types}
+              requestType={requestType}
+              onChange={(value) => {
+                setRequestType(value);
+                setStepError(null);
+              }}
+            />
           ) : step === 'property' ? (
-            <div className="space-y-5">
-              {needsProperty && properties.length === 0 ? (
-                <Alert variant="warning">{t('noCardsNeeded')}</Alert>
-              ) : (
-                <fieldset className="space-y-2">
-                  <legend className="mb-2 text-sm font-medium">
-                    {needsProperty ? t('propertyNeeded') : t('propertyOptional')}
-                  </legend>
-                  <div role="radiogroup" className="grid gap-2">
-                    {!needsProperty ? (
-                      <ChoiceCard
-                        name="request-property"
-                        value=""
-                        checked={propertyEntryId === ''}
-                        onChange={() => pickProperty('')}
-                        title={t('noProperty')}
-                        className="min-h-touch"
-                      />
-                    ) : null}
-                    {properties.map((card) => (
-                      <ChoiceCard
-                        key={card.id}
-                        name="request-property"
-                        value={card.id}
-                        checked={propertyEntryId === card.id}
-                        onChange={pickProperty}
-                        title={propertyLabel(card)}
-                        description={
-                          <>
-                            {card.propertyNumber ? (
-                              <>
-                                {t('propertyNumber')}{' '}
-                                <bdi dir="ltr" className="font-mono">
-                                  {card.propertyNumber}
-                                </bdi>
-                              </>
-                            ) : (
-                              t('propertyNoNumber')
-                            )}
-                            {card.neighborhood ? ` · ${card.neighborhood}` : null}
-                            {card.buildingName ? ` · ${card.buildingName}` : null}
-                          </>
-                        }
-                        className="min-h-touch"
-                      />
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-
-              {property && units.length > 0 ? (
-                <Field htmlFor="request-unit" label={t('unit')} optionalLabel={t('optional')}>
-                  {/* Keyed on the card, so a unit cleared above is cleared in Radix too (docs/gotchas.md). */}
-                  <Select
-                    key={property.id}
-                    value={buildingUnitId || 'WHOLE'}
-                    onValueChange={(value) => setBuildingUnitId(value === 'WHOLE' ? '' : value)}
-                  >
-                    <SelectTrigger id="request-unit">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="WHOLE">{t('wholeProperty')}</SelectItem>
-                      {units.map((unit) => (
-                        <SelectItem key={unit.id} value={unit.id}>
-                          {unit.unitCode ?? t('unitNoCode')}
-                          {unit.floor ? ` · ${t('floor', { floor: unit.floor })}` : ''}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              ) : null}
-
-              <Field htmlFor="request-capacity" label={t('capacity')} required>
-                <Select
-                  value={capacity}
-                  onValueChange={(value) => {
-                    setCapacity(value as ApplicantCapacity);
-                    setStepError(null);
-                  }}
-                >
-                  <SelectTrigger id="request-capacity">
-                    <SelectValue placeholder={t('capacityPlaceholder')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {APPLICANT_CAPACITY.map((value) => (
-                      <SelectItem key={value} value={value}>
-                        {labels.applicantCapacity[value]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-
-              <Field htmlFor="request-purpose" label={t('purpose')} optionalLabel={t('optional')}>
-                <Textarea
-                  id="request-purpose"
-                  rows={2}
-                  maxLength={500}
-                  value={purpose}
-                  placeholder={t('purposePlaceholder')}
-                  onChange={(event) => setPurpose(event.target.value)}
-                />
-              </Field>
-            </div>
+            <PropertyStep
+              t={t}
+              locale={locale}
+              needsProperty={needsProperty}
+              properties={properties}
+              propertyEntryId={propertyEntryId}
+              property={property}
+              units={units}
+              buildingUnitId={buildingUnitId}
+              capacity={capacity}
+              purpose={purpose}
+              onPickProperty={pickProperty}
+              onUnitChange={(value) => setBuildingUnitId(value === 'WHOLE' ? '' : value)}
+              onCapacityChange={(value) => {
+                setCapacity(value);
+                setStepError(null);
+              }}
+              onPurposeChange={setPurpose}
+              propertyLabel={propertyLabel}
+            />
           ) : step === 'papers' ? (
-            <div className="space-y-5">
-              <section className="space-y-2" aria-labelledby="identity-heading">
-                <h3 id="identity-heading" className="text-sm font-medium">
-                  {t('identityTitle')} <span className="text-destructive">*</span>
-                </h3>
-                <p className="text-sm text-muted-foreground">{t('identityHint')}</p>
-                {identity ? (
-                  <PaperRow
-                    paper={identity}
-                    removeLabel={t('remove', { name: identity.file.name })}
-                    sizeLabel={t('size', { kb: kilobytes(identity.file) })}
-                    onRemove={removePaper}
-                  />
-                ) : (
-                  <FileInput
-                    id="request-identity"
-                    accept={REQUEST_ATTACHMENT_ACCEPT}
-                    disabled={preparing}
-                    onSelect={(files) => void addPapers(files.slice(0, 1), 'IDENTITY')}
-                    label={preparing ? t('preparing') : t('pickIdentity')}
-                    hint={t('fileHint', { max: REQUEST_ATTACHMENT_MAX_MB })}
-                  />
-                )}
-              </section>
-
-              <section className="space-y-2" aria-labelledby="other-heading">
-                <h3 id="other-heading" className="text-sm font-medium">
-                  {t('otherTitle')} <span className="text-xs font-normal text-muted-foreground">{t('optional')}</span>
-                </h3>
-                <p className="text-sm text-muted-foreground">{t('otherHint')}</p>
-                {papers.filter((paper) => paper.type !== 'IDENTITY').length > 0 ? (
-                  <ul className="space-y-2">
-                    {papers
-                      .filter((paper) => paper.type !== 'IDENTITY')
-                      .map((paper) => (
-                        <li key={paper.key} className="space-y-2 rounded-lg border p-3">
-                          <PaperRow
-                            paper={paper}
-                            removeLabel={t('remove', { name: paper.file.name })}
-                            sizeLabel={t('size', { kb: kilobytes(paper.file) })}
-                            onRemove={removePaper}
-                            bare
-                          />
-                          <Select
-                            value={paper.type}
-                            onValueChange={(value) =>
-                              setPapers((current) =>
-                                current.map((entry) =>
-                                  entry.key === paper.key ? { ...entry, type: value as RequestAttachmentType } : entry,
-                                ),
-                              )
-                            }
-                          >
-                            <SelectTrigger aria-label={t('paperType', { name: paper.file.name })}>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {REQUEST_ATTACHMENT_TYPE.filter((value) => value !== 'IDENTITY').map((value) => (
-                                <SelectItem key={value} value={value}>
-                                  {labels.requestAttachmentType[value]}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </li>
-                      ))}
-                  </ul>
-                ) : null}
-                {papers.length < REQUEST_ATTACHMENTS_MAX ? (
-                  <FileInput
-                    id="request-other"
-                    accept={REQUEST_ATTACHMENT_ACCEPT}
-                    multiple
-                    disabled={preparing}
-                    onSelect={(files) => void addPapers(files)}
-                    label={preparing ? t('preparing') : t('pickOther')}
-                    hint={t('fileHint', { max: REQUEST_ATTACHMENT_MAX_MB })}
-                  />
-                ) : null}
-              </section>
-
-              {paperError ? (
-                <Alert variant="destructive" live="alert">
-                  {paperError}
-                </Alert>
-              ) : null}
-            </div>
+            <PapersStep
+              t={t}
+              locale={locale}
+              identity={identity}
+              papers={papers}
+              preparing={preparing}
+              paperError={paperError}
+              onAddPapers={(files, type) => void addPapers(files, type)}
+              onRemovePaper={removePaper}
+              onChangePaperType={(key, type) =>
+                setPapers((current) => current.map((entry) => (entry.key === key ? { ...entry, type } : entry)))
+              }
+            />
           ) : (
-            <div className="space-y-4">
-              <SummaryList>
-                <SummaryRow label={t('summary.type')}>{requestType ? labels.requestType[requestType] : '—'}</SummaryRow>
-                <SummaryRow label={t('summary.property')}>
-                  {property ? (
-                    <>
-                      {propertyLabel(property)}
-                      {property.propertyNumber ? (
-                        <>
-                          {' '}
-                          <bdi dir="ltr" className="font-mono">
-                            {property.propertyNumber}
-                          </bdi>
-                        </>
-                      ) : null}
-                    </>
-                  ) : (
-                    t('noProperty')
-                  )}
-                </SummaryRow>
-                <SummaryRow label={t('summary.capacity')}>{capacity ? labels.applicantCapacity[capacity] : '—'}</SummaryRow>
-                <SummaryRow label={t('summary.papers')}>{papers.length}</SummaryRow>
-                <SummaryRow label={t('summary.fee')}>
-                  {chosenType && chosenType.feeAmount > 0 ? (
-                    <Money amount={chosenType.feeAmount} locale={locale} exact />
-                  ) : (
-                    t('free')
-                  )}
-                </SummaryRow>
-              </SummaryList>
-              <p className="text-sm text-muted-foreground">
-                {chosenType && chosenType.feeAmount > 0 ? t('afterPaid', onlineCopy()) : t('afterFree')}
-              </p>
-              {retrying ? <Alert variant="warning">{t('retrying')}</Alert> : null}
-              {sendError ? (
-                <Alert variant="destructive" live="alert">
-                  {sendError}
-                </Alert>
-              ) : null}
-            </div>
+            <ReviewStep
+              t={t}
+              locale={locale}
+              requestType={requestType}
+              property={property}
+              propertyLabel={propertyLabel}
+              capacity={capacity}
+              papers={papers}
+              chosenType={chosenType}
+              retrying={retrying}
+              sendError={sendError}
+            />
           )}
 
           {stepError ? (
@@ -612,7 +403,7 @@ export default function NewMyRequestPage({
             </Button>
           ) : (
             <Button type="button" variant="outline" onClick={() => window.history.back()} disabled={busy}>
-              {locale === 'en' ? <ArrowLeft className="size-4" aria-hidden /> : <ArrowRight className="size-4" aria-hidden />}
+              <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
               {t('back')}
             </Button>
           )}
@@ -624,45 +415,11 @@ export default function NewMyRequestPage({
           ) : (
             <Button type="button" onClick={forward} disabled={preparing}>
               {t('next')}
-              {locale === 'en' ? <ArrowRight className="size-4" aria-hidden /> : <ArrowLeft className="size-4" aria-hidden />}
+              <ArrowRight className="size-4 rtl:rotate-180" aria-hidden />
             </Button>
           )}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/** A file's size in whole kilobytes, at least one. */
-function kilobytes(file: File): number {
-  return Math.max(1, Math.round(file.size / 1024));
-}
-
-/** A picked paper: its name and size, and the control that takes it out again. */
-function PaperRow({
-  paper,
-  removeLabel,
-  sizeLabel,
-  onRemove,
-  bare = false,
-}: {
-  paper: Paper;
-  removeLabel: string;
-  sizeLabel: string;
-  onRemove: (key: string) => void;
-  /** Inside a bordered row already. */
-  bare?: boolean;
-}): React.JSX.Element {
-  return (
-    <div className={cn('flex items-center gap-3', !bare && 'rounded-lg border p-3')}>
-      <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="min-w-0 flex-1">
-        <bdi className="block truncate text-sm font-medium">{paper.file.name}</bdi>
-        <span className="block text-xs text-muted-foreground">{sizeLabel}</span>
-      </span>
-      <Button type="button" variant="ghost" size="icon" aria-label={removeLabel} onClick={() => onRemove(paper.key)}>
-        <X className="size-4" aria-hidden />
-      </Button>
     </div>
   );
 }
