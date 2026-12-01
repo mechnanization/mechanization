@@ -43,7 +43,7 @@ export function formName(form: { nameAr: string; nameEn?: string | null }, local
   return locale === 'en' && form.nameEn ? form.nameEn : form.nameAr;
 }
 
-export function inputId(prefix: string, key: string): string {
+function inputId(prefix: string, key: string): string {
   return `${prefix}-${key}`;
 }
 

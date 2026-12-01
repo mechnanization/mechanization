@@ -121,7 +121,7 @@ export function KpiCard({
  * overdue one, so the colour always means "this is moving the right way",
  * never just "the number went up".
  */
-export function TrendChip({ pct, goodWhenUp }: { pct: number; goodWhenUp: boolean }) {
+function TrendChip({ pct, goodWhenUp }: { pct: number; goodWhenUp: boolean }) {
   const flat = Math.abs(pct) < 0.05;
   const up = pct > 0;
   const good = flat ? null : up === goodWhenUp;

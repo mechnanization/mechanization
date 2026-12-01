@@ -20,7 +20,7 @@ import {
 export type AnswerInput = string | boolean | string[];
 
 /** The type of paper the identity copy is filed as (D2, F12): every online request carries one. */
-export const IDENTITY_PAPER = 'IDENTITY' as const;
+const IDENTITY_PAPER = 'IDENTITY' as const;
 
 /** The questions a person answers on screen: typed ones, not copied from the file, not a paper. */
 export function typedFields(form: Pick<OfferedRequestForm, 'fields'>): OfferedRequestField[] {

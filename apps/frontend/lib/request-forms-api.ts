@@ -18,16 +18,10 @@ import { apiFetch } from './api-client';
  */
 
 export type {
-  OfferedRequestField,
   OfferedRequestForm,
-  RequestAnswerView,
-  RequestFormFieldView,
   RequestFormListItem,
   RequestFormPrefill,
-  RequestFormRef,
-  RequestFormVersionView,
   RequestFormView,
-  RequestMissingPaper,
 } from '@mechanization/shared-schemas';
 
 const path = (id: string) => `/request-forms/${encodeURIComponent(id)}`;
