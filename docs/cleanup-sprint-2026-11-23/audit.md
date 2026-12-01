@@ -1998,6 +1998,22 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Files:** `fees/page.tsx` (1,002; PAGE-04; Arabic toasts UX-14), `fees/new` (wizard), `fees/notices` (PAG-05), `fees/exemptions`, `fees/corrections` (`loadSession`, `rtl:ml/ltr:mr` pair UX-16), `fees/parcel` (NAV-08), `fees/payments/[paymentId]/settle` (853; `loadSession`; `CurrencyInput` size UX-18), `fees/arrears/**` (PAG-06, SUBMIT-01; one inline `en ?` in `single-line-dialog.tsx`), `payments/page.tsx` (744; `loadSession`; PAGE-05), `finance/collectors/**` (UX-09).
 - **Depends on:** PAGE-04, ARCH-18, SUBMIT-01
 - **Acceptance criteria / Verification:** as PAGE-07; money screens keep every held key across the change (frontend CLAUDE.md, Writes).
+- **Measured 2026-12-01 on `develop@a0bfcec9`:** `loadSession` is gone from every file listed (ARCH-18), PAG-05 and PAGE-04
+  are done, the collectors' list is a `DataTable` (UX-09). Left: four lists that swap their rows for an error on a failed
+  re-read (`fees/page.tsx`, `payments/page.tsx`, `fees/notices`, `fees/exemptions`), inline `en ?` strings (15 on the
+  register, 9 on `fees/corrections`, 3 on the settle page, about 10 single ones in the arrears, exemption and bulk-settle
+  components), four files over 600 lines (the register 941, the settle page 850, `payments/page.tsx` 734,
+  `tiered-matrix-editor.tsx` 713), and the settle page's read in an effect. Done in four stacked parts.
+- **Part 1 of 4 done 2026-12-01, «الرسوم والجباية»** (`refactor/cleanup-page-11-fees`). A net first (`lib/page-11-fees.test.ts`:
+  the register's heading, columns, status tabs, every row action a bill can carry, the table's words, and what three writes
+  send and say — a decision on a transfer, a direct charge with its key, a reprinted receipt — in Arabic and English; it
+  passed on the old page and passes unchanged). Then: `fees/page.tsx` 941 → 573 lines, its columns and select-all box in
+  `components/admin/fees/use-fee-register-columns.tsx` and «تكليف مباشر» in `use-direct-charge.ts` (its in-flight ref and its
+  `charge:new` key moved unchanged, and now driven by the net: kept across a lost answer, spent once the bill exists, one
+  bill per double press); 26 strings into `fees.register`. **Fixed:** a failed re-read of the register swapped its rows for
+  an error state (now the rows stay with a `RefreshFailedAlert`); the register's three read-failure messages were Arabic on
+  `/en/` (they reached no screen before; the notice now shows one). The English page was otherwise English (inline pairs).
+  Items 1–2 ✓ (the title is the row's; «إصدار رسم جديد» first, PAGE-04). **Not done:** a browser render.
 
 ## [PAGE-12] Bring the treasury pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX

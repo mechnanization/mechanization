@@ -2509,6 +2509,38 @@
       }
     },
     "register": {
+      "heading": "Fees & Billing Register",
+      "statusLabel": "Filter by status",
+      "allStatuses": "All",
+      "loadFailed": "Could not load the fees and payments register.",
+      "filtersLoadFailed": "Could not load the filter options.",
+      "contextLoadFailed": "Could not load the fee figures.",
+      "columns": {
+        "citizen": "Citizen",
+        "title": "Fee / Demand",
+        "dueDate": "Due Date",
+        "amount": "Fee Amount",
+        "paid": "Paid",
+        "remaining": "Balance Due",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "actions": {
+        "confirm": "Confirm",
+        "reject": "Reject",
+        "settle": "Record Payment",
+        "receipt": "Receipt"
+      },
+      "table": {
+        "searchAriaLabel": "Search fees and demands",
+        "searchPlaceholder": "Search by citizen name, fee title, or reference code…",
+        "searchApplied": "Search: \"{term}\"",
+        "empty": "No fees or demands registered yet.",
+        "emptyHint": "Issue your first fee using the \"Issue Fee Notice\" button above.",
+        "emptySearchHint": "Try searching by citizen name, fee title, or reference code.",
+        "loadError": "Failed to load fees and payments register.",
+        "totalRows": "{count} demands"
+      },
       "summary": {
         "collected": "Total collected",
         "paidInFull": "Bills paid in full",
