@@ -1,7 +1,8 @@
 'use client';
 
 import { use, useEffect, useRef, useState } from 'react';
-import { FileWarning, RefreshCw } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { FileWarning } from 'lucide-react';
 import {
   ApiRequestError,
   billFigureKey,
@@ -16,15 +17,15 @@ import { FEE_ADMIN_ROLES, hasRole } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { usePagerLabels } from '@/lib/use-pager-labels';
 import { param, useUrlState } from '@/lib/use-url-state';
+import { readView } from '@/lib/read-view';
 import { formatLbp } from '@/lib/currency';
 import { BillReviewDialog, CorrectionBillCard } from '@/components/admin/correction-bills';
-import { Button } from '@/components/ui/button';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pager } from '@/components/ui/pager';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useToast } from '@/components/ui/toast';
-import { cn } from '@/lib/utils';
 import { navLabel } from '@/components/admin/nav';
 
 const PAGE_SIZE = 20;
@@ -50,6 +51,10 @@ const CORRECTIONS_URL_STATE = {
  * decide. Each card shows the bill's figure, what it would be today, the units
  * behind the difference, and what was recorded on the file since. Recording a
  * decision takes the bill off the list until another correction moves it.
+ *
+ * PAGE-11 (cleanup sprint, 2026-12-01): its words are `fees.corrections` (they were inline pairs, here and in
+ * `correction-bills.tsx`); no «تحديث» over the read (item 2: a decision re-reads it, and so does a refocus); a
+ * failed re-read keeps the cards with a notice (`readView`), where it used to swap them for an error.
  */
 export default function CorrectionBillsPage({
   params,
@@ -57,9 +62,9 @@ export default function CorrectionBillsPage({
   params: Promise<{ tenant: string; locale: string; adminPath: string }>;
 }) {
   const { tenant, locale, adminPath } = use(params);
-  const en = locale === 'en';
   const base = `/${tenant}/${locale}/${adminPath}`;
   const toast = useToast();
+  const t = useTranslations('fees.corrections');
 
   /*
     No sidebar row since NAV-07: a path under `/fees` opens to every role that reads the ledger,
@@ -96,9 +101,10 @@ export default function CorrectionBillsPage({
     tenant,
     base,
     token,
-    errorMessage: en ? 'Could not load the bills affected by corrections.' : 'تعذّر تحميل الفواتير التي تأثّرت بتصحيحات.',
+    errorMessage: t('loadFailed'),
     keepPrevious: true,
   });
+  const view = readView(listQuery.data, listQuery.error);
   const data = listQuery.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
@@ -118,7 +124,7 @@ export default function CorrectionBillsPage({
     setReviewError(null);
     try {
       await reviewBillBasis(tenant, token, reviewing.paymentId, { note, figure: billFigureKey(reviewing.now) });
-      toast.success(en ? 'Decision recorded. The bill is unchanged.' : 'سُجّل القرار. الفاتورة لم تتغيّر.');
+      toast.success(t('saved'));
       setReviewing(null);
       listQuery.refetch();
     } catch (caught) {
@@ -134,85 +140,55 @@ export default function CorrectionBillsPage({
         setReviewError(caught.message);
         return;
       }
-      setReviewError(en ? 'Could not save the decision.' : 'تعذّر حفظ القرار.');
+      setReviewError(t('saveFailed'));
     } finally {
       setSaving(false);
       savingRef.current = false;
     }
   };
 
+  /** «3 فاتورة · 300,000 ل.ل زيادة عمّا يبرّره السجل · …»: what the list holds, by what it would change. */
+  const summary = data
+    ? [
+        t('count', { count: data.total }),
+        ...(data.totals.billedTooMuch > 0 ? [t('tooMuch', { amount: formatLbp(data.totals.billedTooMuch, locale) })] : []),
+        ...(data.totals.billedTooLittle > 0 ? [t('tooLittle', { amount: formatLbp(data.totals.billedTooLittle, locale) })] : []),
+        ...(data.totals.unassessable > 0 ? [t('unassessable', { count: data.totals.unassessable })] : []),
+      ].join(' · ')
+    : '';
+
   return (
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      <PageHeader
-        icon={FileWarning}
-        title={navLabel('feeCorrections', locale)}
-        actions={
-          <Button variant="outline" size="sm" onClick={() => listQuery.refetch()} disabled={listQuery.fetching}>
-            <RefreshCw className={cn('size-4', listQuery.fetching && 'animate-spin')} aria-hidden />
-            {en ? 'Refresh' : 'تحديث'}
-          </Button>
-        }
-      />
+      <PageHeader icon={FileWarning} title={navLabel('feeCorrections', locale)} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <SegmentedControl
-          aria-label={en ? 'Which bills' : 'أي الفواتير'}
+          aria-label={t('filterLabel')}
           fullWidth={false}
           value={show}
           onChange={(value) => setUrlState({ status: value as Show }, { clear: ['page'] })}
           options={[
-            { value: 'open', label: en ? 'Awaiting a decision' : 'بانتظار قرار' },
-            { value: 'all', label: en ? 'Including reviewed' : 'مع ما رُوجع' },
+            { value: 'open', label: t('showOpen') },
+            { value: 'all', label: t('showAll') },
           ]}
         />
-        {data && data.total > 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {en ? `${data.total} bill(s)` : `${data.total} فاتورة`}
-            {data.totals.billedTooMuch > 0
-              ? en
-                ? ` · ${formatLbp(data.totals.billedTooMuch, locale)} more than the corrected record supports`
-                : ` · ${formatLbp(data.totals.billedTooMuch, locale)} زيادة عمّا يبرّره السجل`
-              : ''}
-            {data.totals.billedTooLittle > 0
-              ? en
-                ? ` · ${formatLbp(data.totals.billedTooLittle, locale)} less`
-                : ` · ${formatLbp(data.totals.billedTooLittle, locale)} نقصاً`
-              : ''}
-            {data.totals.unassessable > 0
-              ? en
-                ? ` · ${data.totals.unassessable} cannot be worked out today`
-                : ` · ${data.totals.unassessable} لا يمكن احتسابها اليوم`
-              : ''}
-          </p>
-        ) : null}
+        {data && data.total > 0 ? <p className="text-sm text-muted-foreground">{summary}</p> : null}
       </div>
 
-      {listQuery.loading ? (
-        <LoadingState label={en ? 'Comparing open bills with the register…' : 'تُقارَن الفواتير المفتوحة بالسجل…'} />
-      ) : listQuery.error ? (
-        <ErrorState description={listQuery.error} offline={listQuery.offline} onRetry={() => listQuery.refetch()} />
-      ) : !data || data.items.length === 0 ? (
-        <EmptyState
-          icon={FileWarning}
-          title={
-            show === 'open'
-              ? en
-                ? 'No bill is waiting for a decision'
-                : 'لا فاتورة بانتظار قرار'
-              : en
-                ? 'No open bill was affected by a correction'
-                : 'لم يتأثّر أي فاتورة مفتوحة بتصحيح'
-          }
-          description={
-            en
-              ? 'A bill appears here when a correction to the record it was raised on changes what it would be today.'
-              : 'تظهر الفاتورة هنا حين يغيّر تصحيحٌ في السجل الذي صدرت عليه ما كانت ستكون عليه اليوم.'
-          }
-        />
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={() => listQuery.refetch()} />
+      ) : null}
+
+      {view.state === 'loading' ? (
+        <LoadingState label={t('loading')} />
+      ) : view.state === 'failed' ? (
+        <ErrorState description={view.error} offline={listQuery.offline} onRetry={() => listQuery.refetch()} />
+      ) : view.data.items.length === 0 ? (
+        <EmptyState icon={FileWarning} title={show === 'open' ? t('emptyOpen') : t('emptyAll')} description={t('emptyBody')} />
       ) : (
         <>
           <ul ref={listTop} className="space-y-3">
-            {data.items.map((bill) => (
+            {view.data.items.map((bill) => (
               <CorrectionBillCard
                 key={bill.paymentId}
                 bill={bill}
@@ -229,7 +205,7 @@ export default function CorrectionBillsPage({
           <Pager
             page={page}
             pageSize={PAGE_SIZE}
-            total={data.total}
+            total={view.data.total}
             // A step off the live URL, not the render's value, which can trail a
             // quick second click by one write.
             onPageChange={(target) => setUrlState((current) => ({ page: current.page + (target - page) }))}

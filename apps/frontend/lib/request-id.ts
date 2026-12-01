@@ -41,6 +41,14 @@ export type KeyScope =
   | 'arrears:line'
   | `building:${string}`
   | `bulk-settle:${string}`
+  /**
+   * The census writes that carry a key since SUBMIT-08/09 (0117): a case (`case:new`, `case:unit:<id>`,
+   * `case:follow-up:<id>`), a visit (`visit:<unitId>`) and a damage reading (`damage:unit:<id>`,
+   * `damage:building:<id>`). `CENSUS_KEY_SCOPES` in `lib/census-retry-keys.ts` builds them.
+   */
+  | `case:${string}`
+  | `visit:${string}`
+  | `damage:${string}`
   | `commission:${string}`
   | `custody:${string}`
   | 'expense:pay'
@@ -131,6 +139,9 @@ export function heldInDoubt(tenant: string, scope: KeyScope): boolean {
  *   (its «BRC-» number in `params.number`);
  * - `FEE_NOTICE_REQUEST_REUSED`: a notice issued, with other details (the
  *   wizard was edited after an answer was lost).
+ * - `CASE_REQUEST_KEY_REUSED`, `VISIT_REQUEST_KEY_REUSED`,
+ *   `DAMAGE_REQUEST_KEY_REUSED`: a case, a visit or a damage reading recorded
+ *   under the key, with other details (SUBMIT-08/09).
  */
 const ACT_RECORDED = new Set<string>([
   'TREASURY_REQUEST_KEY_REUSED',
@@ -143,6 +154,9 @@ const ACT_RECORDED = new Set<string>([
   'FEE_NOTICE_REQUEST_REUSED',
   'FEE_CHARGE_REQUEST_REUSED',
   'REQUEST_KEY_REUSED',
+  'CASE_REQUEST_KEY_REUSED',
+  'VISIT_REQUEST_KEY_REUSED',
+  'DAMAGE_REQUEST_KEY_REUSED',
 ]);
 
 /**

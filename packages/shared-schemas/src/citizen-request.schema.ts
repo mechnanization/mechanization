@@ -1,11 +1,9 @@
 import { z } from 'zod';
 import { typeError } from './type-error';
 import {
-  applicantCapacitySchema,
   requestAttachmentTypeSchema,
   requestChannelSchema,
   requestStatusSchema,
-  requestTypeSchema,
   type ApplicantCapacity,
   type PropertyType,
   type RequestAttachmentType,
@@ -13,6 +11,8 @@ import {
   type RequestStatus,
   type RequestType,
 } from './enums';
+// Type-only: the form's views are named here, and `request-form.schema.ts` reads this file's values.
+import type { RequestAnswerView, RequestFormRef, RequestMissingPaper } from './request-form.schema';
 
 /**
  * المعاملات والإفادات — a citizen asks the municipality for a paper, pays its fee,
@@ -22,24 +22,6 @@ import {
  */
 
 // ─── rules both apps read ───
-
-/**
- * The types tied to a property: the request names one of the citizen's cards
- * (open decisions §20 D4). A residence certificate and a general request may
- * name one, and need not.
- */
-const REQUEST_TYPES_ON_PROPERTY = [
-  'CLEARANCE',
-  'OCCUPANCY',
-  'VACANCY',
-  'LEASE_REGISTRATION',
-  'RENOVATION',
-  'SIGNAGE',
-] as const satisfies readonly RequestType[];
-
-export function requestNeedsProperty(type: RequestType): boolean {
-  return (REQUEST_TYPES_ON_PROPERTY as readonly RequestType[]).includes(type);
-}
 
 /** Open: not yet handed over, rejected or cancelled. One per citizen, type and card. */
 export const OPEN_REQUEST_STATUSES = [
@@ -71,43 +53,6 @@ export const REQUEST_STATUSES_TAKING_ATTACHMENTS = [
 
 const uuid = (message: string) => z.string(typeError({ required: message })).guid(message);
 
-const requestFields = {
-  requestType: requestTypeSchema,
-  applicantCapacity: applicantCapacitySchema,
-  propertyEntryId: uuid('اختر العقار').optional(),
-  buildingUnitId: uuid('اختر الوحدة').optional(),
-  purpose: z
-    .string()
-    .trim()
-    .max(500, 'الغرض طويل جداً')
-    .optional()
-    .transform((value) => (value ? value : undefined)),
-  clientRequestId: z.string().guid(),
-};
-
-/** A type tied to a property names a card; a unit line is always on a card. */
-function requestShape(
-  value: { requestType: RequestType; propertyEntryId?: string; buildingUnitId?: string },
-  context: z.RefinementCtx,
-): void {
-  if (requestNeedsProperty(value.requestType) && !value.propertyEntryId) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['propertyEntryId'], message: 'اختر العقار' });
-  }
-  if (value.buildingUnitId && !value.propertyEntryId) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['propertyEntryId'], message: 'اختر العقار' });
-  }
-}
-
-/** «إرسال الطلب» in the portal — the citizen is the token's (`POST requests/mine`). */
-export const submitOnlineRequestSchema = z.object(requestFields).superRefine(requestShape);
-export type SubmitOnlineRequestInput = z.infer<typeof submitOnlineRequestSchema>;
-
-/** A request filed by a clerk at the counter for a citizen who is present (`POST requests`). */
-export const submitCounterRequestSchema = z
-  .object({ ...requestFields, citizenId: uuid('اختر المواطن') })
-  .superRefine(requestShape);
-export type SubmitCounterRequestInput = z.infer<typeof submitCounterRequestSchema>;
-
 /** «جاهزة للاستلام»: what the paper certifies, in the clerk's words (open decisions §20 D3). */
 export const approveRequestSchema = z.object({
   statement: z
@@ -128,16 +73,12 @@ export const rejectRequestSchema = z.object({
 });
 export type RejectRequestInput = z.infer<typeof rejectRequestSchema>;
 
-/** The manager's list of request types: switched on or off, and the fee in whole pounds (D1). */
-export const updateRequestTypeSettingSchema = z.object({
-  enabled: z.boolean(),
-  feeAmount: z.coerce
-    .number(typeError({ invalid: 'الرسم يجب أن يكون رقماً' }))
-    .int('الرسم بالليرة، رقماً صحيحاً')
-    .min(0, 'الرسم لا يكون سالباً')
-    .max(1_000_000_000, 'الرسم كبير جداً — يرجى المراجعة'),
-});
-export type UpdateRequestTypeSettingInput = z.infer<typeof updateRequestTypeSettingSchema>;
+/** A request's fee in whole pounds (D1): the one rule for a request type's setting and for a request form's own fee. */
+export const requestFeeAmountSchema = z.coerce
+  .number(typeError({ invalid: 'الرسم يجب أن يكون رقماً' }))
+  .int('الرسم بالليرة، رقماً صحيحاً')
+  .min(0, 'الرسم لا يكون سالباً')
+  .max(1_000_000_000, 'الرسم كبير جداً — يرجى المراجعة');
 
 /** The text field sent beside the file (`multipart/form-data`). */
 export const uploadRequestAttachmentSchema = z.object({ type: requestAttachmentTypeSchema });
@@ -147,7 +88,8 @@ export type UploadRequestAttachmentInput = z.infer<typeof uploadRequestAttachmen
 export const listRequestsQuerySchema = z.object({
   status: requestStatusSchema.optional(),
   channel: requestChannelSchema.optional(),
-  type: requestTypeSchema.optional(),
+  /** The form the request was filled on (0121). */
+  formId: uuid('اختر النموذج').optional(),
   search: z.string().trim().max(120).optional().transform((value) => (value ? value : undefined)),
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -156,15 +98,6 @@ export type ListRequestsQuery = z.infer<typeof listRequestsQuerySchema>;
 
 // ─── response shapes ───
 
-/** One line of the manager's list of request types. */
-export interface RequestTypeSettingView {
-  requestType: RequestType;
-  enabled: boolean;
-  /** Whole pounds; 0 is free. */
-  feeAmount: number;
-  needsProperty: boolean;
-  updatedAt: string | null;
-}
 
 /** The bill a request's fee was charged on. */
 export interface RequestBillView {
@@ -197,6 +130,11 @@ export interface RequestAttachmentView {
   createdAt: string;
   /** Who added it: the citizen online, or staff. */
   uploadedByKind: 'CITIZEN' | 'STAFF';
+  /** The file question of its form this paper answers (0121), or null for a paper on no question. */
+  fieldKey: string | null;
+  /** That question's words, so a screen names the paper by what it was asked for. Null with `fieldKey`. */
+  fieldLabelAr: string | null;
+  fieldLabelEn: string | null;
 }
 
 /** For a براءة ذمة: what was owed on the property when it was approved. */
@@ -216,6 +154,8 @@ export interface CitizenRequestListItem {
   status: RequestStatus;
   channel: RequestChannel;
   requestType: RequestType;
+  /** The form the request was filled on (0121), or null for a request on no form; a form request's `requestType` is `OTHER` or its built-in type. */
+  form: RequestFormRef | null;
   citizenId: string;
   citizenName: string;
   propertyNumber: string | null;
@@ -242,7 +182,8 @@ export interface CitizenRequestView {
   status: RequestStatus;
   channel: RequestChannel;
   requestType: RequestType;
-  applicantCapacity: ApplicantCapacity;
+  /** Null when the request's form does not ask for it (0121); every request filed before forms has one. */
+  applicantCapacity: ApplicantCapacity | null;
   citizen: {
     id: string;
     name: string;
@@ -259,6 +200,16 @@ export interface CitizenRequestView {
   rejectionReason: string | null;
   clearance: RequestClearanceSnapshot | null;
   attachments: RequestAttachmentView[];
+  /** The form this request was filled on, with the version it kept (0121), or null for a request on no form. */
+  form: RequestFormRef | null;
+  /** Every answer, as stored, with where it came from (staff read them as `REQUEST_READ_ROLES`, F8). Empty on no form. */
+  answers: RequestAnswerView[];
+  /** The file questions of the form still holding no paper. */
+  missingPapers: RequestMissingPaper[];
+  /** The form's draft for the statement, which «جاهزة للاستلام» starts from (F9); never the certificate. Staff only. */
+  statementTemplate: string | null;
+  /** The form checks the property's dues before approval (F13): the panel shows them and the approval says so. Staff only. */
+  requiresNoDues: boolean;
   createdByName: string | null;
   readyByName: string | null;
   createdAt: string;
@@ -276,7 +227,8 @@ export interface MyCitizenRequestView {
   status: RequestStatus;
   channel: RequestChannel;
   requestType: RequestType;
-  applicantCapacity: ApplicantCapacity;
+  /** Null when the request's form does not ask for it (0121); every request filed before forms has one. */
+  applicantCapacity: ApplicantCapacity | null;
   property: RequestPropertyView | null;
   /** As `CitizenRequestListItem.fee`: null when no bill was raised and none will be. */
   fee: number | null;
@@ -284,6 +236,10 @@ export interface MyCitizenRequestView {
   purpose: string | null;
   rejectionReason: string | null;
   attachments: RequestAttachmentView[];
+  form: RequestFormRef | null;
+  /** The citizen's own text answers, identity and civil numbers masked to their last three characters (F8). Never a paper. */
+  answers: RequestAnswerView[];
+  missingPapers: RequestMissingPaper[];
   /** The citizen still has to attach an identity paper before paying online (D2). */
   needsIdentityCopy: boolean;
   createdAt: string;

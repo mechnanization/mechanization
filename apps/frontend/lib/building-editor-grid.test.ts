@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createTranslator } from 'next-intl';
 import type { UnitWithOccupants } from '@/lib/api-client';
 import { gridFromUnits, undeletableReason } from '@/components/admin/building-editor/grid-units';
 import { MAX_HORIZONTAL_BLOCKS } from '@/components/admin/unit-grid-picker';
@@ -11,6 +14,12 @@ import { offlineNow } from '@/components/admin/building-editor/offline-now';
   that matters: a unit the grid cannot draw must never be one the save then treats
   as deleted, so what does not fit comes back as `hidden`.
 */
+/** The reasons' words, read from the message files as the page reads them (PAGE-09: they were inline pairs). */
+const words = (locale: 'ar' | 'en') =>
+  createTranslator({ locale, messages: JSON.parse(readFileSync(join(__dirname, `../messages/${locale}.json`), 'utf8')), namespace: 'buildingEditor.grid' });
+const EN = words('en');
+const AR = words('ar');
+
 const unit = (patch: Partial<UnitWithOccupants>): UnitWithOccupants =>
   ({
     id: `u-${Math.random().toString(36).slice(2)}`,
@@ -30,15 +39,15 @@ const unit = (patch: Partial<UnitWithOccupants>): UnitWithOccupants =>
 
 describe('why a unit cannot be removed (undeletableReason)', () => {
   it('names occupancy first, then field visits, and says nothing for a unit with neither', () => {
-    expect(undeletableReason(unit({ unitCode: 'B-2', occupants: [{} as never] }), true)).toMatch(/B-2 has occupancy on record/);
-    expect(undeletableReason(unit({ unitCode: 'B-2', visitCount: 3 }), true)).toMatch(/B-2 has field visits on record/);
-    expect(undeletableReason(unit({}), true)).toBeUndefined();
+    expect(undeletableReason(unit({ unitCode: 'B-2', occupants: [{} as never] }), EN)).toMatch(/B-2 has occupancy on record/);
+    expect(undeletableReason(unit({ unitCode: 'B-2', visitCount: 3 }), EN)).toMatch(/B-2 has field visits on record/);
+    expect(undeletableReason(unit({}), EN)).toBeUndefined();
   });
 
   it('puts occupancy ahead of a visit when a unit has both, and speaks Arabic on an Arabic page', () => {
-    expect(undeletableReason(unit({ occupants: [{} as never], visitCount: 2 }), true)).toMatch(/occupancy/);
-    expect(undeletableReason(unit({ occupants: [{} as never] }), false)).toMatch(/إشغال/);
-    expect(undeletableReason(unit({ visitCount: 1 }), false)).toMatch(/زيارات/);
+    expect(undeletableReason(unit({ occupants: [{} as never], visitCount: 2 }), EN)).toMatch(/occupancy/);
+    expect(undeletableReason(unit({ occupants: [{} as never] }), AR)).toMatch(/إشغال/);
+    expect(undeletableReason(unit({ visitCount: 1 }), AR)).toMatch(/زيارات/);
   });
 });
 
@@ -46,7 +55,7 @@ describe('a saved building redrawn on the grid (gridFromUnits)', () => {
   it('keeps a positioned unit’s own span, its code, its levels and its status', () => {
     const { drafts, hidden, columns, floors } = gridFromUnits(
       [unit({ id: 'x1', unitCode: 'A-3', floor: 1, startCol: 2, endCol: 4, levels: 2, unitStatus: 'OCCUPIED' as never })],
-      true,
+      EN,
     );
     expect(hidden).toEqual([]);
     expect(drafts).toHaveLength(1);
@@ -58,7 +67,7 @@ describe('a saved building redrawn on the grid (gridFromUnits)', () => {
   });
 
   it('falls back to the owner’s declared status where the unit has none', () => {
-    const { drafts } = gridFromUnits([unit({ unitStatus: null, ownerDeclaredStatus: 'VACANT' as never })], true);
+    const { drafts } = gridFromUnits([unit({ unitStatus: null, ownerDeclaredStatus: 'VACANT' as never })], EN);
     expect(drafts[0].unitStatus).toBe('VACANT');
   });
 
@@ -69,7 +78,7 @@ describe('a saved building redrawn on the grid (gridFromUnits)', () => {
         unit({ id: 'l2', sequence: 3 }),
         unit({ id: 'l1', sequence: 2 }),
       ],
-      true,
+      EN,
     );
     const byId = Object.fromEntries(drafts.map((d) => [d.existingId, d]));
     expect([byId.p.startCol, byId.p.endCol]).toEqual([1, 2]);
@@ -80,7 +89,7 @@ describe('a saved building redrawn on the grid (gridFromUnits)', () => {
   it('does not draw two units over one cell: the later one is placed beside the rest', () => {
     const { drafts } = gridFromUnits(
       [unit({ id: 'a', startCol: 1, endCol: 3, sequence: 1 }), unit({ id: 'b', startCol: 2, endCol: 4, sequence: 2 })],
-      true,
+      EN,
     );
     const byId = Object.fromEntries(drafts.map((d) => [d.existingId, d]));
     expect([byId.a.startCol, byId.a.endCol]).toEqual([1, 3]);
@@ -90,7 +99,7 @@ describe('a saved building redrawn on the grid (gridFromUnits)', () => {
 
   it('reports what will not fit the width as hidden, so a save never treats it as deleted', () => {
     const many = Array.from({ length: MAX_HORIZONTAL_BLOCKS + 3 }, (_, i) => unit({ id: `f${i}`, sequence: i, floor: 0 }));
-    const { drafts, hidden } = gridFromUnits(many, true);
+    const { drafts, hidden } = gridFromUnits(many, EN);
     expect(drafts).toHaveLength(MAX_HORIZONTAL_BLOCKS);
     expect(hidden).toHaveLength(3);
     expect(hidden.map((u) => u.id)).toEqual(['f20', 'f21', 'f22']);
@@ -100,7 +109,7 @@ describe('a saved building redrawn on the grid (gridFromUnits)', () => {
   it('counts basements as depth, and a home’s upper levels as the floors above its own', () => {
     const { basements, floors } = gridFromUnits(
       [unit({ floor: -2, startCol: 1, endCol: 1 }), unit({ floor: 0, startCol: 2, endCol: 2, levels: 3 })],
-      true,
+      EN,
     );
     expect(basements).toBe(2);
     expect(floors).toBe(3);
@@ -112,20 +121,20 @@ describe('a saved building redrawn on the grid (gridFromUnits)', () => {
         unit({ id: 'home', floor: 0, startCol: 1, endCol: 2, levels: 2, sequence: 1 }),
         unit({ id: 'above', floor: 1, startCol: 1, endCol: 2, sequence: 1 }),
       ],
-      true,
+      EN,
     );
     const above = drafts.find((d) => d.existingId === 'above')!;
     expect(above.startCol).toBe(3);
   });
 
   it('gives each drawn unit its own client id and a colour index in order', () => {
-    const { drafts } = gridFromUnits([unit({ sequence: 1 }), unit({ sequence: 2 })], true);
+    const { drafts } = gridFromUnits([unit({ sequence: 1 }), unit({ sequence: 2 })], EN);
     expect(new Set(drafts.map((d) => d.clientId)).size).toBe(2);
     expect(drafts.map((d) => d.colorIndex)).toEqual([0, 1]);
   });
 
   it('is empty for an empty building, at the default size', () => {
-    const result = gridFromUnits([], true);
+    const result = gridFromUnits([], EN);
     expect(result.drafts).toEqual([]);
     expect(result.hidden).toEqual([]);
     expect(result.floors).toBe(1);

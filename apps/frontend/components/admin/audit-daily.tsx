@@ -9,10 +9,12 @@ import { getAuditDaily, getAuditLog, type AuditDaySummary, type AuditEntry } fro
 import { auditActionLabel, auditEntityLabel } from '@/lib/audit-labels';
 import { describeAudit } from '@/lib/audit-describe';
 import { formatMonth } from '@/lib/dates';
+import { readView } from '@/lib/read-view';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { usePagerLabels } from '@/lib/use-pager-labels';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { FactCell, FactRow } from '@/components/ui/facts';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/data-table';
 import { Pager } from '@/components/ui/pager';
@@ -97,6 +99,8 @@ export function AuditDaily({
 
   const rows = useMemo(() => query.data?.items ?? [], [query.data]);
   const total = query.data?.total ?? 0;
+  /** A failed re-read keeps the table on screen and says so (STA-1). */
+  const dailyView = readView(query.data, query.error);
 
   const todayKey = isoDay(new Date());
   const yesterdayKey = isoDay(new Date(Date.now() - 86_400_000));
@@ -245,17 +249,17 @@ export function AuditDaily({
     ];
   }, [t, locale, todayKey, yesterdayKey]);
 
-  if (query.error) {
+  if (dailyView.state === 'failed') {
     return (
       <ErrorState
-        description={query.error} offline={query.offline}
+        description={dailyView.error} offline={query.offline}
         onRetry={query.refetch}
         retryLabel={tCommon('retry')}
       />
     );
   }
 
-  if (query.loading && !query.data) {
+  if (dailyView.state === 'loading') {
     return (
       <div className="space-y-2" aria-busy>
         {[0, 1, 2, 3].map((index) => (
@@ -277,6 +281,7 @@ export function AuditDaily({
 
   return (
     <div className="space-y-4">
+      {dailyView.refreshFailed ? <RefreshFailedAlert message={dailyView.refreshFailed} onRetry={query.refetch} /> : null}
       {/*
         A real table, and every column aligned to the same edge down the page:
         these rows are read by scanning one column at a time — whose day, how
@@ -394,6 +399,8 @@ function DayDetail({
     token,
     errorMessage: t('dayLoadFailed'),
   });
+  /** A failed re-read keeps this day's table on screen and says so (STA-1). */
+  const dayView = readView(query.data, query.error);
 
   const columns = useMemo<ColumnDef<AuditEntry>[]>(() => {
     const en = locale === 'en';
@@ -483,15 +490,15 @@ function DayDetail({
     ];
   }, [t, locale]);
 
-  if (query.error) {
+  if (dayView.state === 'failed') {
     return (
       <div className="p-4">
-        <ErrorState compact description={query.error} offline={query.offline} onRetry={query.refetch} />
+        <ErrorState compact description={dayView.error} offline={query.offline} onRetry={query.refetch} />
       </div>
     );
   }
 
-  if (query.loading) {
+  if (dayView.state === 'loading') {
     return (
       <div className="space-y-2 p-4" aria-busy>
         <Skeleton className="h-8 w-full" />
@@ -505,6 +512,11 @@ function DayDetail({
 
   return (
     <div>
+      {dayView.refreshFailed ? (
+        <div className="px-4 pt-4">
+          <RefreshFailedAlert message={dayView.refreshFailed} onRetry={query.refetch} />
+        </div>
+      ) : null}
       <DataTable
         className="rounded-none border-0 shadow-none"
         columns={columns}

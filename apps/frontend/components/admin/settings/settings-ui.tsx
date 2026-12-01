@@ -1,11 +1,11 @@
 'use client';
 
 import { createContext, useContext } from 'react';
+import { useTranslations } from 'next-intl';
 import { Info, Loader2, Save, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import type { SettingsCopy } from '@/lib/settings-i18n';
 import { cn } from '@/lib/utils';
 
 /**
@@ -236,14 +236,12 @@ export function SettingsCard({
  * another writes five is a promise the reader has to take on trust.
  */
 export function SectionSaveRow({
-  copy,
   saving,
   dirty,
   onSave,
   onDiscard,
   children,
 }: {
-  copy: SettingsCopy;
   saving: boolean;
   /** Undefined for a card that always offers its action, like a manual backup. */
   dirty?: boolean;
@@ -252,27 +250,26 @@ export function SectionSaveRow({
   /** Extra controls placed at the reading-start of the row. */
   children?: React.ReactNode;
 }) {
+  const t = useTranslations('settings.common');
   return (
     <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
       {children ? <div className="me-auto flex items-center gap-2">{children}</div> : null}
-      {dirty ? (
-        <p className="me-auto text-xs text-muted-foreground">{copy.common.unsavedChanges}</p>
-      ) : null}
+      {dirty ? <p className="me-auto text-xs text-muted-foreground">{t('unsavedChanges')}</p> : null}
       {onDiscard && dirty ? (
         <Button variant="ghost" onClick={onDiscard} disabled={saving}>
-          {copy.common.discard}
+          {t('discard')}
         </Button>
       ) : null}
       <Button onClick={onSave} disabled={saving || dirty === false}>
         {saving ? (
           <>
             <Loader2 className="size-4 animate-spin" aria-hidden />
-            {copy.common.saving}
+            {t('saving')}
           </>
         ) : (
           <>
             <Save className="size-4" aria-hidden />
-            {copy.common.save}
+            {t('save')}
           </>
         )}
       </Button>

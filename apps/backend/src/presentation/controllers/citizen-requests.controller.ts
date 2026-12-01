@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { createHash } from 'node:crypto';
@@ -10,24 +10,20 @@ import {
   REQUEST_BILL_ROLES,
   REQUEST_HANDLE_ROLES,
   REQUEST_READ_ROLES,
-  REQUEST_SETTINGS_ROLES,
-  requestTypeSchema,
-  submitCounterRequestSchema,
-  submitOnlineRequestSchema,
-  updateRequestTypeSettingSchema,
-  uploadRequestAttachmentSchema,
+  submitCounterFormRequestSchema,
+  submitOnlineFormRequestSchema,
+  uploadRequestPaperSchema,
   type ApproveRequestInput,
   type ListRequestsQuery,
   type RejectRequestInput,
-  type RequestType,
-  type SubmitCounterRequestInput,
-  type SubmitOnlineRequestInput,
-  type UpdateRequestTypeSettingInput,
-  type UploadRequestAttachmentInput,
+  type SubmitCounterFormRequestInput,
+  type SubmitOnlineFormRequestInput,
+  type UploadRequestPaperInput,
 } from '@mechanization/shared-schemas';
 import { ForbiddenError, ValidationError } from '../../application/common/exceptions';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { CitizenRequestsService } from '../../application/features/citizen-requests/citizen-requests.service';
+import { RequestAnswersService } from '../../application/features/request-forms/request-answers.service';
 import type { SessionClaims } from '../../application/features/identity/identity.service';
 import { APP_CONFIG } from '../../application/common/app.config';
 import { CurrentUser } from '../decorators/current-user.decorator';
@@ -57,11 +53,13 @@ const CITIZEN_SUBMISSION_THROTTLE = {
 };
 
 /**
- * One paper per request, read into memory: the size is capped here, before the
- * service sees a byte, and its type is sniffed from the bytes there.
+ * One paper per upload, read into memory: the size is capped here, before the
+ * service sees a byte, and its type is sniffed from the bytes there. The text
+ * fields are the paper's kind or the question of the form it answers (`type`,
+ * `fieldKey`): up to three, with the file four parts.
  */
 const ATTACHMENT_UPLOAD = FileInterceptor('file', {
-  limits: { fileSize: REQUEST_ATTACHMENT_MAX_BYTES, files: 1, fields: 2, parts: 3 },
+  limits: { fileSize: REQUEST_ATTACHMENT_MAX_BYTES, files: 1, fields: 3, parts: 4 },
 });
 
 /** The citizen's own routes have no `@Roles`: they check the token's kind and read only `user.sub`. */
@@ -88,7 +86,10 @@ function requireFile(file: Express.Multer.File | undefined): { buffer: Buffer; s
  */
 @Controller('t/:tenantSlug/requests')
 export class CitizenRequestsController {
-  constructor(private readonly requests: CitizenRequestsService) {}
+  constructor(
+    private readonly requests: CitizenRequestsService,
+    private readonly formAnswers: RequestAnswersService,
+  ) {}
 
   // ─────────────────────────────  The citizen's own  ─────────────────────────────
 
@@ -98,19 +99,18 @@ export class CitizenRequestsController {
     return this.requests.mine(asCitizen(user));
   }
 
-  /** The types a citizen may file now, with their fees. */
-  @SelfService('the request types a citizen may file; refuses staff')
-  @Get('mine/types')
-  mineTypes(@CurrentUser() user: SessionClaims) {
-    asCitizen(user);
-    return this.requests.offeredTypes();
+  /** The forms a citizen may file now, with their questions and, for a linked one, what their own file holds. */
+  @SelfService('the request forms a citizen may file, with the values of their own file; refuses staff')
+  @Get('mine/forms')
+  mineForms(@CurrentUser() user: SessionClaims) {
+    return this.formAnswers.offeredForms(asCitizen(user));
   }
 
   @SelfService('a citizen filing their own request; refuses staff')
   @Throttle(CITIZEN_SUBMISSION_THROTTLE)
   @Post('mine')
   submitMine(
-    @Body(new ZodValidationPipe(submitOnlineRequestSchema)) body: SubmitOnlineRequestInput,
+    @Body(new ZodValidationPipe(submitOnlineFormRequestSchema)) body: SubmitOnlineFormRequestInput,
     @CurrentUser() user: SessionClaims,
   ) {
     const citizenId = asCitizen(user);
@@ -130,11 +130,11 @@ export class CitizenRequestsController {
   uploadMine(
     @Param('id', new UuidPipe()) id: string,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Body(new ZodValidationPipe(uploadRequestAttachmentSchema)) body: UploadRequestAttachmentInput,
+    @Body(new ZodValidationPipe(uploadRequestPaperSchema)) body: UploadRequestPaperInput,
     @CurrentUser() user: SessionClaims,
   ) {
     const citizenId = asCitizen(user);
-    return this.requests.addAttachment(id, requireFile(file), body.type, { kind: 'CITIZEN', id: citizenId }, { citizenId });
+    return this.requests.addAttachment(id, requireFile(file), body.type, { kind: 'CITIZEN', id: citizenId }, { citizenId }, body.fieldKey);
   }
 
   /** «ادفع الآن»: the fee's bill, raised now or answered if it already is. */
@@ -162,28 +162,24 @@ export class CitizenRequestsController {
     return this.requests.queue(query);
   }
 
-  /** Every type, offered or not, with its fee. */
-  @Roles(...REQUEST_READ_ROLES)
-  @Get('types')
-  types() {
-    return this.requests.listTypes();
+  /** The forms the counter may file now (the questions, not a citizen's values). */
+  @Roles(...REQUEST_HANDLE_ROLES)
+  @Get('forms')
+  forms() {
+    return this.formAnswers.offeredForms();
   }
 
-  @Roles(...REQUEST_SETTINGS_ROLES)
-  @Put('types/:type')
-  updateType(
-    @Param('type', new ZodValidationPipe(requestTypeSchema)) type: RequestType,
-    @Body(new ZodValidationPipe(updateRequestTypeSettingSchema)) body: UpdateRequestTypeSettingInput,
-    @CurrentActor() actor: StaffActor,
-  ) {
-    return this.requests.updateType(type, body, actor);
+  /** What the chosen citizen's file holds for each linked question of a form: so the clerk sees an empty one before filing. */
+  @Roles(...REQUEST_HANDLE_ROLES)
+  @Get('forms/:formId/prefill')
+  prefill(@Param('formId', new UuidPipe()) formId: string, @Query('citizenId', new UuidPipe()) citizenId: string) {
+    return this.formAnswers.prefill(formId, citizenId);
   }
 
-  /** A request filed at the counter for a citizen who is present (D8). */
   @Roles(...REQUEST_HANDLE_ROLES)
   @Post()
   submit(
-    @Body(new ZodValidationPipe(submitCounterRequestSchema)) body: SubmitCounterRequestInput,
+    @Body(new ZodValidationPipe(submitCounterFormRequestSchema)) body: SubmitCounterFormRequestInput,
     @CurrentActor() actor: StaffActor,
   ) {
     return this.requests.submit(body, { kind: 'STAFF', ...actor });
@@ -241,10 +237,10 @@ export class CitizenRequestsController {
   upload(
     @Param('id', new UuidPipe()) id: string,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Body(new ZodValidationPipe(uploadRequestAttachmentSchema)) body: UploadRequestAttachmentInput,
+    @Body(new ZodValidationPipe(uploadRequestPaperSchema)) body: UploadRequestPaperInput,
     @CurrentActor() actor: StaffActor,
   ) {
-    return this.requests.addAttachment(id, requireFile(file), body.type, { kind: 'STAFF', ...actor });
+    return this.requests.addAttachment(id, requireFile(file), body.type, { kind: 'STAFF', ...actor }, {}, body.fieldKey);
   }
 
   /** A five-minute link to one paper; every use is an audit row (D6). */
