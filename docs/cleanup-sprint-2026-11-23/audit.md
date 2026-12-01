@@ -2014,6 +2014,15 @@ Each pass first lands the tasks already listed for its pages (named below); what
   an error state (now the rows stay with a `RefreshFailedAlert`); the register's three read-failure messages were Arabic on
   `/en/` (they reached no screen before; the notice now shows one). The English page was otherwise English (inline pairs).
   Items 1–2 ✓ (the title is the row's; «إصدار رسم جديد» first, PAGE-04). **Not done:** a browser render.
+- **Part 2 of 4 done 2026-12-01, «سجل العمليات»** (`refactor/cleanup-page-11-payments`). A net first
+  (`lib/page-11-payments.test.ts`: the four figures, the method tabs, the columns and what each cell says for a cash payment,
+  a claimed transfer, a collector's part-payment and a shared unit bill, the table's words, the read it asks for, and both
+  ways a receipt is reached; it passed on the old page and passes unchanged). Then: `payments/page.tsx` 734 → 450 lines,
+  its columns in `components/admin/payments/use-transaction-columns.tsx`. Its words were already messages. **Fixed:** a
+  failed re-read swapped the rows for an error state (now the rows and figures stay, with a notice); a reprinted وصل was
+  given neither `locale` nor `councilDecisionRef`, so on `/en/` it printed in Arabic and it never carried the council's
+  decision the fees register's reprint carries; a bill missing from the citizen's file ended the press with nothing on
+  screen (now `billReceipts.recordNotFound`, as on the register). **Not done:** a browser render.
 
 ## [PAGE-12] Bring the treasury pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
