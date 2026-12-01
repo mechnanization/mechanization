@@ -2250,6 +2250,19 @@ Each pass first lands the tasks already listed for its pages (named below); what
   `RefreshFailedAlert`); «خروج» and «دخول» were not guarded (two presses: two sign-outs, two sign-ins; now refs); the
   dialog's Whish steps were «١. ٢. ٣.» in Arabic (TYP-4). The four contract cases fail on the old code. **Not done:** a
   browser render at 360px.
+- **Part 2 done 2026-12-01, «ملفّي»** (`refactor/cleanup-page-16-my-file`, stacked on part 1). A net first
+  (`lib/page-16-my-file.test.ts`: a household file with every detail, kind of property and unit — a vacancy, a seasonal home
+  and its months, exemptions with and without a last day, an owner's share, shared rights, a house's held units, land with
+  no رقم العقار, a tenancy in a war-damaged building — and every kind of bill, with online payment paused and open; the
+  three other kinds of file; a failed read; a Whish checkout that could not start; every word, placeholder, aria-label and
+  title in both languages, held as text in `lib/__fixtures__/page-16-my-file.json`, written from the old code; «طلباتي» stood
+  in for, part 3's). In three checked steps: the split, by line range with the code unchanged (net unchanged; `page.tsx`
+  1,202 → 347, `components/citizen/my-file/` `profile-card.tsx` 341, `property-row.tsx` 351, `payment-list.tsx` 171); the
+  words (54 pairs, 51 keys in `myFile.*`; net unchanged); then the behaviour: the session through `useCitizenSession`.
+  **Fixed:** a failed first read drew an empty file with «المستحق عليك 0 ل.ل» and «لا توجد رسوم مستحقة — ملفّك مسدَّد
+  بالكامل» (now the failure, a retry and «خروج»); «خروج» was not guarded; «1 claims past due date» (now a plural); a flat's
+  shared rights were joined with «, » in Arabic. `citizen-payments.test.ts` reads «ملفّي» as the page and its pieces now.
+  The three contract cases fail on the old page. **Not done:** a browser render at 360px.
 
 ---
 
