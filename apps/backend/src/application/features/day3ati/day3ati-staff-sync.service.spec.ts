@@ -1,3 +1,4 @@
+import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { Day3atiApiError, type Day3atiIntegration } from '../../../domain/interfaces/day3ati-integration.interface';
 import type { UserRepository } from '../../../domain/interfaces/user-repository.interface';
 import { Day3atiStaffSyncService } from './day3ati-staff-sync.service';
@@ -14,12 +15,17 @@ describe('Day3atiStaffSyncService', () => {
   const setup = (row: unknown = staffRow(), over: Partial<Day3atiIntegration> = {}) => {
     const integration = {
       isConfigured: true,
-      upsertStaff: jest.fn().mockResolvedValue(undefined),
+      upsertStaff: jest.fn().mockResolvedValue({ userId: null }),
       removeStaff: jest.fn().mockResolvedValue(undefined),
       ...over,
     } as jest.Mocked<Day3atiIntegration>;
-    const users = { findById: jest.fn().mockResolvedValue(row) } as unknown as jest.Mocked<UserRepository>;
-    return { integration, users, service: new Day3atiStaffSyncService(integration, users) };
+    const users = {
+      findById: jest.fn().mockResolvedValue(row),
+      isStaffHidden: jest.fn().mockResolvedValue(false),
+      setDay3atiUserId: jest.fn().mockResolvedValue(undefined),
+    } as unknown as jest.Mocked<UserRepository>;
+    const events = { emit: jest.fn() } as unknown as jest.Mocked<EventEmitter2>;
+    return { integration, users, events, service: new Day3atiStaffSyncService(integration, users, events) };
   };
 
   const event = (over: Record<string, unknown> = {}) => ({
@@ -97,7 +103,10 @@ describe('Day3atiStaffSyncService', () => {
         return staffRow() as never;
       })
       .mockResolvedValueOnce(staffRow({ isActive: false }) as never);
-    integration.upsertStaff.mockImplementation(async () => void order.push('upsert'));
+    integration.upsertStaff.mockImplementation(async () => {
+      order.push('upsert');
+      return { userId: null };
+    });
     integration.removeStaff.mockImplementation(async () => void order.push('remove'));
 
     const first = service.sync(event());
@@ -115,5 +124,112 @@ describe('Day3atiStaffSyncService', () => {
     const { service, integration } = setup();
     await service.onStaffChanged(event());
     expect(integration.upsertStaff).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a complaints officer', () => {
+    const officerRow = (over: Record<string, unknown> = {}) =>
+      staffRow({ role: 'COLLECTOR', handlesComplaints: true, ...over });
+    const accepted = () => ({ upsertStaff: jest.fn().mockResolvedValue({ userId: 'd3-user' }) });
+
+    it('keeps Day3ati’s id once Day3ati accepts the account', async () => {
+      const { service, users, integration } = setup(officerRow(), accepted());
+      await service.sync(event({ action: 'STAFF_UPDATED', changed: ['handlesComplaints'] }));
+      expect(integration.upsertStaff).toHaveBeenCalledWith(
+        'albazourieh',
+        'user-1',
+        expect.objectContaining({ role: 'complaints_officer' }),
+      );
+      expect(users.setDay3atiUserId).toHaveBeenCalledWith('user-1', 'd3-user');
+    });
+
+    it('drops the id once the account is removed there', async () => {
+      const { service, users } = setup(officerRow({ isActive: false, day3atiUserId: 'd3-user' }));
+      await service.sync(event({ action: 'STAFF_DEACTIVATED' }));
+      expect(users.setDay3atiUserId).toHaveBeenCalledWith('user-1', null);
+    });
+
+    it('writes nothing when the id it holds is the one Day3ati answered', async () => {
+      const { service, users } = setup(officerRow({ day3atiUserId: 'd3-user' }), accepted());
+      await service.sync(event({ action: 'STAFF_UPDATED', changed: ['firstName'] }));
+      expect(users.setDay3atiUserId).not.toHaveBeenCalled();
+    });
+
+    it('keeps what it holds when Day3ati refuses the role', async () => {
+      const { service, users } = setup(officerRow(), {
+        upsertStaff: jest.fn().mockRejectedValue(new Day3atiApiError('integration.role_not_allowed', 'no', 403)),
+      });
+      await service.sync(event());
+      expect(users.setDay3atiUserId).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('bringInStep: «مزامنة» on the staff page', () => {
+    const actor = { id: 'admin-1', role: 'SUPER_ADMIN' as const };
+    const officer = () => staffRow({ role: 'COLLECTOR', handlesComplaints: true });
+
+    it('says why Day3ati refused, and files who asked', async () => {
+      const { service, events } = setup(officer(), {
+        upsertStaff: jest.fn().mockRejectedValue(new Day3atiApiError('integration.role_not_allowed', 'no', 403)),
+      });
+      await expect(service.bringInStep('albazourieh', 'user-1', actor)).resolves.toEqual({
+        outcome: 'failed',
+        code: 'integration.role_not_allowed',
+      });
+      expect(events.emit).toHaveBeenCalledWith(
+        'staff.changed',
+        expect.objectContaining({
+          action: 'STAFF_DAY3ATI_SYNCED',
+          staffId: 'user-1',
+          actorId: 'admin-1',
+          day3ati: { outcome: 'failed', code: 'integration.role_not_allowed' },
+        }),
+      );
+    });
+
+    it('removes an account that should have none any more', async () => {
+      const { service, integration } = setup(staffRow({ role: 'COLLECTOR', handlesComplaints: false }));
+      await expect(service.bringInStep('albazourieh', 'user-1', actor)).resolves.toEqual({
+        outcome: 'removed',
+        code: null,
+      });
+      expect(integration.removeStaff).toHaveBeenCalledWith('albazourieh', 'user-1');
+    });
+
+    it('asks again about a municipality Day3ati could not place before', async () => {
+      const upsertStaff = jest
+        .fn()
+        .mockRejectedValueOnce(new Day3atiApiError('integration.tenant_not_mapped', 'no', 404))
+        .mockResolvedValue({ userId: null });
+      const { service } = setup(staffRow(), { upsertStaff });
+      await service.sync(event());
+      await expect(service.bringInStep('albazourieh', 'user-1', actor)).resolves.toEqual({
+        outcome: 'upserted',
+        code: null,
+      });
+    });
+
+    it('refuses a citizen, a missing and a deleted account, sending nothing', async () => {
+      for (const row of [staffRow({ kind: 'CITIZEN' }), null]) {
+        const { service, integration } = setup(row);
+        await expect(service.bringInStep('albazourieh', 'user-1', actor)).rejects.toMatchObject({
+          code: 'STAFF_NOT_FOUND',
+        });
+        expect(integration.upsertStaff).not.toHaveBeenCalled();
+      }
+      const hidden = setup(staffRow());
+      hidden.users.isStaffHidden.mockResolvedValue(true);
+      await expect(hidden.service.bringInStep('albazourieh', 'user-1', actor)).rejects.toMatchObject({
+        code: 'STAFF_NOT_FOUND',
+      });
+    });
+
+    it('does nothing while Day3ati is not configured', async () => {
+      const { service, integration } = setup(staffRow(), { isConfigured: false });
+      await expect(service.bringInStep('albazourieh', 'user-1', actor)).resolves.toEqual({
+        outcome: 'skipped',
+        code: null,
+      });
+      expect(integration.upsertStaff).not.toHaveBeenCalled();
+    });
   });
 });

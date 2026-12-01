@@ -38,11 +38,15 @@ export class NewsController {
     private readonly availability: NewsAvailabilityService,
   ) {}
 
-  /** Whether News is on for this municipality (its Day3ati village lists the module): what hides the screens. */
+  /**
+   * Whether News is on for the signed-in editor: the municipality's Day3ati village
+   * lists the module, and the account was not made a complaints officer there.
+   * What hides the screens.
+   */
   @Roles(...NEWS_EDITOR_ROLES)
   @Get('availability')
-  isAvailable(@CurrentTenant('slug') tenantSlug: string) {
-    return this.availability.of(tenantSlug);
+  isAvailable(@CurrentTenant('slug') tenantSlug: string, @CurrentUser() user: SessionClaims) {
+    return this.availability.forStaff(tenantSlug, user.sub);
   }
 
   @Roles(...NEWS_EDITOR_ROLES)

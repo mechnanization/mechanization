@@ -112,6 +112,7 @@ export function AdminSidebar({
   adminPath,
   role,
   newsEnabled,
+  complaintsEnabled,
 }: {
   tenant: string;
   locale: string;
@@ -119,6 +120,8 @@ export function AdminSidebar({
   role: string | undefined;
   /** `false` hides the News rows: Day3ati has not said this municipality has News (`newsRowsShown`). */
   newsEnabled?: boolean;
+  /** `false` hides «الشكاوى»: off here, or the account does not handle complaints (`complaintsRowsShown`). */
+  complaintsEnabled?: boolean;
 }) {
   const base = `/${tenant}/${locale}/${adminPath}`;
   const [collapsed, setCollapsed] = useState(false);
@@ -185,7 +188,14 @@ export function AdminSidebar({
         </button>
       </div>
 
-      <SidebarNav base={base} role={role} collapsed={collapsed} locale={locale} newsEnabled={newsEnabled} />
+      <SidebarNav
+        base={base}
+        role={role}
+        collapsed={collapsed}
+        locale={locale}
+        newsEnabled={newsEnabled}
+        complaintsEnabled={complaintsEnabled}
+      />
     </aside>
   );
 }
@@ -206,6 +216,7 @@ export function SidebarNav({
   collapsed = false,
   locale = 'ar',
   newsEnabled,
+  complaintsEnabled,
   onNavigate,
 }: {
   base: string;
@@ -213,10 +224,11 @@ export function SidebarNav({
   collapsed?: boolean;
   locale?: string;
   newsEnabled?: boolean;
+  complaintsEnabled?: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const groups = visibleGroups(role, { newsEnabled });
+  const groups = visibleGroups(role, { newsEnabled, complaintsEnabled });
   const active = activeNavItem(pathname, base, role);
   const folded = useFoldedGroups();
 

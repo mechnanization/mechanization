@@ -1,11 +1,15 @@
 import type { Day3atiVillage } from '../../../domain/interfaces/day3ati-integration.interface';
 import type { Day3atiNews, Day3atiVillages } from '../../../domain/interfaces/day3ati-news.interface';
-import { NEWS_AVAILABILITY_RECHECK_MS, NewsAvailabilityService } from './news-availability.service';
+import type { UserRepository } from '../../../domain/interfaces/user-repository.interface';
+import { DAY3ATI_MODULE_RECHECK_MS } from '../day3ati/village-module';
+import { NewsAvailabilityService } from './news-availability.service';
 
 describe('NewsAvailabilityService', () => {
   const village = (modules: string[]): Day3atiVillage => ({ villageId: 'v1', externalTenant: 'albazourieh', modules });
 
-  const setup = (over: { configured?: boolean; found?: Array<Day3atiVillage | null | Error> } = {}) => {
+  const setup = (
+    over: { configured?: boolean; found?: Array<Day3atiVillage | null | Error>; account?: Record<string, unknown> } = {},
+  ) => {
     const found = [...(over.found ?? [village(['news'])])];
     const villageOf = jest.fn().mockImplementation(async () => {
       const next = found.length > 1 ? found.shift() : found[0];
@@ -14,7 +18,8 @@ describe('NewsAvailabilityService', () => {
     });
     const villages = { villageOf, refresh: jest.fn() } as unknown as jest.Mocked<Day3atiVillages>;
     const news = { isConfigured: over.configured ?? true } as Day3atiNews;
-    return { service: new NewsAvailabilityService(news, villages), villages, villageOf };
+    const users = { findById: jest.fn().mockResolvedValue(over.account ?? null) } as unknown as UserRepository;
+    return { service: new NewsAvailabilityService(news, villages, users), villages, villageOf };
   };
 
   it('is on when the village lists the news module', async () => {
@@ -46,13 +51,13 @@ describe('NewsAvailabilityService', () => {
     const { service, villages } = setup({ found: [village(['events'])] });
 
     const first = await service.of('albazourieh', 1_000_000);
-    const second = await service.of('albazourieh', 1_000_000 + NEWS_AVAILABILITY_RECHECK_MS - 1);
+    const second = await service.of('albazourieh', 1_000_000 + DAY3ATI_MODULE_RECHECK_MS - 1);
 
     expect(first).toEqual({ enabled: false, reason: 'MODULE_OFF' });
     expect(second).toEqual({ enabled: false, reason: 'MODULE_OFF' });
     expect(villages.refresh).toHaveBeenCalledTimes(1);
 
-    await service.of('albazourieh', 1_000_000 + NEWS_AVAILABILITY_RECHECK_MS);
+    await service.of('albazourieh', 1_000_000 + DAY3ATI_MODULE_RECHECK_MS);
     expect(villages.refresh).toHaveBeenCalledTimes(2);
   });
 
@@ -68,5 +73,28 @@ describe('NewsAvailabilityService', () => {
     const error = await service.of('albazourieh').catch((e: unknown) => e);
     expect(error).toMatchObject({ code: 'NEWS_UNAVAILABLE' });
     expect((error as Error).message).not.toContain('secret.example.test');
+  });
+
+  describe('for the signed-in account', () => {
+    const officer = { role: 'ADMINISTRATIVE_OFFICER', handlesComplaints: true, day3atiUserId: 'd3-user' };
+
+    it('is off for an account Day3ati made a complaints officer, without asking about the municipality', async () => {
+      const { service, villageOf } = setup({ account: officer });
+      await expect(service.forStaff('albazourieh', 'user-1')).resolves.toEqual({
+        enabled: false,
+        reason: 'HANDLES_COMPLAINTS',
+      });
+      expect(villageOf).not.toHaveBeenCalled();
+    });
+
+    it('stays the municipality’s answer while Day3ati has not accepted the account as an officer', async () => {
+      const { service } = setup({ account: { ...officer, day3atiUserId: undefined } });
+      await expect(service.forStaff('albazourieh', 'user-1')).resolves.toEqual({ enabled: true, reason: null });
+    });
+
+    it('ignores an id left behind once the switch is off', async () => {
+      const { service } = setup({ account: { ...officer, handlesComplaints: false } });
+      await expect(service.forStaff('albazourieh', 'user-1')).resolves.toEqual({ enabled: true, reason: null });
+    });
   });
 });

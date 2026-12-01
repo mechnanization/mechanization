@@ -744,6 +744,37 @@ export const ERROR_CODES = [
   'CASE_REQUEST_KEY_REUSED',
   'VISIT_REQUEST_KEY_REUSED',
   'DAMAGE_REQUEST_KEY_REUSED',
+  // Complaints on Day3ati (MECH Sprint 4). The first two are the signed-in account's role on Day3ati (403);
+  // the next three are the municipality's setup or the service (409); `COMPLAINTS_INVALID_INPUT` carries
+  // `details: [{ path, message, code? }]` for the form (422); `COMPLAINTS_REQUEST_REFUSED` is any other
+  // refusal, with `details.status` and `details.partnerCode`.
+  'COMPLAINTS_FORBIDDEN',
+  'COMPLAINTS_NOT_A_MEMBER',
+  'COMPLAINTS_MODULE_DISABLED',
+  'COMPLAINTS_VILLAGE_NOT_LINKED',
+  'COMPLAINTS_UNAVAILABLE',
+  'COMPLAINTS_INVALID_INPUT',
+  'COMPLAINTS_NOT_FOUND',
+  'COMPLAINTS_REQUEST_REFUSED',
+  // This API's own (403): the account is not switched on to handle complaints, or Day3ati has not accepted
+  // it as a complaints officer yet.
+  'COMPLAINTS_NOT_AN_OFFICER',
+  'COMPLAINTS_ACCOUNT_NOT_READY',
+  // «يعالج الشكاوى» on an account whose role may not carry it (409).
+  'STAFF_COMPLAINTS_ROLE_NOT_ELIGIBLE',
+  // One act Day3ati refused (its `complaints.*` codes), each worded by the screen (409).
+  'COMPLAINTS_ORDER_MISMATCH',
+  'COMPLAINTS_STATUS_REPLACEMENT_REFUSED',
+  'COMPLAINTS_STATUS_INITIAL_REFUSED',
+  'COMPLAINTS_STATUS_LAST_RESOLVED',
+  'COMPLAINTS_MEMBER_NOT_STAFF',
+  'COMPLAINTS_TEAM_INACTIVE',
+  'COMPLAINTS_SAME_STATUS',
+  'COMPLAINTS_STATUS_UNAVAILABLE',
+  'COMPLAINTS_ASSIGNEE_NEEDS_TEAM',
+  'COMPLAINTS_ASSIGNEE_NOT_IN_TEAM',
+  'COMPLAINTS_REPORT_MERGED',
+  'COMPLAINTS_MERGE_TARGET_NOT_FOUND',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

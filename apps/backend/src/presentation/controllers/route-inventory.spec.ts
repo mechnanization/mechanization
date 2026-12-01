@@ -1,12 +1,13 @@
 import 'reflect-metadata';
 import { Param, ParseUUIDPipe, RequestMethod } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
-import { METHOD_METADATA, ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
+import { GUARDS_METADATA, METHOD_METADATA, ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum';
 import { FeesController } from './fees.controller';
 import { DiscoveredRoute, discoverRoutes } from './route-discovery';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
+import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
 
 /*
   The route inventory: who can reach every route the API serves.
@@ -602,6 +603,37 @@ describe('old debts: who may call what', () => {
   it('knows every old-debts handler: a new one is pinned here', () => {
     const handlers = all.filter((route) => route.name.startsWith('ArrearsController.'));
     expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
+  });
+});
+
+/*
+  «الشكاوى» on Day3ati: complaints officers only. The role set admits every working
+  role (never «مشاهد فقط»), and the account's own switch is asked by
+  `ComplaintsOfficerGuard` on every route but `availability`, which answers whether
+  the caller is an officer at all. A complaints route without the guard would let
+  any working role read residents' reports.
+*/
+describe('the complaints routes', () => {
+  const complaints = routes().filter((route) => route.name.startsWith('Complaints'));
+  const OFFICER_ROLES = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'FIELD_INSPECTOR', 'SUPER_ADMIN'];
+  const guardsOf = (route: Route) => [
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.controller) as unknown[] | undefined) ?? []),
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.handler) as unknown[] | undefined) ?? []),
+  ];
+
+  it('finds them, so the checks below are about something', () => {
+    expect(complaints.length).toBeGreaterThan(20);
+  });
+
+  it('admits the officer roles on every route, and «مشاهد فقط» on none', () => {
+    for (const route of complaints) {
+      expect({ name: route.name, roles: [...(route.roles ?? [])].sort() }).toEqual({ name: route.name, roles: OFFICER_ROLES });
+    }
+  });
+
+  it('asks the account’s switch on every route but availability', () => {
+    const unguarded = complaints.filter((route) => !guardsOf(route).includes(ComplaintsOfficerGuard));
+    expect(unguarded.map((route) => route.name)).toEqual(['ComplaintsController.isAvailable']);
   });
 });
 

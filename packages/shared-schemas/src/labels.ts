@@ -29,6 +29,11 @@ import type {
   ResidentStatus,
   NewsArticleStatus,
   NewsPublisherKind,
+  ComplaintStage,
+  ComplaintPriority,
+  ComplaintTone,
+  ComplaintSource,
+  ComplaintEventType,
   StaffRole,
   StructureType,
   SurveyStatus,
@@ -62,6 +67,46 @@ export const ar = {
     committee: 'لجنة',
     organization: 'جهة أو جمعية',
   } satisfies Record<NewsPublisherKind, string>,
+
+  complaintStage: {
+    new: 'جديدة',
+    inProgress: 'قيد المعالجة',
+    resolved: 'محلولة',
+    rejected: 'مرفوضة',
+  } satisfies Record<ComplaintStage, string>,
+
+  complaintPriority: {
+    low: 'منخفضة',
+    normal: 'عادية',
+    high: 'عالية',
+    urgent: 'عاجلة',
+  } satisfies Record<ComplaintPriority, string>,
+
+  complaintTone: {
+    neutral: 'محايد',
+    info: 'معلومة',
+    warning: 'تنبيه',
+    success: 'إنجاز',
+    danger: 'خطر',
+  } satisfies Record<ComplaintTone, string>,
+
+  complaintSource: {
+    app: 'تطبيق الأهالي',
+    dashboard: 'لوحة تحكم دعيتي',
+    municipalityApp: 'تطبيق البلدية',
+  } satisfies Record<ComplaintSource, string>,
+
+  complaintEvent: {
+    submitted: 'أُرسلت الشكوى',
+    statusChanged: 'تغيّرت الحالة',
+    statusRetired: 'أُلغيت حالة ونُقلت الشكوى إلى بديلتها',
+    assigned: 'إسناد',
+    categoryChanged: 'تغيّر التصنيف',
+    publicReply: 'رد للمواطن',
+    internalNote: 'ملاحظة داخلية',
+    merged: 'دمج',
+    rated: 'تقييم المواطن',
+  } satisfies Record<ComplaintEventType, string>,
 
   bloodType: {
     A_POSITIVE: 'A+',
@@ -619,6 +664,46 @@ export const en = {
     committee: 'Committee',
     organization: 'Organization',
   } satisfies Record<NewsPublisherKind, string>,
+
+  complaintStage: {
+    new: 'New',
+    inProgress: 'In progress',
+    resolved: 'Resolved',
+    rejected: 'Rejected',
+  } satisfies Record<ComplaintStage, string>,
+
+  complaintPriority: {
+    low: 'Low',
+    normal: 'Normal',
+    high: 'High',
+    urgent: 'Urgent',
+  } satisfies Record<ComplaintPriority, string>,
+
+  complaintTone: {
+    neutral: 'Neutral',
+    info: 'Information',
+    warning: 'Warning',
+    success: 'Success',
+    danger: 'Danger',
+  } satisfies Record<ComplaintTone, string>,
+
+  complaintSource: {
+    app: "Residents' app",
+    dashboard: 'Day3ati dashboard',
+    municipalityApp: "Municipality's app",
+  } satisfies Record<ComplaintSource, string>,
+
+  complaintEvent: {
+    submitted: 'Report sent',
+    statusChanged: 'Status changed',
+    statusRetired: 'Status retired, report moved to its replacement',
+    assigned: 'Assignment',
+    categoryChanged: 'Category changed',
+    publicReply: 'Reply to the resident',
+    internalNote: 'Internal note',
+    merged: 'Merge',
+    rated: "Resident's rating",
+  } satisfies Record<ComplaintEventType, string>,
 
   bloodType: {
     A_POSITIVE: 'A+',

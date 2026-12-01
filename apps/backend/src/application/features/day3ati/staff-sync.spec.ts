@@ -79,7 +79,7 @@ describe('applyStaffSync', () => {
   const integration = (over: Partial<Day3atiIntegration> = {}): jest.Mocked<Day3atiIntegration> =>
     ({
       isConfigured: true,
-      upsertStaff: jest.fn().mockResolvedValue(undefined),
+      upsertStaff: jest.fn().mockResolvedValue({ userId: null }),
       removeStaff: jest.fn().mockResolvedValue(undefined),
       ...over,
     }) as jest.Mocked<Day3atiIntegration>;
@@ -89,7 +89,11 @@ describe('applyStaffSync', () => {
 
   it('sends an upsert and a removal', async () => {
     const api = integration();
-    await expect(applyStaffSync(api, 'albazourieh', 'u1', upsert, pause)).resolves.toEqual({ outcome: 'upserted' });
+    await expect(applyStaffSync(api, 'albazourieh', 'u1', upsert, pause)).resolves.toEqual({
+      outcome: 'upserted',
+      // A News editor's Day3ati id is not kept: only a complaints officer is named by it.
+      day3atiUserId: null,
+    });
     await expect(applyStaffSync(api, 'albazourieh', 'u1', { kind: 'remove' }, pause)).resolves.toEqual({
       outcome: 'removed',
     });
@@ -112,10 +116,13 @@ describe('applyStaffSync', () => {
         .fn()
         .mockRejectedValueOnce(new Day3atiApiError('day3ati.unavailable', 'down'))
         .mockRejectedValueOnce(new Day3atiApiError('day3ati.http_503', 'busy', 503))
-        .mockResolvedValue(undefined),
+        .mockResolvedValue({ userId: null }),
     });
 
-    await expect(applyStaffSync(api, 't', 'u', upsert, pause)).resolves.toEqual({ outcome: 'upserted' });
+    await expect(applyStaffSync(api, 't', 'u', upsert, pause)).resolves.toEqual({
+      outcome: 'upserted',
+      day3atiUserId: null,
+    });
     expect(api.upsertStaff).toHaveBeenCalledTimes(3);
     expect(pause.mock.calls.map(([ms]) => ms)).toEqual([...STAFF_SYNC_RETRY_DELAYS_MS]);
   });
@@ -156,6 +163,64 @@ describe('applyStaffSync', () => {
     await expect(applyStaffSync(api, 't', 'u', upsert, pause)).resolves.toEqual({
       outcome: 'failed',
       code: 'day3ati.unexpected',
+    });
+  });
+});
+
+describe('a complaints officer', () => {
+  const officer = (over: Partial<StaffSyncUser> = {}) => editor({ handlesComplaints: true, ...over });
+
+  it('is provisioned as complaints_officer, replacing news_editor, whatever working role it has', () => {
+    for (const role of ['SUPER_ADMIN', 'ADMINISTRATIVE_OFFICER', 'FIELD_INSPECTOR', 'ACCOUNTANT']) {
+      expect(planStaffSync({ action: 'STAFF_CREATED', user: officer({ role }) })).toEqual({
+        kind: 'upsert',
+        account: { displayName: 'Rima Haddad', role: 'complaints_officer', language: 'ar' },
+      });
+    }
+  });
+
+  it('is never «مشاهد فقط», whatever the switch says', () => {
+    expect(planStaffSync({ action: 'STAFF_CREATED', user: officer({ role: 'VIEWER' }) })).toEqual({ kind: 'none' });
+  });
+
+  it('is sent when only the switch moved, and removed when it is switched off and there is no News role', () => {
+    const changed = ['handlesComplaints'];
+    expect(planStaffSync({ action: 'STAFF_UPDATED', changed, user: officer({ role: 'COLLECTOR' }) }).kind).toBe('upsert');
+    expect(
+      planStaffSync({ action: 'STAFF_UPDATED', changed, user: editor({ role: 'COLLECTOR', handlesComplaints: false }) }),
+    ).toEqual({ kind: 'remove' });
+  });
+
+  it('goes back to news_editor when the switch is taken off a News role', () => {
+    expect(
+      planStaffSync({ action: 'STAFF_UPDATED', changed: ['handlesComplaints'], user: editor({ handlesComplaints: false }) }),
+    ).toMatchObject({ kind: 'upsert', account: { role: 'news_editor' } });
+  });
+
+  it('is removed when switched off or deleted', () => {
+    expect(
+      planStaffSync({ action: 'STAFF_DEACTIVATED', user: officer({ role: 'COLLECTOR', isActive: false }) }),
+    ).toEqual({ kind: 'remove' });
+  });
+
+  const upsertOfficer = {
+    kind: 'upsert' as const,
+    account: { displayName: 'Rima Haddad', role: 'complaints_officer' as const, language: 'ar' as const },
+  };
+  const answering = (userId: string | null) =>
+    ({ isConfigured: true, upsertStaff: jest.fn().mockResolvedValue({ userId }) }) as unknown as Day3atiIntegration;
+
+  it('keeps the id Day3ati answered with', async () => {
+    await expect(applyStaffSync(answering('d3-user'), 't', 'u', upsertOfficer)).resolves.toEqual({
+      outcome: 'upserted',
+      day3atiUserId: 'd3-user',
+    });
+  });
+
+  it('is not done when Day3ati answered without an id: nobody could put the officer in a team', async () => {
+    await expect(applyStaffSync(answering(null), 't', 'u', upsertOfficer)).resolves.toEqual({
+      outcome: 'failed',
+      code: 'day3ati.bad_response',
     });
   });
 });

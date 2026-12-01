@@ -116,6 +116,47 @@ export const NEWS_ARTICLE_STATUS = ['draft', 'scheduled', 'published', 'archived
 export const newsArticleStatusSchema = arabicEnum(NEWS_ARTICLE_STATUS, 'حالة الخبر غير صالحة');
 export type NewsArticleStatus = z.infer<typeof newsArticleStatusSchema>;
 
+/*
+  Complaints on Day3ati («الشكاوى»). Every value in the six lists below is
+  Day3ati's own, written as it sends and takes it: never rename one.
+*/
+
+/** The step of a report's life a status belongs to. A status never changes stage. */
+export const COMPLAINT_STAGE = ['new', 'inProgress', 'resolved', 'rejected'] as const;
+export const complaintStageSchema = arabicEnum(COMPLAINT_STAGE, 'مرحلة الشكوى غير صالحة');
+export type ComplaintStage = z.infer<typeof complaintStageSchema>;
+
+export const COMPLAINT_PRIORITY = ['low', 'normal', 'high', 'urgent'] as const;
+export const complaintPrioritySchema = arabicEnum(COMPLAINT_PRIORITY, 'الأولوية غير صالحة');
+export type ComplaintPriority = z.infer<typeof complaintPrioritySchema>;
+
+/** The colour family of a status badge. */
+export const COMPLAINT_TONE = ['neutral', 'info', 'warning', 'success', 'danger'] as const;
+export const complaintToneSchema = arabicEnum(COMPLAINT_TONE, 'لون الحالة غير صالح');
+export type ComplaintTone = z.infer<typeof complaintToneSchema>;
+
+/** Where a report came from. */
+export const COMPLAINT_SOURCE = ['app', 'dashboard', 'municipalityApp'] as const;
+export type ComplaintSource = (typeof COMPLAINT_SOURCE)[number];
+
+/** What one line of a report's timeline records. */
+export const COMPLAINT_EVENT_TYPE = [
+  'submitted',
+  'statusChanged',
+  'statusRetired',
+  'assigned',
+  'categoryChanged',
+  'publicReply',
+  'internalNote',
+  'merged',
+  'rated',
+] as const;
+export type ComplaintEventType = (typeof COMPLAINT_EVENT_TYPE)[number];
+
+/** A photo is `processing` for a moment after it is sent, then `ready`, or `failed`. */
+export const COMPLAINT_PHOTO_STATUS = ['processing', 'ready', 'failed'] as const;
+export type ComplaintPhotoStatus = (typeof COMPLAINT_PHOTO_STATUS)[number];
+
 export const GENDER = ['MALE', 'FEMALE'] as const;
 export const genderSchema = arabicEnum(GENDER, 'الجنس مطلوب');
 export type Gender = z.infer<typeof genderSchema>;

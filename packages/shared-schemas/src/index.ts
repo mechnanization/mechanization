@@ -23,6 +23,7 @@ export * from './unit-type.schema';
 export * from './news.schema';
 export * from './news-article.schema';
 export * from './news-media.schema';
+export * from './complaints.schema';
 export * from './fee-exemption.schema';
 export * from './arrears.schema';
 export * from './unit-layout';

@@ -1,6 +1,6 @@
 /**
  * One-time (and safe to repeat) provisioning of a municipality's existing staff
- * on Day3ati, the News partner API.
+ * on Day3ati, the partner API (News and Complaints).
  *
  *   pnpm --filter @mechanization/backend day3ati:backfill-staff --slug albazourieh
  *   pnpm --filter @mechanization/backend day3ati:backfill-staff --slug albazourieh --apply
@@ -10,8 +10,11 @@
  * already here, and a change made while Day3ati was down is only retried on the
  * account's next change, so this walks every staff account of one municipality
  * and brings Day3ati to the state the sync rules describe (`planStaffSync`):
- * an active administrator or administrative officer has a `news_editor` account,
- * a deactivated one has none, every other role is not sent at all.
+ * an active account switched on for complaints is a `complaints_officer`, whose
+ * Day3ati id is saved (`users.day3atiUserId`, 0123); otherwise an active
+ * administrator or administrative officer has a `news_editor` account; a
+ * deactivated one, and one still holding an officer id it should no longer have,
+ * is removed; every other account is not sent at all.
  *
  * Without `--apply` it is a dry run: it reads our accounts, says what it would
  * send, and calls Day3ati for nothing. It prints counts and staff ids only,
@@ -93,25 +96,39 @@ export async function backfillDay3atiStaff(args: Args): Promise<boolean> {
       // Deleted accounts were never sent and are not now; a deactivated one is, so a stale account is removed.
       const staff = await db.user.findMany({
         where: { kind: 'STAFF', deletedAt: null, ...(args.staffIds ? { id: { in: [...args.staffIds] } } : {}) },
-        select: { id: true, role: true, isActive: true, firstName: true, lastName: true },
+        select: {
+          id: true,
+          role: true,
+          isActive: true,
+          firstName: true,
+          lastName: true,
+          handlesComplaints: true,
+          day3atiUserId: true,
+        },
         orderBy: { createdAt: 'asc' },
       });
 
       const counts = { upsert: 0, remove: 0, none: 0, failed: 0, tenantNotMapped: 0 };
 
       for (const row of staff) {
+        // An account still holding an officer id is planned as a change of role and switch, so one that
+        // should have none any more is removed; every other account as if it were new.
         const plan: StaffSyncPlan = planStaffSync({
-          action: 'STAFF_CREATED',
+          ...(row.day3atiUserId
+            ? { action: 'STAFF_UPDATED', changed: ['role', 'handlesComplaints'] }
+            : { action: 'STAFF_CREATED' }),
           user: {
             role: row.role,
             isActive: row.isActive,
             fullName: `${row.firstName ?? ''} ${row.lastName ?? ''}`,
+            handlesComplaints: row.handlesComplaints,
           },
         });
         counts[plan.kind] += 1;
         if (plan.kind === 'none') continue;
 
-        console.log(`${mode}${plan.kind === 'upsert' ? 'PUT   ' : 'DELETE'} ${row.id} (${row.role})`);
+        const what = plan.kind === 'upsert' ? `${row.role}, ${plan.account.role}` : row.role;
+        console.log(`${mode}${plan.kind === 'upsert' ? 'PUT   ' : 'DELETE'} ${row.id} (${what})`);
         if (!args.apply) continue;
 
         const result = await applyStaffSync(integration, tenant.slug, row.id, plan);
@@ -122,6 +139,12 @@ export async function backfillDay3atiStaff(args: Args): Promise<boolean> {
           counts.tenantNotMapped += 1;
           console.error(`  Day3ati has no village for '${tenant.slug}' (integration.tenant_not_mapped): stopping.`);
           break;
+        } else if (result.outcome === 'upserted' || result.outcome === 'removed') {
+          // As the sync service keeps it: the officer's Day3ati id, dropped once the account is no officer there.
+          const day3atiUserId = result.outcome === 'upserted' ? result.day3atiUserId : null;
+          if (day3atiUserId !== row.day3atiUserId) {
+            await db.user.updateMany({ where: { id: row.id, kind: 'STAFF' }, data: { day3atiUserId } });
+          }
         }
       }
 

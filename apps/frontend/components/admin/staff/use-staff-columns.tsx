@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { CellTag } from '@/components/ui/cell-tag';
 import { ActionTooltip } from '@/components/ui/tooltip';
 import { PresenceCell } from '@/components/admin/staff/presence-cell';
+import { ComplaintsStaffStatus } from '@/components/admin/staff/complaints-staff-status';
 
 /** What a row's actions do; the page owns the state each one opens. */
 export interface StaffRowActions {
@@ -47,6 +48,9 @@ export function useStaffColumns({
   canPaySalary,
   canPayCommission,
   actions,
+  tenant,
+  token,
+  canSyncDay3ati,
 }: {
   selfId: string | null;
   busyId: string | null;
@@ -56,6 +60,10 @@ export function useStaffColumns({
   canPaySalary: boolean;
   canPayCommission: boolean;
   actions: StaffRowActions;
+  /** «يعالج الشكاوى» and its Day3ati sync in the status cell (`ComplaintsStaffStatus`). */
+  tenant: string;
+  token: string | null;
+  canSyncDay3ati: boolean;
 }): ColumnDef<StaffSummary>[] {
   const tStaff = useTranslations('staff');
   const t = useTranslations('staff.directory');
@@ -129,6 +137,7 @@ export function useStaffColumns({
                 </span>
               </ActionTooltip>
             ) : null}
+            <ComplaintsStaffStatus tenant={tenant} token={token} staff={row.original} canSync={canSyncDay3ati} />
           </div>
         ),
       },
@@ -278,7 +287,21 @@ export function useStaffColumns({
         },
       },
     ],
-    [selfId, busyId, locale, roleLabel, presence, t, tStaff, canPaySalary, canPayCommission, actions],
+    [
+      selfId,
+      busyId,
+      locale,
+      roleLabel,
+      presence,
+      t,
+      tStaff,
+      canPaySalary,
+      canPayCommission,
+      actions,
+      tenant,
+      token,
+      canSyncDay3ati,
+    ],
   );
 }
 
