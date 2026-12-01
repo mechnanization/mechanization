@@ -19,7 +19,9 @@ import { useStaffQuery } from '@/lib/use-staff-query';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
+import { readView } from '@/lib/read-view';
 import { HeaderBackLink } from '@/components/admin/header-back-link';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { AddFeeExemptionSheet } from '@/components/admin/fee-exemptions/add-fee-exemption-sheet';
 import { FeeExemptionUnitCard } from '@/components/admin/fee-exemptions/fee-exemption-unit-card';
 import { Badge } from '@/components/ui/badge';
@@ -105,6 +107,8 @@ export default function FeeExemptionsPage({
   });
   const items = query.data?.items ?? [];
   const total = query.data?.total ?? 0;
+  /** The read's state: a failed first read is the table's, a failed re-read a notice over the rows it keeps (PAGE-11). */
+  const register = readView(query.data, query.error);
 
   // ── the unit panel, pushed onto history like «طلبات المعاملات» ──────────────
 
@@ -333,6 +337,10 @@ export default function FeeExemptionsPage({
         ]}
       />
 
+      {register.state === 'ready' && register.refreshFailed ? (
+        <RefreshFailedAlert message={register.refreshFailed} onRetry={query.refetch} />
+      ) : null}
+
       {/* `DataTable` draws its own frame; a card around it would be the double frame BAN-4 refuses. */}
       <DataTable
         columns={columns}
@@ -340,7 +348,7 @@ export default function FeeExemptionsPage({
         labels={tableLabels}
         getRowId={(row) => row.period.id}
         loading={query.loading || !user}
-        error={query.error}
+        error={register.state === 'failed' ? register.error : null}
         onRetry={query.refetch}
         emptyIcon={<ShieldCheck className="size-10 text-muted-foreground/60" />}
         manualPagination

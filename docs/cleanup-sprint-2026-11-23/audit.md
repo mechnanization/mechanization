@@ -1980,6 +1980,23 @@ Each pass first lands the tasks already listed for its pages (named below); what
   figures and «سجل العمليات» showed the bill as it was for up to the provider's 30 s (they are marked stale now); the bill is
   re-read on a refocus like every other read, and a failed background re-read is said over the form, the press still judged
   by the bill as last read. **Not done:** a browser render.
+- **Part 4 of 4 done 2026-12-01, the rest** (`refactor/cleanup-page-11-rest`), which closes PAGE-11. Nets first, each passing
+  on the old code: `lib/page-11-corrections.test.ts` (the filter, the summary, each kind of card, the review dialog and what
+  it sends, both empty states, in both languages), `lib/page-11-lists.test.ts` (the notices' and the exemptions' rows), and
+  `lib/tiered-matrix-editor-render.test.ts` (the bracket editor rendered on the server for every branch the split touches,
+  its markup fingerprinted from the old file). **Words:** «فواتير تأثّرت بتصحيحات» and its card and dialog
+  (`correction-bills.tsx`) in `fees.corrections`, about 45 inline pairs (49 keys). The "about 10 single ones" counted above
+  in the arrears, exemption and bulk-settle components turned out to be locale *logic* (a `DatePicker`'s `locale`, `open ?`,
+  the Arabic-only number words), not copy: nothing to move. **Fixed:** the corrections page's «تحديث» over a TanStack read
+  removed (item 2); its cards, and the notices' and exemptions' rows, swapped for an error state on a failed re-read (now
+  kept, with a notice; `readView`). **Split:** `tiered-matrix-editor.tsx` 713 → 452 lines, its field ids, cells and unit-type
+  menu in `tiered-matrix-cells.tsx` and its coverage bars in `tiered-matrix-coverage.tsx`, moved verbatim (the markup is
+  identical in both languages). **PAGE-11 measured against the ten items:** titles are the rows' ✓; one primary action and
+  no «تحديث» ✓; every read through `useStaffQuery` (the settle page's was the last effect) ✓; lists on `DataTable`, and the
+  corrections' cards on `Pager` ✓; state in the URL ✓; every write behind a ref (the direct charge's and the settle page's
+  keys driven by the nets) ✓; copy in messages ✓; no file this entry names over 600 ✓ (the largest is the register, 573;
+  `bulk-settle/bulk-settle-dialog.tsx`, 651, is the bulk dialog's and outside this entry's list). **Not done:** a browser
+  render, for any of the four parts.
 
 ## [PAGE-12] Bring the treasury pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
