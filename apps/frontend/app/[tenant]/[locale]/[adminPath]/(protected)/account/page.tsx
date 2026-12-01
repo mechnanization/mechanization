@@ -1,9 +1,9 @@
 'use client';
 
 import { use } from 'react';
+import { useTranslations } from 'next-intl';
 import { ShieldCheck, User } from 'lucide-react';
 import { useStaffSession } from '@/lib/use-staff-session';
-import { settingsCopy } from '@/lib/settings-i18n';
 import { PageHeader } from '@/components/ui/page-header';
 import { SecuritySection } from '@/components/admin/settings/security-section';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,7 +15,7 @@ import { navLabel } from '@/components/admin/nav';
  * Account Security page — accessible to all logged-in staff members.
  *
  * Provides personal credential management: email change, password reset,
- * TOTP/2FA authenticator enrollment, and login session monitoring.
+ * TOTP/2FA authenticator enrollment. Its words are `accountSecurity` messages (PAGE-15, 2026-12-01).
  */
 export default function AccountSecurityPage({
   params,
@@ -24,7 +24,7 @@ export default function AccountSecurityPage({
 }) {
   const { tenant, locale, adminPath } = use(params);
   const base = `/${tenant}/${locale}/${adminPath}`;
-  const copy = settingsCopy(locale);
+  const t = useTranslations('accountSecurity.profile');
   const labels = getLabels(locale);
 
   const { token, user } = useStaffSession(tenant, base);
@@ -66,7 +66,7 @@ export default function AccountSecurityPage({
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2">
               <h2 className="truncate text-base font-semibold text-foreground">
-                {user.name || (locale === 'en' ? 'Staff Member' : 'موظف البلدية')}
+                {user.name || t('staffMember')}
               </h2>
               {role ? (
                 <Badge variant="secondary" className="rounded-md font-medium text-xs">
@@ -75,7 +75,7 @@ export default function AccountSecurityPage({
               ) : null}
             </div>
             <p className="text-xs text-muted-foreground">
-              {locale === 'en' ? 'Signed in as' : 'مسجّل الدخول كـ'}{' '}
+              {t('signedInAs')}{' '}
               <span className="font-mono font-medium text-foreground">{user.id}</span>
             </p>
           </div>
@@ -83,13 +83,7 @@ export default function AccountSecurityPage({
       </div>
 
       <div className="min-w-0">
-        <SecuritySection
-          tenant={tenant}
-          token={token}
-          locale={locale}
-          copy={copy}
-          base={base}
-        />
+        <SecuritySection tenant={tenant} token={token} base={base} />
       </div>
     </div>
   );
