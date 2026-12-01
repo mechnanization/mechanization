@@ -2084,6 +2084,18 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Files:** `settings/page.tsx` (`loadSession`; `settingsCopy` TXT-1; PAGE-01; numbering section DEAD-12; native file pickers UX-12), `staff/page.tsx` (891; `loadSession`; Arabic warning emoji in the 2FA dialog UX-13), `account/page.tsx` (`SecuritySection` 1,223 lines with `SAMPLE_ROWS` UX-22).
 - **Depends on:** PAGE-01, ARCH-18
 - **Acceptance criteria / Verification:** as PAGE-07.
+- **Part 1 of 3 done 2026-12-01, «الموظفون»** (`refactor/cleanup-page-15-system`). A net first (`lib/page-15-staff.test.ts`
+  mounts the real page in Arabic and English: the columns, cells, row actions, role chips and the one-time 2FA key after a new
+  administrator; it passed on the old page and passes unchanged). Then: `staff/page.tsx` 884 → 555 lines, its columns in
+  `components/admin/staff/use-staff-columns.tsx` and the key dialog in `created-totp-dialog.tsx`; about 35 strings into
+  `staff.directory` and `staff.totp` (the page had no inline `en ?` left). **Fixed:** the read's failure message, the save
+  failure and «انتهت الجلسة» were Arabic on `/en/`; a failed re-read swapped the directory for an error state (now `readView`
+  and a `RefreshFailedAlert`, the rows kept); a double press of the form's save created two accounts, and a double press of the
+  switch on or off sent it twice (in-flight refs set before the state; the ref on `createStaff` that SUBMIT-04 recorded was the
+  settings «المستخدمون» tab's, deleted with PAGE-01). The `loadSession` and the emoji the files line names were already gone
+  (ARCH-18, UX-13). Items 1–2 ✓ (the title is the row's, «إضافة موظف» the one action). **Not done:** a browser render.
+  **Left:** part 2, «أمان الحساب» (`security-section.tsx`, 1,185 lines, its own-account read in an effect, about 36 inline
+  strings); part 3, the settings sections' reads and `settingsCopy`.
 
 ## [PAGE-16] Bring the citizen portal to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
