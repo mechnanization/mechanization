@@ -1965,6 +1965,32 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Files:** `buildings/page.tsx` (1,110; `loadSession`; `transition-all` UX-17; UTC date UX-01; `payload.message` ERR-01), `buildings/[id]/**` (building editor GOD-21, matrix GOD-19/20), `buildings/types`, `map/page.tsx` + `fullscreen-map.tsx` (GOD-23, UX-04), `zones/page.tsx` (518; `loadSession`; Arabic toast UX-14).
 - **Depends on:** GOD-19…23, ARCH-18
 - **Acceptance criteria / Verification:** as PAGE-07.
+- **Measured 2026-12-01 on `develop@a0bfcec9`:** GOD-19…23 and ARCH-18 are done (in review); `loadSession`, `transition-all`,
+  the UTC date and `payload.message` are gone from the files listed. Left: about 700 inline `en ?` pairs across about 50
+  files, and twelve files over 600 lines. **Scope taken** (stated to the user, 2026-12-01): every page this entry names and
+  the components they draw — words into messages, reads off effects, failed re-reads keeping their rows — and the pages'
+  own splits. The ten GOD-sized components over 600 are logged as GOD-26…35 below, each a split of its own as GOD-19…23
+  were, not folded into this pass. In parts, stacked.
+- **Part 1 done 2026-12-01, «سجل المباني»** (`refactor/cleanup-page-09-buildings`). A net first
+  (`lib/page-09-buildings.test.ts`: the five figures and the out-of-scope caption, the columns and each kind of row, the
+  actions, the filters, the survey caption, the CSV export's header and rows, a deletion; Arabic and English; it passed on
+  the old page and passes unchanged). Then: `buildings/page.tsx` 1,103 → 594 lines, its columns, filter bar and export in
+  `components/admin/buildings/`; 57 inline pairs into `buildingsLedger` (84 keys). **Fixed:** a failed re-read swapped the
+  rows and figures for an error state (now kept, with a notice; `readView`); the three read failures were Arabic only; a
+  double press of «تصدير CSV» read the whole census twice and downloaded it twice (a ref now). **Not done:** a browser
+  render.
+- **Part 2 done 2026-12-01, «القطاعات»** (same branch, its own commit). A net first (`lib/page-09-zones.test.ts`: the
+  list and the per-sector reads that colour the map, a new sector drawn and saved — the panel, the chips, the modal and
+  what it sends — an existing one opened and saved, a deletion, an empty list; Arabic and English, the map stood in for
+  since jsdom has no WebGL; it passed on the old code and passes unchanged). Then: the page's, the modal's and the map's
+  words into `zones.page`, `zones.modal` and `zones.map` (about 49 inline pairs and Arabic-only literals, 58 keys); the
+  list and the per-sector reads off their effects onto `useStaffQuery`, under `['zones', tenant]`, the key the census, the
+  map and the cases already read the sectors by; `zone-modal.tsx` reads the page's locale itself (its `locale` prop
+  gone). **Fixed:** on `/en/` the drawing hint «انقر على العقارات لتحديدها…», the save and create notices, the map's
+  «لم يتم تحديد أي عقار داخل المربع» and the three read failures were Arabic; a failed first read showed «لا توجد قطاعات بعد»
+  under the error, which told the reader there were none (now the failure, with a retry); a failed re-read had nothing to
+  keep (now the list stays, with a notice); a double press of «إنشاء القطاع» created two sectors (an in-flight ref).
+  **Not done:** a browser render.
 
 ## [PAGE-10] Bring the field-work pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
@@ -2251,6 +2277,16 @@ Filled in by whoever executes a task (section 0, step 4). One row per finding; t
 | DEAD-21 | DEAD-12, DEAD-10 | tenant `schema.prisma` `SystemSettings.numberingSequences`, `backupSchedule` (0015) | No reader or writer once the settings contract dropped both; the columns still hold what a municipality saved | No: a drop is destructive DDL, a later contract release in its own migration PR (non-negotiable 3) | docs/code-quality.md, docs/database.md |
 | ARCH-30 | DEAD-09 | `presentation/config/sentry.ts` `initSentry` (`release: process.env.VERCEL_GIT_COMMIT_SHA`) | Vercel set that variable and pm2 on the box does not, so the API's Sentry events carry no release | No: it needs a variable the deploy writes, a workflow change | docs/code-quality.md |
 | ARCH-31 | DEAD-09 | registry and tenant `schema.prisma` `binaryTargets = ["native", "rhel-openssl-3.0.x"]` | The comment kept the Amazon Linux engine "until its files go" (the Vercel runtime). The release's client is generated on an ubuntu runner, and nothing in the repository says what OS the Lightsail box runs, so whether the box loads the native or the rhel engine is **Unverified** | No: dropping it on an unchecked OS could fail the first query in production; the comment says why it stays | docs/code-quality.md |
+| GOD-26 | PAGE-09 | `components/admin/building-unit-matrix-view.tsx` (2,075 lines, 65 inline pairs) | The full-page unit matrix: one component holding the grid, its dialogs and its writes (and SUBMIT-09's `run()`). GOD-19 and GOD-20 took pieces out of the unit forms, never this file | No: a split of its own, like GOD-19…23; PAGE-09 does its pages | docs/code-quality.md, the large-file row |
+| GOD-27 | PAGE-09 | `components/admin/building-unit-matrix-drawer.tsx` (1,599, 44) | The matrix's unit drawer: every panel and write of one unit | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-28 | PAGE-09 | `components/admin/building-unit-picker.tsx` (2,203, 34; 10 effects) | The citizen form's building and unit picker | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-29 | PAGE-09 | `components/admin/fullscreen-map.tsx` (2,443, 65; 25 effects) | The map: GOD-23 moved its layers and palette out; the rest is one component | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-30 | PAGE-09 | `components/admin/unit-grid-picker.tsx` (1,518, 23) | The building editor's paint grid | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-31 | PAGE-09 | `components/admin/property-illustrations.tsx` (1,189, 1) | The building elevation and the property pictures | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-32 | PAGE-09 | `components/admin/unit-correction-delete-dialog.tsx` (952, 44) | «حذف تصحيحي»: its preview, blocks and confirmation in one dialog | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-33 | PAGE-09 | `components/admin/building-unit-forms.tsx` (1,157, 46) | What is left of the unit forms after GOD-19 and GOD-20 | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-34 | PAGE-09 | `components/admin/parcel-pin-picker.tsx` (744, 5) | The building editor's map pin | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-35 | PAGE-09 | `components/admin/units/occupants/add-person-form.tsx` (812, 21) | «إضافة شخص إلى الوحدة» | No: as GOD-26 | docs/code-quality.md, the large-file row |
 | DEAD-22 | DEAD-10 | `settings/settings-ui.tsx` `LocalOnlyNotice`, `settingsCopy.common.notConnected` / `notConnectedHint` | Written for the backup history; nothing renders it (already in the knip baseline) | No: `settings-ui.tsx` is outside this change and in Abed's DEAD-06 sweep | docs/code-quality.md, the frontend dead-modules row |
 
 ---
