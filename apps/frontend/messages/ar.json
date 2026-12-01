@@ -2323,6 +2323,38 @@
       }
     },
     "register": {
+      "heading": "سجل الرسوم والمطالبات",
+      "statusLabel": "تصفية حسب الحالة",
+      "allStatuses": "الكل",
+      "loadFailed": "تعذّر تحميل سجل الرسوم والمدفوعات.",
+      "filtersLoadFailed": "تعذّر تحميل خيارات التصفية.",
+      "contextLoadFailed": "تعذّر تحميل بيانات الرسوم.",
+      "columns": {
+        "citizen": "المواطن",
+        "title": "الرسم / المطالبة",
+        "dueDate": "تاريخ الاستحقاق",
+        "amount": "قيمة الرسم",
+        "paid": "المسدد",
+        "remaining": "الرصيد المستحق",
+        "status": "الحالة",
+        "actions": "الإجراءات"
+      },
+      "actions": {
+        "confirm": "تأكيد",
+        "reject": "رفض",
+        "settle": "تسجيل دفعة",
+        "receipt": "وصل القبض"
+      },
+      "table": {
+        "searchAriaLabel": "بحث في الرسوم والمطالبات",
+        "searchPlaceholder": "ابحث باسم المواطن أو الرسم أو الرقم المرجعي…",
+        "searchApplied": "بحث: «{term}»",
+        "empty": "لا توجد رسوم أو مطالبات مسجّلة بعد.",
+        "emptyHint": "أصدر أول رسم من زر «إصدار رسم جديد» أعلاه.",
+        "emptySearchHint": "جرّب البحث باسم المواطن، أو نوع الرسم، أو الرقم المرجعي.",
+        "loadError": "تعذّر تحميل سجل الرسوم والمدفوعات.",
+        "totalRows": "{count} مطالبة"
+      },
       "summary": {
         "collected": "إجمالي المحصّل",
         "paidInFull": "مطالبات مسددة بالكامل",
