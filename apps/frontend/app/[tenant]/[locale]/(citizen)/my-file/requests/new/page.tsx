@@ -748,7 +748,7 @@ export default function NewMyRequestPage({
             </Button>
           ) : (
             <Button type="button" variant="outline" onClick={() => window.history.back()} disabled={busy}>
-              {locale === 'en' ? <ArrowLeft className="size-4" aria-hidden /> : <ArrowRight className="size-4" aria-hidden />}
+              <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
               {t('back')}
             </Button>
           )}
@@ -760,7 +760,7 @@ export default function NewMyRequestPage({
           ) : (
             <Button type="button" onClick={forward} disabled={preparing}>
               {t('next')}
-              {locale === 'en' ? <ArrowRight className="size-4" aria-hidden /> : <ArrowLeft className="size-4" aria-hidden />}
+              <ArrowRight className="size-4 rtl:rotate-180" aria-hidden />
             </Button>
           )}
         </div>

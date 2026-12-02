@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, FileSearch, Loader2 } from 'lucide-react';
 import { ApiRequestError, logApiError, openByReference } from '@/lib/api-client';
@@ -45,6 +45,7 @@ export default function TenantHome({
   const [reference, setReference] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   // Already signed in — go straight through rather than asking again.
   useEffect(() => {
@@ -55,7 +56,10 @@ export default function TenantHome({
   const complete = isCompleteReference(reference);
 
   const submit = useCallback(async () => {
-    if (!isCompleteReference(reference) || submitting) return;
+    // Checked and set before the state: `submitting` is set asynchronously, so a double
+    // press (two taps, or a tap and the field's Enter key) could pass its stale read.
+    if (!isCompleteReference(reference) || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -67,16 +71,11 @@ export default function TenantHome({
       router.replace(`${base}/my-file`);
     } catch (caught) {
       logApiError(caught);
-      setError(
-        caught instanceof ApiRequestError
-          ? caught.message
-          : (locale === 'en'
-              ? 'Failed to open file. Please try again later.'
-              : 'تعذّر فتح الملف. يرجى المحاولة لاحقاً.'),
-      );
+      setError(caught instanceof ApiRequestError ? caught.message : tCitizen('openFailed'));
+      submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [tenant, base, router, reference, submitting, locale]);
+  }, [tenant, base, router, reference, tCitizen]);
 
   return (
     <div className="mx-auto flex min-h-[60dvh] max-w-md flex-col justify-center space-y-6">

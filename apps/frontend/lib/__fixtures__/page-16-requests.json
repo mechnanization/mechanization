@@ -1,0 +1,12 @@
+{
+  "front-door-ar": "أدخل رقمك المرجعيلعرض عقاراتك والرسوم المستحقة عليك وما سدّدته.الرقم المرجعيعرض ملفّيلا تعرف رقمك المرجعي؟ راجع البلدية مع بطاقة هويتك، وسيستخرجه لك الموظف. ‖ BZR-2608-5HLQBM",
+  "front-door-en": "Enter your Reference NumberTo view your properties, due fees, and payment receipts.Reference NumberView my fileDo not know your reference number? Visit the municipality with your ID card and a clerk will look it up. ‖ BZR-2608-5HLQBM",
+  "my-requests-empty-ar": "طلباتيطلب جديدلم تقدّم أيّ طلب بعد.اطلب من البلدية إفادة سكن أو براءة ذمة أو غيرها من هنا، وتابعها حتى تجهز. ‖ ",
+  "my-requests-empty-en": "My requestsNew requestYou have not filed any request yet.Ask the municipality for a residency certificate, a clearance and more from here, and follow it until it is ready. ‖ ",
+  "my-requests-list-ar": "طلباتيطلب جديدطلب عامبانتظار تسديد الرسمREQ-2612-0001 · قُدّم في 01/12/2026ادفع الرسم في صندوق البلدية لتبدأ بدراسة طلبك. ‖ ",
+  "my-requests-list-en": "My requestsNew requestGeneral requestAwaiting the feeREQ-2612-0001 · Filed 01/12/2026Pay the fee at the municipality for it to start on your request. ‖ ",
+  "request-failed-ar": "ملفّيتعذّر تحميل البياناتتعذّر تحميل الطلب.إعادة المحاولة ‖ ",
+  "request-failed-en": "My fileCould not load the dataCould not load the request.Try again ‖ ",
+  "request-ready-ar": "ملفّيطلب عامREQ-2612-0001بانتظار تسديد الرسمادفع الرسم في صندوق البلدية واذكر رقم الطلب، لتبدأ البلدية بدراسته. الدفع عبر الإنترنت متوقّف حالياً.إلغاء الطلبصفتكمالكالعقارلا يخصّ عقاراًطريقة التقديمعبر البوابةتاريخ التقديم01/12/2026الرسممجانيالأوراقلا أوراق مرفقة.مستند آخرأضف ورقة: اختر ملفاً أو صوّرهJPG أو PNG أو WebP أو PDF، حتى 5 ميغابايت. تُصغَّر الصور الكبيرة تلقائياً. ‖ نوع الورقة",
+  "request-ready-en": "My fileGeneral requestREQ-2612-0001Awaiting the feePay the fee at the municipality’s cash office, quoting the request number, for the municipality to start on it. Online payment is paused for now.Cancel the requestYour capacityOwnerPropertyNot about a propertyChannelOnlineFiled on01/12/2026FeeFreePapersNo papers attached.Other documentAdd a paper: choose a file or take a photoJPG, PNG, WebP or PDF, up to 5 MB. Large photos are shrunk automatically. ‖ Paper type"
+}
