@@ -21,6 +21,8 @@ import { getRequestQueue, type CitizenRequestListItem } from '@/lib/requests-api
 import { hasRole, REQUEST_HANDLE_ROLES } from '@/lib/staff-roles';
 import { applyUrlPatch, toSearch, type UrlValues } from '@/lib/url-state';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { readView } from '@/lib/read-view';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
@@ -116,6 +118,8 @@ export default function RequestsPage({
     reference: true,
     errorMessage: t('loadError'),
   });
+  /* A failed re-read keeps what is on screen and says so above it (STA-1); the error used to replace it. */
+  const view = readView(query.data, query.error);
   const items = query.data?.items ?? [];
   const total = query.data?.total ?? 0;
 
@@ -274,12 +278,7 @@ export default function RequestsPage({
         title={navLabel('requests', locale)}
         actions={
           <>
-            <Button asChild variant="outline">
-              <Link href={`${base}/requests/forms`}>
-                <FileText className="size-4" aria-hidden />
-                {t('forms')}
-              </Link>
-            </Button>
+            {/* The primary action first (the page contract). */}
             {canHandle ? (
               <Button asChild>
                 <Link href={`${base}/requests/new`}>
@@ -288,6 +287,12 @@ export default function RequestsPage({
                 </Link>
               </Button>
             ) : null}
+            <Button asChild variant="outline">
+              <Link href={`${base}/requests/forms`}>
+                <FileText className="size-4" aria-hidden />
+                {t('forms')}
+              </Link>
+            </Button>
           </>
         }
       />
@@ -302,6 +307,10 @@ export default function RequestsPage({
           ...REQUEST_STATUS.map((status) => ({ value: status, label: labels.requestStatus[status] })),
         ]}
       />
+
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={query.refetch} />
+      ) : null}
 
       <Card className="overflow-hidden">
         <CardHeader className="border-b px-4 py-3.5 sm:px-6">
@@ -319,7 +328,7 @@ export default function RequestsPage({
             labels={tableLabels}
             getRowId={(row) => row.id}
             loading={query.loading}
-            error={query.error}
+            error={view.state === 'failed' ? view.error : null}
             onRetry={query.refetch}
             emptyIcon={<FileCheck className="size-10 text-muted-foreground/60" />}
             manualPagination

@@ -7,6 +7,8 @@ import { FilePlus2 } from 'lucide-react';
 import { getCounterForms } from '@/lib/request-forms-api';
 import { hasRole, REQUEST_HANDLE_ROLES, REQUEST_SETTINGS_ROLES } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { readView } from '@/lib/read-view';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { CounterRequestForm } from '@/components/admin/requests/counter-request-form';
 import { Alert } from '@/components/ui/alert';
@@ -46,6 +48,11 @@ export default function NewCounterRequestPage({
     errorMessage: t('typesError'),
     fresh: true,
   });
+  /*
+    Read `fresh`, so every refocus reads the forms again. A failed first read is an error; a failed re-read keeps the
+    counter form, and whatever the clerk has typed in it, and says so above it (STA-1) — it used to replace the form.
+  */
+  const view = readView(forms.data, forms.error);
   const offeredForms = forms.data ?? [];
 
   return (
@@ -59,9 +66,10 @@ export default function NewCounterRequestPage({
         <Alert variant="warning">{t('notAllowed')}</Alert>
       ) : forms.loading ? (
         <Skeleton className="h-64 w-full" />
-      ) : forms.error ? (
+      ) : view.state === 'failed' ? (
         <ErrorState
-          title={forms.error}
+          title={view.error}
+          offline={forms.offline}
           onRetry={() => {
             void forms.refetch();
           }}
@@ -81,14 +89,19 @@ export default function NewCounterRequestPage({
           }
         />
       ) : (
-        <CounterRequestForm
+        <>
+          {view.state === 'ready' && view.refreshFailed ? (
+            <RefreshFailedAlert message={view.refreshFailed} onRetry={forms.refetch} />
+          ) : null}
+          <CounterRequestForm
           tenant={tenant}
           base={base}
           locale={locale}
           token={token}
           role={user.role}
           forms={offeredForms}
-        />
+          />
+        </>
       )}
     </div>
   );

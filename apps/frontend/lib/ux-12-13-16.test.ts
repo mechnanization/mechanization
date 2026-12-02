@@ -87,6 +87,9 @@ describe('warnings are Alerts, with no emoji (UX-13, CTL-12, BAN-7)', () => {
     'components/admin/building-unit-matrix-drawer.tsx',
     'components/citizen/property-card.tsx',
     'app/[tenant]/[locale]/[adminPath]/(protected)/citizens/[citizenId]/payments/[paymentId]/page.tsx',
+    // The cash page's form and summary cards, moved out of it with PAGE-08 part 3 (2026-12-02).
+    'components/admin/cash-payment/cash-form-card.tsx',
+    'components/admin/cash-payment/cash-summary-card.tsx',
     'app/[tenant]/[locale]/[adminPath]/(protected)/staff/page.tsx',
     // The staff page's one-time key dialog, moved out of the page with PAGE-15 (2026-12-01).
     'components/admin/staff/created-totp-dialog.tsx',
@@ -124,11 +127,10 @@ describe('warnings are Alerts, with no emoji (UX-13, CTL-12, BAN-7)', () => {
   });
 
   it('a notice that has to be said at once is announced as an alert', () => {
-    // The tenants still linked to an owner being removed, and the missing exchange rate on the cash page.
+    // The tenants still linked to an owner being removed, and the missing exchange rate on the cash page (its form card
+    // since PAGE-08 part 3).
     expect(code('components/citizen/property-card.tsx')).toMatch(/variant="warning"\s+live="alert"/);
-    expect(
-      code('app/[tenant]/[locale]/[adminPath]/(protected)/citizens/[citizenId]/payments/[paymentId]/page.tsx'),
-    ).toMatch(/<Alert variant="warning" live="alert">/);
+    expect(code('components/admin/cash-payment/cash-form-card.tsx')).toMatch(/<Alert variant="warning" live="alert">/);
   });
 });
 

@@ -2,19 +2,19 @@
 
 import { use, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { Building2, FileText, Link2, UserRound } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
-import {
-  LandlordProposalCard,
-  LandlordProposalResolved,
-  useLandlordResolutions,
-} from '@/components/admin/landlord-proposal-card';
+import { LandlordProposalCard } from '@/components/admin/landlord-proposal-card';
+import { LandlordProposalResolved, useLandlordResolutions } from '@/components/admin/landlord-resolutions';
 import { ApiRequestError, getLandlordLink, type LandlordProposal } from '@/lib/api-client';
 import { formatDate } from '@/lib/dates';
 import { landlordLinkStatus, landlordLinkStatusView } from '@/lib/landlord-status';
 import { hasRole, LANDLORD_LINK_ANSWER_ROLES } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { readView } from '@/lib/read-view';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { cn } from '@/lib/utils';
 import { HeaderBackLink } from '@/components/admin/header-back-link';
@@ -62,7 +62,8 @@ export default function LandlordLinkPage({
   params: Promise<{ tenant: string; locale: string; adminPath: string; propertyEntryId: string }>;
 }) {
   const { tenant, locale, adminPath, propertyEntryId } = use(params);
-  const en = locale === 'en';
+  const t = useTranslations('landlordLink');
+  const tCommon = useTranslations('common');
   const base = `/${tenant}/${locale}/${adminPath}`;
   const labels = getLabels(locale);
   const queryClient = useQueryClient();
@@ -85,9 +86,14 @@ export default function LandlordLinkPage({
     tenant,
     base,
     token,
-    errorMessage: en ? 'Could not load this link.' : 'تعذّر تحميل هذا الرابط.',
+    errorMessage: t('claim.loadFailed'),
   });
-  const { resolved, resolve, undo, undoing } = useLandlordResolutions({ tenant, token: token ?? '', locale });
+  /*
+    A 404 is an answer (`null`: the claim is closed), so it reads as ready. A failed re-read keeps the claim, and
+    what is half-chosen on it, and says so (STA-1); it used to replace the page with an error.
+  */
+  const view = readView(query.data, query.error);
+  const { resolved, resolve, undo, undoing } = useLandlordResolutions({ tenant, token: token ?? '' });
   const resolution = resolved[propertyEntryId];
 
   /*
@@ -105,7 +111,7 @@ export default function LandlordLinkPage({
   const settled = Boolean(resolution && proposal);
   const queue = `${base}/citizens/landlord-links`;
 
-  const view = proposal ? landlordLinkStatusView(landlordLinkStatus(proposal), locale) : null;
+  const status = proposal ? landlordLinkStatusView(landlordLinkStatus(proposal), locale) : null;
   const occupant = proposal?.filedBy ?? null;
   const fileHref = occupant ? `${base}/citizens/${occupant.citizenId}` : null;
   const dash = <span className="font-normal text-muted-foreground">—</span>;
@@ -113,7 +119,7 @@ export default function LandlordLinkPage({
 
   return (
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      <HeaderBackLink fallbackHref={queue} label={en ? 'Back to owner links' : 'العودة إلى روابط المالكين'} />
+      <HeaderBackLink fallbackHref={queue} label={t('claim.back')} />
 
       {/*
         Whose claim this is, by the identifiers a clerk is asked for: the
@@ -123,7 +129,7 @@ export default function LandlordLinkPage({
       */}
       <PageHeader
         icon={Link2}
-        title={occupant?.name ?? (en ? 'Check link' : 'فحص الرابط')}
+        title={occupant?.name ?? (t('claim.checkLink'))}
         actions={
           proposal ? (
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
@@ -131,20 +137,16 @@ export default function LandlordLinkPage({
                 {resolution ? (
                   <Badge variant={resolution.kind === 'linked' ? 'soft-success' : 'soft-muted'} className="h-9 px-3 text-sm">
                     {resolution.kind === 'linked'
-                      ? en
-                        ? 'Linked'
-                        : 'تم الربط'
-                      : en
-                        ? 'Answered — not them'
-                        : 'سُجِّلت الإجابة — ليس هو'}
+                      ? t('claim.linked')
+                      : t('claim.dismissed')}
                   </Badge>
-                ) : view ? (
+                ) : status ? (
                   <Badge
-                    variant={view.tone === 'primary' ? 'soft-default' : 'soft-warning'}
+                    variant={status.tone === 'primary' ? 'soft-default' : 'soft-warning'}
                     className="h-9 gap-1.5 px-3 text-sm"
                   >
-                    <view.icon className="size-4" aria-hidden />
-                    {view.label}
+                    <status.icon className="size-4" aria-hidden />
+                    {status.label}
                   </Badge>
                 ) : null}
               </span>
@@ -154,7 +156,7 @@ export default function LandlordLinkPage({
                   className={cn(buttonVariants({ variant: 'outline' }), 'flex-1 basis-40 sm:flex-none sm:basis-auto')}
                 >
                   <FileText className="size-4" aria-hidden />
-                  {en ? 'Occupant’s file' : 'ملف الساكن'}
+                  {t('claim.occupantFile')}
                 </Link>
               ) : null}
             </div>
@@ -163,9 +165,13 @@ export default function LandlordLinkPage({
       />
 
       {/* An answer given here outranks every read after it — error, 404 or otherwise. */}
-      {!settled && query.error ? (
-        <ErrorState title={query.error} onRetry={query.refetch} retryLabel={en ? 'Try again' : 'إعادة المحاولة'} />
-      ) : !settled && (query.loading || (!query.data && query.data !== null)) ? (
+      {!settled && view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={query.refetch} />
+      ) : null}
+
+      {!settled && view.state === 'failed' ? (
+        <ErrorState title={view.error} offline={query.offline} onRetry={query.refetch} retryLabel={t('claim.tryAgain')} />
+      ) : !settled && view.state === 'loading' ? (
         // The page's own shape, so nothing jumps when the claim arrives.
         <div className="grid gap-6 lg:grid-cols-12 lg:items-start" aria-busy="true">
           <div className="space-y-4 lg:col-span-4">
@@ -192,15 +198,13 @@ export default function LandlordLinkPage({
       ) : !proposal ? (
         <EmptyState
           icon={Link2}
-          title={en ? 'This link is no longer open' : 'هذا الرابط لم يعد مفتوحاً'}
+          title={t('claim.goneTitle')}
           description={
-            en
-              ? 'It was linked or answered since, or the occupancy has ended. The queue lists what is still waiting.'
-              : 'رُبط أو أُجيب عنه منذ ذلك الحين، أو انتهى الإشغال. القائمة تعرض ما زال بانتظار القرار.'
+            t('claim.goneHint')
           }
           action={
             <Link href={queue} className={buttonVariants({ variant: 'outline' })}>
-              {en ? 'Back to owner links' : 'العودة إلى روابط المالكين'}
+              {t('claim.back')}
             </Link>
           }
         />
@@ -213,12 +217,12 @@ export default function LandlordLinkPage({
               <CardHeader className="border-b px-4 py-3.5">
                 <CardTitle className="flex items-center gap-2 text-base font-semibold">
                   <UserRound className="size-5 text-primary" aria-hidden />
-                  <h2>{en ? 'The occupant' : 'الساكن'}</h2>
+                  <h2>{t('claim.theOccupant')}</h2>
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-4 py-2">
                 <SummaryList>
-                  <SummaryRow label={en ? 'Name' : 'الاسم'}>
+                  <SummaryRow label={t('claim.name')}>
                     {occupant && fileHref ? (
                       <Link href={fileHref} className="text-primary underline-offset-2 hover:underline">
                         {occupant.name}
@@ -227,13 +231,13 @@ export default function LandlordLinkPage({
                       dash
                     )}
                   </SummaryRow>
-                  <SummaryRow label={en ? 'Filing reference' : 'رقم الطلب'} className="font-mono">
+                  <SummaryRow label={t('claim.filingReference')} className="font-mono">
                     {occupant?.referenceNumber ?? dash}
                   </SummaryRow>
-                  <SummaryRow label={en ? 'Standing' : 'صفة الإشغال'}>
+                  <SummaryRow label={t('claim.standing')}>
                     {(labels.occupancyType as Record<string, string>)[proposal.occupancyType] ?? proposal.occupancyType}
                   </SummaryRow>
-                  <SummaryRow label={en ? 'Filed on' : 'تاريخ التسجيل'} className="tabular-nums">
+                  <SummaryRow label={t('claim.filedOn')} className="tabular-nums">
                     {formatDate(proposal.filedAt)}
                   </SummaryRow>
                 </SummaryList>
@@ -244,30 +248,30 @@ export default function LandlordLinkPage({
               <CardHeader className="border-b px-4 py-3.5">
                 <CardTitle className="flex items-center gap-2 text-base font-semibold">
                   <Building2 className="size-5 text-primary" aria-hidden />
-                  <h2>{en ? 'The property' : 'العقار'}</h2>
+                  <h2>{t('claim.theProperty')}</h2>
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-4 py-2">
                 <SummaryList>
-                  <SummaryRow label={en ? 'Property type' : 'نوع العقار'}>
+                  <SummaryRow label={t('claim.propertyType')}>
                     {(labels.propertyType as Record<string, string>)[proposal.propertyType] ?? proposal.propertyType}
                   </SummaryRow>
                   <SummaryRow label={labels.citizenField.propertyNumber} className="font-mono">
                     {proposal.propertyNumber ?? dash}
                   </SummaryRow>
                   {proposal.buildingCode ? (
-                    <SummaryRow label={en ? 'Building code' : 'رمز المبنى'} className="font-mono">
+                    <SummaryRow label={t('claim.buildingCode')} className="font-mono">
                       {proposal.buildingCode}
                     </SummaryRow>
                   ) : null}
                   {proposal.buildingName ? (
-                    <SummaryRow label={en ? 'Building name' : 'اسم المبنى'}>{proposal.buildingName}</SummaryRow>
+                    <SummaryRow label={t('claim.buildingName')}>{proposal.buildingName}</SummaryRow>
                   ) : null}
                   <SummaryRow
-                    label={en ? 'Units a link would cover' : 'الوحدات التي يشملها الربط'}
+                    label={t('claim.unitsCovered')}
                     className="font-mono"
                   >
-                    {units.length > 0 ? units.join(en ? ', ' : '، ') : dash}
+                    {units.length > 0 ? units.join(tCommon('listSeparator')) : dash}
                   </SummaryRow>
                 </SummaryList>
               </CardContent>
@@ -275,17 +279,16 @@ export default function LandlordLinkPage({
           </div>
 
           {/* The decision. */}
-          <section className="flex flex-col gap-3 lg:col-span-8" aria-label={en ? 'The decision' : 'القرار'}>
+          <section className="flex flex-col gap-3 lg:col-span-8" aria-label={t('claim.theDecision')}>
             {resolution ? (
               <>
                 <LandlordProposalResolved
                   resolution={resolution}
                   onUndo={() => void undo(resolution)}
                   undoing={undoing === propertyEntryId}
-                  locale={locale}
                 />
                 <Link href={queue} className={buttonVariants({ variant: 'outline' })}>
-                  {en ? 'Next link' : 'الرابط التالي'}
+                  {t('claim.nextLink')}
                 </Link>
               </>
             ) : (

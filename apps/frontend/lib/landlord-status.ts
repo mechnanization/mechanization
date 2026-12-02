@@ -1,6 +1,18 @@
 import { Building2, CircleSlash, Link2, UserSearch, Users, type LucideIcon } from 'lucide-react';
 import type { LandlordProposal, LandlordProposalCandidate } from '@/lib/api-client';
+import { createTranslator, type useTranslations } from 'next-intl';
 import { compareNames, type NameMatch } from '@/lib/landlord-display';
+import { FORMAT_LOCALE } from '@/lib/api-errors';
+import ar from '../messages/ar.json';
+import en from '../messages/en.json';
+
+/** The owner-link screens' translator, handed to the plain functions that word a claim. */
+export type LandlordLinkT = ReturnType<typeof useTranslations<'landlordLink'>>;
+
+const translators = {
+  ar: createTranslator({ locale: FORMAT_LOCALE.ar, messages: { landlordLink: ar.landlordLink }, namespace: 'landlordLink' }),
+  en: createTranslator({ locale: FORMAT_LOCALE.en, messages: { landlordLink: en.landlordLink }, namespace: 'landlordLink' }),
+};
 
 /**
  * Where one owner claim stands — said the same way on the «روابط المالكين»
@@ -40,22 +52,22 @@ export function landlordLinkStatusView(
   status: LandlordLinkStatus,
   locale: string,
 ): { label: string; icon: LucideIcon; tone: 'primary' | 'warning' } {
-  const en = locale === 'en';
+  const t = translators[locale === 'en' ? 'en' : 'ar'];
   switch (status) {
     case 'READY':
-      return { label: en ? 'Ready to link' : 'جاهز للربط', icon: Link2, tone: 'primary' };
+      return { label: t('status.READY'), icon: Link2, tone: 'primary' };
     case 'SEVERAL':
-      return { label: en ? 'Several people — choose' : 'عدة مرشحين — اختر', icon: Users, tone: 'warning' };
+      return { label: t('status.SEVERAL'), icon: Users, tone: 'warning' };
     case 'NAME_ONLY':
-      return { label: en ? 'Matched by name only' : 'مطابقة بالاسم فقط', icon: UserSearch, tone: 'warning' };
+      return { label: t('status.NAME_ONLY'), icon: UserSearch, tone: 'warning' };
     case 'BY_PROPERTY':
       return {
-        label: en ? 'Property’s registered owner — no number given' : 'مالك العقار المسجَّل — لم يُذكر رقم',
+        label: t('status.BY_PROPERTY'),
         icon: Building2,
         tone: 'warning',
       };
     case 'BLOCKED':
-      return { label: en ? 'Cannot link yet' : 'لا يمكن الربط بعد', icon: CircleSlash, tone: 'warning' };
+      return { label: t('status.BLOCKED'), icon: CircleSlash, tone: 'warning' };
   }
 }
 
@@ -112,18 +124,18 @@ export function phoneLinkable(proposal: LandlordProposal): LandlordProposalCandi
  * there is nothing to compare: no name given, or two scripts to read.
  */
 export function nameLight(proposal: LandlordProposal, candidate: LandlordProposalCandidate, locale: string): MatchLight {
-  const en = locale === 'en';
+  const t = translators[locale === 'en' ? 'en' : 'ar'];
   switch (compareNames(proposal.landlordName, candidate.name)) {
     case 'SAME':
-      return { tone: 'success', label: en ? 'Matches' : 'مطابق' };
+      return { tone: 'success', label: t('status.lightMatches') };
     case 'SIMILAR':
-      return { tone: 'warning', label: en ? 'Similar' : 'مشابه' };
+      return { tone: 'warning', label: t('status.lightSimilar') };
     case 'DIFFERENT':
-      return { tone: 'destructive', label: en ? 'Different' : 'مختلف' };
+      return { tone: 'destructive', label: t('status.lightDifferent') };
     case 'OTHER_SCRIPT':
-      return { tone: 'muted', label: en ? 'Compare by reading' : 'قارن بنفسك' };
+      return { tone: 'muted', label: t('status.lightOtherScript') };
     case 'MISSING':
-      return { tone: 'muted', label: en ? 'Not given' : 'لم يُذكر' };
+      return { tone: 'muted', label: t('status.lightNotGiven') };
   }
 }
 
@@ -133,11 +145,11 @@ export function nameLight(proposal: LandlordProposal, candidate: LandlordProposa
  * alone). Grey when no number was given — missing is not a mismatch.
  */
 export function phoneLight(proposal: LandlordProposal, candidate: LandlordProposalCandidate, locale: string): MatchLight {
-  const en = locale === 'en';
-  if (!proposal.landlordPhone) return { tone: 'muted', label: en ? 'Not given' : 'لم يُذكر' };
+  const t = translators[locale === 'en' ? 'en' : 'ar'];
+  if (!proposal.landlordPhone) return { tone: 'muted', label: t('status.lightNotGiven') };
   return candidate.matchedBy === 'PHONE'
-    ? { tone: 'success', label: en ? 'Matches' : 'مطابق' }
-    : { tone: 'destructive', label: en ? 'Different' : 'غير مطابق' };
+    ? { tone: 'success', label: t('status.lightMatches') }
+    : { tone: 'destructive', label: t('status.lightPhoneDifferent') };
 }
 
 /**

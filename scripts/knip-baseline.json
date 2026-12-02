@@ -125,11 +125,6 @@
         "WALLET_ICON"
       ]
     },
-    "apps/frontend/components/admin/landlord-proposal-card.tsx": {
-      "exports": [
-        "BlockNotice"
-      ]
-    },
     "apps/frontend/components/admin/link-case-citizen-dialog.tsx": {
       "types": [
         "CaseLinkRole"
