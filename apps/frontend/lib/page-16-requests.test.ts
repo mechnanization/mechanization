@@ -162,6 +162,10 @@ const request = (patch: Partial<MyCitizenRequestView> = {}): MyCitizenRequestVie
     status: 'AWAITING_PAYMENT',
     channel: 'ONLINE',
     requestType: 'OTHER',
+    // A request on no form, since #194 (every view carries both).
+    form: null,
+    answers: [],
+    missingPapers: [],
     applicantCapacity: 'OWNER',
     property: null,
     fee: 0,
