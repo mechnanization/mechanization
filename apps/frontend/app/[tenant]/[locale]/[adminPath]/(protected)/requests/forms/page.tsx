@@ -9,6 +9,8 @@ import { FilePlus2, FileText, Pencil } from 'lucide-react';
 import { getRequestForms, type RequestFormListItem } from '@/lib/request-forms-api';
 import { hasRole, REQUEST_SETTINGS_ROLES } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { readView } from '@/lib/read-view';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { HeaderBackLink } from '@/components/admin/header-back-link';
@@ -52,6 +54,8 @@ export default function RequestFormsPage({
     token,
     errorMessage: t('loadError'),
   });
+  /* A failed re-read keeps what is on screen and says so above it (STA-1); the error used to replace it. */
+  const view = readView(query.data, query.error);
   const forms = useMemo(() => query.data ?? [], [query.data]);
   const tableLabels = useTableLabels({ empty: t('empty'), loadError: t('loadError') });
 
@@ -143,6 +147,10 @@ export default function RequestFormsPage({
         />
       ) : null}
 
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={query.refetch} />
+      ) : null}
+
       {/* `DataTable` draws its own frame; a card around it would be the double frame BAN-4 refuses. */}
       <DataTable
         columns={columns}
@@ -153,7 +161,7 @@ export default function RequestFormsPage({
         sortable={false}
         paginated={false}
         loading={query.loading}
-        error={query.error}
+        error={view.state === 'failed' ? view.error : null}
         onRetry={query.refetch}
       />
 

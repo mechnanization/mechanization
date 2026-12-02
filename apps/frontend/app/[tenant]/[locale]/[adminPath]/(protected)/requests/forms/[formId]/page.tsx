@@ -7,6 +7,8 @@ import { FileText } from 'lucide-react';
 import { getRequestForm, type RequestFormView } from '@/lib/request-forms-api';
 import { hasRole, REQUEST_SETTINGS_ROLES } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { readView } from '@/lib/read-view';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { HeaderBackLink } from '@/components/admin/header-back-link';
 import { FormBuilder } from '@/components/admin/request-forms/form-builder';
@@ -41,6 +43,8 @@ export default function RequestFormPage({
     errorMessage: t('loadError'),
     fresh: true,
   });
+  /* A failed re-read keeps what is on screen and says so above it (STA-1); the error used to replace it. */
+  const view = readView(query.data, query.error);
   const form = query.data;
 
   const setForm = (next: RequestFormView) => queryClient.setQueryData(queryKey, next);
@@ -51,7 +55,10 @@ export default function RequestFormPage({
       <PageHeader icon={FileText} title={form ? (locale === 'en' && form.nameEn ? form.nameEn : form.nameAr) : t('back')} />
 
       {query.loading && !form ? <LoadingState /> : null}
-      {query.error && !form ? <ErrorState description={query.error} onRetry={query.refetch} /> : null}
+      {view.state === 'failed' ? <ErrorState description={view.error} offline={query.offline} onRetry={query.refetch} /> : null}
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={query.refetch} />
+      ) : null}
 
       {form && token ? (
         <>

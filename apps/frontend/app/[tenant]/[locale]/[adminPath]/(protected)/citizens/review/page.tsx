@@ -10,6 +10,8 @@ import { getReviewQueue, type ReviewQueueItem } from '@/lib/api-client';
 import { formatPhone } from '@/lib/phone';
 import { CITIZEN_RECORD_EDIT_ROLES, hasRole } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { readView } from '@/lib/read-view';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
@@ -97,6 +99,8 @@ export default function ReviewQueuePage({
     errorMessage: t('loadError'),
     keepPrevious: true,
   });
+  /* A failed re-read keeps the rows and says so above them (STA-1); the table's error line used to replace them. */
+  const view = readView(query.data, query.error);
   const items = query.data?.items ?? [];
   const total = query.data?.total ?? 0;
   const ownerName = owner ? (items.find((row) => row.filedById === owner)?.filedByName ?? null) : null;
@@ -247,6 +251,10 @@ export default function ReviewQueuePage({
 
       {seesAll ? <WorklistOwnerFilter value={owner} onChange={narrow} ownerName={ownerName} /> : null}
 
+      {view.state === 'ready' && view.refreshFailed ? (
+        <RefreshFailedAlert message={view.refreshFailed} onRetry={query.refetch} />
+      ) : null}
+
       <Card className="overflow-hidden">
         <CardHeader className="border-b px-4 py-3.5 sm:px-6">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">
@@ -266,7 +274,7 @@ export default function ReviewQueuePage({
             labels={tableLabels}
             getRowId={(row) => row.id}
             loading={query.loading}
-            error={query.error}
+            error={view.state === 'failed' ? view.error : null}
             onRetry={query.refetch}
             emptyIcon={<ClipboardCheck className="size-10 text-muted-foreground/60" />}
             manualPagination

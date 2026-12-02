@@ -48,7 +48,11 @@ describe('blockText (ERR-05)', () => {
 
 describe('the screens word a block from its refusal (ERR-05)', () => {
   const SCREENS = [
-    'components/admin/landlord-proposal-card.tsx',
+    // The owner-link card's block notice, moved beside it with PAGE-08 part 4 (2026-12-02).
+    'components/admin/landlord-consequences.tsx',
+    // A blocked person on the card, and the queue's row (PAGE-08 part 4).
+    'components/admin/landlord-candidates.tsx',
+    'app/[tenant]/[locale]/[adminPath]/(protected)/citizens/landlord-links/page.tsx',
     'components/admin/merge-citizens-dialog.tsx',
     'components/admin/citizen-merges.tsx',
     'components/admin/citizen-editor.tsx',
@@ -58,7 +62,7 @@ describe('the screens word a block from its refusal (ERR-05)', () => {
   it.each(SCREENS)('%s draws a block through blockText and never block.message', (path) => {
     const code = withoutComments(read(path));
     expect(code).toMatch(/\bblockText\(/);
-    expect(code).not.toMatch(/\bblocks?\.message\b/);
+    expect(code).not.toMatch(/\bblock(?:s|ed)?\.message\b/);
     expect(code).not.toMatch(/\bblocker\.message\b/);
   });
 
