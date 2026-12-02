@@ -209,8 +209,10 @@ describe('the two queues of "records to review" are told apart (NAV-11)', () => 
 
   it('the register’s link to the queue is named as the queue is', () => {
     const page = read(`${PROTECTED}/citizens/page.tsx`);
-    expect(page).toMatch(/`Incomplete files \(\$\{totals\.requiringReview\}\)`/);
-    expect(page).toMatch(/`ملفات ناقصة \(\$\{totals\.requiringReview\}\)`/);
+    // A message since PAGE-08: the link reads it with the queue's count, and it opens with the queue's own name.
+    expect(page).toMatch(/t\('register\.incompleteFiles', \{ count: totals\.requiringReview \}\)/);
+    expect(en.citizens.register.incompleteFiles).toBe(`${en.nav.items.incompleteFiles} ({count})`);
+    expect(ar.citizens.register.incompleteFiles).toBe(`${ar.nav.items.incompleteFiles} ({count})`);
   });
 });
 

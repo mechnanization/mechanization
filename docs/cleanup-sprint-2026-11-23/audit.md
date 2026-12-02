@@ -1959,6 +1959,28 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Acceptance criteria:** the page contract.
 - **Depends on:** DRY-12, ARCH-18, GOD-24, NAV-01
 - **Verification:** as PAGE-07.
+- **Measured 2026-12-02 on `develop@59ecf1cb`:** DRY-12, ARCH-18, GOD-24 and NAV-01 are done. About 356 inline pairs and five
+  pages over 600 lines: the citizen file (1,797), the payment page (1,209), the properties page (1,066), the register (907) and
+  «فحص الملف» (773); the review queue, `new`, `edit`, `queue/[queueId]` and the requests pages hold none. In stacked parts:
+  the register and «ملفات ناقصة», the citizen file, the properties and payment pages, the owner links and the requests pages.
+- **Part 1 done 2026-12-02, the register and «ملفات ناقصة»** (`refactor/cleanup-page-08-citizens`, on `develop@59ecf1cb`).
+  Nets first (`lib/page-08-register.test.ts`: every kind of row — plain, under review, merged away, archived, a non-resident
+  owner, found by a relative's number, in arrears with a payment under review — as the manager and as a viewer, an empty
+  register and a failed read; `lib/page-08-review.test.ts`: open fields on the person and on a property with flats, both of
+  the card's tabs, a role that may not review, a failed read and a file with nothing left to answer; every word in both
+  languages, held as text in `lib/__fixtures__/`, written from the old code). Then the splits, by line range with the code
+  unchanged (`citizens/page.tsx` 907 → 457, its columns in `components/admin/citizens/register-columns.tsx`;
+  `review/[citizenId]/page.tsx` 773 → 382, its property card and `SolvedBadge` in
+  `components/admin/citizens/review-property-card.tsx`; both nets unchanged), the words (`citizens.register.*` and
+  `reviewFile.*`, 87 keys; both nets unchanged; every piece traced to the old source), then the behaviour. **Fixed:** a failed
+  first read of the register drew «0 ل.ل» owed and «0» families in the strip under the table's error (now «—»);
+  «إعادة من الأرشيف» was guarded by state alone (two presses: two restores; now a ref); the header's primary action came
+  second (now first); the municipality's name for the WhatsApp message was read in an effect (now `useStaffQuery` under
+  `['tenant-config', tenant]`); «1 properties» and «1 overdue bills» in English (now plurals). The three contract cases fail on
+  the old page. **Left as it is:** «فحص الملف»'s heading is the citizen's name rather than its row's (deliberate: «who first»,
+  said in the page's comment); `saveLabel` and the completion questions' words belong to
+  `components/admin/complete-record-dialog.tsx` (1,577 lines, 13 pairs), which the citizen file also draws: part 2.
+  **Not done:** a browser render at 360px.
 
 ## [PAGE-09] Bring the buildings, map and zones pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX

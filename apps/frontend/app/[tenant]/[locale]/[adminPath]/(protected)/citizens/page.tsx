@@ -1,27 +1,16 @@
 'use client';
 
-import { use, useCallback, useEffect, useMemo, useState } from 'react';
+import { use, useCallback, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
-  Archive,
   Banknote,
-  Building2,
-  CheckCircle2,
-  Clock3,
   FileQuestion,
   FileSpreadsheet,
-  GitMerge,
-  Loader2,
-  MessageCircle,
-  Pencil,
-  Phone,
-  RotateCcw,
   TriangleAlert,
   UserPlus,
-  UserRound,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -42,8 +31,8 @@ import { PageHeader } from '@/components/ui/page-header';
 import type { CitizenListItem } from '@/lib/api-client';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { readView } from '@/lib/read-view';
 import { useTabSearch, useUrlPagination } from '@/lib/use-url-state';
-import { CellTag } from '@/components/ui/cell-tag';
 import { Alert } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -52,15 +41,11 @@ import { Money } from '@/components/ui/money';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatItem, StatStrip } from '@/components/ui/stat-strip';
 import { useToast } from '@/components/ui/toast';
-import { ActionTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { ACTION_TINT } from '@/lib/action-tint';
-import { formatDate } from '@/lib/dates';
-import { formatPhone } from '@/lib/phone';
 import { useTableLabels } from '@/lib/use-table-labels';
-import { buildCitizenWelcomeMessage, buildWhatsappHref } from '@/lib/whatsapp';
 import { getLabels } from '@mechanization/shared-schemas';
 import { navLabel } from '@/components/admin/nav';
+import { registerColumns } from '@/components/admin/citizens/register-columns';
 
 
 /**
@@ -105,6 +90,8 @@ export default function CitizensPage({
   /** A failed *write*. The read's own failure is the table's, via `useStaffQuery`. */
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** The restore in flight: `busyId` is set asynchronously, so a double press could pass its stale read. */
+  const restoring = useRef(false);
   const [importOpen, setImportOpen] = useState(false);
   /** The file being archived — «أرشفة الملف», with a reason and who asked; null when none. */
   const [pendingArchive, setPendingArchive] = useState<CitizenListItem | null>(null);
@@ -115,32 +102,20 @@ export default function CitizensPage({
     it searches by, what it is empty of, and what it counts. The column picker
     is asked for (`columnsMenu`): this register keeps its choice of columns.
   */
-  const tableLabels = useTableLabels({
-    ...(locale === 'en'
-      ? {
-          searchAriaLabel: 'Search citizens',
-          searchPlaceholder: 'Search by name, phone, reference code, or ID…',
-          searchApplied: 'Search: "{term}"',
-          empty: 'No citizens registered yet.',
-          emptyHint: 'Add your first citizen, or import records from an Excel spreadsheet.',
-          emptySearchHint: 'Try the first name alone, the reference number, or the phone number without leading zeros.',
-          loadError: 'Failed to load citizens registry.',
-          totalRows: '{count} citizens',
-        }
-      : {
-          searchAriaLabel: 'بحث في المواطنين',
-          searchPlaceholder: 'ابحث بالاسم، رقم الهاتف، الرقم المرجعي، أو رقم الهوية…',
-          searchApplied: 'بحث: «{term}»',
-          empty: 'لا يوجد مواطنون مسجّلون بعد.',
-          emptyHint: 'أضف أول مواطن، أو استورد سجلاً من ملف Excel.',
-          emptySearch: 'لا نتائج مطابقة لبحثك.',
-          emptySearchHint: 'جرّب الاسم الأول وحده، أو الرقم المرجعي، أو رقم الهاتف بدون صفر البداية.',
-          loadError: 'تعذّر تحميل سجل المواطنين.',
-          totalRows: '{count} مواطن',
-        }),
-  }, { columnsMenu: true });
-  /** Prefixed with «بلدية» in the WhatsApp reference-number message below. */
-  const [municipalityName, setMunicipalityName] = useState('');
+  const tableLabels = useTableLabels(
+    {
+      searchAriaLabel: t('register.table.searchAriaLabel'),
+      searchPlaceholder: t('register.table.searchPlaceholder'),
+      searchApplied: t.raw('register.table.searchApplied') as string,
+      empty: t('register.table.empty'),
+      emptyHint: t('register.table.emptyHint'),
+      emptySearch: t('register.table.emptySearch'),
+      emptySearchHint: t('register.table.emptySearchHint'),
+      loadError: t('register.table.loadError'),
+      totalRows: t.raw('register.table.totalRows') as string,
+    },
+    { columnsMenu: true },
+  );
 
   // Archive/restore and import are REGISTER_WRITE_ROLES, the collector
   // included; opening CitizenEditor (edit, or «تسجيل مواطن جديد») is the
@@ -150,13 +125,20 @@ export default function CitizensPage({
   /** The WhatsApp welcome carries the رقم مرجعي, which «مشاهد فقط» is never given. */
   const canSendReference = hasRole(REFERENCE_SEND_ROLES, role);
 
-  useEffect(() => {
-    // Public endpoint, and non-blocking: the registry renders fine without it,
-    // the WhatsApp message just falls back to a generic «البلدية».
-    getTenantConfig(tenant)
-      .then((config) => setMunicipalityName(config.nameAr || config.name))
-      .catch(() => setMunicipalityName(tenant));
-  }, [tenant]);
+  /*
+    The municipality's name, prefixed with «بلدية» in the WhatsApp reference-number message. Non-blocking: the
+    register renders without it, and the message falls back to the tenant's slug when the read fails.
+  */
+  const config = useStaffQuery({
+    queryKey: ['tenant-config', tenant],
+    queryFn: () => getTenantConfig(tenant),
+    tenant,
+    base,
+    token,
+    errorMessage: t('register.table.loadError'),
+    reference: true,
+  });
+  const municipalityName = config.data ? config.data.nameAr || config.data.name : config.error ? tenant : '';
 
   /*
     Every parameter that changes the answer is in the key, and nothing else is.
@@ -191,7 +173,7 @@ export default function CitizensPage({
     tenant,
     base,
     token,
-    errorMessage: 'تعذّر تحميل سجل المواطنين.',
+    errorMessage: t('register.table.loadError'),
     keepPrevious: true,
   });
 
@@ -237,7 +219,8 @@ export default function CitizensPage({
   */
   const restore = useCallback(
     async (citizen: CitizenListItem) => {
-      if (!token) return;
+      if (!token || restoring.current) return;
+      restoring.current = true;
       setBusyId(citizen.id);
       try {
         await setCitizenActive(tenant, token, citizen.id, true);
@@ -249,6 +232,7 @@ export default function CitizensPage({
         setActionError(message);
         toast.error(t('restored.failed'), { description: message });
       } finally {
+        restoring.current = false;
         setBusyId(null);
       }
     },
@@ -258,461 +242,34 @@ export default function CitizensPage({
   const labels = getLabels(locale);
 
   const columns = useMemo<ColumnDef<CitizenListItem>[]>(
-    () => [
-      {
-        accessorKey: 'fullName',
-        header: locale === 'en' ? 'Citizen' : 'المواطن',
-        enableHiding: false,
-        meta: { label: locale === 'en' ? 'Citizen' : 'المواطن' },
-        cell: ({ row }) => {
-          const citizen = row.original;
-          return (
-            <div className="flex min-w-0 items-center gap-3">
-              <span
-                aria-hidden
-                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
-              >
-                <UserRound className="size-4" />
-              </span>
-              <p className="min-w-0 truncate font-medium">{citizen.fullName}</p>
-            </div>
-          );
-        },
-      },
-      /*
-        The reference number in a column of its own, beside the name rather
-        than in small print under it: it is what a citizen reads out at the
-        desk and what the portal logs in with, so it is looked up across rows —
-        and a column is what the eye can run down.
-      */
-      {
-        accessorKey: 'referenceNumber',
-        header: locale === 'en' ? 'Reference No.' : 'الرقم المرجعي',
-        meta: {
-          label: locale === 'en' ? 'Reference No.' : 'الرقم المرجعي',
-          cellClassName: 'whitespace-nowrap',
-        },
-        enableSorting: false,
-        cell: ({ row }) =>
-          row.original.referenceNumber ? (
-            <span className="font-mono text-sm">
-              <bdi dir="ltr">{row.original.referenceNumber}</bdi>
-            </span>
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          ),
-      },
-      /*
-        الحالة — what used to ride on the name as badges, now a column, and
-        still never hideable: an incomplete record is a fact about the person,
-        not a statistic about them, and it has to reach whoever opens their file
-        to bill them — including the desk that turned every optional column off
-        months ago.
-
-        Plain coloured text, no chips. «غير مقيم في البلدة» is what stops a
-        clerk reading a short record's empty household fields as unfinished;
-        «يتطلب مراجعة» carries how many fields are still unestablished.
-      */
-      {
-        id: 'status',
-        header: locale === 'en' ? 'Status' : 'الحالة',
-        enableHiding: false,
-        enableSorting: false,
-        meta: { label: locale === 'en' ? 'Status' : 'الحالة' },
-        cell: ({ row }) => {
-          const citizen = row.original;
-          // Not a household — «غير مقيم», «تركة» or «جهة أو وقف» (0076): said on the row.
-          const nonResident = Boolean(citizen.residence && citizen.residence !== 'RESIDENT');
-          const review = citizen.latestStatus === 'REQUIRES_REVIEW';
-          /*
-            Nothing to flag is itself the answer: an active file with no review
-            outstanding. Said as «نشط» — the counterpart of «معطّل», and true of
-            every row that reaches here — in the same quiet shape as «لا
-            متأخرات» beside it, so the flagged rows are the ones that stand out.
-          */
-          if (!nonResident && citizen.isActive && !review) {
-            return (
-              <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-hidden />
-                {locale === 'en' ? 'Active' : 'نشط'}
-              </span>
-            );
-          }
-          return (
-            <div className="space-y-0.5 text-sm font-medium">
-              {review ? (
-                <p className="flex items-center gap-1.5 text-warning">
-                  <FileQuestion className="size-3.5 shrink-0" aria-hidden />
-                  {locale === 'en'
-                    ? `Requires review (${citizen.unestablishedFieldCount})`
-                    : `يتطلب مراجعة (${citizen.unestablishedFieldCount})`}
-                </p>
-              ) : null}
-              {citizen.mergedIntoId ? (
-                <Link
-                  href={`${base}/citizens/${encodeURIComponent(citizen.mergedIntoId)}`}
-                  className="flex items-center gap-1.5 text-muted-foreground underline-offset-2 hover:underline"
-                >
-                  <GitMerge className="size-3.5 shrink-0" aria-hidden />
-                  {locale === 'en' ? 'Merged into another file' : 'مدموج في ملف آخر'}
-                </Link>
-              ) : !citizen.isActive ? (
-                <p className="flex items-center gap-1.5 text-muted-foreground">
-                  <Archive className="size-3.5 shrink-0" aria-hidden />
-                  {t('archived')}
-                </p>
-              ) : null}
-              {nonResident ? (
-                <p className="text-info">
-                  {labels.citizenResidence[citizen.residence as keyof typeof labels.citizenResidence] ??
-                    citizen.residence}
-                </p>
-              ) : null}
-            </div>
-          );
-        },
-      },
-      {
-        accessorKey: 'phone',
-        header: t('phoneColumn'),
-        meta: { label: t('phoneColumn') },
-        enableSorting: false,
-        cell: ({ row }) => {
-          const { phone, hasNoPhone, contactPhone, matchedOnContactPhone } = row.original;
-          /*
-            The relative's number is shown as a relative's — never as the
-            citizen's own: always on a file with no number of its own, and on
-            any row the search found through it, with the tag that says so. A
-            clerk who searched a number then sees it on the row it found,
-            whatever else the file holds.
-          */
-          const relative =
-            contactPhone && (!phone || matchedOnContactPhone) ? (
-              <a href={`tel:${contactPhone}`} className="block text-xs text-primary hover:underline">
-                {t('contactPhone')} <bdi dir="ltr">{formatPhone(contactPhone)}</bdi>
-              </a>
-            ) : null;
-          const found = matchedOnContactPhone ? (
-            <CellTag tone="primary">{t('foundByContactPhone')}</CellTag>
-          ) : null;
-          if (!phone && !hasNoPhone && !relative && !found) {
-            return <span className="text-muted-foreground">—</span>;
-          }
-          return (
-            <div className="space-y-0.5 text-sm">
-              {phone ? (
-                <a
-                  href={`tel:${phone}`}
-                  dir="ltr"
-                  className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
-                >
-                  <Phone className="size-3.5 shrink-0" aria-hidden />
-                  {formatPhone(phone)}
-                </a>
-              ) : (
-                // «لا يملك رقم هاتف» is an answer, not a gap.
-                <p className="text-muted-foreground">{hasNoPhone ? t('noPhone') : '—'}</p>
-              )}
-              {relative}
-              {found}
-            </div>
-          );
-        },
-      },
-      {
-        accessorKey: 'whatsapp',
-        header: locale === 'en' ? 'WhatsApp' : 'واتساب',
-        meta: { label: locale === 'en' ? 'WhatsApp' : 'واتساب' },
-        enableSorting: false,
-        cell: ({ row }) => {
-          const { phone, whatsapp } = row.original;
-          if (!whatsapp) return <span className="text-muted-foreground">—</span>;
-          return (
-            <a
-              href={`https://wa.me/${whatsapp.replace(/\D/g, '')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              dir="ltr"
-              className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
-            >
-              <MessageCircle className="size-3.5 shrink-0" aria-hidden />
-              {formatPhone(whatsapp)}
-              {whatsapp === phone ? (
-                <span className="text-xs text-muted-foreground">
-                  {locale === 'en' ? '(same)' : '(نفس الهاتف)'}
-                </span>
-              ) : null}
-            </a>
-          );
-        },
-      },
-      /*
-        اسم الأم وشهرتها — the column a clerk turns on to tell two namesakes apart.
-
-        Off by default like the other four: this table already shows eleven
-        columns and the question it answers is asked on a specific row, not on
-        every page. On when somebody is looking at «محمد خليل» twice and has to
-        decide which one the visitor is.
-
-        «—» on a household filed before migration 0044. Nobody was asked, and a
-        dash is the only honest thing to print for that.
-      */
-      {
-        accessorKey: 'motherName',
-        header: locale === 'en' ? "Mother's Name" : 'اسم الأم',
-        meta: { label: locale === 'en' ? "Mother's Name" : 'اسم الأم وشهرتها', mobile: 'hide' },
-        enableSorting: false,
-        cell: ({ row }) =>
-          row.original.motherName ? (
-            <span className="text-sm">{row.original.motherName}</span>
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          ),
-      },
-      {
-        accessorKey: 'identityDocNumber',
-        header: locale === 'en' ? 'ID Document' : 'وثيقة الهوية',
-        meta: { label: locale === 'en' ? 'ID Document' : 'وثيقة الهوية', mobile: 'hide' },
-        enableSorting: false,
-        cell: ({ row }) => {
-          const { identityDocType, identityDocNumber } = row.original;
-          if (!identityDocNumber) return <span className="text-muted-foreground">—</span>;
-          return (
-            <div className="space-y-0.5">
-              <p className="font-mono text-sm">
-                <bdi dir="ltr">{identityDocNumber}</bdi>
-              </p>
-              {identityDocType ? (
-                <p className="text-xs text-muted-foreground">
-                  {labels.identityDocType?.[identityDocType as never] ?? identityDocType}
-                </p>
-              ) : null}
-            </div>
-          );
-        },
-      },
-      {
-        accessorKey: 'residentStatus',
-        header: locale === 'en' ? 'Residency Status' : 'صفة الإقامة',
-        meta: { label: locale === 'en' ? 'Residency Status' : 'صفة الإقامة', mobile: 'hide' },
-        enableSorting: false,
-        cell: ({ row }) => {
-          const { residentStatus } = row.original;
-          if (!residentStatus) return <span className="text-muted-foreground">—</span>;
-          return (
-            <CellTag>
-              {labels.residentStatus?.[residentStatus as never] ?? residentStatus}
-            </CellTag>
-          );
-        },
-      },
-      {
-        accessorKey: 'registeredAt',
-        header: locale === 'en' ? 'Registration Date' : 'تاريخ التسجيل',
-        meta: {
-          label: locale === 'en' ? 'Registration Date' : 'تاريخ التسجيل',
-          cellClassName: 'whitespace-nowrap',
-          mobile: 'hide',
-        },
-        cell: ({ row }) => (
-          <span className="text-sm">{formatDate(row.original.registeredAt)}</span>
-        ),
-      },
-      {
-        accessorKey: 'propertyCount',
-        header: locale === 'en' ? 'Properties' : 'العقارات',
-        meta: { label: locale === 'en' ? 'Properties' : 'العقارات' },
-        cell: ({ row }) => {
-          const citizen = row.original;
-          if (citizen.propertyCount === 0) {
-            return (
-              <span className="text-sm text-muted-foreground">
-                {locale === 'en' ? 'No properties' : 'لا توجد عقارات'}
-              </span>
-            );
-          }
-          return (
-            <p className="font-medium tabular-nums">
-              {citizen.propertyCount} {locale === 'en' ? 'properties' : 'عقار'}
-            </p>
-          );
-        },
-      },
-      {
-        accessorKey: 'feesTotal',
-        header: locale === 'en' ? 'Fees' : 'الرسوم',
-        meta: {
-          label: locale === 'en' ? 'Fees' : 'الرسوم',
-          cellClassName: 'whitespace-nowrap',
-        },
-        cell: ({ row }) => {
-          const citizen = row.original;
-          if (citizen.feesTotal === 0) {
-            return <span className="text-muted-foreground">—</span>;
-          }
-          return (
-            <div className="space-y-0.5">
-              <Money amount={citizen.feesTotal} className="block font-medium" />
-              <p className="text-xs text-muted-foreground">
-                {locale === 'en' ? 'Paid ' : 'مسدّد '}
-                <Money amount={citizen.paidTotal} />
-              </p>
-            </div>
-          );
-        },
-      },
-      {
-        accessorKey: 'overdueTotal',
-        header: locale === 'en' ? 'Overdue' : 'المتأخرات',
-        meta: {
-          label: locale === 'en' ? 'Overdue' : 'المتأخرات',
-          cellClassName: 'whitespace-nowrap',
-        },
-        cell: ({ row }) => {
-          const citizen = row.original;
-          if (citizen.outstandingTotal === 0) {
-            return (
-              <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                <CheckCircle2 className="size-3.5 shrink-0 text-success" aria-hidden />
-                {locale === 'en' ? 'No arrears' : 'لا متأخرات'}
-              </span>
-            );
-          }
-
-          return (
-            <div className="space-y-1">
-              <p
-                className={cn(
-                  'inline-flex items-center gap-1.5 font-semibold',
-                  citizen.overdueTotal > 0 ? 'text-destructive' : 'text-foreground',
-                )}
-              >
-                {citizen.overdueTotal > 0 ? (
-                  <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-                ) : null}
-                <Money
-                  amount={
-                    citizen.overdueTotal > 0 ? citizen.overdueTotal : citizen.outstandingTotal
-                  }
-                />
-              </p>
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                {citizen.overdueTotal > 0 ? (
-                  <span>
-                    {citizen.overdueCount} {locale === 'en' ? 'overdue bills' : 'فاتورة متأخرة'}
-                  </span>
-                ) : (
-                  <span>{locale === 'en' ? 'Not yet due' : 'غير مستحقة بعد'}</span>
-                )}
-                {citizen.pendingReviewCount > 0 ? (
-                  <CellTag tone="warning" className="gap-1 text-xs">
-                    <Clock3 className="size-3" aria-hidden />
-                    {citizen.pendingReviewCount} {locale === 'en' ? 'under review' : 'قيد التحقق'}
-                  </CellTag>
-                ) : null}
-              </p>
-            </div>
-          );
-        },
-      },
-      {
-        id: 'actions',
-        header: locale === 'en' ? 'Actions' : 'إجراء',
-        enableHiding: false,
-        enableSorting: false,
-        meta: { label: locale === 'en' ? 'Actions' : 'إجراء', mobile: 'actions' },
-        cell: ({ row }) => {
-          const citizen = row.original;
-          const busy = busyId === citizen.id;
-          const waMessage = buildCitizenWelcomeMessage({
-            fullName: citizen.fullName,
-            gender: citizen.gender,
-            referenceNumber: citizen.referenceNumber,
-            municipalityName,
-          });
-          const waHref = canSendReference ? buildWhatsappHref(citizen.whatsapp || citizen.phone, waMessage) : null;
-
-          return (
-            <div className="flex items-center gap-1.5">
-              <ActionTooltip label={locale === 'en' ? 'View details & invoices' : 'عرض التفاصيل والفواتير'}>
-                <Link
-                  href={`${base}/citizens/${citizen.id}`}
-                  aria-label={locale === 'en' ? 'View details' : 'عرض التفاصيل'}
-                  className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), ACTION_TINT.view)}
-                >
-                  <UserRound className="size-4" aria-hidden />
-                </Link>
-              </ActionTooltip>
-
-              <ActionTooltip label={locale === 'en' ? 'Properties & units' : 'العقارات والوحدات'}>
-                <Link
-                  href={`${base}/citizens/${citizen.id}/properties`}
-                  aria-label={locale === 'en' ? 'Properties & units' : 'العقارات والوحدات'}
-                  className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), ACTION_TINT.properties)}
-                >
-                  <Building2 className="size-4" aria-hidden />
-                </Link>
-              </ActionTooltip>
-
-              {waHref ? (
-                <ActionTooltip label={locale === 'en' ? 'Send reference number via WhatsApp' : 'إرسال الرقم المرجعي عبر واتساب'}>
-                  <a
-                    href={waHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={locale === 'en' ? 'Send via WhatsApp' : 'إرسال عبر واتساب'}
-                    className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), ACTION_TINT.whatsapp)}
-                  >
-                    <MessageCircle className="size-4" aria-hidden />
-                  </a>
-                </ActionTooltip>
-              ) : null}
-
-              {canOpenEditor && !citizen.mergedIntoId ? (
-                <ActionTooltip label={locale === 'en' ? 'Edit information' : 'تعديل البيانات'}>
-                  <Link
-                    href={`${base}/citizens/${citizen.id}/edit`}
-                    aria-label={locale === 'en' ? 'Edit' : 'تعديل'}
-                    className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), ACTION_TINT.edit)}
-                  >
-                    <Pencil className="size-4" aria-hidden />
-                  </Link>
-                </ActionTooltip>
-              ) : null}
-
-              {/* A merged file comes back through «التراجع عن الدمج», never by reactivation. */}
-              {canWrite && !citizen.mergedIntoId ? (
-                <ActionTooltip label={citizen.isActive ? t('archiveAction') : t('restoreAction')}>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className={citizen.isActive ? ACTION_TINT.disable : ACTION_TINT.enable}
-                    aria-label={citizen.isActive ? t('archiveLabel', { name: citizen.fullName }) : t('restoreLabel', { name: citizen.fullName })}
-                    disabled={busy}
-                    onClick={() => (citizen.isActive ? setPendingArchive(citizen) : void restore(citizen))}
-                  >
-                    {busy ? (
-                      <Loader2 className="size-4 animate-spin" aria-hidden />
-                    ) : citizen.isActive ? (
-                      <Archive className="size-4" aria-hidden />
-                    ) : (
-                      <RotateCcw className="size-4" aria-hidden />
-                    )}
-                  </Button>
-                </ActionTooltip>
-              ) : null}
-            </div>
-          );
-        },
-      },
-    ],
-    [base, busyId, canWrite, canOpenEditor, canSendReference, restore, locale, labels, municipalityName, t],
+    () =>
+      registerColumns({
+        base,
+        labels,
+        t,
+        busyId,
+        canWrite,
+        canOpenEditor,
+        canSendReference,
+        municipalityName,
+        restore,
+        setPendingArchive,
+      }),
+    [base, busyId, canWrite, canOpenEditor, canSendReference, restore, labels, municipalityName, t],
   );
 
   if (!token) return null;
 
-  /** The strip's placeholder until the first read answers. */
-  const figurePending = query.loading ? <Skeleton className="h-5 w-16" /> : null;
+  /*
+    The strip's placeholder until the first read answers — and «—» when it failed: a failed read drew «0 ل.ل» owed and
+    «0» families under the table's error, an answer nobody gave (PAGE-08). A failed re-read keeps the figures shown.
+  */
+  const view = readView(query.data, query.error);
+  const figurePending = query.loading ? (
+    <Skeleton className="h-5 w-16" />
+  ) : view.state === 'failed' ? (
+    <span className="text-muted-foreground">—</span>
+  ) : null;
 
   return (
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -723,17 +280,17 @@ export default function CitizensPage({
         actions={
           canWrite || canOpenEditor ? (
             <>
-              {canWrite ? (
-                <Button variant="outline" onClick={() => setImportOpen(true)}>
-                  <FileSpreadsheet className="size-4" aria-hidden />
-                  {locale === 'en' ? 'Import from file' : 'استيراد من ملف'}
-                </Button>
-              ) : null}
               {canOpenEditor ? (
                 <ShellLink href={`${base}/citizens/new`} className={buttonVariants()}>
                   <UserPlus className="size-4" aria-hidden />
-                  {locale === 'en' ? 'Register new citizen' : 'تسجيل مواطن جديد'}
+                  {t('register.registerNewCitizen')}
                 </ShellLink>
+              ) : null}
+              {canWrite ? (
+                <Button variant="outline" onClick={() => setImportOpen(true)}>
+                  <FileSpreadsheet className="size-4" aria-hidden />
+                  {t('register.importFromFile')}
+                </Button>
               ) : null}
             </>
           ) : null
@@ -759,19 +316,19 @@ export default function CitizensPage({
           icon={Users}
         />
         <StatItem
-          label={locale === 'en' ? 'Unpaid Fees' : 'رسوم غير مسدّدة'}
+          label={t('register.unpaidFees')}
           value={figurePending ?? <Money amount={totals.outstanding} wrap />}
           icon={Wallet}
         />
         <StatItem
-          label={locale === 'en' ? 'Overdue Arrears' : 'متأخرات مستحقة'}
+          label={t('register.overdueArrears')}
           value={figurePending ?? <Money amount={totals.overdue} wrap />}
           icon={Banknote}
           // A tone says something (COL-2): none on a zero, and none while the figure loads.
           className={!figurePending && totals.overdue > 0 ? 'text-destructive' : undefined}
         />
         <StatItem
-          label={locale === 'en' ? 'Citizens in Arrears' : 'مواطنون متأخرون'}
+          label={t('register.citizensInArrears')}
           value={figurePending ?? totals.inArrears.toLocaleString('en-US')}
           icon={TriangleAlert}
           className={!figurePending && totals.inArrears > 0 ? 'text-warning' : undefined}
@@ -802,14 +359,10 @@ export default function CitizensPage({
             className={cn(buttonVariants({ size: 'sm', variant: 'outline' }), 'h-8 gap-1.5 px-3 text-xs')}
           >
             <FileQuestion className="size-3.5" aria-hidden />
-            {locale === 'en'
-              ? `Incomplete files (${totals.requiringReview})`
-              : `ملفات ناقصة (${totals.requiringReview})`}
+            {t('register.incompleteFiles', { count: totals.requiringReview })}
           </Link>
           <p className="text-xs text-muted-foreground">
-            {locale === 'en'
-              ? 'Records filed with fields the officer could not establish. Review each file to complete it.'
-              : 'سجلات حُفظت بحقول لم يتمكّن الموظف من التثبّت منها. افحص كل ملف لاستكماله.'}
+            {t('register.incompleteHint')}
           </p>
         </div>
       ) : null}
@@ -818,7 +371,7 @@ export default function CitizensPage({
         <CardHeader className="border-b">
           <CardTitle className="flex items-center gap-2 text-lg">
             <Users className="size-5" aria-hidden />
-            {locale === 'en' ? 'Citizens Registry' : 'سجل المواطنين'}
+            {t('register.registryTitle')}
           </CardTitle>
 
         </CardHeader>
@@ -883,7 +436,7 @@ export default function CitizensPage({
         onImport={(input) => {
           // `token` is non-null past the guard above; the dialog never renders
           // before it is set.
-          if (!token) return Promise.reject(new Error('انتهت الجلسة.'));
+          if (!token) return Promise.reject(new Error(t('register.sessionEnded')));
           return importCitizens(tenant, token, input);
         }}
         onDone={() => void load()}
