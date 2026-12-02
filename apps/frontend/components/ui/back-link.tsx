@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { forwardRef, useCallback, type ComponentPropsWithoutRef } from 'react';
+import { forwardRef, type ComponentPropsWithoutRef } from 'react';
 import { ArrowLeft } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -88,22 +88,3 @@ export const BackLink = forwardRef<
     </Link>
   );
 });
-
-/**
- * The same decision as `BackLink`, for the places where the control is a
- * button rather than a link and there is no href to fall back to on its own.
- * Prefer `BackLink` where a link will do — it keeps middle-click working.
- */
-export function useGoBack() {
-  const router = useRouter();
-  return useCallback(
-    (fallbackHref: string) => {
-      if (typeof window !== 'undefined' && window.history.length > 1) {
-        router.back();
-        return;
-      }
-      router.push(fallbackHref);
-    },
-    [router],
-  );
-}

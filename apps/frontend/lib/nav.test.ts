@@ -7,6 +7,7 @@ import {
   localizedGroupLabel,
   localizedLabel,
   NAV_GROUPS,
+  pageNavItem,
   visibleGroups,
 } from '@/components/admin/nav';
 
@@ -61,14 +62,55 @@ describe('the sidebar’s shape', () => {
     expect(localizedGroupLabel(NAV_GROUPS[0])).toBe('');
   });
 
-  // NAV-05 (decided 2026-11-25): «الأخبار» is one row under its own name, with no heading above it.
-  it('lets one other group go without a heading: «الأخبار», one row', () => {
+  // NAV-05 (decided 2026-11-25): «الأخبار» is one row under its own name, with no heading above it;
+  // «الشكاوى» follows it on the same pattern (2026-12-01).
+  it('lets two other groups go without a heading: «الشكاوى» and «الأخبار», one row each', () => {
     const unlabelled = NAV_GROUPS.filter((group) => group.key === undefined);
-    expect(unlabelled).toHaveLength(2);
+    expect(unlabelled).toHaveLength(3);
     expect(unlabelled[0]).toBe(NAV_GROUPS[0]);
-    expect(unlabelled[1]!.items.map((item) => item.path)).toEqual(['/news/articles']);
-    expect(localizedLabel(unlabelled[1]!.items[0]!, 'ar')).toBe('الأخبار');
-    expect(localizedGroupLabel(unlabelled[1]!)).toBe('');
+    expect(unlabelled.slice(1).map((group) => group.items.map((item) => item.path))).toEqual([
+      ['/complaints'],
+      ['/news/articles'],
+    ]);
+    expect(unlabelled.slice(1).map((group) => localizedLabel(group.items[0]!, 'ar'))).toEqual(['الشكاوى', 'الأخبار']);
+    for (const group of unlabelled) expect(localizedGroupLabel(group)).toBe('');
+  });
+});
+
+describe('«الشكاوى» in the navigation', () => {
+  const complaintPaths = (groups: ReturnType<typeof visibleGroups>) =>
+    groups.flatMap((group) => group.items.map((item) => item.path)).filter((path) => path.startsWith('/complaints'));
+
+  it('opens to every role that can be switched on to handle complaints, never «مشاهد فقط»', () => {
+    for (const role of STAFF_ROLE) {
+      const allowed = role !== 'VIEWER';
+      expect(canAccessPath(`${BASE}/complaints`, BASE, role)).toBe(allowed);
+      expect(canAccessPath(`${BASE}/complaints/settings`, BASE, role)).toBe(allowed);
+      expect(canAccessPath(`${BASE}/complaints/stats`, BASE, role)).toBe(allowed);
+    }
+  });
+
+  it('hides the row until the shell says this account handles complaints here', () => {
+    expect(complaintPaths(visibleGroups('FIELD_INSPECTOR', { complaintsEnabled: false }))).toEqual([]);
+    expect(complaintPaths(visibleGroups('FIELD_INSPECTOR', { complaintsEnabled: true }))).toEqual(['/complaints']);
+    // Absent is how the access check asks: the role alone decides.
+    expect(complaintPaths(visibleGroups('FIELD_INSPECTOR'))).toEqual(['/complaints']);
+  });
+
+  it('leaves the News rows to News, and moves nobody’s front door', () => {
+    const paths = visibleGroups('SUPER_ADMIN', { complaintsEnabled: false }).flatMap((group) =>
+      group.items.map((item) => item.path),
+    );
+    expect(paths).toContain('/news/articles');
+    for (const role of STAFF_ROLE) expect(defaultPathFor(role)).not.toBe('/complaints');
+  });
+
+  it('names its statistics and setup pages in the header’s crumb', () => {
+    expect(pageNavItem(`${BASE}/complaints/stats`, BASE, 'SUPER_ADMIN')?.key).toBe('complaintStats');
+    expect(pageNavItem(`${BASE}/complaints/settings`, BASE, 'SUPER_ADMIN')?.key).toBe('complaintSettings');
+    expect(pageNavItem(`${BASE}/complaints/0b5c1f9e-0000-4000-8000-000000000000`, BASE, 'SUPER_ADMIN')?.key).toBe(
+      'complaints',
+    );
   });
 });
 

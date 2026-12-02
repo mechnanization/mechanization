@@ -1444,3 +1444,14 @@ bill an online request nobody has identified.
 **Question.** Today a براءة ذمة is refused while the property owes (`ParcelDuesService`, D3). With no built-in types (F1), where does that rule live?
 
 **Decided.** It becomes a **setting of a form**: a form may ask for the dues check, which then needs a property (`propertyMode` required) and refuses approval while the property owes, exactly as the clearance does today. A story of its own, after the built-ins are removed; until then the check stays with the built-in clearance. Decided by: Hashem (as stated in the session) · Date: 2026-11-22.
+
+## 30. Complaints on Day3ati: who handles them (decided 2026-11-30)
+
+**Who is a complaints officer.** Decided by Hashem: a per-person switch. An administrator marks chosen staff
+accounts as handling complaints («يعالج الشكاوى», `users.handlesComplaints`, 0123); those accounts become Day3ati
+`complaints_officer`s and give up News, because Day3ati gives a user one role. Nobody else changes. Any role but
+«مشاهد فقط» may be switched on.
+
+**Waiting on Day3ati (2026-11-30).** Day3ati staging refuses our client the `complaints_officer` role (403
+`integration.role_not_allowed`, both municipalities), so no account can be provisioned and the live checks of
+D3-409 cannot run until Day3ati allows it. Reported on D3-446.

@@ -2,7 +2,9 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { useTranslations } from 'next-intl';
@@ -175,6 +177,18 @@ export function CitizenForm({
   const [quickSaveOpen, setQuickSaveOpen] = useState(false);
   /** Which رقم العقار's roster is open, if any. */
   const [rosterParcel, setRosterParcel] = useState<string | null>(null);
+  /*
+    The scroll to the first page with an error waits 50 ms for that page to show. A form unmounted
+    first (the officer left, a test ended) must not still run it: it reached for a `document` that
+    was gone, and a test run that ended inside those 50 ms failed with nothing wrong in it.
+  */
+  const scrollToErrorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (scrollToErrorTimer.current) clearTimeout(scrollToErrorTimer.current);
+    },
+    [],
+  );
   const {
     values,
     setValues,
@@ -384,7 +398,9 @@ export function CitizenForm({
         sections[sections.length - 1];
       setReviewing(false);
       setStep(firstInvalidSection.id as SectionId);
-      setTimeout(() => {
+      if (scrollToErrorTimer.current) clearTimeout(scrollToErrorTimer.current);
+      scrollToErrorTimer.current = setTimeout(() => {
+        scrollToErrorTimer.current = null;
         document
           .querySelector('[data-section-invalid="true"]')
           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });

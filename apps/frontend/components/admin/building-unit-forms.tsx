@@ -40,6 +40,7 @@ import {
   type UnitVisitRow,
   type UnitWithOccupants,
 } from '@/lib/api-client';
+import { CENSUS_KEY_SCOPES, replayWords, sendWithRetryKey, type WriteOutcome } from '@/lib/census-retry-keys';
 import {
   formatDate,
 } from '@/lib/dates';
@@ -953,7 +954,7 @@ export async function logVisitWithFollowUp(
   target: { unitId: string; buildingId: string; parcelNumber: string; buildingName: string | null },
   values: VisitValues,
   en: boolean,
-): Promise<string> {
+): Promise<WriteOutcome> {
   if (visitInFlight) throw new Error(en ? 'A visit is already being logged.' : 'جارٍ تسجيل زيارة بالفعل.');
   visitInFlight = true;
   try {
@@ -969,18 +970,24 @@ async function logVisitWithFollowUpUnguarded(
   target: { unitId: string; buildingId: string; parcelNumber: string; buildingName: string | null },
   values: VisitValues,
   en: boolean,
-): Promise<string> {
-  const result = await logUnitVisit(tenant, token, {
-    unitId: target.unitId,
-    outcome: values.outcome,
-    visitedAt: values.visitedAt || undefined,
-    notes: values.notes || undefined,
-    ...(values.acknowledgedRepeat ? { acknowledgedRepeat: true } : {}),
-  });
+): Promise<WriteOutcome> {
+  // The visit's retry key (SUBMIT-09): a press repeated after a lost answer is answered with the first visit.
+  const result = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.visit(target.unitId), (clientRequestId) =>
+    logUnitVisit(tenant, token, {
+      unitId: target.unitId,
+      outcome: values.outcome,
+      visitedAt: values.visitedAt || undefined,
+      notes: values.notes || undefined,
+      ...(values.acknowledgedRepeat ? { acknowledgedRepeat: true } : {}),
+      clientRequestId,
+    }),
+  );
   const logged = [
-    en
-      ? `Visit logged — ${result.visitCount} attempt(s) on this unit`
-      : `تم تسجيل الزيارة — ${result.visitCount} محاولة على هذه الوحدة`,
+    result.replayed
+      ? replayWords(en ? 'en' : 'ar')('visitLogged', { count: result.visitCount })
+      : en
+        ? `Visit logged — ${result.visitCount} attempt(s) on this unit`
+        : `تم تسجيل الزيارة — ${result.visitCount} محاولة على هذه الوحدة`,
     /*
       The unit's حالة المسح did not move to this outcome, and saying so is the
       point: a confirmed vacancy is a finding with an exemption resting on it,
@@ -996,35 +1003,44 @@ async function logVisitWithFollowUpUnguarded(
     .filter(Boolean)
     .join('، ');
 
+  /** A replayed visit is reported as one, a warning, whatever its follow-up does. */
+  const outcome = (message: string): WriteOutcome => (result.replayed ? { message, replayed: true } : message);
+
   const caseType = FOLLOW_UP_CASE[values.outcome];
-  if (!caseType || !values.revisitAt) return logged;
+  if (!caseType || !values.revisitAt) return outcome(logged);
 
   const labels = getLabels(en ? 'en' : 'ar');
   try {
-    await createCase(tenant, token, {
-      // A case needs a description; a visit does not. The outcome's own name is
-      // the honest one when the officer wrote nothing.
-      notes: values.notes || labels.surveyStatus[values.outcome],
-      caseType,
-      buildingId: target.buildingId,
-      unitId: target.unitId,
-      propertyNumber: target.parcelNumber,
-      buildingName: target.buildingName ?? undefined,
-      scheduledRevisitAt: values.revisitAt,
-    });
+    // The follow-up's own key: a lost answer here is retried with the next press, beside a replayed visit.
+    await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.followUpCase(target.unitId), (clientRequestId) =>
+      createCase(tenant, token, {
+        // A case needs a description; a visit does not. The outcome's own name is
+        // the honest one when the officer wrote nothing.
+        notes: values.notes || labels.surveyStatus[values.outcome],
+        caseType,
+        buildingId: target.buildingId,
+        unitId: target.unitId,
+        propertyNumber: target.parcelNumber,
+        buildingName: target.buildingName ?? undefined,
+        scheduledRevisitAt: values.revisitAt,
+        clientRequestId,
+      }),
+    );
   } catch (caught) {
     logApiError(caught);
-    // One open follow-up per door: the visit counts, the case already exists.
+    // One open follow-up per door: the visit counts, the case already exists — or this key already opened one.
     if (caught instanceof ApiRequestError && caught.status === 409) {
-      return en
-        ? `${logged} — a follow-up case of this kind is already open on this unit`
-        : `${logged} — توجد حالة متابعة مفتوحة من النوع نفسه على هذه الوحدة`;
+      return outcome(
+        en
+          ? `${logged} — a follow-up case of this kind is already open on this unit`
+          : `${logged} — توجد حالة متابعة مفتوحة من النوع نفسه على هذه الوحدة`,
+      );
     }
-    return en
-      ? `${logged} — but the follow-up case could not be opened`
-      : `${logged} — لكن تعذّر فتح حالة المتابعة`;
+    return outcome(
+      en ? `${logged} — but the follow-up case could not be opened` : `${logged} — لكن تعذّر فتح حالة المتابعة`,
+    );
   }
-  return en ? `${logged}, follow-up case opened` : `${logged}، وفُتحت حالة متابعة`;
+  return outcome(en ? `${logged}, follow-up case opened` : `${logged}، وفُتحت حالة متابعة`);
 }
 
 /**

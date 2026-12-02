@@ -125,11 +125,6 @@
         "WALLET_ICON"
       ]
     },
-    "apps/frontend/components/admin/landlord-proposal-card.tsx": {
-      "exports": [
-        "BlockNotice"
-      ]
-    },
     "apps/frontend/components/admin/link-case-citizen-dialog.tsx": {
       "types": [
         "CaseLinkRole"
@@ -427,11 +422,6 @@
       "exports": [
         "AWAY_HOME_STATUSES",
         "ESTATE_HOME_STATUSES"
-      ]
-    },
-    "apps/frontend/lib/settings-i18n.ts": {
-      "exports": [
-        "CURRENCIES"
       ]
     },
     "apps/frontend/lib/unit-types.ts": {

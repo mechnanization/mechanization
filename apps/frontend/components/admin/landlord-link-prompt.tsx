@@ -12,11 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  LandlordProposalCard,
-  LandlordProposalResolved,
-  useLandlordResolutions,
-} from '@/components/admin/landlord-proposal-card';
+import { LandlordProposalCard } from '@/components/admin/landlord-proposal-card';
+import { LandlordProposalResolved, useLandlordResolutions } from '@/components/admin/landlord-resolutions';
 
 /**
  * The owner question, put at the one moment it can be answered well.
@@ -64,7 +61,7 @@ export function LandlordLinkPrompt({
   canAnswer: boolean;
 }) {
   const t = useTranslations('landlordLink.prompt');
-  const { resolved, resolve, undo, undoing } = useLandlordResolutions({ tenant, token, locale });
+  const { resolved, resolve, undo, undoing } = useLandlordResolutions({ tenant, token });
 
   /*
     Both directions in one list, deduplicated by the claim's own id — a card
@@ -99,7 +96,6 @@ export function LandlordLinkPrompt({
                 resolution={resolution}
                 onUndo={() => void undo(resolution)}
                 undoing={undoing === proposal.propertyEntryId}
-                locale={locale}
               />
             ) : (
               <LandlordProposalCard

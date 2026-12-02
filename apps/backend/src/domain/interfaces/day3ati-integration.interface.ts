@@ -1,14 +1,15 @@
 /**
  * Day3ati's `/api/v1/integration` calls: the ones the system itself makes with
  * its client token, not on a user's behalf. Today that is the staff accounts
- * Day3ati keeps for the users who manage a municipality's News.
+ * Day3ati keeps for the users who manage a municipality's News or handle its
+ * complaints.
  *
  * Application code asks this port and never sees the token or the URL.
  */
 export const DAY3ATI_INTEGRATION = Symbol('DAY3ATI_INTEGRATION');
 
-/** The one role Day3ati accepts for a staff account today. */
-type Day3atiStaffRole = 'news_editor';
+/** The roles this backend gives a staff account on Day3ati. A user there has exactly one. */
+export type Day3atiStaffRole = 'news_editor' | 'complaints_officer';
 
 /** Languages Day3ati speaks. Arabic is the required one. */
 export type Day3atiLanguage = 'ar' | 'en' | 'fr';
@@ -17,6 +18,12 @@ export interface Day3atiStaffAccount {
   displayName: string;
   role: Day3atiStaffRole;
   language: Day3atiLanguage;
+}
+
+/** What Day3ati answered a provisioning with: the id it knows the user by. */
+export interface Day3atiProvisionedStaff {
+  /** Teams and assignments there name the user by it. `null` when the answer did not say (the account is there). */
+  userId: string | null;
 }
 
 /**
@@ -37,9 +44,10 @@ export interface Day3atiIntegration {
 
   /**
    * Creates or updates one user's staff account in a village
-   * (`PUT …/tenants/{tenant}/staff/{userId}`). Safe to repeat.
+   * (`PUT …/tenants/{tenant}/staff/{userId}`) with exactly the given role, which
+   * replaces any previous one. Safe to repeat.
    */
-  upsertStaff(tenantSlug: string, userId: string, account: Day3atiStaffAccount): Promise<void>;
+  upsertStaff(tenantSlug: string, userId: string, account: Day3atiStaffAccount): Promise<Day3atiProvisionedStaff>;
 
   /** Every village this client may use, with the municipality each one belongs to. */
   listVillages(): Promise<Day3atiVillage[]>;

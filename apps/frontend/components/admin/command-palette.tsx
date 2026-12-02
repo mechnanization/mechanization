@@ -17,6 +17,7 @@ export function CommandPalette({
   token,
   role,
   newsEnabled,
+  complaintsEnabled,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -27,6 +28,8 @@ export function CommandPalette({
   role: string | undefined;
   /** `false` leaves the News rows out of the palette too. */
   newsEnabled?: boolean;
+  /** `false` leaves «الشكاوى» out of the palette too. */
+  complaintsEnabled?: boolean;
 }): React.JSX.Element | null {
   const router = useRouter();
   const [query, setQuery] = React.useState('');
@@ -34,7 +37,8 @@ export function CommandPalette({
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   const sections = React.useMemo(() => {
-    const all = [...visibleGroups(role, { newsEnabled }).flatMap((group) => group.items), ...paletteOnlyItems(role)];
+    const shown = visibleGroups(role, { newsEnabled, complaintsEnabled });
+    const all = [...shown.flatMap((group) => group.items), ...paletteOnlyItems(role)];
     const term = query.trim();
     if (!term) return all;
     return all.filter(
@@ -44,7 +48,7 @@ export function CommandPalette({
         localizedLabel(item, 'en').toLowerCase().includes(term.toLowerCase()) ||
         (item.keywords ?? []).some((keyword) => keyword.includes(term)),
     );
-  }, [query, role, newsEnabled]);
+  }, [query, role, newsEnabled, complaintsEnabled]);
 
   // Reset on every open so the palette never re-opens showing the previous
   // search — a clerk pressing Ctrl+K expects an empty box.

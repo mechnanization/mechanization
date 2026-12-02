@@ -31,7 +31,6 @@ import {
  * read from the editor's scope is a prop under the same name.
  */
 export function MatrixCard({
-  en,
   locale,
   structureType,
   chosenType,
@@ -52,7 +51,6 @@ export function MatrixCard({
   tFloors,
   hiddenUnits,
 }: {
-  en: boolean;
   locale: string;
   structureType: "INDEPENDENT_HOUSE" | "RESIDENTIAL_BUILDING" | "COMMERCIAL_CENTER" | "WAREHOUSE_HANGAR" | "MIXED_USE" | "TENT_SHELTER" | "PUBLIC_INSTITUTION";
   chosenType: BuildingTypeView | undefined;
@@ -73,6 +71,8 @@ export function MatrixCard({
   tFloors: ReturnType<typeof useTranslations<'floorCount'>>;
   hiddenUnits: UnitWithOccupants[];
 }): React.JSX.Element {
+  const t = useTranslations('buildingEditor.matrix');
+  const separator = useTranslations('common')('listSeparator');
   return (
     <>
       <Card className="shadow-xs border-border/80">
@@ -83,7 +83,7 @@ export function MatrixCard({
             </div>
             <div>
               <CardTitle className="text-base font-semibold">
-                {en ? 'Unit Matrix' : 'مصفوفة الوحدات'}
+                {t('unitMatrix')}
               </CardTitle>
 
             </div>
@@ -140,13 +140,10 @@ export function MatrixCard({
             <p className="flex items-start gap-2 rounded-lg border bg-muted/20 p-2.5 text-xs leading-relaxed text-muted-foreground">
               <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span>
-                {en
-                  ? `${hiddenUnits.length} unit(s) are not drawn on this grid (${hiddenUnits
-                      .map((unit) => unit.unitCode)
-                      .join(', ')}) — they are left exactly as they are. Correct them from the unit matrix.`
-                  : `${hiddenUnits.length} وحدة غير معروضة على هذه المصفوفة (${hiddenUnits
-                      .map((unit) => unit.unitCode)
-                      .join('، ')}) — تبقى كما هي دون تغيير. صحّحها من صفحة مصفوفة الوحدات.`}
+                {t('hiddenUnits', {
+                  count: hiddenUnits.length,
+                  codes: hiddenUnits.map((unit) => unit.unitCode).join(separator),
+                })}
               </span>
             </p>
           ) : null}

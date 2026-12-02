@@ -4,7 +4,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, ArrowRight, CreditCard, FileText, Loader2 } from 'lucide-react';
+import { ArrowLeft, CreditCard, FileText, Loader2 } from 'lucide-react';
 import {
   getLabels,
   REQUEST_ATTACHMENT_TYPE,
@@ -17,6 +17,8 @@ import { formatDate } from '@/lib/dates';
 import { compressPaper } from '@/lib/image-compression';
 import { ONLINE_PAYMENT_OPEN, onlineCopy } from '@/lib/online-payment';
 import { attachmentProblem, REQUEST_ATTACHMENT_ACCEPT, REQUEST_ATTACHMENT_MAX_MB } from '@/lib/request-attachments';
+import { readView } from '@/lib/read-view';
+import { requestTitle } from '@/lib/request-title';
 import { requestStatusBadge } from '@/lib/request-status';
 import {
   cancelMyRequest,
@@ -26,6 +28,7 @@ import {
   type MyCitizenRequestView,
 } from '@/lib/requests-api';
 import { useCitizenSession } from '@/lib/use-citizen-session';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -35,7 +38,10 @@ import { FileInput } from '@/components/ui/file-input';
 import { Money } from '@/components/ui/money';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/states';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
+import { formName } from '@/components/request-forms/form-renderer';
+import { answerText, questionName } from '@/lib/request-form-display';
 
 /**
  * One of the citizen's requests, on its own page: where it stands and what is
@@ -65,8 +71,11 @@ export default function MyRequestPage({
   const failedPapers = Number(searchParams.get('failed') ?? '0') || 0;
   const { token, endIfSignedOut } = useCitizenSession(tenant, base);
 
-  const [request, setRequest] = useState<MyCitizenRequestView | null>(null);
+  /** Undefined until the first answer; kept across a failed re-read (PAGE-16). */
+  const [data, setData] = useState<MyCitizenRequestView | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** The read never reached the server: its remedy is the connection, not the request. */
+  const [offline, setOffline] = useState(false);
   const [paying, setPaying] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -76,12 +85,13 @@ export default function MyRequestPage({
     async (signal?: AbortSignal) => {
       if (!token) return;
       try {
-        setRequest(await getMyRequest(tenant, token, { id: requestId }, signal));
+        setData(await getMyRequest(tenant, token, { id: requestId }, signal));
         setLoadError(null);
       } catch (caught) {
         if (signal?.aborted) return;
         logApiError(caught);
         if (endIfSignedOut(caught)) return;
+        setOffline(caught instanceof ApiRequestError && caught.status === 0);
         setLoadError(
           caught instanceof ApiRequestError && caught.code === 'REQUEST_NOT_FOUND' ? t('notFound') : t('loadError'),
         );
@@ -95,6 +105,9 @@ export default function MyRequestPage({
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  const view = readView(data, loadError);
+  const request = view.state === 'ready' ? view.data : undefined;
 
   /**
    * «ادفع الآن»: the fee's bill, raised or answered, then Whish's checkout. Not
@@ -121,7 +134,6 @@ export default function MyRequestPage({
     }
   };
 
-  const Back = locale === 'en' ? ArrowLeft : ArrowRight;
   /**
    * «ادفع الآن»: not while online payment is paused (lib/online-payment.ts) — the fee is paid at
    * the municipality — nor while an identity copy is missing or a payment is being checked.
@@ -131,6 +143,7 @@ export default function MyRequestPage({
     request?.status === 'AWAITING_PAYMENT' &&
     (request.fee ?? 0) > 0 &&
     !request.needsIdentityCopy &&
+    request.missingPapers.length === 0 &&
     request.bill?.paymentStatus !== 'PENDING_REVIEW';
   /** «إلغاء الطلب», while no bill has been raised (D10). */
   const canCancel = request?.status === 'AWAITING_PAYMENT' && !request.bill;
@@ -143,28 +156,25 @@ export default function MyRequestPage({
         href={`${base}/my-file`}
         className="inline-flex min-h-touch items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
-        <Back className="size-4" aria-hidden />
+        <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
         {t('back')}
       </Link>
 
-      {loadError ? (
-        <div className="space-y-3">
-          <Alert variant="destructive" live="alert">
-            {loadError}
-          </Alert>
-          <Button type="button" variant="outline" onClick={() => void load()}>
-            {t('retry')}
-          </Button>
-        </div>
-      ) : !request ? (
+      {view.state === 'failed' ? (
+        <ErrorState description={view.error} offline={offline} onRetry={() => void load()} retryLabel={t('retry')} />
+      ) : view.state === 'loading' ? (
         <div className="space-y-3" aria-busy="true">
           <Skeleton className="h-10 w-2/3" />
           <Skeleton className="h-40 w-full" />
         </div>
       ) : (
+        (() => {
+          const request = view.data;
+          return (
         <>
+          {view.refreshFailed ? <RefreshFailedAlert message={view.refreshFailed} onRetry={() => void load()} /> : null}
           <div className="space-y-2">
-            <h1 className="text-2xl font-bold">{labels.requestType[request.requestType]}</h1>
+            <h1 className="text-2xl font-bold">{requestTitle(request, locale, labels.requestType)}</h1>
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <bdi dir="ltr" className="font-mono font-semibold">
                 {request.requestNumber}
@@ -179,7 +189,7 @@ export default function MyRequestPage({
             </Alert>
           ) : null}
 
-          <StatusNote request={request} />
+          <StatusNote request={request} locale={locale} />
 
           {actionError ? (
             <Alert variant="destructive" live="alert">
@@ -203,10 +213,29 @@ export default function MyRequestPage({
             </div>
           ) : null}
 
+          {request.answers.length > 0 ? (
+            <Card>
+              <CardContent className="space-y-3 p-4 sm:p-6">
+                <h2 className="text-lg font-semibold">{t('answers')}</h2>
+                <SummaryList>
+                  {request.answers.map((answer) => (
+                    <SummaryRow key={answer.fieldKey} label={locale === 'en' && answer.labelEn ? answer.labelEn : answer.labelAr}>
+                      <span className="whitespace-pre-line">{answerText(answer, locale, t('yes'), t('no'))}</span>
+                    </SummaryRow>
+                  ))}
+                </SummaryList>
+                <p className="text-xs text-muted-foreground">{t('answersNote')}</p>
+              </CardContent>
+            </Card>
+          ) : null}
+
           <Card>
             <CardContent className="p-4 sm:p-6">
               <SummaryList>
-                <SummaryRow label={t('capacity')}>{labels.applicantCapacity[request.applicantCapacity]}</SummaryRow>
+                {request.form ? <SummaryRow label={t('form')}>{formName(request.form, locale)}</SummaryRow> : null}
+                {request.applicantCapacity ? (
+                  <SummaryRow label={t('capacity')}>{labels.applicantCapacity[request.applicantCapacity]}</SummaryRow>
+                ) : null}
                 <SummaryRow label={t('property')}>
                   {request.property ? (
                     <>
@@ -281,7 +310,7 @@ export default function MyRequestPage({
               busyLabel={t('cancelling')}
               onConfirm={async () => {
                 try {
-                  setRequest(await cancelMyRequest(tenant, token, { id: request.id }));
+                  setData(await cancelMyRequest(tenant, token, { id: request.id }));
                   setCancelling(false);
                 } catch (caught) {
                   logApiError(caught);
@@ -292,17 +321,26 @@ export default function MyRequestPage({
             />
           ) : null}
         </>
+          );
+        })()
       )}
     </div>
   );
 }
 
 /** Where the request stands, in a sentence, and what is the citizen's to do. */
-function StatusNote({ request }: { request: MyCitizenRequestView }): React.JSX.Element | null {
+function StatusNote({ request, locale }: { request: MyCitizenRequestView; locale: string }): React.JSX.Element | null {
   const t = useTranslations('citizenRequests.detail.status');
   switch (request.status) {
     case 'AWAITING_PAYMENT':
       if (request.needsIdentityCopy) return <Alert variant="warning">{t('needsIdentity', onlineCopy())}</Alert>;
+      if (request.missingPapers.length > 0) {
+        return (
+          <Alert variant="warning">
+            {t('needsPapers', { list: request.missingPapers.map((paper) => questionName(paper, locale)).join('، ') })}
+          </Alert>
+        );
+      }
       if (request.bill?.paymentStatus === 'PENDING_REVIEW') return <Alert variant="info">{t('paymentPending')}</Alert>;
       return <Alert variant="info">{t('awaitingPayment', onlineCopy())}</Alert>;
     case 'IN_REVIEW':
@@ -351,7 +389,10 @@ function Papers({
 }): React.JSX.Element {
   const t = useTranslations('citizenRequests.detail');
   const labels = getLabels(locale);
-  const [type, setType] = useState<RequestAttachmentType>(request.needsIdentityCopy ? 'IDENTITY' : 'OTHER');
+  // A target is `q:<key>` for a question of the form still holding no paper, `t:<TYPE>` for a kind of paper.
+  const firstTarget = (): string =>
+    request.needsIdentityCopy ? 't:IDENTITY' : request.missingPapers[0] ? `q:${request.missingPapers[0].fieldKey}` : 't:OTHER';
+  const [target, setTarget] = useState<string>(firstTarget);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = (REQUEST_STATUSES_TAKING_ATTACHMENTS as readonly string[]).includes(request.status);
@@ -359,8 +400,9 @@ function Papers({
 
   // The identity copy is what the fee waits for: once it is missing, it is the paper offered.
   useEffect(() => {
-    if (request.needsIdentityCopy) setType('IDENTITY');
-  }, [request.needsIdentityCopy]);
+    if (request.needsIdentityCopy) setTarget('t:IDENTITY');
+    else if (request.missingPapers[0]) setTarget(`q:${request.missingPapers[0].fieldKey}`);
+  }, [request.needsIdentityCopy, request.missingPapers]);
 
   const add = async (files: File[]) => {
     const picked = files[0];
@@ -374,7 +416,13 @@ function Papers({
         setError(t(`fileProblem.${problem}`, { name: picked.name, max: REQUEST_ATTACHMENT_MAX_MB }));
         return;
       }
-      await uploadMyRequestAttachment(tenant, token, { id: request.id, type, file, fileName: file.name });
+      await uploadMyRequestAttachment(
+        tenant,
+        token,
+        target.startsWith('q:')
+          ? { id: request.id, fieldKey: target.slice(2), file, fileName: file.name }
+          : { id: request.id, type: target.slice(2) as RequestAttachmentType, file, fileName: file.name },
+      );
       onAdded();
     } catch (caught) {
       logApiError(caught);
@@ -403,7 +451,9 @@ function Papers({
           {request.attachments.map((paper) => (
             <li key={paper.id} className="flex items-center gap-3 px-3 py-2.5">
               <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1 text-sm font-medium">{labels.requestAttachmentType[paper.type]}</span>
+              <span className="min-w-0 flex-1 text-sm font-medium">
+                {paper.fieldLabelAr ? (locale === 'en' && paper.fieldLabelEn ? paper.fieldLabelEn : paper.fieldLabelAr) : labels.requestAttachmentType[paper.type]}
+              </span>
               <span className="text-xs text-muted-foreground">{formatDate(paper.createdAt)}</span>
             </li>
           ))}
@@ -411,13 +461,22 @@ function Papers({
       )}
       {open && room ? (
         <div className="space-y-2 rounded-lg border border-dashed p-3">
-          <Select value={type} onValueChange={(value) => setType(value as RequestAttachmentType)}>
+          <Select value={target} onValueChange={setTarget}>
             <SelectTrigger aria-label={t('paperType')}>
-              <SelectValue>{labels.requestAttachmentType[type]}</SelectValue>
+              <SelectValue>
+                {target.startsWith('q:')
+                  ? questionName(request.missingPapers.find((paper) => `q:${paper.fieldKey}` === target), locale)
+                  : labels.requestAttachmentType[target.slice(2) as RequestAttachmentType]}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
+              {request.missingPapers.map((paper) => (
+                <SelectItem key={`q:${paper.fieldKey}`} value={`q:${paper.fieldKey}`}>
+                  {questionName(paper, locale)}
+                </SelectItem>
+              ))}
               {REQUEST_ATTACHMENT_TYPE.map((value) => (
-                <SelectItem key={value} value={value}>
+                <SelectItem key={value} value={`t:${value}`}>
                   {labels.requestAttachmentType[value]}
                 </SelectItem>
               ))}

@@ -1,4 +1,4 @@
-import { type StaffPresenceResponse, type StaffSelf, type TotpReauth, type InspectorProfileResponse, type RecordInspectorPayoutInput, type RecordInspectorPayoutResult } from '@mechanization/shared-schemas';
+import { type StaffDay3atiSyncResult, type StaffPresenceResponse, type StaffSelf, type TotpReauth, type InspectorProfileResponse, type RecordInspectorPayoutInput, type RecordInspectorPayoutResult } from '@mechanization/shared-schemas';
 import { apiFetch } from './core';
 
 // ───────────────────────────  Staff accounts  ───────────────────────────
@@ -12,6 +12,10 @@ export interface StaffSummary {
   role: string;
   isActive: boolean;
   hasConfirmedTotp?: boolean;
+  /** «يعالج الشكاوى» (0123). */
+  handlesComplaints?: boolean;
+  /** Day3ati has accepted the account as a complaints officer. */
+  complaintsReady?: boolean;
   /** Performance & commission metrics for field inspectors */
   registeredCitizensCount?: number;
   registeredPropertiesCount?: number;
@@ -79,6 +83,7 @@ export function createStaff(
     firstName: string;
     lastName: string;
     role: string;
+    handlesComplaints?: boolean;
   },
 ) {
   return apiFetch<{ id: string; totp?: { secret: string; keyUri: string } }>(tenant, '/staff', {
@@ -99,12 +104,21 @@ export function updateStaff(
     firstName?: string;
     lastName?: string;
     role?: string;
+    handlesComplaints?: boolean;
   },
 ) {
   return apiFetch<{ updated: boolean }>(tenant, `/staff/${encodeURIComponent(id)}`, {
     token,
     method: 'PATCH',
     body: JSON.stringify(input),
+  });
+}
+
+/** «مزامنة مع دعيتي»: sends the account's Day3ati role now and answers what happened. */
+export function syncStaffDay3ati(tenant: string, token: string, id: string) {
+  return apiFetch<StaffDay3atiSyncResult>(tenant, `/staff/${encodeURIComponent(id)}/day3ati-sync`, {
+    token,
+    method: 'POST',
   });
 }
 

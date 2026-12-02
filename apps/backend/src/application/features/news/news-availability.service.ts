@@ -1,74 +1,72 @@
-import { NEWS_MODULE_KEY, type NewsAvailability } from '@mechanization/shared-schemas';
+import { isComplaintsOfficer, NEWS_MODULE_KEY, type NewsAvailability } from '@mechanization/shared-schemas';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConflictError } from '../../../domain/errors/domain-error';
-import type { Day3atiVillage } from '../../../domain/interfaces/day3ati-integration.interface';
+import { USER_REPOSITORY } from '../../../domain/interfaces/base-repository.interface';
 import {
   DAY3ATI_NEWS,
   DAY3ATI_VILLAGES,
   type Day3atiNews,
   type Day3atiVillages,
 } from '../../../domain/interfaces/day3ati-news.interface';
-
-/** A municipality whose village lacks the News module is looked at again no sooner than this. */
-export const NEWS_AVAILABILITY_RECHECK_MS = 60_000;
+import type { UserRepository } from '../../../domain/interfaces/user-repository.interface';
+import { VillageModule } from '../day3ati/village-module';
 
 /**
- * Whether News is on for a municipality: the question behind hiding the News
- * screens from one whose Day3ati village does not list the module.
+ * Whether News is on, for a municipality and for the signed-in editor: the
+ * question behind hiding the News screens.
  *
- * It is answered from Day3ati's own village list (`DAY3ATI_VILLAGES`, kept for a
- * day), not from anything of ours, and says why when it is no:
+ * The municipality's half is Day3ati's own village list (`VillageModule`), not
+ * anything of ours, and says why when it is no:
  * - `NOT_CONFIGURED`: the four `DAY3ATI_*` settings are not set, so the
  *   integration is off;
  * - `NOT_LINKED`: Day3ati has no village for this municipality;
  * - `MODULE_OFF`: it has one, and `news` is not among its modules.
  *
- * A village that lacks the module is asked about again once a minute at most, so
- * switching News on in Day3ati reaches the portal within a minute rather than a
- * day, without a read of Day3ati on every page.
+ * The account's half is one answer, `HANDLES_COMPLAINTS`: Day3ati made it a
+ * complaints officer, whose role replaces the News one, so its News calls would
+ * be refused. Only once Day3ati has accepted it (`day3atiUserId`, 0123): an
+ * account switched on that Day3ati has not accepted is still an editor there.
  *
- * It does not say whether the signed-in user may use News (that is their
- * account and role, and Day3ati's answer to a real call), and when the village
- * list cannot be read at all it refuses with `NEWS_UNAVAILABLE` instead of
- * guessing: the screen leaves the rows where they are.
+ * It does not otherwise say whether the signed-in user may use News (that is
+ * their account and role, and Day3ati's answer to a real call), and when the
+ * village list cannot be read at all it refuses with `NEWS_UNAVAILABLE` instead
+ * of guessing.
  */
 @Injectable()
 export class NewsAvailabilityService {
-  private readonly lastRecheck = new Map<string, number>();
+  private readonly module: VillageModule;
 
   constructor(
     @Inject(DAY3ATI_NEWS) private readonly news: Day3atiNews,
-    @Inject(DAY3ATI_VILLAGES) private readonly villages: Day3atiVillages,
-  ) {}
+    @Inject(DAY3ATI_VILLAGES) villages: Day3atiVillages,
+    @Inject(USER_REPOSITORY) private readonly users: UserRepository,
+  ) {
+    this.module = new VillageModule(villages, NEWS_MODULE_KEY);
+  }
+
+  /** The signed-in editor's answer: their account first, then the municipality's. */
+  async forStaff(tenantSlug: string, staffId: string): Promise<NewsAvailability> {
+    const user = await this.users.findById(staffId);
+    if (
+      user &&
+      isComplaintsOfficer({ role: user.role, handlesComplaints: user.handlesComplaints }) &&
+      user.day3atiUserId
+    ) {
+      return { enabled: false, reason: 'HANDLES_COMPLAINTS' };
+    }
+    return this.of(tenantSlug);
+  }
 
   async of(tenantSlug: string, now: number = Date.now()): Promise<NewsAvailability> {
     if (!this.news.isConfigured) return { enabled: false, reason: 'NOT_CONFIGURED' };
 
-    let village = await this.find(tenantSlug);
-    if (village && !hasNews(village) && this.mayRecheck(tenantSlug, now)) {
-      this.villages.refresh();
-      village = await this.find(tenantSlug);
-    }
-
-    if (!village) return { enabled: false, reason: 'NOT_LINKED' };
-    return hasNews(village) ? { enabled: true, reason: null } : { enabled: false, reason: 'MODULE_OFF' };
-  }
-
-  private async find(tenantSlug: string): Promise<Day3atiVillage | null> {
+    let state;
     try {
-      return await this.villages.villageOf(tenantSlug);
+      state = await this.module.state(tenantSlug, now);
     } catch {
       // The cause (a URL, a status) is of no use to a screen; the directory has logged what an operator needs.
       throw new ConflictError({ code: 'NEWS_UNAVAILABLE', message: 'Day3ati villages could not be read' });
     }
-  }
-
-  private mayRecheck(tenantSlug: string, now: number): boolean {
-    const last = this.lastRecheck.get(tenantSlug) ?? 0;
-    if (now - last < NEWS_AVAILABILITY_RECHECK_MS) return false;
-    this.lastRecheck.set(tenantSlug, now);
-    return true;
+    return state === 'ON' ? { enabled: true, reason: null } : { enabled: false, reason: state };
   }
 }
-
-const hasNews = (village: Day3atiVillage): boolean => village.modules.includes(NEWS_MODULE_KEY);

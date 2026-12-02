@@ -10,6 +10,7 @@ import { CommandPalette } from '@/components/admin/command-palette';
 import { HeaderBackContext, type HeaderBack } from '@/components/admin/header-back-link';
 import { loadSession } from '@/lib/session';
 import type { Session } from '@/lib/api-client';
+import { complaintsRowsShown, useComplaintsAvailability } from '@/lib/complaints';
 import { useRecordNavigation } from '@/lib/nav-history';
 import { useNewsAvailability } from '@/lib/news';
 import { useServiceWorker } from '@/lib/use-service-worker';
@@ -120,10 +121,20 @@ export function AdminShell({
   const role = session?.user.role;
   // Whether this municipality has News on Day3ati: its rows show only once Day3ati says yes (`newsRowsShown`).
   const newsEnabled = useNewsAvailability(tenant, base, session?.accessToken ?? null, role);
+  // Likewise «الشكاوى», and only for an account switched on and accepted by Day3ati (`complaintsRowsShown`).
+  const complaints = useComplaintsAvailability(tenant, base, session?.accessToken ?? null, role);
+  const complaintsEnabled = complaintsRowsShown(complaints.data);
 
   return (
     <div className="flex h-[100dvh] overflow-hidden">
-      <AdminSidebar tenant={tenant} locale={locale} adminPath={adminPath} role={role} newsEnabled={newsEnabled} />
+      <AdminSidebar
+        tenant={tenant}
+        locale={locale}
+        adminPath={adminPath}
+        role={role}
+        newsEnabled={newsEnabled}
+        complaintsEnabled={complaintsEnabled}
+      />
 
       {/* Drawer. Mounted only while open so its links are not in the tab order
           of a page that is not showing them. */}
@@ -173,6 +184,7 @@ export function AdminShell({
               role={role}
               locale={locale}
               newsEnabled={newsEnabled}
+              complaintsEnabled={complaintsEnabled}
               onNavigate={() => setDrawerOpen(false)}
             />
           </aside>
@@ -216,6 +228,7 @@ export function AdminShell({
         token={session?.accessToken}
         role={role}
         newsEnabled={newsEnabled}
+        complaintsEnabled={complaintsEnabled}
       />
     </div>
   );

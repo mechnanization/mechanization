@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ChevronLeft, ChevronRight, FileCheck, Plus } from 'lucide-react';
+import { ChevronRight, FileCheck, Plus } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
 import { logApiError } from '@/lib/api-client';
 import { formatDate } from '@/lib/dates';
 import { onlineCopy } from '@/lib/online-payment';
 import { requestStatusBadge } from '@/lib/request-status';
+import { requestTitle } from '@/lib/request-title';
 import { getMyRequests, type MyCitizenRequestView } from '@/lib/requests-api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -44,7 +45,6 @@ export function MyRequests({
   const labels = getLabels(locale);
   const [requests, setRequests] = useState<MyCitizenRequestView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const Chevron = locale === 'en' ? ChevronRight : ChevronLeft;
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -125,7 +125,7 @@ export function MyRequests({
                   >
                     <span className="min-w-0 flex-1 space-y-1">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-medium">{labels.requestType[request.requestType]}</span>
+                        <span className="font-medium">{requestTitle(request, locale, labels.requestType)}</span>
                         <Badge variant={requestStatusBadge(request.status)}>{labels.requestStatus[request.status]}</Badge>
                       </span>
                       <span className="block text-xs text-muted-foreground">
@@ -137,7 +137,7 @@ export function MyRequests({
                       </span>
                       {step ? <span className="block text-sm text-foreground">{step}</span> : null}
                     </span>
-                    <Chevron className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <ChevronRight className="size-4 shrink-0 rtl:rotate-180 text-muted-foreground" aria-hidden />
                   </Link>
                 </li>
               );

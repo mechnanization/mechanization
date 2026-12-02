@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   INSPECTOR_PROFILE_ROLES,
   TREASURY_WORK_ROLES,
@@ -10,6 +10,7 @@ import {
 } from '@mechanization/shared-schemas';
 import type { RecordInspectorPayoutInput } from '@mechanization/shared-schemas';
 import { StaffService } from '../../application/features/staff/staff.service';
+import { Day3atiStaffSyncService } from '../../application/features/day3ati/day3ati-staff-sync.service';
 import { StaffPresenceService } from '../../application/features/identity/staff-presence.service';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
@@ -37,6 +38,7 @@ export class StaffController {
   constructor(
     private readonly staff: StaffService,
     private readonly presenceService: StaffPresenceService,
+    private readonly day3ati: Day3atiStaffSyncService,
   ) {}
 
   /**
@@ -88,6 +90,7 @@ export class StaffController {
       firstName: string;
       lastName: string;
       role: StaffRole;
+      handlesComplaints?: boolean;
     },
     @CurrentActor() actor: StaffActor,
   ) {
@@ -109,6 +112,7 @@ export class StaffController {
       firstName?: string;
       lastName?: string;
       role?: StaffRole;
+      handlesComplaints?: boolean;
     },
     @CurrentActor() actor: StaffActor,
   ) {
@@ -119,6 +123,21 @@ export class StaffController {
       actor,
     });
     return { updated: true };
+  }
+
+  /**
+   * «مزامنة مع دعيتي»: sends the account's Day3ati role now (a complaints officer,
+   * a News editor, or none) and answers what happened, so an account that is not
+   * ready says why. Day3ati's PUT and DELETE are safe to repeat.
+   */
+  @Post(':id/day3ati-sync')
+  @HttpCode(200)
+  syncDay3ati(
+    @CurrentTenant('slug') tenantSlug: string,
+    @Param('id', new UuidPipe()) id: string,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.day3ati.bringInStep(tenantSlug, id, actor);
   }
 
   /** Soft delete, and its undo — one route because they are one decision. */

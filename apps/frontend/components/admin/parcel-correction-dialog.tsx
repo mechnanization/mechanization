@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ExternalLink, Hash, Loader2, MapPinOff } from 'lucide-react';
@@ -60,7 +61,6 @@ export function ParcelCorrectionDialog({
   open,
   onOpenChange,
   onCorrected,
-  locale = 'ar',
 }: {
   tenant: string;
   token: string;
@@ -68,9 +68,12 @@ export function ParcelCorrectionDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCorrected: (result: ParcelCorrectionResult) => void;
-  locale?: string;
 }) {
-  const en = locale === 'en';
+  const t = useTranslations('buildingEditor.parcelCorrection');
+  /** The page's own comma: «،» in Arabic, «, » in English (it was «،» on both). */
+  const separator = useTranslations('common')('listSeparator');
+  /** Read outside the preview's effect, so the effect depends on the words and not on the translator. */
+  const previewFailed = t('previewFailed');
   const toast = useToast();
   const parcelId = useId();
   const reasonId = useId();
@@ -136,13 +139,7 @@ export function ParcelCorrectionDialog({
         .catch((caught) => {
           if (controller.signal.aborted) return;
           logApiError(caught);
-          setPreviewError(
-            caught instanceof ApiRequestError
-              ? caught.message
-              : en
-                ? 'Could not check this parcel number.'
-                : 'تعذّر التحقق من رقم العقار.',
-          );
+          setPreviewError(caught instanceof ApiRequestError ? caught.message : previewFailed);
         })
         .finally(() => {
           if (!controller.signal.aborted) setPreviewing(false);
@@ -152,7 +149,7 @@ export function ParcelCorrectionDialog({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [open, typed, sameNumber, tenant, token, building.id, en]);
+  }, [open, typed, sameNumber, tenant, token, building.id, previewFailed]);
 
   const reasonOk = reason.trim().length >= 3;
   const ready =
@@ -176,11 +173,8 @@ export function ParcelCorrectionDialog({
         ...(building.updatedAt ? { expectedUpdatedAt: building.updatedAt } : {}),
       });
       toast.success(
-        en
-          ? `Parcel corrected: ${result.previousCode} is now ${result.building.code}` +
-              (result.cardsCorrected > 0 ? `; ${result.cardsCorrected} citizen card(s) followed` : '')
-          : `صُحِّح رقم العقار: ${result.previousCode} أصبح ${result.building.code}` +
-              (result.cardsCorrected > 0 ? `، وتبعته ${result.cardsCorrected} بطاقة` : ''),
+        t('corrected', { previous: result.previousCode, code: result.building.code }) +
+          (result.cardsCorrected > 0 ? t('correctedCards', { count: result.cardsCorrected }) : ''),
       );
       onOpenChange(false);
       onCorrected(result);
@@ -192,27 +186,22 @@ export function ParcelCorrectionDialog({
         setNeighbours(candidates.filter((row) => row.id !== building.id));
         setAcknowledged(false);
       }
-      setFailure(
-        caught instanceof ApiRequestError
-          ? caught.message
-          : en
-            ? 'Could not correct the parcel number.'
-            : 'تعذّر تصحيح رقم العقار.',
-      );
+      setFailure(caught instanceof ApiRequestError ? caught.message : t('correctFailed'));
       setBusy(false);
       runningRef.current = false;
     }
   };
 
-  const mono = (value: string) => (
+  /** A code or a parcel number inside a sentence: `<mono>` in the message. */
+  const mono = (chunks: React.ReactNode) => (
     <bdi dir="ltr" className="font-mono">
-      {value}
+      {chunks}
     </bdi>
   );
 
   return (
     <Dialog open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))}>
-      <DialogContent className="max-w-lg" closeLabel={en ? 'Close' : 'إغلاق'}>
+      <DialogContent className="max-w-lg" closeLabel={t('close')}>
         <DialogHeader>
           <div className="flex items-start gap-3">
             <span
@@ -222,22 +211,16 @@ export function ParcelCorrectionDialog({
               <Hash className="size-5" />
             </span>
             <div className="min-w-0 space-y-1.5 text-start">
-              <DialogTitle>{en ? 'Correct the parcel number' : 'تصحيح رقم العقار'}</DialogTitle>
+              <DialogTitle>{t('title')}</DialogTitle>
               <DialogDescription>
-                {en ? 'Building ' : 'المبنى '}
-                {mono(building.code)}
-                {en ? ' is filed under parcel ' : ' مسجَّل على العقار '}
-                {mono(building.parcelNumber)}
-                {en
-                  ? '. Correcting it does not move it: its units, occupants and history stay, and it takes the code of the right parcel.'
-                  : '. التصحيح لا ينقل المبنى: تبقى وحداته وسكانه وسجلّه، ويأخذ رمزاً من العقار الصحيح.'}
+                {t.rich('intro', { code: building.code, parcel: building.parcelNumber, mono })}
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
         <div className="space-y-4">
-          <Field label={en ? 'The correct parcel number' : 'رقم العقار الصحيح'} htmlFor={parcelId} required>
+          <Field label={t('parcelLabel')} htmlFor={parcelId} required>
             <div className="relative" dir="ltr">
               <Input
                 id={parcelId}
@@ -260,7 +243,7 @@ export function ParcelCorrectionDialog({
             <div id={`${parcelId}-state`} aria-live="polite">
               {sameNumber ? (
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  {en ? 'This is the number it already has.' : 'هذا هو رقمه الحالي.'}
+                  {t('sameNumber')}
                 </p>
               ) : previewError ? (
                 <p role="alert" className="mt-1.5 text-xs text-destructive">
@@ -269,14 +252,12 @@ export function ParcelCorrectionDialog({
               ) : preview?.cadastre.known === true ? (
                 <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-success">
                   <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
-                  {en ? 'In the cadastre' : 'موجود في المسح العقاري'}
+                  {t('inCadastre')}
                 </p>
               ) : preview?.cadastre.known === false ? (
                 <p className="mt-1.5 inline-flex items-start gap-1.5 text-xs font-medium text-warning">
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                  {en
-                    ? 'Not in the cadastre. It can still be used — check the property deed (الصحيفة العقارية) first.'
-                    : 'غير موجود في المسح العقاري. يمكن التصحيح رغم ذلك — راجع الصحيفة العقارية أولاً.'}
+                  {t('notInCadastre')}
                 </p>
               ) : null}
             </div>
@@ -287,7 +268,7 @@ export function ParcelCorrectionDialog({
               {/* ── The code, old → new ── */}
               <div className="rounded-md border bg-muted/30 p-3">
                 <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-                  {en ? 'Building code' : 'رمز المبنى'}
+                  {t('buildingCode')}
                 </p>
                 <p className="flex flex-wrap items-center gap-2 text-base font-bold" dir="ltr">
                   <span className="font-mono text-muted-foreground line-through decoration-1">{preview.building.code}</span>
@@ -296,15 +277,12 @@ export function ParcelCorrectionDialog({
                 </p>
                 {preview.next.reclaimsOwnCode ? (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {en ? 'Its own code from before — it had been corrected away from this parcel.' : 'رمزه السابق نفسه — كان قد صُحِّح بعيداً عن هذا العقار.'}
+                    {t('reclaimsOwnCode')}
                   </p>
                 ) : null}
                 {preview.next.zoneChanged ? (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {en ? 'Sector: ' : 'القطاع: '}
-                    {preview.building.zoneName ?? (en ? 'none' : 'بلا قطاع')}
-                    {' ← '}
-                    {preview.next.zoneName ?? (en ? 'none' : 'بلا قطاع')}
+                    {t('sector', { from: preview.building.zoneName ?? t('none'), to: preview.next.zoneName ?? t('none') })}
                   </p>
                 ) : null}
               </div>
@@ -312,17 +290,13 @@ export function ParcelCorrectionDialog({
               {preview.cadastre.pinInside === false ? (
                 <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2.5 text-xs leading-relaxed text-foreground">
                   <MapPinOff className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-                  {en
-                    ? `The entrance pin is outside parcel ${preview.next.parcelNumber}'s outline. It is kept — check it on the map after correcting.`
-                    : `دبوس المدخل خارج حدود العقار ${preview.next.parcelNumber}. يبقى كما هو — تحقّق منه على الخريطة بعد التصحيح.`}
+                  {t('pinOutside', { parcel: preview.next.parcelNumber })}
                 </p>
               ) : null}
 
               {preview.next.wasSharedParcel ? (
                 <p className="rounded-md bg-muted/50 p-2.5 text-xs leading-relaxed text-muted-foreground">
-                  {en
-                    ? `Parcel ${preview.next.parcelNumber} is listed as one of this building's shared parcels; it becomes its own parcel.`
-                    : `العقار ${preview.next.parcelNumber} مسجَّل عقاراً مشتركاً لهذا المبنى، ويصبح عقاره الأساسي.`}
+                  {t('wasShared', { parcel: preview.next.parcelNumber })}
                 </p>
               ) : null}
 
@@ -331,9 +305,9 @@ export function ParcelCorrectionDialog({
                 <div role="alert" className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
                   <p className="flex items-start gap-2 font-medium text-warning">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    {en
-                      ? `Parcel ${preview.next.parcelNumber} already has ${neighbours.length === 1 ? 'a building' : `${neighbours.length} buildings`}`
-                      : `على العقار ${preview.next.parcelNumber} ${neighbours.length === 1 ? 'مبنى مسجَّل' : `${neighbours.length} مبانٍ مسجَّلة`} مسبقاً`}
+                    {neighbours.length === 1
+                      ? t('neighboursOne', { parcel: preview.next.parcelNumber })
+                      : t('neighboursMany', { parcel: preview.next.parcelNumber, count: neighbours.length })}
                   </p>
                   <ul className="space-y-1.5">
                     {neighbours.map((row) => (
@@ -343,8 +317,8 @@ export function ParcelCorrectionDialog({
                         </span>
                         {row.name ? <span>{row.name}</span> : null}
                         <span className="text-muted-foreground">
-                          {en ? `${row.unitsTotal} units` : `${row.unitsTotal} وحدة`}
-                          {row.distanceMetres != null ? (en ? ` · ${row.distanceMetres} m away` : ` · على بُعد ${row.distanceMetres} م`) : ''}
+                          {t('neighbourUnits', { count: row.unitsTotal })}
+                          {row.distanceMetres != null ? t('neighbourDistance', { metres: row.distanceMetres }) : ''}
                         </span>
                         {base ? (
                           <Link
@@ -353,7 +327,7 @@ export function ParcelCorrectionDialog({
                             rel="noopener"
                             className="inline-flex min-h-8 items-center gap-1 font-medium text-primary underline-offset-2 hover:underline"
                           >
-                            {en ? 'Open' : 'فتح'}
+                            {t('open')}
                             <ExternalLink className="size-3" aria-hidden />
                           </Link>
                         ) : null}
@@ -361,9 +335,7 @@ export function ParcelCorrectionDialog({
                     ))}
                   </ul>
                   <p className="text-xs leading-relaxed text-foreground">
-                    {en
-                      ? 'If this building is one of them, it is a duplicate record: do not correct the number — merge the duplicate instead.'
-                      : 'إن كان هذا المبنى أحدها فهو سجل مكرَّر: لا تصحّح الرقم، بل عالج التكرار.'}
+                    {t('duplicateHint')}
                   </p>
                   <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-warning/40 bg-background px-3 py-2 text-sm">
                     <Checkbox
@@ -372,7 +344,7 @@ export function ParcelCorrectionDialog({
                       className="size-5"
                     />
                     <span>
-                      {en ? 'I checked: this building is none of them' : 'تحقّقتُ: هذا المبنى ليس أياً منها'}
+                      {t('acknowledge')}
                     </span>
                   </label>
                 </div>
@@ -386,120 +358,72 @@ export function ParcelCorrectionDialog({
                 />
                 <span className="min-w-0">
                   <span className="block font-medium">
-                    {en ? 'It also stands on parcel ' : 'يقوم المبنى على العقار '}
-                    {mono(preview.building.parcelNumber)}
-                    {en ? ' — keep it as a shared parcel' : ' أيضاً — أبقِه عقاراً مشتركاً'}
+                    {t.rich('keepOld', { parcel: preview.building.parcelNumber, mono })}
                   </span>
                   <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                    {en
-                      ? 'Only if the building really straddles both. Citizen cards naming the old number then stay as they are.'
-                      : 'فقط إن كان المبنى يمتد على العقارين فعلاً. تبقى عندها بطاقات المواطنين التي تذكر الرقم القديم كما هي.'}
+                    {t('keepOldHint')}
                   </span>
                 </span>
               </label>
 
               {/* ── What will happen ── */}
               <div className="rounded-md bg-muted/40 p-3">
-                <p className="mb-1.5 text-xs font-medium text-muted-foreground">{en ? 'What will happen' : 'ماذا سيحدث'}</p>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t('whatWillHappen')}</p>
                 <ul className="list-disc space-y-1.5 ps-5 text-sm leading-relaxed">
-                  <li>
-                    {en ? 'The old code ' : 'يبقى الرمز القديم '}
-                    {mono(preview.building.code)}
-                    {en
-                      ? ' still finds this building in search, and is never given to another building.'
-                      : ' يدلّ على هذا المبنى في البحث، ولا يُعطى لمبنى آخر أبداً.'}
-                  </li>
+                  <li>{t.rich('oldCode', { code: preview.building.code, mono })}</li>
                   {keepOld ? (
-                    <li>
-                      {en ? 'Citizen cards naming ' : 'تبقى بطاقات المواطنين التي تذكر العقار '}
-                      {mono(preview.building.parcelNumber)}
-                      {en ? ' stay as they are.' : ' كما هي.'}
-                    </li>
+                    <li>{t.rich('cardsKept', { parcel: preview.building.parcelNumber, mono })}</li>
                   ) : preview.cards.toRewrite > 0 ? (
                     <li>
-                      {en
-                        ? `The parcel number is corrected on ${preview.cards.toRewrite} citizen card(s) of ${preview.cards.citizenCount} citizen(s)`
-                        : `يُصحَّح رقم العقار في ${preview.cards.toRewrite} بطاقة لـ${preview.cards.citizenCount} مواطن`}
+                      {t('cardsRewritten', { cards: preview.cards.toRewrite, citizens: preview.cards.citizenCount })}
                       {preview.cards.toRewrite > preview.cards.current
-                        ? en
-                          ? `, ${preview.cards.toRewrite - preview.cards.current} of them ended`
-                          : `، منها ${preview.cards.toRewrite - preview.cards.current} منتهية`
+                        ? t('cardsEnded', { count: preview.cards.toRewrite - preview.cards.current })
                         : ''}
                       {preview.cards.citizens.length > 0 ? (
                         <span className="block text-xs text-muted-foreground">
-                          {preview.cards.citizens.map((row) => row.name).join('، ')}
+                          {preview.cards.citizens.map((row) => row.name).join(separator)}
                           {preview.cards.citizenCount > preview.cards.citizens.length
-                            ? en
-                              ? ` and ${preview.cards.citizenCount - preview.cards.citizens.length} more`
-                              : ` و${preview.cards.citizenCount - preview.cards.citizens.length} غيرهم`
+                            ? t('moreCitizens', { count: preview.cards.citizenCount - preview.cards.citizens.length })
                             : ''}
                         </span>
                       ) : null}
                     </li>
                   ) : (
-                    <li>{en ? 'No citizen card names the old number.' : 'لا توجد بطاقة مواطن تذكر الرقم القديم.'}</li>
+                    <li>{t('noCards')}</li>
                   )}
-                  {!keepOld && preview.cases > 0 ? (
-                    <li>
-                      {en
-                        ? `The number is corrected on ${preview.cases} case(s) about this building.`
-                        : `يُصحَّح الرقم في ${preview.cases} حالة متابعة عن هذا المبنى.`}
-                    </li>
-                  ) : null}
+                  {!keepOld && preview.cases > 0 ? <li>{t('cases', { count: preview.cases })}</li> : null}
                   {preview.cards.underSharedParcel > 0 ? (
-                    <li className="text-muted-foreground">
-                      {en
-                        ? `${preview.cards.underSharedParcel} card(s) filed under one of its shared parcels stay as they are.`
-                        : `${preview.cards.underSharedParcel} بطاقة مسجَّلة على أحد عقاراته المشتركة تبقى كما هي.`}
-                    </li>
+                    <li className="text-muted-foreground">{t('underShared', { count: preview.cards.underSharedParcel })}</li>
                   ) : null}
                   {preview.cards.otherNumber > 0 ? (
-                    <li className="text-muted-foreground">
-                      {en
-                        ? `${preview.cards.otherNumber} card(s) linked to it name another number — left as they are; review them.`
-                        : `${preview.cards.otherNumber} بطاقة مرتبطة به تذكر رقماً آخر — تبقى كما هي، فراجعها.`}
-                    </li>
+                    <li className="text-muted-foreground">{t('otherNumber', { count: preview.cards.otherNumber })}</li>
                   ) : null}
                   {preview.unlinkedOnOldParcel > 0 ? (
                     <li className="text-muted-foreground">
-                      {en
-                        ? `${preview.unlinkedOnOldParcel} card(s) not linked to any building name parcel ${preview.building.parcelNumber} — not changed, they may be another property there.`
-                        : `${preview.unlinkedOnOldParcel} بطاقة غير مرتبطة بأي مبنى تذكر العقار ${preview.building.parcelNumber} — لا تتغيّر، فقد تخصّ عقاراً آخر فعلاً.`}
+                      {t('unlinkedOld', { count: preview.unlinkedOnOldParcel, parcel: preview.building.parcelNumber })}
                     </li>
                   ) : null}
                   {preview.unlinkedOnNewParcel > 0 ? (
                     <li className="text-muted-foreground">
-                      {en
-                        ? `${preview.unlinkedOnNewParcel} card(s) not linked to any building name parcel ${preview.next.parcelNumber} — they may be this building; link them from their holder's file.`
-                        : `${preview.unlinkedOnNewParcel} بطاقة غير مرتبطة تذكر العقار ${preview.next.parcelNumber} — قد تخصّ هذا المبنى؛ اربطها به من ملف صاحبها.`}
+                      {t('unlinkedNew', { count: preview.unlinkedOnNewParcel, parcel: preview.next.parcelNumber })}
                     </li>
                   ) : null}
-                  <li className="text-muted-foreground">
-                    {en
-                      ? 'No bill amount changes: the parcel number is not part of any fee. Bills already issued keep what they were issued with.'
-                      : 'لا يتغيّر مبلغ أي فاتورة: رقم العقار لا يدخل في حساب الرسوم، والفواتير الصادرة تبقى كما صدرت.'}
-                  </li>
+                  <li className="text-muted-foreground">{t('noBillChange')}</li>
                 </ul>
               </div>
 
-              <Field label={en ? 'Reason for the correction' : 'سبب التصحيح'} htmlFor={reasonId} required>
+              <Field label={t('reasonLabel')} htmlFor={reasonId} required>
                 <Textarea
                   id={reasonId}
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                   rows={2}
                   maxLength={500}
-                  placeholder={
-                    en
-                      ? `e.g. the property deed says ${preview.next.parcelNumber}, not ${preview.building.parcelNumber}`
-                      : `مثال: الصحيفة العقارية تذكر ${preview.next.parcelNumber} لا ${preview.building.parcelNumber}`
-                  }
+                  placeholder={t('reasonPlaceholder', { next: preview.next.parcelNumber, old: preview.building.parcelNumber })}
                   aria-describedby={`${reasonId}-help`}
                 />
                 <p id={`${reasonId}-help`} className="mt-1 text-xs text-muted-foreground">
-                  {en
-                    ? 'Required. Kept with the retired code and in the audit trail, under your name.'
-                    : 'مطلوب. يُحفظ مع الرمز القديم وفي سجل التدقيق باسمك.'}
+                  {t('reasonHelp')}
                 </p>
               </Field>
             </>
@@ -514,7 +438,7 @@ export function ParcelCorrectionDialog({
 
         <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy} className="h-11 w-full sm:h-10 sm:w-auto">
-            {en ? 'Cancel' : 'إلغاء'}
+            {t('cancel')}
           </Button>
           <Button
             onClick={() => void run()}
@@ -524,7 +448,7 @@ export function ParcelCorrectionDialog({
             )}
           >
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Hash className="size-4" aria-hidden />}
-            {en ? 'Correct the parcel number' : 'تصحيح رقم العقار'}
+            {t('title')}
           </Button>
         </DialogFooter>
       </DialogContent>

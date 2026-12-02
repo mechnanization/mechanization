@@ -1,7 +1,8 @@
 import { ERROR_CODES } from '@mechanization/shared-schemas';
 import { Day3atiApiError } from '../../domain/interfaces/day3ati-integration.interface';
 import { Day3atiAuthError } from '../../domain/interfaces/day3ati-tokens.interface';
-import { newsErrorFromAnswer, newsErrorFromFailure, readProblem } from './day3ati-news-errors';
+import { newsErrorFromAnswer, newsErrorFromFailure } from './day3ati-news-errors';
+import { readProblem } from './day3ati-problem';
 
 describe('readProblem', () => {
   it('reads the stable code and the per-field errors, naming fields the way a form does', () => {

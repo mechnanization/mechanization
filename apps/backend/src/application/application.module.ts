@@ -51,6 +51,8 @@ import { WhishCheckoutService } from './features/fees/whish-checkout.service';
 import { CorrectionBillsService } from './features/fees/correction-bills.service';
 import { ParcelDuesService } from './features/fees/parcel-dues.service';
 import { CitizenRequestsService } from './features/citizen-requests/citizen-requests.service';
+import { RequestAnswersService } from './features/request-forms/request-answers.service';
+import { RequestFormsService } from './features/request-forms/request-forms.service';
 import { PaymentLedgerService } from './features/fees/payment-ledger.service';
 import { PaymentSettlementService } from './features/fees/payment-settlement.service';
 import { TreasuryLedgerService } from './features/treasury/treasury-ledger.service';
@@ -67,6 +69,10 @@ import { NewsArticlesService } from './features/news/news-articles.service';
 import { NewsAvailabilityService } from './features/news/news-availability.service';
 import { NewsCatalogService } from './features/news/news-catalog.service';
 import { NewsMediaService } from './features/news/news-media.service';
+import { ComplaintsAvailabilityService } from './features/complaints/complaints-availability.service';
+import { ComplaintsOfficersService } from './features/complaints/complaints-officers.service';
+import { ComplaintsReportsService } from './features/complaints/complaints-reports.service';
+import { ComplaintsSetupService } from './features/complaints/complaints-setup.service';
 import { StaffService } from './features/staff/staff.service';
 import { ZonesService } from './features/zones/zones.service';
 import { DataQualityService } from './features/quality/data-quality.service';
@@ -130,6 +136,8 @@ import { RecordReviewService } from './features/quality/record-review.service';
     ExpensesService,
     IncomeService,
     CitizenRequestsService,
+    RequestFormsService,
+    RequestAnswersService,
     TreasuryMovementsService,
     TransfersService,
     DayClosureService,
@@ -141,6 +149,10 @@ import { RecordReviewService } from './features/quality/record-review.service';
     NewsArticlesService,
     NewsMediaService,
     NewsAvailabilityService,
+    ComplaintsAvailabilityService,
+    ComplaintsOfficersService,
+    ComplaintsSetupService,
+    ComplaintsReportsService,
     ZonesService,
     CasesService,
     BuildingsService,
@@ -201,6 +213,8 @@ import { RecordReviewService } from './features/quality/record-review.service';
     ExpensesService,
     IncomeService,
     CitizenRequestsService,
+    RequestFormsService,
+    RequestAnswersService,
     TreasuryMovementsService,
     TransfersService,
     DayClosureService,
@@ -212,6 +226,10 @@ import { RecordReviewService } from './features/quality/record-review.service';
     NewsArticlesService,
     NewsMediaService,
     NewsAvailabilityService,
+    ComplaintsAvailabilityService,
+    ComplaintsOfficersService,
+    ComplaintsSetupService,
+    ComplaintsReportsService,
     ZonesService,
     CasesService,
     BuildingsService,

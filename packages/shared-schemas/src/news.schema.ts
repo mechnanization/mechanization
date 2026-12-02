@@ -13,12 +13,17 @@ import { newsPublisherKindSchema, type NewsPublisherKind } from './enums';
 /** The key of News among a village's modules on Day3ati. */
 export const NEWS_MODULE_KEY = 'news';
 
-/** Why News is not available for a municipality, when it is not. */
-type NewsUnavailableReason = 'NOT_CONFIGURED' | 'NOT_LINKED' | 'MODULE_OFF';
+/**
+ * Why News is not available, when it is not. `HANDLES_COMPLAINTS` is about the
+ * signed-in account, not the municipality: Day3ati gave it the complaints role,
+ * which replaces the News one.
+ */
+type NewsUnavailableReason = 'NOT_CONFIGURED' | 'NOT_LINKED' | 'MODULE_OFF' | 'HANDLES_COMPLAINTS';
 
 /**
- * Whether News is on for the municipality: its Day3ati village lists the news
- * module. The screens are hidden from a municipality for which it is `false`.
+ * Whether News is on for the signed-in editor: the municipality's Day3ati
+ * village lists the news module, and the account was not made a complaints
+ * officer there. The screens are hidden from an account for which it is `false`.
  */
 export interface NewsAvailability {
   enabled: boolean;

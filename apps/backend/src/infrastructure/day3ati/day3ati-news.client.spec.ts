@@ -48,6 +48,20 @@ describe('Day3atiNewsClient', () => {
     return error as DomainError;
   };
 
+  describe('a link to one of Day3ati’s files', () => {
+    it('puts a path of Day3ati’s own on its API’s address, and passes a web address on', () => {
+      expect(make().fileUrl('/api/v1/files/private/abc')).toBe('https://day3ati.example.test/api/v1/files/private/abc');
+      expect(make().fileUrl('https://media.example.test/a.jpg')).toBe('https://media.example.test/a.jpg');
+    });
+
+    it('never lets a link move to another host, or become something a screen would run', () => {
+      expect(make().fileUrl('//evil.example.test/x')).toBe('https://day3ati.example.test//evil.example.test/x');
+      for (const link of ['javascript:alert(1)', 'data:text/html,x', 'files/x', '', null, 7]) {
+        expect(make().fileUrl(link)).toBeNull();
+      }
+    });
+  });
+
   describe('what every call carries', () => {
     it("sends the user's staff token, their village, and the language as a header and as ?lang=", async () => {
       fetchMock.mockResolvedValue(json(200, { ok: true }));

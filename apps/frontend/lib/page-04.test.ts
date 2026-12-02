@@ -146,7 +146,8 @@ describe('the page draws it, and no longer draws its own', () => {
 
   it('hands the header to FeesHeaderActions, with the role checks it already computed', () => {
     expect(page).toMatch(/<FeesHeaderActions[\s\S]*?canIssue=\{canIssue\}[\s\S]*?canReadCorrections=\{canReadCorrections\}[\s\S]*?canReadExemptions=\{canReadExemptions\}[\s\S]*?canPrepareArrears=\{canPrepareArrears\}[\s\S]*?canReadArrearsReport=\{canReadArrearsReport\}/);
-    expect(page).toMatch(/onDirectCharge=\{\(\) => setChargeOpen\(true\)\}/);
+    // The charge dialog's state is `useDirectCharge`'s since PAGE-11 (2026-12-01).
+    expect(page).toMatch(/onDirectCharge=\{\(\) => charge\.setOpen\(true\)\}/);
   });
 
   it('has no refresh button, no RefreshCw and no `refreshing` flag left', () => {

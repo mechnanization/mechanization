@@ -16,7 +16,7 @@ import { ZodValidationPipe } from '../../application/common/pipes/zod-validation
 import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
-import { optionalOneOf, parseDate, queryLimit, queryOffset } from './query-params';
+import { optionalListOf, optionalOneOf, parseDate, queryLimit, queryOffset } from './query-params';
 import { UuidPipe } from '../pipes/uuid.pipe';
 
 /**
@@ -45,6 +45,11 @@ export class CasesController {
    * Paged since PAG-02: `limit` (`CASES_PAGE_DEFAULT`, at most
    * `CASES_PAGE_MAX`) and `offset`, answered as `{ items, total }`. It was
    * every case ever opened on every visit to «الحالات».
+   *
+   * Since PAG-03 the page narrows here too, so it can ask for one page:
+   * `caseTypes` (comma-separated, a queue's group), `zoneId` (a sector),
+   * `buildingCode` (part of a code) and `search` (notes, neighbourhood or
+   * رقم العقار).
    */
   @Roles(...EVERY_STAFF_ROLE)
   @Get()
@@ -58,6 +63,10 @@ export class CasesController {
     @Query('to') to?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
+    @Query('caseTypes') caseTypes?: string,
+    @Query('zoneId', new UuidPipe({ optional: true })) zoneId?: string,
+    @Query('buildingCode') buildingCode?: string,
+    @Query('search') search?: string,
   ) {
     return this.cases.list(
       {
@@ -70,9 +79,25 @@ export class CasesController {
         // which Prisma turns into a 500 for what is a malformed query string.
         from: parseDate(from),
         to: parseDate(to),
+        caseTypes: optionalListOf(caseTypes, CASE_TYPE),
+        zoneId,
+        buildingCode: buildingCode?.trim() || undefined,
+        search: search?.trim() || undefined,
       },
       { limit: queryLimit(limit, CASES_PAGE_DEFAULT, CASES_PAGE_MAX), offset: queryOffset(offset) },
     );
+  }
+
+  /**
+   * The register's figures, over every case and whatever the page's filters:
+   * how many by type (the page groups them into its queues), how many are
+   * resolved, and how many of those name a citizen (PAG-03). Declared before
+   * `:id`, which would otherwise take «summary» as an id.
+   */
+  @Roles(...EVERY_STAFF_ROLE)
+  @Get('summary')
+  async summary() {
+    return this.cases.summary();
   }
 
   @Roles(...EVERY_STAFF_ROLE)

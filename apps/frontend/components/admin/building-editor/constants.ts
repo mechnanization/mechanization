@@ -49,7 +49,8 @@ export const STEPS = [
     them. The old order asked for the number first and then offered the map,
     which is the one sequence in which the map cannot help.
   */
-  { en: 'Location & Parcel', ar: 'الموقع والعقار', icon: MapPin },
-  { en: 'Facility Information', ar: 'معلومات المنشأة', icon: Building2 },
-  { en: 'Unit Matrix', ar: 'مصفوفة الوحدات', icon: ClipboardCheck },
+  // Named in `buildingEditor.steps` (PAGE-09): the rail reads `steps.<key>`.
+  { key: 'location', icon: MapPin },
+  { key: 'facility', icon: Building2 },
+  { key: 'matrix', icon: ClipboardCheck },
 ] as const;

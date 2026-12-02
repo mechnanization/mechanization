@@ -1,6 +1,7 @@
 import { ValidationError } from '../../application/common/exceptions';
 import {
   optionalInt,
+  optionalListOf,
   optionalOneOf,
   parseDate,
   queryLimit,
@@ -135,5 +136,26 @@ describe('optionalOneOf — a filter the database holds as an enum', () => {
 
   it('refuses a value the list does not hold, case included', () => {
     expect(() => optionalOneOf('cash', METHODS)).toThrow(expect.objectContaining({ code: 'INVALID_QUERY_VALUE' }));
+  });
+});
+
+describe('optionalListOf — several of an enum filter, comma-separated', () => {
+  const TYPES = ['UNIT_UNREACHABLE', 'VACANT_UNCONFIRMED', 'GENERAL_NOTE'] as const;
+
+  it('takes listed values, trimmed and each once, and nothing when absent or empty', () => {
+    expect(optionalListOf('UNIT_UNREACHABLE, VACANT_UNCONFIRMED,UNIT_UNREACHABLE', TYPES)).toEqual([
+      'UNIT_UNREACHABLE',
+      'VACANT_UNCONFIRMED',
+    ]);
+    expect(optionalListOf(undefined, TYPES)).toBeUndefined();
+    expect(optionalListOf('', TYPES)).toBeUndefined();
+    expect(optionalListOf(' , ,', TYPES)).toBeUndefined();
+  });
+
+  it('refuses the whole list when one value is not listed', () => {
+    expect(() => optionalListOf('GENERAL_NOTE,general_note', TYPES)).toThrow(
+      expect.objectContaining({ code: 'INVALID_QUERY_VALUE' }),
+    );
+    expect(() => optionalListOf('GENERAL_NOTE,general_note', TYPES)).toThrow(ValidationError);
   });
 });

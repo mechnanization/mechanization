@@ -5,6 +5,7 @@ import {
   BadgeDollarSign,
   Building2,
   CalendarCheck,
+  ChartColumn,
   ClipboardCheck,
   DoorClosed,
   FileCheck,
@@ -19,12 +20,14 @@ import {
   Link2,
   Map as MapIcon,
   Megaphone,
+  MessageSquareWarning,
   Newspaper,
   ReceiptText,
   ScanSearch,
   ScrollText,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Tags,
   UserPlus,
   Users,
@@ -34,6 +37,7 @@ import {
 } from 'lucide-react';
 import {
   AUDIT_READ_ROLES,
+  COMPLAINTS_OFFICER_ROLES,
   DASHBOARD_READ_ROLES,
   EVERY_STAFF_ROLE,
   MAP_READ_ROLES,
@@ -129,10 +133,11 @@ export interface NavGroup {
    * clerk who folds away the row they land on every morning has hidden their
    * own front door.
    *
-   * Omitted for one more group (NAV-05, decided 2026-11-25): «الأخبار», a group
-   * of one row that is its own name. A heading over it would say «الأخبار»
-   * twice. It is drawn as its row between two rules, and cannot be folded:
-   * there is nothing in it to hide but the row.
+   * Omitted for two more groups, each of one row that is its own name:
+   * «الأخبار» (NAV-05, decided 2026-11-25) and «الشكاوى» (2026-12-01, on the
+   * same pattern). A heading over one would say its name twice. Each is drawn as
+   * its row between two rules, and cannot be folded: there is nothing in it to
+   * hide but the row.
    */
   /** A key into `messages.nav.groups`; the heading. Omitted where there is no heading, as above. */
   key?: NavGroupKey;
@@ -142,11 +147,12 @@ export interface NavGroup {
 }
 
 /**
- * An unlabelled landing group, then eight groups — one per job, in the order a
+ * An unlabelled landing group, then nine groups — one per job, in the order a
  * municipality's day runs: the people in the register, the buildings and the
  * land they live on, the visits still owed in the field, the fees raised and
- * collected, the treasury's books, the checking of all of it, the News kept on
- * Day3ati, and the portal's own administration.
+ * collected, the treasury's books, the checking of all of it, the residents'
+ * complaints and the News (both kept on Day3ati), and the portal's own
+ * administration.
  *
  * ## How it is cut (reorganised 2026-10-09)
  *
@@ -214,6 +220,7 @@ export interface NavGroup {
  *
  * 26 rows. Every removal keeps its page reachable: a path with no row opens to
  * every role (`canAccessPath`), so a page that must not, gates itself first.
+ * «الشكاوى» made it 27 (2026-12-01, MECH Sprint 4).
  */
 export const NAV_GROUPS: NavGroup[] = [
   /*
@@ -706,6 +713,28 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   /*
+    «الشكاوى» — the reports residents send from Day3ati's app, handled here as
+    the signed-in officer (MECH Sprint 4). Whoever an administrator switched on
+    to handle complaints (`handlesComplaints`), among the working roles; the
+    shell passes `complaintsEnabled` only once Day3ati has said the
+    municipality has Complaints and has accepted this account
+    (`complaintsRowsShown`). One row under its own name, as «الأخبار»: the
+    statistics and the setup open from the queue's header, and their pages gate
+    themselves the same way.
+  */
+  {
+    roles: COMPLAINTS_OFFICER_ROLES,
+    items: [
+      {
+        path: '/complaints',
+        key: 'complaints',
+        icon: MessageSquareWarning,
+        roles: COMPLAINTS_OFFICER_ROLES,
+        keywords: ['شكاوى', 'شكوى', 'بلاغ', 'بلاغات', 'أهالي', 'دعيتي', 'complaints', 'complaint', 'reports'],
+      },
+    ],
+  },
+  /*
     «الأخبار» — the municipality's News, kept on Day3ati and managed from here
     as the signed-in user (`NEWS_EDITOR_ROLES`: the administrator and the
     administrative officer, the two who have an account there). Its own group
@@ -782,6 +811,7 @@ export const NAV_GROUPS: NavGroup[] = [
  *  - «فواتير تأثّرت بتصحيحات» (NAV-07): opened from the fees page's header.
  *  - «أمان الحساب» (NAV-06): opened from the user menu.
  *  - «أقسام الأخبار» and «ناشرو الأخبار» (NAV-05): opened from the articles page's header.
+ *  - «إحصاءات الشكاوى» and «إعدادات الشكاوى»: opened from the complaints queue's header.
  */
 export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> = [
   {
@@ -815,6 +845,22 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
     icon: Megaphone,
     roles: NEWS_EDITOR_ROLES,
     keywords: ['أخبار', 'ناشر', 'جهة', 'news', 'publisher', 'publishers'],
+    inPalette: false,
+  },
+  {
+    path: '/complaints/stats',
+    key: 'complaintStats',
+    icon: ChartColumn,
+    roles: COMPLAINTS_OFFICER_ROLES,
+    keywords: ['شكاوى', 'إحصاءات', 'complaints', 'statistics'],
+    inPalette: false,
+  },
+  {
+    path: '/complaints/settings',
+    key: 'complaintSettings',
+    icon: SlidersHorizontal,
+    roles: COMPLAINTS_OFFICER_ROLES,
+    keywords: ['شكاوى', 'تصنيف', 'حالة', 'فريق', 'إعدادات', 'complaints', 'settings', 'categories', 'teams'],
     inPalette: false,
   },
   {
@@ -863,7 +909,10 @@ export function pageNavItem(pathname: string | null, base: string, role: string 
  * before the session is read, and "we do not know who this is yet" must not be
  * the state in which the most permissive answer is given.
  */
-export function visibleGroups(role: string | undefined, options: { newsEnabled?: boolean } = {}): NavGroup[] {
+export function visibleGroups(
+  role: string | undefined,
+  options: { newsEnabled?: boolean; complaintsEnabled?: boolean } = {},
+): NavGroup[] {
   if (!role) return [];
   return NAV_GROUPS
     .filter((group) => !group.roles || group.roles.includes(role))
@@ -874,7 +923,9 @@ export function visibleGroups(role: string | undefined, options: { newsEnabled?:
           item.roles.includes(role) &&
           // News is hidden from a municipality Day3ati has not said has it: the shell passes `false` until
           // the answer is yes (`newsRowsShown`). Absent, as the access check calls it, the role alone decides.
-          !(options.newsEnabled === false && item.path.startsWith('/news')),
+          !(options.newsEnabled === false && item.path.startsWith('/news')) &&
+          // «الشكاوى» likewise, and from an account not switched on or not yet accepted (`complaintsRowsShown`).
+          !(options.complaintsEnabled === false && item.path.startsWith('/complaints')),
       ),
     }))
     .filter((group) => group.items.length > 0);

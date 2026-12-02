@@ -1,12 +1,13 @@
 import 'reflect-metadata';
 import { Param, ParseUUIDPipe, RequestMethod } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
-import { METHOD_METADATA, ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
+import { GUARDS_METADATA, METHOD_METADATA, ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum';
 import { FeesController } from './fees.controller';
 import { DiscoveredRoute, discoverRoutes } from './route-discovery';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
+import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
 
 /*
   The route inventory: who can reach every route the API serves.
@@ -46,7 +47,7 @@ const SELF_SERVICE = [
   'FeesController.whishCheckout',
   'FeesController.declare',
   'CitizenRequestsController.mine',
-  'CitizenRequestsController.mineTypes',
+  'CitizenRequestsController.mineForms',
   'CitizenRequestsController.submitMine',
   'CitizenRequestsController.mineOne',
   'CitizenRequestsController.uploadMine',
@@ -145,6 +146,7 @@ describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’
       'BuildingsController.unsurveyedUnits',
       'BuildingsController.reinspections',
       'CasesController.list',
+      'CasesController.summary',
       'FeesController.summary',
     ]) {
       expect(names).toContain(name);
@@ -407,11 +409,11 @@ describe('the municipal request routes', () => {
   const HANDLE = ['ADMINISTRATIVE_OFFICER', 'SUPER_ADMIN'];
   const expected: Record<string, string[]> = {
     'CitizenRequestsController.queue': READ,
-    'CitizenRequestsController.types': READ,
     'CitizenRequestsController.get': READ,
     'CitizenRequestsController.attachmentUrl': READ,
-    'CitizenRequestsController.updateType': ['SUPER_ADMIN'],
     'CitizenRequestsController.submit': HANDLE,
+    'CitizenRequestsController.forms': HANDLE,
+    'CitizenRequestsController.prefill': HANDLE,
     'CitizenRequestsController.approve': HANDLE,
     'CitizenRequestsController.reject': HANDLE,
     'CitizenRequestsController.complete': HANDLE,
@@ -427,10 +429,48 @@ describe('the municipal request routes', () => {
     expect([...(route?.roles ?? [])].sort()).toEqual([...roles].sort());
   });
 
-  it('reads «mine» and «types» as paths, not as ids', () => {
+  it('reads «mine» and «forms» as paths, not as ids', () => {
     const paths = all.filter((route) => route.name.startsWith('CitizenRequestsController.')).map((route) => route.path);
     expect(paths.indexOf('mine')).toBeLessThan(paths.indexOf(':id'));
-    expect(paths.indexOf('types')).toBeLessThan(paths.indexOf(':id'));
+    expect(paths.indexOf('forms')).toBeLessThan(paths.indexOf(':id'));
+    expect(paths.indexOf('mine/forms')).toBeLessThan(paths.indexOf('mine/:id'));
+  });
+});
+
+/*
+  «نماذج الإفادات» (migrations 0120 and 0121, open decisions §29 F5). The forms are read by the staff who read
+  requests (the answers on a request are theirs to see) and built by the manager alone. A form is deleted only while
+  nothing was filed on it, so DELETE exists and is the manager's too; a citizen never reaches these routes.
+*/
+describe('the request form routes', () => {
+  const READ = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'SUPER_ADMIN'];
+  const MANAGER = ['SUPER_ADMIN'];
+  const expected: Record<string, { method: RequestMethod; path: string; roles: string[] }> = {
+    'RequestFormsController.list': { method: RequestMethod.GET, path: '/', roles: READ },
+    'RequestFormsController.get': { method: RequestMethod.GET, path: ':id', roles: READ },
+    'RequestFormsController.create': { method: RequestMethod.POST, path: '/', roles: MANAGER },
+    'RequestFormsController.update': { method: RequestMethod.PUT, path: ':id', roles: MANAGER },
+    'RequestFormsController.startDraft': { method: RequestMethod.POST, path: ':id/draft', roles: MANAGER },
+    'RequestFormsController.saveDraft': { method: RequestMethod.PUT, path: ':id/draft', roles: MANAGER },
+    'RequestFormsController.publish': { method: RequestMethod.POST, path: ':id/publish', roles: MANAGER },
+    'RequestFormsController.enable': { method: RequestMethod.POST, path: ':id/enable', roles: MANAGER },
+    'RequestFormsController.disable': { method: RequestMethod.POST, path: ':id/disable', roles: MANAGER },
+    'RequestFormsController.archive': { method: RequestMethod.POST, path: ':id/archive', roles: MANAGER },
+    'RequestFormsController.remove': { method: RequestMethod.DELETE, path: ':id', roles: MANAGER },
+  };
+  const all = routes();
+
+  it.each(Object.entries(expected))('%s admits exactly its roles, on its method and path', (name, want) => {
+    const route = all.find((candidate) => candidate.name === name);
+    expect(route).toBeDefined();
+    expect([...(route?.roles ?? [])].sort()).toEqual([...want.roles].sort());
+    expect(route?.method).toBe(want.method);
+    expect(route?.path).toBe(want.path);
+  });
+
+  it('knows every request form handler', () => {
+    const handlers = all.filter((route) => route.name.startsWith('RequestFormsController.'));
+    expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
   });
 });
 
@@ -563,6 +603,37 @@ describe('old debts: who may call what', () => {
   it('knows every old-debts handler: a new one is pinned here', () => {
     const handlers = all.filter((route) => route.name.startsWith('ArrearsController.'));
     expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
+  });
+});
+
+/*
+  «الشكاوى» on Day3ati: complaints officers only. The role set admits every working
+  role (never «مشاهد فقط»), and the account's own switch is asked by
+  `ComplaintsOfficerGuard` on every route but `availability`, which answers whether
+  the caller is an officer at all. A complaints route without the guard would let
+  any working role read residents' reports.
+*/
+describe('the complaints routes', () => {
+  const complaints = routes().filter((route) => route.name.startsWith('Complaints'));
+  const OFFICER_ROLES = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'FIELD_INSPECTOR', 'SUPER_ADMIN'];
+  const guardsOf = (route: Route) => [
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.controller) as unknown[] | undefined) ?? []),
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.handler) as unknown[] | undefined) ?? []),
+  ];
+
+  it('finds them, so the checks below are about something', () => {
+    expect(complaints.length).toBeGreaterThan(20);
+  });
+
+  it('admits the officer roles on every route, and «مشاهد فقط» on none', () => {
+    for (const route of complaints) {
+      expect({ name: route.name, roles: [...(route.roles ?? [])].sort() }).toEqual({ name: route.name, roles: OFFICER_ROLES });
+    }
+  });
+
+  it('asks the account’s switch on every route but availability', () => {
+    const unguarded = complaints.filter((route) => !guardsOf(route).includes(ComplaintsOfficerGuard));
+    expect(unguarded.map((route) => route.name)).toEqual(['ComplaintsController.isAvailable']);
   });
 });
 

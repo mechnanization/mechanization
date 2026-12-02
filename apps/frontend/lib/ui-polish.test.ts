@@ -52,7 +52,8 @@ describe('a calendar day is shown with formatDay, not formatDate (UX-21, PRIM-12
     ['components/admin/damage/damage-history.tsx', /formatDay\(row\.reinspectAt\.slice\(0, 10\)\)/, /formatDate\(row\.reinspectAt/],
     ['components/admin/end-ownership-dialog.tsx', /formatDay\(endedAt \|\| today\(\)\)/, /formatDate\(endedAt/],
     [
-      'app/[tenant]/[locale]/[adminPath]/(protected)/citizens/[citizenId]/payments/[paymentId]/page.tsx',
+      // The cash page's summary card since PAGE-08 part 3 (2026-12-02).
+      'components/admin/cash-payment/cash-summary-card.tsx',
       /formatDay\(paidOn\)/,
       /formatDate\(paidOn\)/,
     ],

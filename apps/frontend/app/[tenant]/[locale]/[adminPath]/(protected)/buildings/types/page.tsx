@@ -12,8 +12,10 @@ import { BUILDING_TYPE_ADMIN_ROLES, hasRole } from '@/lib/staff-roles';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { param, useUrlState } from '@/lib/use-url-state';
+import { readView } from '@/lib/read-view';
 import { BuildingTypeDialog } from '@/components/admin/building-types/building-type-dialog';
 import { HeaderBackLink } from '@/components/admin/header-back-link';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { UnitTypesPanel } from '@/components/admin/unit-types/unit-types-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -62,6 +64,8 @@ export default function BuildingTypesPage({
 
   const query = useBuildingTypes(tenant, base, token, { includeInactive: true, errorMessage: t('loadError') });
   const types = useMemo(() => query.data ?? [], [query.data]);
+  /** A failed first read is the table's; a failed re-read keeps the rows with a notice (PAGE-09). */
+  const list = readView(query.data, query.error);
 
   /** The dialog: undefined closed, null adding, a type editing it. */
   const [editing, setEditing] = useState<BuildingTypeView | null | undefined>(undefined);
@@ -194,6 +198,10 @@ export default function BuildingTypesPage({
         <>
           <p className="max-w-3xl text-sm text-muted-foreground">{t('intro')}</p>
 
+          {list.state === 'ready' && list.refreshFailed ? (
+            <RefreshFailedAlert message={list.refreshFailed} onRetry={query.refetch} />
+          ) : null}
+
           {/* `DataTable` draws its own frame; a card around it would be the double frame BAN-4 refuses. */}
           <DataTable
             columns={columns}
@@ -204,7 +212,7 @@ export default function BuildingTypesPage({
             sortable={false}
             paginated={false}
             loading={query.loading}
-            error={query.error}
+            error={list.state === 'failed' ? list.error : null}
             onRetry={query.refetch}
           />
         </>

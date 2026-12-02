@@ -45,9 +45,17 @@ describe('the three rows have left the sidebar', () => {
 });
 
 describe('OFF_SIDEBAR_PAGES', () => {
-  // The three of NAV-02, NAV-06 and NAV-07, and the News lists of NAV-05 (named for the crumb only).
+  // The three of NAV-02, NAV-06 and NAV-07, the News lists of NAV-05 and the two complaints pages the
+  // queue's header opens (named for the crumb only).
   it('names exactly those pages, in both languages, with an icon each', () => {
-    expect(OFF_SIDEBAR_PAGES.map((page) => page.path)).toEqual([...GONE.slice(0, 2), '/news/categories', '/news/publishers', GONE[2]]);
+    expect(OFF_SIDEBAR_PAGES.map((page) => page.path)).toEqual([
+      ...GONE.slice(0, 2),
+      '/news/categories',
+      '/news/publishers',
+      '/complaints/stats',
+      '/complaints/settings',
+      GONE[2],
+    ]);
     for (const page of OFF_SIDEBAR_PAGES) {
       expect(localizedLabel(page, 'ar')).toBeTruthy();
       expect(localizedLabel(page, 'en')).toBeTruthy();

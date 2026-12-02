@@ -28,7 +28,9 @@ import { useStaffQuery } from '@/lib/use-staff-query';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useUrlPagination } from '@/lib/use-url-state';
 import { useTableLabels } from '@/lib/use-table-labels';
+import { readView } from '@/lib/read-view';
 import { HeaderBackLink } from '@/components/admin/header-back-link';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -118,6 +120,8 @@ export default function FeeNoticesPage({
   });
   const notices = useMemo(() => query.data?.items ?? [], [query.data]);
   const totalNotices = query.data?.total ?? 0;
+  /** The read's state: a failed first read is the table's, a failed re-read a notice over the rows it keeps. */
+  const register = readView(query.data, query.error);
 
   const open = (notice: FeeNoticeSummary) => {
     setReason('');
@@ -284,6 +288,11 @@ export default function FeeNoticesPage({
         </Alert>
       ) : null}
 
+      {/* A failed re-read keeps the rows, said above them (PAGE-11); only a failed first read is the table's. */}
+      {register.state === 'ready' && register.refreshFailed ? (
+        <RefreshFailedAlert message={register.refreshFailed} onRetry={query.refetch} />
+      ) : null}
+
       {/* `DataTable` draws its own frame; a card around it would be the double frame BAN-4 refuses. */}
       <DataTable
         columns={columns}
@@ -298,7 +307,7 @@ export default function FeeNoticesPage({
         pagination={pagination}
         onPaginationChange={setPagination}
         loading={query.loading}
-        error={query.error}
+        error={register.state === 'failed' ? register.error : null}
         onRetry={query.refetch}
       />
 

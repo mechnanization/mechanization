@@ -443,6 +443,17 @@ income, transfers, treasury movements and `ExpensesService`. Arrears controller:
 - **Found during PAG-02:** the queue tabs and the zone filter work on the loaded rows, so past `CASES_PAGE_MAX` cases
   their counts are of the newest 500. Server paging needs the tab (`caseType`) and status as query filters, which the
   route already takes; the zone filter (parcel → sector, client-side today) has no server filter.
+- **Deferred 2026-11-25, then done 2026-12-01 (both halves, the backend's included, at the owner's word):** `GET cases`
+  narrows for the page — `caseTypes` (a queue's group, comma-separated, `optionalListOf`), `zoneId` (the sector's
+  `Zone.parcelNumbers`; an unknown sector matches nothing), `buildingCode` (part of it, any case) and `search` (notes,
+  neighbourhood, رقم العقار), composed under `AND` with the old filters — and `GET cases/summary` gives the register's
+  counts by type, resolved, and resolved naming a citizen (`EVERY_STAFF_ROLE`, pinned for «مشاهد فقط»). The page reads one
+  page under a key that names every filter, with `keepPrevious`; a `manualPagination manualFiltering` `DataTable`,
+  `sortable={false}`; the queue counts (`queueCounts`) and the conversion line from the summary, so no page or filter
+  changes them; the sector list from the shared `['zones', tenant]` read, where it loaded every sector's parcels to filter
+  in the browser; `cases.page.truncated` removed. No migration: no column, index or enum changed. Suites:
+  `cases-server-paging.integration.spec.ts` (Postgres 17), `paged-lists.spec.ts`, `query-params.spec.ts`,
+  `lib/pag-03.test.ts`, `lib/page-10.test.ts`. **Not done:** tried in a browser, at any width.
 
 ## [PAG-04] Page GET fees/notices on the server
 - **Priority:** P3 · **Assignee:** Hashem · **Estimate:** S · **Category:** Pagination
@@ -611,6 +622,20 @@ have one unguarded handler.
   `details`), and answer two racing presses from the unique index. Nine cases in `buildings.integration.spec.ts`. Occupancy
   takes no key (SUBMIT-07). **Optional, and the frontend does not send it yet**: the four forms are in Abed's open
   api-client and building-editor splits, so wiring them is his follow-up ticket; the key becomes required once they send it.
+
+## [SUBMIT-09] Send a retry key from the case, visit and damage forms (frontend half of SUBMIT-08)
+- **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** Double-submit (Jira D3-447, from PR #264)
+- **Done 2026-12-01** (on `develop@a0bfcec9`): every create of a case, a visit and a damage reading goes through
+  `sendWithRetryKey` (`lib/census-retry-keys.ts`) under a scope per form and target (`CENSUS_KEY_SCOPES`: the case editor's
+  new case, a unit's case from the matrix, a visit's follow-up case, a unit's visit, a unit's or a building's reading; the
+  drawer and the full-page matrix share them). The key is held by `heldKey`, spent on a 2xx or on the three
+  `*_REQUEST_KEY_REUSED` refusals (added to `ACT_RECORDED`), kept across every other failure and marked in doubt after a lost
+  answer. A replay is said as a warning (`censusReplay.*`), never the fresh-success toast. A visit and its follow-up case hold
+  two keys, so a lost follow-up is retried beside a replayed visit. Found on the way and fixed in the same function: the
+  full-page matrix's `run()` was guarded by `busy` alone (the 2026-11-23 debt row also named SUBMIT-09); a ref now, as the
+  drawer's. `lib/submit-09.test.ts`: a form pressed twice with the first answer lost writes one row, against a stand-in server
+  that keeps rows by key. **Left:** make the key required in the three schemas once this is released (docs/code-quality.md).
+  **Not done:** tried in a browser.
 
 ---
 
@@ -1905,6 +1930,28 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Acceptance criteria:** the page contract, items 1–10, on each page.
 - **Depends on:** ARCH-18, NAV-01
 - **Verification:** §16 checklist per page; frontend tests.
+- **Plan, 2026-12-01:** two pull requests — the inspector screens and «جولتي» first, then the dashboard (nets, its reads onto
+  `useStaffQuery`, the words, then a split under 600 lines; `KpiCard` left for the redesign, §17.1).
+- **Done 2026-12-01 (part 1: the inspector screens and «جولتي»; stays In Progress):** measured against the ten items. The
+  roster and the profile wrote about 50 strings inline (`inspectorEarnings.roster.*`, `.profile.*` now), counted with a bare
+  `ar` locale (Arabic-Indic digits; `FORMAT_LOCALE` now) and drew a «تحديث» button over their TanStack reads, as the payout
+  history did (removed on all three). The profile's own page was titled «أرباحي والمسح الميداني», not its row's name (it reads
+  `navLabel` now); its way back was a header button (a `HeaderBackLink` now); its primary «تسجيل دفعة» came after «سجل
+  الدفعات» (first now, and on the payout history before «لوحة»); its tabs were a hand-rolled strip with no tab roles (the
+  kit's `Tabs` now, `?tab=` kept). «جولتي» swapped its pockets and receipts for an error on a failed re-read (`readView` and a
+  `RefreshFailedAlert` now). Already clean: `inspector/profile/page.tsx` (its effect is a redirect, not a read), the payout
+  history's reads and copy, the palette tones (UX-03). Nets first: `lib/page-07-profile.test.ts` and
+  `lib/page-07-roster.test.ts` mount both screens in both languages. **Open:** the dashboard (part 2). **Not done:** tried in a
+  browser.
+- **Done 2026-12-01 (part 2: the dashboard; the pass is done):** a net first, `lib/page-07-dashboard.test.ts`, mounting the
+  page in both languages (React 18.3 has no `use`; the test stands one in). Then: the analytics read and the inspector's own
+  read were effects (CODE-2) — `useStaffQuery` and `readView` now, the inspector's under the profile's own key, and a failed
+  inspector read is said instead of shown as zeros; the «تحديث» button is gone (item 2); `dashboard/page.tsx` 1,168 → 469
+  lines, its cards and sections unchanged in `components/admin/dashboard/` (`KpiCard` not restyled, §17.1) and its figure
+  rules in `lib/dashboard-figures.ts` (item 8); about 60 strings in `dashboard.*` (item 7). The English page said four things
+  in Arabic — the load error, the household table's rows, the fold buttons' screen-reader labels and every amount (`formatLbp`
+  and `Money` were never given the page's locale) — and says none now; the inspector's money is written in Latin digits.
+  `pnpm build:check` passes. **Not done:** tried in a browser, at any width.
 
 ## [PAGE-08] Bring the citizens pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
@@ -1912,12 +1959,144 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Acceptance criteria:** the page contract.
 - **Depends on:** DRY-12, ARCH-18, GOD-24, NAV-01
 - **Verification:** as PAGE-07.
+- **Measured 2026-12-02 on `develop@59ecf1cb`:** DRY-12, ARCH-18, GOD-24 and NAV-01 are done. About 356 inline pairs and five
+  pages over 600 lines: the citizen file (1,797), the payment page (1,209), the properties page (1,066), the register (907) and
+  «فحص الملف» (773); the review queue, `new`, `edit`, `queue/[queueId]` and the requests pages hold none. In stacked parts:
+  the register and «ملفات ناقصة», the citizen file, the properties and payment pages, the owner links and the requests pages.
+- **Part 1 done 2026-12-02, the register and «ملفات ناقصة»** (`refactor/cleanup-page-08-citizens`, on `develop@59ecf1cb`).
+  Nets first (`lib/page-08-register.test.ts`: every kind of row — plain, under review, merged away, archived, a non-resident
+  owner, found by a relative's number, in arrears with a payment under review — as the manager and as a viewer, an empty
+  register and a failed read; `lib/page-08-review.test.ts`: open fields on the person and on a property with flats, both of
+  the card's tabs, a role that may not review, a failed read and a file with nothing left to answer; every word in both
+  languages, held as text in `lib/__fixtures__/`, written from the old code). Then the splits, by line range with the code
+  unchanged (`citizens/page.tsx` 907 → 457, its columns in `components/admin/citizens/register-columns.tsx`;
+  `review/[citizenId]/page.tsx` 773 → 382, its property card and `SolvedBadge` in
+  `components/admin/citizens/review-property-card.tsx`; both nets unchanged), the words (`citizens.register.*` and
+  `reviewFile.*`, 87 keys; both nets unchanged; every piece traced to the old source), then the behaviour. **Fixed:** a failed
+  first read of the register drew «0 ل.ل» owed and «0» families in the strip under the table's error (now «—»);
+  «إعادة من الأرشيف» was guarded by state alone (two presses: two restores; now a ref); the header's primary action came
+  second (now first); the municipality's name for the WhatsApp message was read in an effect (now `useStaffQuery` under
+  `['tenant-config', tenant]`); «1 properties» and «1 overdue bills» in English (now plurals). The three contract cases fail on
+  the old page. **Left as it is:** «فحص الملف»'s heading is the citizen's name rather than its row's (deliberate: «who first»,
+  said in the page's comment); `saveLabel` and the completion questions' words belong to
+  `components/admin/complete-record-dialog.tsx` (1,577 lines, 13 pairs), which the citizen file also draws: part 2.
+  **Not done:** a browser render at 360px.
+- **Part 2 done 2026-12-02, the citizen file** (`refactor/cleanup-page-08-citizen-file`, on part 1). A net first
+  (`lib/page-08-citizen-file.test.ts`: a household with everything on it — open fields, notes and papers on its newest
+  application, an older one, tenants past and present, every kind of bill — as the manager and as a viewer, a non-resident
+  owner's record that keeps its household data, an estate, a deactivated file with no bills, a file that does not exist and
+  a read that failed; every word, label and title in both languages, in `lib/__fixtures__/page-08-citizen-file.json`, written
+  from the old code). Then the split, by line range with the code unchanged (`citizens/[citizenId]/page.tsx` 1,797 → 544;
+  the facts, their cards and the phone links in `components/admin/citizen-file/facts.tsx`, the identity, contact and
+  registration facts in `citizen-facts.tsx`, `FeesPanel`, `LandlordOfSection`, `RegistrationCards` and the header actions
+  in files of their own beside `bills-panel.tsx`; the net unchanged), the words (`citizenFile.*`, 97 keys, `bills-panel.tsx`'s
+  too; the net changed only where English counted: «1 payment awaiting», «unverified fields»), then the behaviour.
+  **Fixed:** the file was read in an effect, under no key, so a payment made on the cash page, a card ended on «العقارات» or
+  a bulk settlement was not on the file when the clerk came back (now `useStaffQuery` under `['citizen-profile', tenant,
+  citizenId]`, the key those screens invalidate, with the tenant config and the settings under the keys every screen shares);
+  a re-read that failed after a write went unsaid, an unhandled rejection (now a `RefreshFailedAlert` over the kept file); a first read that
+  failed said so in an alert with a way to the dashboard and no retry (now `ErrorState` with a retry, and the header's way back
+  to the register), and a file that does not exist is said in the server's `CITIZEN_NOT_FOUND` words with nothing to retry.
+  The four contract cases fail on the old page. **Left as it is:** `complete-record-dialog.tsx` (1,577 lines, 13 pairs) is
+  logged as GOD-36: its words need a net of its own, and the page stands it in. **Not done:** a browser render.
+- **Part 3 done 2026-12-02, «عقارات المواطن» and the cash page** (`refactor/cleanup-page-08-properties-payment`, on part
+  2). Nets first, written from the old code: `lib/page-08-properties.test.ts` (a building owned with its units — one
+  ended, one seasonal and vacant, one whose card and census disagree — its census record and co-owners; a flat rented from
+  a linked landlord the register does not list; a flat occupied and linked to nobody; a house; land; an ended card; as the
+  manager and as a viewer, filtered to the ended cards, empty, failed) and `lib/page-08-cash.test.ts` (a part-paid bill;
+  a bill tied to a request with «إلغاء الفاتورة» open; dollars with change; both currencies at another rate; no official
+  rate; too many pounds; a shared unit bill; paid, cancelled, written off, in euros, missing, failed; on a fixed day — and
+  the press: the body and its held key, a double press, `PAYMENT_IDEMPOTENCY_KEY_REUSED`, `PAYMENT_FIGURES_CHANGED`
+  keeping the key). Then the splits, by line range with the code unchanged and both nets unchanged:
+  `properties/page.tsx` 1,066 → 250 (`PropertyBlock`, the unit rows and their shared words in
+  `components/admin/citizen-properties/`); the cash page 1,209 → 506 (three hooks — `useSharedBillPayer`,
+  `useCashTender`, `useCashSubmit`, the key `settle:<paymentId>` and the in-flight ref unchanged — the form and summary
+  cards, the cancel dialog and the bill's notices in `components/admin/cash-payment/`). Then the words: `citizenProperties.*`
+  (88 keys) and `counterPayment.cash.*` (64). Where the two languages put a placeholder in different places the wording
+  was aligned, since a message has one set of placeholders: «Both» reads «LBP + $» (as the Arabic «ليرة + $»), «In USD»
+  reads «In $», and three Arabic rate messages name the currency (`(USD)`); every other word traced to the old source.
+  **Fixed:** a failed re-read of «عقارات المواطن» replaced its cards (and any dialog open on them) with an error state
+  (now `readView`, `RefreshFailedAlert`); shared rights were joined with «،» on the English page (now
+  `common.listSeparator`); «2 basement» (now a plural); the cash page read the municipality's name in an effect on every
+  visit (now `useStaffQuery` under `['tenant-config', tenant]`, the key the register and the file share). Each contract
+  case fails on the old page. **Found, not fixed:** DEAD-23 and PAGE-18 below. **Not done:** a browser render.
+- **Part 4 done 2026-12-02, the owner links, the requests pages and «ملفات ناقصة»** (`refactor/cleanup-page-08-links-requests`,
+  on part 3), closing PAGE-08 for the scope above. Nets first, written from the old code: `lib/page-08-owner-links.test.ts`
+  (both owner-link pages and the decision card's `card` layout, which the citizen form's prompt draws: a claim ready on its
+  number, a shared line with a relative's number among it, one found by name beside a person a link cannot reach, one
+  found by the property, one blocked; manager and viewer; the row's confirmation, linking and undoing it, «لا أحد منهم»,
+  a closed claim, failed reads), `lib/page-08-requests.test.ts` (the queue, the forms list, one form and «طلب جديد», as
+  the manager and as a viewer, with every status, every form state, none offered and failed reads) and
+  `lib/page-08-review-queue.test.ts`. Then the split: `landlord-proposal-card.tsx` 1,089 → 482, its candidates
+  (`landlord-candidates.tsx`), what a link writes and the block notice (`landlord-consequences.tsx`) and the resolutions
+  (`landlord-resolutions.tsx`) beside it, the net unchanged. Then the words: the two owner-link pages, the card's four files
+  and `lib/landlord-status.ts` (a translator of its own over `landlordLink`) in `landlordLink.queue`, `.claim`, `.card` and
+  `.status` (142 keys); the requests pages held none. Two English wordings aligned with the Arabic, since a message has one
+  set of placeholders: «Which of these 2 people registered on this number is the owner?» (the English dropped where they
+  were found), and the roles who answer a link listed by `Intl.ListFormat` («…, Field Inspector, or …»).
+  **Fixed:** a failed re-read replaced the owner-link queue's rows, the claim on «فحص الرابط», the requests queue's and the
+  forms list's rows and «ملفات ناقصة»'s rows with an error, said nothing over a form, and on «طلب جديد» — whose forms are
+  read `fresh`, so on every refocus — replaced the counter form and what the clerk had typed (now `readView` and
+  `RefreshFailedAlert` on each); a blocked person's reason was the server's Arabic sentence on every page, the card's two
+  candidate layouts and the queue's tooltip reading `blocked.message`, which ERR-05's check (`blocks?.message`) did not
+  catch (now `blockText`, and the check catches `blocked.message` and reads the moved files); «3 owned unit(s) across 2
+  owner(s)» (now plurals); the owner-link queue's «تحديث» over a read that refreshes itself (gone, as on every page pass);
+  «طلب جديد» came second in the requests queue's header (now first). Every contract case fails on the old code.
+  **Found, not fixed:** GOD-37, GOD-38 and PAGE-19 below. **Not done:** a browser render, on all four parts.
 
 ## [PAGE-09] Bring the buildings, map and zones pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
 - **Files:** `buildings/page.tsx` (1,110; `loadSession`; `transition-all` UX-17; UTC date UX-01; `payload.message` ERR-01), `buildings/[id]/**` (building editor GOD-21, matrix GOD-19/20), `buildings/types`, `map/page.tsx` + `fullscreen-map.tsx` (GOD-23, UX-04), `zones/page.tsx` (518; `loadSession`; Arabic toast UX-14).
 - **Depends on:** GOD-19…23, ARCH-18
 - **Acceptance criteria / Verification:** as PAGE-07.
+- **Measured 2026-12-01 on `develop@a0bfcec9`:** GOD-19…23 and ARCH-18 are done (in review); `loadSession`, `transition-all`,
+  the UTC date and `payload.message` are gone from the files listed. Left: about 700 inline `en ?` pairs across about 50
+  files, and twelve files over 600 lines. **Scope taken** (stated to the user, 2026-12-01): every page this entry names and
+  the components they draw — words into messages, reads off effects, failed re-reads keeping their rows — and the pages'
+  own splits. The ten GOD-sized components over 600 are logged as GOD-26…35 below, each a split of its own as GOD-19…23
+  were, not folded into this pass. In parts, stacked.
+- **Part 1 done 2026-12-01, «سجل المباني»** (`refactor/cleanup-page-09-buildings`). A net first
+  (`lib/page-09-buildings.test.ts`: the five figures and the out-of-scope caption, the columns and each kind of row, the
+  actions, the filters, the survey caption, the CSV export's header and rows, a deletion; Arabic and English; it passed on
+  the old page and passes unchanged). Then: `buildings/page.tsx` 1,103 → 594 lines, its columns, filter bar and export in
+  `components/admin/buildings/`; 57 inline pairs into `buildingsLedger` (84 keys). **Fixed:** a failed re-read swapped the
+  rows and figures for an error state (now kept, with a notice; `readView`); the three read failures were Arabic only; a
+  double press of «تصدير CSV» read the whole census twice and downloaded it twice (a ref now). **Not done:** a browser
+  render.
+- **Part 2 done 2026-12-01, «القطاعات»** (same branch, its own commit). A net first (`lib/page-09-zones.test.ts`: the
+  list and the per-sector reads that colour the map, a new sector drawn and saved — the panel, the chips, the modal and
+  what it sends — an existing one opened and saved, a deletion, an empty list; Arabic and English, the map stood in for
+  since jsdom has no WebGL; it passed on the old code and passes unchanged). Then: the page's, the modal's and the map's
+  words into `zones.page`, `zones.modal` and `zones.map` (about 49 inline pairs and Arabic-only literals, 58 keys); the
+  list and the per-sector reads off their effects onto `useStaffQuery`, under `['zones', tenant]`, the key the census, the
+  map and the cases already read the sectors by; `zone-modal.tsx` reads the page's locale itself (its `locale` prop
+  gone). **Fixed:** on `/en/` the drawing hint «انقر على العقارات لتحديدها…», the save and create notices, the map's
+  «لم يتم تحديد أي عقار داخل المربع» and the three read failures were Arabic; a failed first read showed «لا توجد قطاعات بعد»
+  under the error, which told the reader there were none (now the failure, with a retry); a failed re-read had nothing to
+  keep (now the list stays, with a notice); a double press of «إنشاء القطاع» created two sectors (an in-flight ref).
+  **Not done:** a browser render.
+- **Part 3 done 2026-12-01, «أنواع المباني» and the census summary** (`refactor/cleanup-page-09-rest`, stacked on part 2).
+  Nets first: `lib/page-09-census-summary.test.ts` renders `BuildingCensusSummary` (the matrix's and «فحص الملف»'s summary)
+  for three buildings in both languages and compares every row; it passed on the old component and passes unchanged.
+  `lib/page-09-types.test.ts` mounts `buildings/types` on each tab in both languages. Then: the summary's 20 inline pairs
+  into `buildingSummary`, lists joined with `common.listSeparator`. **Fixed:** «أنواع المباني» and «أنواع الوحدات» swapped
+  their rows for an error state when a re-read failed (now kept, with a notice; `readView`, `RefreshFailedAlert`); the test's
+  four re-read cases fail on the old code. `map/page.tsx` (144 lines) already met the contract: no change. **Not done:** a
+  browser render.
+- **Part 4 done 2026-12-01, the building editor's words** (same branch, its own commit). A net first
+  (`lib/page-09-editor-dialogs.test.ts`: «مراجعة التعديلات» in five states and «تصحيح رقم العقار» in ten — opened, the same
+  number, every finding a preview can carry, kept as a shared parcel, an unknown parcel, one card, a failed preview, two
+  corrections and a failed one — every word, placeholder and aria-label in both languages, held as text in
+  `lib/__fixtures__/page-09-editor-dialogs.json`, written from the old code), beside GOD-21's fingerprints and DOM test. Then:
+  `building-editor.tsx` (793 → 767), its sections and hooks, the review dialog and the parcel-correction dialog (533 → 457)
+  read `buildingEditor.*` (about 170 inline pairs, 193 keys: the plain pairs moved by a script that copied both texts, the
+  sentences built from templates written whole, each checked against the old literals); the `en` prop is gone from every
+  section but `EditorNotices` (it hands `en` to `floorLabel`, the pin picker's, GOD-34), `STEPS` is keyed, and
+  `gridFromUnits` / `undeletableReason` take a translator. The nets came back identical but for two English lines.
+  **Fixed:** the review's partition numbers and the correction's list of names were joined with «،» on `/en/`
+  (`common.listSeparator` now: the two fixture lines that changed); the distance badge wrote its metres with plain `'ar'`
+  (TYP-4, §17.6's open item: `FORMAT_LOCALE` now). **Left for PAGE-08:** `parcel-roster-dialog.tsx` (10 inline pairs and
+  a read in an effect) is drawn only by the citizen form. **Found:** ERR-11 (logged as ERR-10 at first). **Not done:** a browser render.
 
 ## [PAGE-10] Bring the field-work pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
@@ -1931,14 +2110,84 @@ Each pass first lands the tasks already listed for its pages (named below); what
   (`readView`, `RefreshFailedAlert`) where it replaced them with an error. `lib/page-10.test.ts` renders the table's headers and actions, the tabs, the
   unlink confirmation and the unlink write in both languages. The group's other files were already clean: `buildings/worklists` (NAV-04) and
   `case-editor.tsx` (no inline copy, 414 lines). **Open:** the list's server paging, with its tab counts, the zone filter and the conversion strip,
-  waits for `GET cases` to take them (PAG-03, Hashem; D3-287). `link-case-citizen-dialog.tsx` has one inline pair of its own (`caseLinkUnit`'s fallback
+  waits for `GET cases` to take them (PAG-03, D3-287). `link-case-citizen-dialog.tsx` has one inline pair of its own (`caseLinkUnit`'s fallback
   label), outside this pass. **Not done:** nothing rendered in a browser.
+- **Done 2026-11-26 (`case-editor.tsx`, the group's other gap; stays In Progress on PAG-03):** `cases/new` and `cases/[caseId]/edit`
+  are thin wrappers around it — clean. The editor itself was missed by the first pass: it read its one case through a raw
+  `useEffect` fetch chain (CODE-2), with its own offline flag and retry counter, instead of `useStaffQuery` and `readView`.
+  Converted: the record is still read once and seeded into the form behind a ref (`seeded`), so a later background re-read
+  — a refocus while a clerk stands filling the form — never overwrites what is being typed; a failed first read is
+  `ErrorState` told `offline` by the status with `query.refetch` as the retry, and a failed background re-read is a
+  `RefreshFailedAlert` that leaves the form as it is. `lib/page-10.test.ts` (mounted) and `lib/localised-labels.test.ts`
+  (the ERR-06 shape, updated from the old `loadError`/`loadOffline` names). **Still open:** the list's server paging
+  (PAG-03, D3-287), which is what keeps PAGE-10 In Progress. **Not done:** tried in a browser, at any width.
+- **Done 2026-12-01 (the list's server paging, with PAG-03; the pass is done):** «الحالات» reads one page from the
+  server with its queue, sector, parcel, building, day range and search, and its queue counts and conversion line from
+  the register's summary (see PAG-03). Contract item 4 holds. **Not done:** tried in a browser, at any width.
 
 ## [PAGE-11] Bring the fees and collection pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
 - **Files:** `fees/page.tsx` (1,002; PAGE-04; Arabic toasts UX-14), `fees/new` (wizard), `fees/notices` (PAG-05), `fees/exemptions`, `fees/corrections` (`loadSession`, `rtl:ml/ltr:mr` pair UX-16), `fees/parcel` (NAV-08), `fees/payments/[paymentId]/settle` (853; `loadSession`; `CurrencyInput` size UX-18), `fees/arrears/**` (PAG-06, SUBMIT-01; one inline `en ?` in `single-line-dialog.tsx`), `payments/page.tsx` (744; `loadSession`; PAGE-05), `finance/collectors/**` (UX-09).
 - **Depends on:** PAGE-04, ARCH-18, SUBMIT-01
 - **Acceptance criteria / Verification:** as PAGE-07; money screens keep every held key across the change (frontend CLAUDE.md, Writes).
+- **Measured 2026-12-01 on `develop@a0bfcec9`:** `loadSession` is gone from every file listed (ARCH-18), PAG-05 and PAGE-04
+  are done, the collectors' list is a `DataTable` (UX-09). Left: four lists that swap their rows for an error on a failed
+  re-read (`fees/page.tsx`, `payments/page.tsx`, `fees/notices`, `fees/exemptions`), inline `en ?` strings (15 on the
+  register, 9 on `fees/corrections`, 3 on the settle page, about 10 single ones in the arrears, exemption and bulk-settle
+  components), four files over 600 lines (the register 941, the settle page 850, `payments/page.tsx` 734,
+  `tiered-matrix-editor.tsx` 713), and the settle page's read in an effect. Done in four stacked parts.
+- **Part 1 of 4 done 2026-12-01, «الرسوم والجباية»** (`refactor/cleanup-page-11-fees`). A net first (`lib/page-11-fees.test.ts`:
+  the register's heading, columns, status tabs, every row action a bill can carry, the table's words, and what three writes
+  send and say — a decision on a transfer, a direct charge with its key, a reprinted receipt — in Arabic and English; it
+  passed on the old page and passes unchanged). Then: `fees/page.tsx` 941 → 573 lines, its columns and select-all box in
+  `components/admin/fees/use-fee-register-columns.tsx` and «تكليف مباشر» in `use-direct-charge.ts` (its in-flight ref and its
+  `charge:new` key moved unchanged, and now driven by the net: kept across a lost answer, spent once the bill exists, one
+  bill per double press); 26 strings into `fees.register`. **Fixed:** a failed re-read of the register swapped its rows for
+  an error state (now the rows stay with a `RefreshFailedAlert`); the register's three read-failure messages were Arabic on
+  `/en/` (they reached no screen before; the notice now shows one). The English page was otherwise English (inline pairs).
+  Items 1–2 ✓ (the title is the row's; «إصدار رسم جديد» first, PAGE-04). **Not done:** a browser render.
+- **Part 2 of 4 done 2026-12-01, «سجل العمليات»** (`refactor/cleanup-page-11-payments`). A net first
+  (`lib/page-11-payments.test.ts`: the four figures, the method tabs, the columns and what each cell says for a cash payment,
+  a claimed transfer, a collector's part-payment and a shared unit bill, the table's words, the read it asks for, and both
+  ways a receipt is reached; it passed on the old page and passes unchanged). Then: `payments/page.tsx` 734 → 450 lines,
+  its columns in `components/admin/payments/use-transaction-columns.tsx`. Its words were already messages. **Fixed:** a
+  failed re-read swapped the rows for an error state (now the rows and figures stay, with a notice); a reprinted وصل was
+  given neither `locale` nor `councilDecisionRef`, so on `/en/` it printed in Arabic and it never carried the council's
+  decision the fees register's reprint carries; a bill missing from the citizen's file ended the press with nothing on
+  screen (now `billReceipts.recordNotFound`, as on the register). **Not done:** a browser render.
+- **Part 3 of 4 done 2026-12-01, «تسجيل دفعة»** (`refactor/cleanup-page-11-settle`). A net first
+  (`lib/page-11-settle.test.ts`, 13 cases), on the money first: one payment per double press with the body the key is bound
+  to; the key `settle:<paymentId>` kept across a lost answer and the bill not re-read; `PAYMENT_IDEMPOTENCY_KEY_REUSED`
+  spending it, naming the earlier receipt and re-reading the bill, the typed sum kept and judged against it, the next press
+  under a new key; `PAYMENT_FIGURES_CHANGED` keeping it; a failed re-read holding the press until a retry answers; the
+  success state locked, the receipt from the citizen's file, a failed file read said under the receipt's number with a retry
+  of the read alone. Then what is seen: the bill, the methods, the seeded amount, too large an amount, a missing bill, a
+  cancelled one, a collector's own form with no staff list read, a shared bill's responsible owner as the payer. In Arabic
+  and English; it passed on the old page and passes unchanged. Then: the page 850 → 534 lines; its reads `useSettleReads`
+  (`useStaffQuery`; one `load()` in an effect before, CODE-2), the bill under `['fees-payments', tenant, 'bill', <id>]` with a
+  404 answered as `null`, the staff list, tenant config and settings under the keys other screens share; the form seeded
+  once, so a re-read never refills the amount; the form and the summary in `components/admin/fees/settle/`; the amount's
+  unit `currencyUnit` (the inline pair). **Fixed:** after a payment, or a refusal that spends the key, the register, its
+  figures and «سجل العمليات» showed the bill as it was for up to the provider's 30 s (they are marked stale now); the bill is
+  re-read on a refocus like every other read, and a failed background re-read is said over the form, the press still judged
+  by the bill as last read. **Not done:** a browser render.
+- **Part 4 of 4 done 2026-12-01, the rest** (`refactor/cleanup-page-11-rest`), which closes PAGE-11. Nets first, each passing
+  on the old code: `lib/page-11-corrections.test.ts` (the filter, the summary, each kind of card, the review dialog and what
+  it sends, both empty states, in both languages), `lib/page-11-lists.test.ts` (the notices' and the exemptions' rows), and
+  `lib/tiered-matrix-editor-render.test.ts` (the bracket editor rendered on the server for every branch the split touches,
+  its markup fingerprinted from the old file). **Words:** «فواتير تأثّرت بتصحيحات» and its card and dialog
+  (`correction-bills.tsx`) in `fees.corrections`, about 45 inline pairs (49 keys). The "about 10 single ones" counted above
+  in the arrears, exemption and bulk-settle components turned out to be locale *logic* (a `DatePicker`'s `locale`, `open ?`,
+  the Arabic-only number words), not copy: nothing to move. **Fixed:** the corrections page's «تحديث» over a TanStack read
+  removed (item 2); its cards, and the notices' and exemptions' rows, swapped for an error state on a failed re-read (now
+  kept, with a notice; `readView`). **Split:** `tiered-matrix-editor.tsx` 713 → 452 lines, its field ids, cells and unit-type
+  menu in `tiered-matrix-cells.tsx` and its coverage bars in `tiered-matrix-coverage.tsx`, moved verbatim (the markup is
+  identical in both languages). **PAGE-11 measured against the ten items:** titles are the rows' ✓; one primary action and
+  no «تحديث» ✓; every read through `useStaffQuery` (the settle page's was the last effect) ✓; lists on `DataTable`, and the
+  corrections' cards on `Pager` ✓; state in the URL ✓; every write behind a ref (the direct charge's and the settle page's
+  keys driven by the nets) ✓; copy in messages ✓; no file this entry names over 600 ✓ (the largest is the register, 573;
+  `bulk-settle/bulk-settle-dialog.tsx`, 651, is the bulk dialog's and outside this entry's list). **Not done:** a browser
+  render, for any of the four parts.
 
 ## [PAGE-12] Bring the treasury pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** M · **Category:** UI/UX
@@ -1998,6 +2247,13 @@ Each pass first lands the tasks already listed for its pages (named below); what
   question over a write still on the wire; a late «Edit» no longer replaces the editor opened after it; refused values are worded in
   the page's language; a failed re-read keeps the comparison; a correction or merge re-reads the file, the register and the pairs.
   **Not done:** tried in a browser, at any width.
+- **Done 2026-11-26 (the audit page and «حسب الموظف»; the pass is done):** both named debts were already paid by the earlier
+  pull requests — `audit/page.tsx` reads `useStaffSession`/`useStaffQuery` (no `loadSession`), `Pager` carries `usePagerLabels`
+  (UX-11), and the entry count was already `FORMAT_LOCALE.ar` (UX-23). What was left, measured against the ten contract items:
+  a failed re-read of the timeline, the daily summary (`audit-daily.tsx`, whose `DataTable` was UX-10, already done) or an open
+  day replaced it instead of keeping it on screen (`readView`, `RefreshFailedAlert`, now on all three); and the filter bar, the
+  two views and the empty states were still inline `en ? … : …` (`audit.trail.*` now, the count written `{count}`, never
+  formatted per locale). `lib/page-13.test.ts`. **Not done:** tried in a browser, at any width.
 
 ## [PAGE-14] Bring the news pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** S · **Category:** UI/UX
@@ -2018,6 +2274,38 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Files:** `settings/page.tsx` (`loadSession`; `settingsCopy` TXT-1; PAGE-01; numbering section DEAD-12; native file pickers UX-12), `staff/page.tsx` (891; `loadSession`; Arabic warning emoji in the 2FA dialog UX-13), `account/page.tsx` (`SecuritySection` 1,223 lines with `SAMPLE_ROWS` UX-22).
 - **Depends on:** PAGE-01, ARCH-18
 - **Acceptance criteria / Verification:** as PAGE-07.
+- **Part 1 of 3 done 2026-12-01, «الموظفون»** (`refactor/cleanup-page-15-system`). A net first (`lib/page-15-staff.test.ts`
+  mounts the real page in Arabic and English: the columns, cells, row actions, role chips and the one-time 2FA key after a new
+  administrator; it passed on the old page and passes unchanged). Then: `staff/page.tsx` 884 → 555 lines, its columns in
+  `components/admin/staff/use-staff-columns.tsx` and the key dialog in `created-totp-dialog.tsx`; about 35 strings into
+  `staff.directory` and `staff.totp` (the page had no inline `en ?` left). **Fixed:** the read's failure message, the save
+  failure and «انتهت الجلسة» were Arabic on `/en/`; a failed re-read swapped the directory for an error state (now `readView`
+  and a `RefreshFailedAlert`, the rows kept); a double press of the form's save created two accounts, and a double press of the
+  switch on or off sent it twice (in-flight refs set before the state; the ref on `createStaff` that SUBMIT-04 recorded was the
+  settings «المستخدمون» tab's, deleted with PAGE-01). The `loadSession` and the emoji the files line names were already gone
+  (ARCH-18, UX-13). Items 1–2 ✓ (the title is the row's, «إضافة موظف» the one action). **Not done:** a browser render.
+- **Part 2 of 3 done 2026-12-01, «أمان الحساب»** (`refactor/cleanup-page-15-account`). A net first
+  (`lib/page-15-account.test.ts`: the three cards, the email form, the reset link's toast, the 2FA setup with its dialog and
+  key, and both dialogs of an account whose factor is on, in Arabic and English; it passed on the old section and passes
+  unchanged). Then: `security-section.tsx` 1,185 → 89 lines, the own-account read through `useStaffQuery` (it was an effect:
+  CODE-2), the cards in `components/admin/settings/security/` (the largest 304 lines); about 60 strings into `accountSecurity`
+  (the section and the account page read no `settingsCopy`). **Fixed:** a failed re-read put the error over the page and turned
+  the 2FA card off (now the account as read stays, with a `RefreshFailedAlert`); a failure other than an `ApiRequestError` was
+  stored as `''` and never shown; a double press of «إرسال رابط إعادة تعيين كلمة المرور» sent two emails (in-flight ref); the
+  copy-key button had no accessible name. The English page was already English (its strings were inline pairs). **Not done:**
+  a browser render.
+- **Part 3 of 3 done 2026-12-01, «إعدادات البلدية»** (`refactor/cleanup-page-15-settings`), which closes PAGE-15. A net
+  first (`lib/page-15-settings.test.ts`: each tab in Arabic and English, its words, the values it is seeded with, an edit,
+  «تراجع», a save and what it sends, a refused term, the crest's and the cadastre file's checks, an import's result; it
+  passed on the old page and passes unchanged). Then: the profile and finance reads through `useMunicipalitySettings`
+  (`useStaffQuery`; they were effects, CODE-2), seeded once; `finance-section.tsx` 659 → 380 lines; `lib/settings-i18n.ts`
+  deleted (TXT-1), its words still read moved to `settings.*` (about 80 keys), which also closes DEAD-22. **Fixed:** a
+  failed first read drew the form empty under a red banner, with no retry (now an `ErrorState` with one); a failed re-read
+  now keeps the form and what was typed in it, with a notice; a save reaches every screen that reads the settings through
+  TanStack (`['municipality-settings', tenant]`: the counter, the treasury forms, the bulk dialog) at once, where before
+  they could show the old values for up to the 30 s the query provider keeps an answer fresh. The English page was already English. Measured against the ten items: title = row label ✓;
+  no «تحديث» ✓; reads through `useStaffQuery` ✓; state in the URL ✓ (`?tab=`); every write behind a ref ✓; copy in messages
+  ✓; no file over 600 ✓ (the largest is 470). **Not done:** a browser render, for any of the three parts.
 
 ## [PAGE-16] Bring the citizen portal to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
@@ -2025,6 +2313,63 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Problem:** Citizens on phones, many elderly (PRODUCT.md): 360px and slow connections first; SUBMIT-05 for the payment buttons.
 - **Depends on:** PAGE-02, SUBMIT-05
 - **Acceptance criteria / Verification:** as PAGE-07, staff-only items adapted; `citizen-payments.test.ts` passes.
+- **Measured 2026-12-01 on `develop@a0bfcec9`:** PAGE-02 and SUBMIT-05 are on develop (#203, #204). About 107 inline pairs:
+  «ملفّي» 54 (1,202 lines, over 600), «مدفوعاتي» 18, the pay dialog 20, the payments sign-in 7, the request wizard 2 (668
+  lines, over 600), the request page, «طلباتي», the front door 1 each, the layout 3. **The staff-only items, adapted:** the
+  portal mounts no query cache, toasts or tooltips (frontend CLAUDE.md), so its reads stay its own; the session goes
+  through `useCitizenSession`, a failed re-read keeps what is shown (`readView`), and the lists stay cards (a citizen's own
+  bills: no paging or search). «مدفوعاتي» keeps its own sign-in by رقم مرجعي and phone, the pay-only door decision U-23
+  kept. In three stacked parts: the payments door, «ملفّي» (with its split), the requests (with the wizard's split), the
+  front door and the layout.
+- **Part 1 done 2026-12-01, the payments door** (`refactor/cleanup-page-16-payments`, on `develop@a0bfcec9`). A net first
+  (`lib/page-16-payments.test.ts`: every kind of bill with online payment paused and open, none, a failed read, the pay
+  dialog with and without a Whish number and on cash, a report sent, refused and followed by a failed re-read, a Whish
+  checkout that could not start, and the sign-in empty, refused and done; every word in both languages, held as text in
+  `lib/__fixtures__/page-16-payments.json`, written from the old code). Words moved first and checked alone: the fixture
+  came back identical but for the dialog's step digits. Then: «مدفوعاتي», its sign-in and the pay dialog read
+  `citizenPayments.page`, `citizenPayments.login` and `payDialog` (41 keys); the session through `useCitizenSession`
+  (which takes the sign-in path and gives the `name` now), the kit's `LoadingState` / `EmptyState` / `ErrorState`.
+  **Fixed:** a failed first read showed «لا توجد رسوم مستحقة عليك» and «0 ل.ل» owed under the error — on a page about
+  money, an answer nobody gave (now the failure, with a retry); a failed re-read after a report had no retry (now
+  `RefreshFailedAlert`); «خروج» and «دخول» were not guarded (two presses: two sign-outs, two sign-ins; now refs); the
+  dialog's Whish steps were «١. ٢. ٣.» in Arabic (TYP-4). The four contract cases fail on the old code. **Not done:** a
+  browser render at 360px.
+- **Part 2 done 2026-12-01, «ملفّي»** (`refactor/cleanup-page-16-my-file`, stacked on part 1). A net first
+  (`lib/page-16-my-file.test.ts`: a household file with every detail, kind of property and unit — a vacancy, a seasonal home
+  and its months, exemptions with and without a last day, an owner's share, shared rights, a house's held units, land with
+  no رقم العقار, a tenancy in a war-damaged building — and every kind of bill, with online payment paused and open; the
+  three other kinds of file; a failed read; a Whish checkout that could not start; every word, placeholder, aria-label and
+  title in both languages, held as text in `lib/__fixtures__/page-16-my-file.json`, written from the old code; «طلباتي» stood
+  in for, part 3's). In three checked steps: the split, by line range with the code unchanged (net unchanged; `page.tsx`
+  1,202 → 347, `components/citizen/my-file/` `profile-card.tsx` 341, `property-row.tsx` 351, `payment-list.tsx` 171); the
+  words (54 pairs, 51 keys in `myFile.*`; net unchanged); then the behaviour: the session through `useCitizenSession`.
+  **Fixed:** a failed first read drew an empty file with «المستحق عليك 0 ل.ل» and «لا توجد رسوم مستحقة — ملفّك مسدَّد
+  بالكامل» (now the failure, a retry and «خروج»); «خروج» was not guarded; «1 claims past due date» (now a plural); a flat's
+  shared rights were joined with «, » in Arabic. `citizen-payments.test.ts` reads «ملفّي» as the page and its pieces now.
+  The three contract cases fail on the old page. **Not done:** a browser render at 360px.
+- **Part 3 done 2026-12-01, the requests, the front door and the layout** (`refactor/cleanup-page-16-requests`, stacked
+  on part 2, the last). A net first (`lib/page-16-requests.test.ts`: the wizard's first step, a load that failed, the
+  property step once a type needing no property is chosen, a required-field error clearing once answered; a filed
+  request ready, a first read that failed, two regressions on a re-read that fails after it; «طلباتي» with requests and
+  with none; the front door empty, opening a file, a failed open, a double press; every word in both languages, held as
+  text in `lib/__fixtures__/page-16-requests.json`, written from the old code). Then the split, by moving the wizard's
+  four step bodies unchanged into `components/citizen/request-wizard/` (`type-step.tsx`, `property-step.tsx`,
+  `papers-step.tsx`, `review-step.tsx`; `new/page.tsx` 837 → 541 after develop's request-forms rework, which this part was re-applied onto; under 600 now). **Fixed:** three direction icons
+  (the wizard's «السابق»/«التالي», the filed request page's «ملفّي» link, «طلباتي»'s row chevron) read a
+  `locale === 'en' ? ArrowLeft : ArrowRight` (or `ChevronLeft`/`ChevronRight`) pair instead of the rest of the app's one
+  icon with `rtl:rotate-180` (TXT-1-adjacent, found during the split); the filed request's own page replaced its whole
+  content with the generic error on a re-read that failed after a stalled «ادفع الآن» or an added paper, instead of
+  keeping the request on screen (now `readView`/`RefreshFailedAlert`, the same class PAGE-16 parts 1 and 2 fixed on
+  their own pages); the front door's «عرض ملفّي» had no synchronous guard against a double press (SUBMIT-01's pattern,
+  now a ref) and worded a failed open as an inline `locale === 'en' ? '…' : '…'` sentence instead of a message
+  (`citizen.openFailed`); the citizen layout (`(citizen)/layout.tsx`, a server component) read its subtitle and
+  support line the same way — the subtitle now reads the already-written, unread `citizen.serviceTitle`, the support
+  line the new `citizen.supportContact` (the municipality-name ternary above them is left alone: it picks between two
+  already-localized data fields, `config.name`/`config.nameAr`, not two hardcoded strings). The contract cases marked
+  PAGE-16 in the test file (the two re-read regressions, the front door's double-press guard) fail on the old code.
+  **Not done:** a browser render at 360px; the layout's own words cannot be driven through this
+  suite's `vitest` (`getTranslations` needs the `react-server` build condition, which plain `vitest` never sets), so
+  they are read by `lib/messages-parity.test.ts` and by `pnpm typecheck`/`build:check` instead.
 
 ---
 
@@ -2095,7 +2440,24 @@ Filled in by whoever executes a task (section 0, step 4). One row per finding; t
 | DEAD-21 | DEAD-12, DEAD-10 | tenant `schema.prisma` `SystemSettings.numberingSequences`, `backupSchedule` (0015) | No reader or writer once the settings contract dropped both; the columns still hold what a municipality saved | No: a drop is destructive DDL, a later contract release in its own migration PR (non-negotiable 3) | docs/code-quality.md, docs/database.md |
 | ARCH-30 | DEAD-09 | `presentation/config/sentry.ts` `initSentry` (`release: process.env.VERCEL_GIT_COMMIT_SHA`) | Vercel set that variable and pm2 on the box does not, so the API's Sentry events carry no release | No: it needs a variable the deploy writes, a workflow change | docs/code-quality.md |
 | ARCH-31 | DEAD-09 | registry and tenant `schema.prisma` `binaryTargets = ["native", "rhel-openssl-3.0.x"]` | The comment kept the Amazon Linux engine "until its files go" (the Vercel runtime). The release's client is generated on an ubuntu runner, and nothing in the repository says what OS the Lightsail box runs, so whether the box loads the native or the rhel engine is **Unverified** | No: dropping it on an unchecked OS could fail the first query in production; the comment says why it stays | docs/code-quality.md |
+| GOD-26 | PAGE-09 | `components/admin/building-unit-matrix-view.tsx` (2,075 lines, 65 inline pairs) | The full-page unit matrix: one component holding the grid, its dialogs and its writes (and SUBMIT-09's `run()`). GOD-19 and GOD-20 took pieces out of the unit forms, never this file | No: a split of its own, like GOD-19…23; PAGE-09 does its pages | docs/code-quality.md, the large-file row |
+| GOD-27 | PAGE-09 | `components/admin/building-unit-matrix-drawer.tsx` (1,599, 44) | The matrix's unit drawer: every panel and write of one unit | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-28 | PAGE-09 | `components/admin/building-unit-picker.tsx` (2,203, 34; 10 effects) | The citizen form's building and unit picker | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-29 | PAGE-09 | `components/admin/fullscreen-map.tsx` (2,443, 65; 25 effects) | The map: GOD-23 moved its layers and palette out; the rest is one component | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-30 | PAGE-09 | `components/admin/unit-grid-picker.tsx` (1,518, 23) | The building editor's paint grid | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-31 | PAGE-09 | `components/admin/property-illustrations.tsx` (1,189, 1) | The building elevation and the property pictures | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-32 | PAGE-09 | `components/admin/unit-correction-delete-dialog.tsx` (952, 44) | «حذف تصحيحي»: its preview, blocks and confirmation in one dialog | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-33 | PAGE-09 | `components/admin/building-unit-forms.tsx` (1,157, 46) | What is left of the unit forms after GOD-19 and GOD-20 | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-34 | PAGE-09 | `components/admin/parcel-pin-picker.tsx` (744, 5) | The building editor's map pin | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| GOD-35 | PAGE-09 | `components/admin/units/occupants/add-person-form.tsx` (812, 21) | «إضافة شخص إلى الوحدة» | No: as GOD-26 | docs/code-quality.md, the large-file row |
+| ERR-11 | PAGE-09 | `messages/en.json` and `messages/ar.json`, `errors.STAFF_NOT_FOUND` (lines 845 and 918 of each) | The key is written twice in both files. `JSON.parse` keeps the second, so the first, longer wording («…Refresh the page…») is dead text; the parity test reads the parsed object and cannot see it, and a script that parses and rewrites a message file drops one silently (PAGE-09 part 4 inserted its keys as text for that reason) | **Fixed** in the merge train of 2026-12-01 (#270–#285): the message files were merged as JSON, which keeps one key, the wording the app already showed; logged as ERR-10 at first, an id ARCH-12's row holds | docs/code-quality.md, Frontend |
 | DEAD-22 | DEAD-10 | `settings/settings-ui.tsx` `LocalOnlyNotice`, `settingsCopy.common.notConnected` / `notConnectedHint` | Written for the backup history; nothing renders it (already in the knip baseline) | No: `settings-ui.tsx` is outside this change and in Abed's DEAD-06 sweep | docs/code-quality.md, the frontend dead-modules row |
+| GOD-36 | PAGE-08 | `components/admin/complete-record-dialog.tsx` (1,577 lines, 13 inline pairs) | «استكمال البيانات الناقصة»: the citizen file's and «فحص الملف»'s completion dialog, its questions, fields and save in one component, its words inline | No: a split of its own with a net of its own, as GOD-26; PAGE-08 stands it in | docs/code-quality.md, the large-file row |
+| DEAD-23 | PAGE-08 | `components/admin/cash-payment/` — the `!finance` branches of `CashFormCard` (`counterPayment.cash.noRateHere`) and `useCashTender` (`cash.noRate`, `cash.backdateTooFar`) | Only `CASH_COUNTER_ROLES` (SUPER_ADMIN, ACCOUNTANT) reach the cash page, and both are `FINANCE_OVERRIDE_ROLES`, so `finance` is always true there: the words for a clerk who may not set a rate or backdate far are never shown | No: whether the cash page should open to another role is a product question; the words were moved, not deleted | — |
+| PAGE-18 | PAGE-08 | the cash page's request line and «إلغاء الفاتورة»'s warning, `labels.requestType[linkedRequest.requestType]` | Since F1 (2026-11-22) every request is titled by its form (`lib/request-title.ts`), but a bill's `request` carries no form, so the page names the request by its base type («Municipal clearance») | No: the bill's view needs the form's name from the server first | — |
+| GOD-37 | PAGE-08 | `components/admin/requests/counter-request-form.tsx` (907 lines, no inline pairs) | «طلب جديد» at the counter: the citizen, the form, the property, the answers, the papers and the press in one component | No: a split of its own with a net of its own, as GOD-26; PAGE-08 stands it in | docs/code-quality.md, the large-file row |
+| GOD-38 | PAGE-08 | `components/admin/requests/request-sheet.tsx` (663 lines, no inline pairs) | The request's side panel: its read, every step its status allows and their dialogs in one component | No: as GOD-37 | docs/code-quality.md, the large-file row |
+| PAGE-19 | PAGE-08 | `counter-request-form.tsx`'s `profile.error` and `prefill.error` branches; `request-sheet.tsx`'s read | A failed re-read of the chosen citizen's file or of the form's prefill replaces the property choice and the answers with an error (STA-1), and the sheet says nothing when its re-read fails | No: each wants the net its GOD item brings; the pages around them were fixed | — |
 
 ---
 

@@ -1,7 +1,12 @@
 # Request form builder — implementation plan
 ## نماذج الإفادات: نماذج طلبات يعرّفها المدير
 
-> **Status: built on stacked branches, 2026-11-22; none merged, no PR opened** — what was built, where it differs from this plan and
+> **Status, 2026-12-01: on its way to `develop`, not on `main`.** The migrations were renumbered `0112`, `0113` and `0115` →
+> `0120`, `0121` and `0122` (they sorted before `0116`–`0118`, already in production) and ship alone in
+> `chore/migration-0120-0122` (#287); the code (#194) goes in through `chore/merge-train-2026-12-01`, after it. Below, §11 and §12
+> keep the numbers and branch names they were written with: read `0112` as `0120`, `0113` as `0121`, `0115` as `0122`.
+>
+> **Status as written: built on stacked branches, 2026-11-22; none merged, no PR opened** — what was built, where it differs from this plan and
 > how to release it: [§11](#11-what-was-built-2026-11-22) and [§12](#12-release-runbook-for-the-people-who-merge). §1–§10 are the plan as written
 > on 2026-11-21 and a name marked _(proposal)_ below may be built under another. The product questions are
 > [open-decisions.md §29](open-decisions.md#29-request-form-builder-what-the-owner-must-decide-2026-11-21) (F1–F12), each

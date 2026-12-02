@@ -6,6 +6,7 @@ import { StaffRole, User } from '../../domain/entities/user.entity';
 import { ConflictError, NotFoundError } from '../../domain/errors/domain-error';
 import {
   CitizenChoice,
+  ComplaintOfficerRow,
   DeletedStaffSummary,
   StaffSummary,
   TotpLockoutPolicy,
@@ -15,6 +16,31 @@ import {
 import { cardsCreditedTo, COMMISSION_RATE, creditBillableUnits } from '@mechanization/shared-schemas';
 import { TenantContextService } from '../context/tenant-context.service';
 import { creditedRegistrationsWhere, EARNINGS_CARD_SELECT } from './earnings-registrations';
+
+/**
+ * A staff row as the domain's `User`: every read goes through here, so a column
+ * one of them forgets cannot leave an account half-read.
+ */
+function toStaff(row: Prisma.UserGetPayload<object>): User {
+  return User.staff({
+    id: row.id,
+    tenantSlug: row.tenantSlug,
+    email: row.email!,
+    passwordHash: row.passwordHash!,
+    role: row.role as StaffRole,
+    firstName: row.firstName,
+    lastName: row.lastName,
+    isActive: row.isActive,
+    tokenVersion: row.tokenVersion,
+    lastTotpStep: row.lastTotpStep,
+    totpSecret: row.totpSecret,
+    totpConfirmedAt: row.totpConfirmedAt,
+    totpPendingSecret: row.totpPendingSecret,
+    totpLockedUntil: row.totpLockedUntil,
+    handlesComplaints: row.handlesComplaints,
+    day3atiUserId: row.day3atiUserId,
+  });
+}
 
 @Injectable()
 export class PrismaUserRepository implements UserRepository {
@@ -29,24 +55,7 @@ export class PrismaUserRepository implements UserRepository {
     const row = await this.db.user.findFirst({
       where: { email: email.toLowerCase(), kind: 'STAFF' },
     });
-    if (!row) return null;
-
-    return User.staff({
-      id: row.id,
-      tenantSlug: row.tenantSlug,
-      email: row.email!,
-      passwordHash: row.passwordHash!,
-      role: row.role as StaffRole,
-      firstName: row.firstName,
-      lastName: row.lastName,
-      isActive: row.isActive,
-      tokenVersion: row.tokenVersion,
-      lastTotpStep: row.lastTotpStep,
-      totpSecret: row.totpSecret,
-      totpConfirmedAt: row.totpConfirmedAt,
-      totpPendingSecret: row.totpPendingSecret,
-      totpLockedUntil: row.totpLockedUntil,
-    });
+    return row ? toStaff(row) : null;
   }
 
   /** Either kind — the caller decides whether that kind is acceptable. */
@@ -54,24 +63,7 @@ export class PrismaUserRepository implements UserRepository {
     const row = await this.db.user.findUnique({ where: { id } });
     if (!row) return null;
 
-    if (row.kind === 'STAFF') {
-      return User.staff({
-        id: row.id,
-        tenantSlug: row.tenantSlug,
-        email: row.email!,
-        passwordHash: row.passwordHash!,
-        role: row.role as StaffRole,
-        firstName: row.firstName,
-        lastName: row.lastName,
-        isActive: row.isActive,
-        tokenVersion: row.tokenVersion,
-        lastTotpStep: row.lastTotpStep,
-        totpSecret: row.totpSecret,
-        totpConfirmedAt: row.totpConfirmedAt,
-        totpPendingSecret: row.totpPendingSecret,
-        totpLockedUntil: row.totpLockedUntil,
-      });
-    }
+    if (row.kind === 'STAFF') return toStaff(row);
 
     return User.citizen({
       id: row.id,
@@ -299,6 +291,8 @@ export class PrismaUserRepository implements UserRepository {
         lastLoginAt: true,
         lastSeenAt: true,
         totpConfirmedAt: true,
+        handlesComplaints: true,
+        day3atiUserId: true,
       },
       orderBy: { createdAt: 'asc' },
     });
@@ -392,6 +386,8 @@ export class PrismaUserRepository implements UserRepository {
         role: row.role as StaffRole,
         isActive: row.isActive,
         hasConfirmedTotp: Boolean(row.totpConfirmedAt),
+        handlesComplaints: row.handlesComplaints,
+        complaintsReady: row.handlesComplaints && row.day3atiUserId !== null,
         registeredCitizensCount: regCitizens,
         registeredPropertiesCount: regProperties,
         totalEarnings,
@@ -417,6 +413,7 @@ export class PrismaUserRepository implements UserRepository {
     firstName: string;
     lastName: string;
     role: StaffRole;
+    handlesComplaints?: boolean;
   }): Promise<string> {
     const existing = await this.db.user.findFirst({
       where: { email: input.email.toLowerCase(), kind: 'STAFF' },
@@ -438,6 +435,7 @@ export class PrismaUserRepository implements UserRepository {
         firstName: input.firstName,
         lastName: input.lastName,
         role: input.role,
+        handlesComplaints: input.handlesComplaints === true,
       },
       select: { id: true },
     });
@@ -453,6 +451,7 @@ export class PrismaUserRepository implements UserRepository {
       firstName?: string;
       lastName?: string;
       role?: StaffRole;
+      handlesComplaints?: boolean;
     },
   ): Promise<void> {
     if (patch.email) {
@@ -489,8 +488,29 @@ export class PrismaUserRepository implements UserRepository {
       ...(patch.firstName ? { firstName: patch.firstName } : {}),
       ...(patch.lastName ? { lastName: patch.lastName } : {}),
       ...(patch.role ? { role: patch.role } : {}),
+      // The complaints switch revokes nothing: its routes read it from the row on every call.
+      ...(patch.handlesComplaints !== undefined ? { handlesComplaints: patch.handlesComplaints } : {}),
       ...(revokes ? { tokenVersion: { increment: 1 } } : {}),
     });
+  }
+
+  async setDay3atiUserId(id: string, day3atiUserId: string | null): Promise<void> {
+    await this.updateStaffRow(id, { day3atiUserId });
+  }
+
+  async listComplaintOfficers(): Promise<ComplaintOfficerRow[]> {
+    const rows = await this.db.user.findMany({
+      where: { kind: 'STAFF', deletedAt: null, handlesComplaints: true },
+      select: { id: true, firstName: true, lastName: true, role: true, isActive: true, day3atiUserId: true },
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      fullName: `${row.firstName} ${row.lastName}`,
+      role: row.role as StaffRole,
+      isActive: row.isActive,
+      day3atiUserId: row.day3atiUserId,
+    }));
   }
 
   /**

@@ -6,8 +6,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SidebarNav } from '@/components/admin/admin-sidebar';
 import { visibleGroups } from '@/components/admin/nav';
-import { settingsCopy } from '@/lib/settings-i18n';
-import * as settingsI18n from '@/lib/settings-i18n';
 import ar from '../messages/ar.json';
 import en from '../messages/en.json';
 
@@ -62,13 +60,13 @@ describe('«الأخبار» in the sidebar (NAV-05)', () => {
     expect(links()).not.toContain('/t/ar/a/news/categories');
     expect(links()).not.toContain('/t/ar/a/news/publishers');
     expect(summaries()).not.toContain('الأخبار');
-    // One fold per group that has a heading, and none for the landing group or for News.
+    // One fold per group that has a heading, and none for the landing group, «الشكاوى» or News.
     const headed = visibleGroups('SUPER_ADMIN').filter((group) => group.key !== undefined).length;
     expect(container.querySelectorAll('details')).toHaveLength(headed);
     expect(container.querySelector('details a[href$="/news/articles"]')).toBeNull();
   });
 
-  it('draws two headingless groups without a React key clash, open and folded to the rail', async () => {
+  it('draws the headingless groups without a React key clash, open and folded to the rail', async () => {
     await sidebar({ role: 'SUPER_ADMIN' });
     await sidebar({ role: 'SUPER_ADMIN', collapsed: true });
     expect(links()).toContain('/t/ar/a/news/articles');
@@ -150,13 +148,13 @@ describe('settings has no «المستخدمون» tab (PAGE-01)', () => {
   });
 
   it('the role catalogue only that section read is gone with it, and «النظام» still reaches /staff', () => {
-    for (const locale of ['ar', 'en']) {
-      const copy = settingsCopy(locale) as unknown as Record<string, unknown>;
-      expect(copy.users).toBeUndefined();
-      expect((copy.nav as Record<string, unknown>).users).toBeUndefined();
-    }
-    for (const name of ['ROLE_KEYS', 'ROLE_BACKEND_VALUE', 'roleKeyFor']) {
-      expect(name in settingsI18n).toBe(false);
+    // `lib/settings-i18n.ts`, which held both, is gone whole since PAGE-15 (2026-12-01): the settings words are
+    // `settings.*` messages, with no users section and no role catalogue.
+    expect(existsSync(join(__dirname, 'settings-i18n.ts'))).toBe(false);
+    for (const messages of [ar, en]) {
+      const settings = messages.settings as unknown as Record<string, Record<string, unknown>>;
+      expect(settings.users).toBeUndefined();
+      expect(settings.nav.users).toBeUndefined();
     }
     const staffRow = visibleGroups('SUPER_ADMIN').flatMap((group) => group.items).find((item) => item.path === '/staff');
     expect(staffRow?.roles).toEqual(['SUPER_ADMIN']);

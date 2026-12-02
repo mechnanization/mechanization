@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { Label } from '@/components/ui/label';
 
 /**
@@ -32,7 +33,6 @@ export function StepField({
   error,
   required,
   htmlFor,
-  en,
   children,
 }: {
   ordinal: number;
@@ -41,18 +41,14 @@ export function StepField({
   required?: boolean;
   /** Present only where the section really is one control. */
   htmlFor?: string;
-  /**
-   * Passed rather than read from a context, unlike `Field`'s own copy of this.
-   *
-   * `Field` falls back to Arabic when it is rendered outside a
-   * `FieldFlagProvider`, which is correct for a form that is Arabic by default
-   * — but this wizard is rendered at `/en/` too and provides no flag context at
-   * all, so an inherited default would print «(اختياري)» in the middle of an
-   * English form.
-   */
-  en: boolean;
   children: React.ReactNode;
 }) {
+  /*
+    «(اختياري)» and «حقل إلزامي» come from the page's own messages (PAGE-09), not from
+    `Field`'s copy: `Field` falls back to Arabic outside a `FieldFlagProvider`, and this
+    wizard is rendered at `/en/` too with no flag context at all.
+  */
+  const t = useTranslations('buildingEditor.stepField');
   return (
     /*
       The step number sits in a gutter on a desktop, and inline on a phone.
@@ -90,13 +86,13 @@ export function StepField({
           {required ? (
             <span
               className="text-xs font-bold text-destructive"
-              aria-label={en ? 'Required field' : 'حقل إلزامي'}
+              aria-label={t('requiredField')}
             >
               *
             </span>
           ) : (
             <span className="text-xs font-normal text-muted-foreground">
-              {en ? '(optional)' : '(اختياري)'}
+              {t('optional')}
             </span>
           )}
         </div>

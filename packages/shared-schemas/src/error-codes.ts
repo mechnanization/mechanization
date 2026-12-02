@@ -484,6 +484,28 @@ export const ERROR_CODES = [
   // `params.max`: how many papers one request may carry.
   'REQUEST_ATTACHMENT_LIMIT',
   'REQUEST_ATTACHMENTS_CLOSED',
+  // Request forms (docs/request-forms-plan.md, open decisions §29).
+  'REQUEST_FORM_NOT_FOUND',
+  // A form that is switched off, archived, or has no published version.
+  'REQUEST_FORM_NOT_OFFERED',
+  // The form was republished after the screen loaded: reload and answer again.
+  'REQUEST_FORM_VERSION_STALE',
+  // `details.issues`: one entry per answer, each with the field key and a stable issue code.
+  'REQUEST_ANSWERS_INVALID',
+  // A file question with no paper (`params.field` is its label).
+  'REQUEST_FORM_FILE_REQUIRED',
+  // A linked question whose value the citizen's file does not hold: a clerk completes the file first (F4, `params.field`).
+  'REQUEST_FORM_LINKED_FIELD_EMPTY',
+  // The draft was saved by someone else since this screen loaded.
+  'REQUEST_FORM_EDIT_CONFLICT',
+  // The draft cannot be published yet (`details.issues`).
+  'REQUEST_FORM_NOT_PUBLISHABLE',
+  // A form that has requests is archived, never deleted (F7).
+  'REQUEST_FORM_HAS_REQUESTS',
+  // A built-in form stands for a request type and is switched off, never deleted.
+  'REQUEST_FORM_SYSTEM',
+  // Two questions of one version with one key (`params.key`).
+  'REQUEST_FORM_FIELD_KEY_TAKEN',
   'FILE_UPLOAD_FAILED',
   'FILE_OPEN_FAILED',
   // Old debts, «متأخرات سنوات سابقة» (0108, docs/old-debts-plan.md).
@@ -722,6 +744,37 @@ export const ERROR_CODES = [
   'CASE_REQUEST_KEY_REUSED',
   'VISIT_REQUEST_KEY_REUSED',
   'DAMAGE_REQUEST_KEY_REUSED',
+  // Complaints on Day3ati (MECH Sprint 4). The first two are the signed-in account's role on Day3ati (403);
+  // the next three are the municipality's setup or the service (409); `COMPLAINTS_INVALID_INPUT` carries
+  // `details: [{ path, message, code? }]` for the form (422); `COMPLAINTS_REQUEST_REFUSED` is any other
+  // refusal, with `details.status` and `details.partnerCode`.
+  'COMPLAINTS_FORBIDDEN',
+  'COMPLAINTS_NOT_A_MEMBER',
+  'COMPLAINTS_MODULE_DISABLED',
+  'COMPLAINTS_VILLAGE_NOT_LINKED',
+  'COMPLAINTS_UNAVAILABLE',
+  'COMPLAINTS_INVALID_INPUT',
+  'COMPLAINTS_NOT_FOUND',
+  'COMPLAINTS_REQUEST_REFUSED',
+  // This API's own (403): the account is not switched on to handle complaints, or Day3ati has not accepted
+  // it as a complaints officer yet.
+  'COMPLAINTS_NOT_AN_OFFICER',
+  'COMPLAINTS_ACCOUNT_NOT_READY',
+  // «يعالج الشكاوى» on an account whose role may not carry it (409).
+  'STAFF_COMPLAINTS_ROLE_NOT_ELIGIBLE',
+  // One act Day3ati refused (its `complaints.*` codes), each worded by the screen (409).
+  'COMPLAINTS_ORDER_MISMATCH',
+  'COMPLAINTS_STATUS_REPLACEMENT_REFUSED',
+  'COMPLAINTS_STATUS_INITIAL_REFUSED',
+  'COMPLAINTS_STATUS_LAST_RESOLVED',
+  'COMPLAINTS_MEMBER_NOT_STAFF',
+  'COMPLAINTS_TEAM_INACTIVE',
+  'COMPLAINTS_SAME_STATUS',
+  'COMPLAINTS_STATUS_UNAVAILABLE',
+  'COMPLAINTS_ASSIGNEE_NEEDS_TEAM',
+  'COMPLAINTS_ASSIGNEE_NOT_IN_TEAM',
+  'COMPLAINTS_REPORT_MERGED',
+  'COMPLAINTS_MERGE_TARGET_NOT_FOUND',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

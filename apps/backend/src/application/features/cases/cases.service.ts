@@ -5,6 +5,7 @@ import { CASE_REPOSITORY, USER_REPOSITORY } from '../../../domain/interfaces/bas
 import type {
   Case,
   CaseListFilter,
+  CaseRegisterCounts,
   CaseRepository,
 } from '../../../domain/interfaces/case-repository.interface';
 import type { UserRepository } from '../../../domain/interfaces/user-repository.interface';
@@ -69,6 +70,11 @@ export class CasesService {
    */
   async list(filter: CaseListFilter, page: { limit: number; offset: number }): Promise<{ items: Case[]; total: number }> {
     return this.cases.findPage(filter, page);
+  }
+
+  /** The register's queue counts and conversion figures, over every case (PAG-03). */
+  async summary(): Promise<CaseRegisterCounts> {
+    return this.cases.counts();
   }
 
   async get(id: string): Promise<Case> {
