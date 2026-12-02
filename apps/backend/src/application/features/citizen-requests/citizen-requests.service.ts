@@ -1086,7 +1086,7 @@ export class CitizenRequestsService {
       status: row.status as RequestStatus,
       channel: row.channel,
       requestType: row.requestType as RequestType,
-      applicantCapacity: row.applicantCapacity,
+      applicantCapacity: row.applicantCapacity as NonNullable<typeof row.applicantCapacity>, // 0121 allows NULL; this build always writes one
       citizen: {
         id: row.citizen.id,
         name: citizenDisplayName(row.citizen),
@@ -1120,7 +1120,7 @@ export class CitizenRequestsService {
       status: row.status as RequestStatus,
       channel: row.channel,
       requestType: type,
-      applicantCapacity: row.applicantCapacity,
+      applicantCapacity: row.applicantCapacity as NonNullable<typeof row.applicantCapacity>, // 0121 allows NULL; this build always writes one
       property: propertyView(row),
       fee: feeShown(row, fees.get(type)),
       bill: billView(row),
