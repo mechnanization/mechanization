@@ -1999,6 +1999,27 @@ Each pass first lands the tasks already listed for its pages (named below); what
   to the register), and a file that does not exist is said in the server's `CITIZEN_NOT_FOUND` words with nothing to retry.
   The four contract cases fail on the old page. **Left as it is:** `complete-record-dialog.tsx` (1,577 lines, 13 pairs) is
   logged as GOD-36: its words need a net of its own, and the page stands it in. **Not done:** a browser render.
+- **Part 3 done 2026-12-02, «عقارات المواطن» and the cash page** (`refactor/cleanup-page-08-properties-payment`, on part
+  2). Nets first, written from the old code: `lib/page-08-properties.test.ts` (a building owned with its units — one
+  ended, one seasonal and vacant, one whose card and census disagree — its census record and co-owners; a flat rented from
+  a linked landlord the register does not list; a flat occupied and linked to nobody; a house; land; an ended card; as the
+  manager and as a viewer, filtered to the ended cards, empty, failed) and `lib/page-08-cash.test.ts` (a part-paid bill;
+  a bill tied to a request with «إلغاء الفاتورة» open; dollars with change; both currencies at another rate; no official
+  rate; too many pounds; a shared unit bill; paid, cancelled, written off, in euros, missing, failed; on a fixed day — and
+  the press: the body and its held key, a double press, `PAYMENT_IDEMPOTENCY_KEY_REUSED`, `PAYMENT_FIGURES_CHANGED`
+  keeping the key). Then the splits, by line range with the code unchanged and both nets unchanged:
+  `properties/page.tsx` 1,066 → 250 (`PropertyBlock`, the unit rows and their shared words in
+  `components/admin/citizen-properties/`); the cash page 1,209 → 506 (three hooks — `useSharedBillPayer`,
+  `useCashTender`, `useCashSubmit`, the key `settle:<paymentId>` and the in-flight ref unchanged — the form and summary
+  cards, the cancel dialog and the bill's notices in `components/admin/cash-payment/`). Then the words: `citizenProperties.*`
+  (88 keys) and `counterPayment.cash.*` (64). Where the two languages put a placeholder in different places the wording
+  was aligned, since a message has one set of placeholders: «Both» reads «LBP + $» (as the Arabic «ليرة + $»), «In USD»
+  reads «In $», and three Arabic rate messages name the currency (`(USD)`); every other word traced to the old source.
+  **Fixed:** a failed re-read of «عقارات المواطن» replaced its cards (and any dialog open on them) with an error state
+  (now `readView`, `RefreshFailedAlert`); shared rights were joined with «،» on the English page (now
+  `common.listSeparator`); «2 basement» (now a plural); the cash page read the municipality's name in an effect on every
+  visit (now `useStaffQuery` under `['tenant-config', tenant]`, the key the register and the file share). Each contract
+  case fails on the old page. **Found, not fixed:** DEAD-23 and PAGE-18 below. **Not done:** a browser render.
 
 ## [PAGE-09] Bring the buildings, map and zones pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
@@ -2352,6 +2373,8 @@ Filled in by whoever executes a task (section 0, step 4). One row per finding; t
 | ERR-11 | PAGE-09 | `messages/en.json` and `messages/ar.json`, `errors.STAFF_NOT_FOUND` (lines 845 and 918 of each) | The key is written twice in both files. `JSON.parse` keeps the second, so the first, longer wording («…Refresh the page…») is dead text; the parity test reads the parsed object and cannot see it, and a script that parses and rewrites a message file drops one silently (PAGE-09 part 4 inserted its keys as text for that reason) | **Fixed** in the merge train of 2026-12-01 (#270–#285): the message files were merged as JSON, which keeps one key, the wording the app already showed; logged as ERR-10 at first, an id ARCH-12's row holds | docs/code-quality.md, Frontend |
 | DEAD-22 | DEAD-10 | `settings/settings-ui.tsx` `LocalOnlyNotice`, `settingsCopy.common.notConnected` / `notConnectedHint` | Written for the backup history; nothing renders it (already in the knip baseline) | No: `settings-ui.tsx` is outside this change and in Abed's DEAD-06 sweep | docs/code-quality.md, the frontend dead-modules row |
 | GOD-36 | PAGE-08 | `components/admin/complete-record-dialog.tsx` (1,577 lines, 13 inline pairs) | «استكمال البيانات الناقصة»: the citizen file's and «فحص الملف»'s completion dialog, its questions, fields and save in one component, its words inline | No: a split of its own with a net of its own, as GOD-26; PAGE-08 stands it in | docs/code-quality.md, the large-file row |
+| DEAD-23 | PAGE-08 | `components/admin/cash-payment/` — the `!finance` branches of `CashFormCard` (`counterPayment.cash.noRateHere`) and `useCashTender` (`cash.noRate`, `cash.backdateTooFar`) | Only `CASH_COUNTER_ROLES` (SUPER_ADMIN, ACCOUNTANT) reach the cash page, and both are `FINANCE_OVERRIDE_ROLES`, so `finance` is always true there: the words for a clerk who may not set a rate or backdate far are never shown | No: whether the cash page should open to another role is a product question; the words were moved, not deleted | — |
+| PAGE-18 | PAGE-08 | the cash page's request line and «إلغاء الفاتورة»'s warning, `labels.requestType[linkedRequest.requestType]` | Since F1 (2026-11-22) every request is titled by its form (`lib/request-title.ts`), but a bill's `request` carries no form, so the page names the request by its base type («Municipal clearance») | No: the bill's view needs the form's name from the server first | — |
 
 ---
 
