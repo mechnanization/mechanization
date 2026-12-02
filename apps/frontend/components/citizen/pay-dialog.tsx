@@ -62,20 +62,22 @@ export function PayDialog({
     }
   }, [payment, whishAvailable]);
 
+  /** What is left on the bill, written in the page's language: the figure both sentences carry. */
+  const remaining = payment ? <Money amount={payment.remaining} locale={locale} exact className="font-semibold" /> : null;
+
   // Only the Whish report is submitted; cash is an instruction, closed with «حسناً».
   const canSubmit = !submitting && method === 'WHISH_MONEY' && reference.trim().length >= 4;
 
   return (
     <Dialog open={payment !== null} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel={locale === 'en' ? 'Close' : 'إغلاق'} className="flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-lg">
+      <DialogContent closeLabel={tDialog('close')} className="flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 space-y-1 border-b p-6 text-start">
           <DialogTitle>
-            {locale === 'en' ? `Pay ${payment?.title}` : `دفع ${payment?.title}`}
+            {tDialog('title', { title: payment?.title ?? '' })}
           </DialogTitle>
           <DialogDescription>
-            {locale === 'en' ? 'Amount due: ' : 'المبلغ المستحق: '}
             {/* What is left: a confirmed claim credits only the outstanding balance, never the face value. */}
-            {payment ? <Money amount={payment.remaining} locale={locale} exact className="font-semibold" /> : null}
+            {tDialog.rich('amountDue', { amount: () => remaining })}
             {payment && isPartlyPaid(payment) ? (
               <>
                 {' · '}
@@ -97,11 +99,9 @@ export function PayDialog({
               active={method === 'CASH'}
               onSelect={() => setMethod('CASH')}
               icon={<Building2 className="size-5" aria-hidden />}
-              title={locale === 'en' ? 'Cash at Municipality' : 'نقداً في البلدية'}
+              title={tDialog('cashTitle')}
               description={
-                locale === 'en'
-                  ? 'Pay at the municipal finance office and receive an official receipt.'
-                  : 'ادفع في مكتب المالية واستلم إيصالاً.'
+                tDialog('cashHint')
               }
             />
             {whishAvailable ? (
@@ -109,11 +109,9 @@ export function PayDialog({
                 active={method === 'WHISH_MONEY'}
                 onSelect={() => setMethod('WHISH_MONEY')}
                 icon={<Smartphone className="size-5" aria-hidden />}
-                title={locale === 'en' ? 'Transfer via Whish Money' : 'تحويل عبر Whish Money'}
+                title={tDialog('whishTitle')}
                 description={
-                  locale === 'en'
-                    ? 'Transfer the amount then enter the transaction reference.'
-                    : 'حوّل المبلغ ثم أدخل رقم العملية.'
+                  tDialog('whishHint')
                 }
               />
             ) : null}
@@ -124,21 +122,15 @@ export function PayDialog({
               <p className="flex items-center gap-2 font-medium">
                 <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 {settings?.cashOfficeAddress ??
-                  (locale === 'en'
-                    ? 'Municipal Building — Finance Department'
-                    : 'مبنى البلدية — مكتب المالية')}
+                  (tDialog('defaultOffice'))}
               </p>
               <p className="flex items-center gap-2 text-muted-foreground">
                 <Clock className="size-4 shrink-0" aria-hidden />
                 {settings?.cashOfficeHours ??
-                  (locale === 'en'
-                    ? 'During official working hours'
-                    : 'خلال أوقات الدوام الرسمية')}
+                  (tDialog('defaultHours'))}
               </p>
               <p className="text-muted-foreground">
-                {locale === 'en'
-                  ? 'Bring your reference number. Payment status is updated once recorded by the clerk.'
-                  : 'أحضر رقمك المرجعي. تُحدَّث حالة الدفعة بعد أن يسجّلها الموظف.'}
+                {tDialog('cashNote')}
               </p>
             </div>
           ) : (
@@ -146,17 +138,9 @@ export function PayDialog({
               <ol className="space-y-2 rounded-lg border bg-muted/30 p-4 text-sm">
                 <li className="flex gap-2">
                   <span className="font-semibold text-primary">
-                    {locale === 'en' ? '1.' : '١.'}
+                    1.
                   </span>
-                  <span>
-                    {locale === 'en'
-                      ? 'Open Whish Money app and transfer '
-                      : 'افتح تطبيق Whish Money وحوّل '}
-                    {payment ? (
-                      <Money amount={payment.remaining} locale={locale} exact className="font-semibold" />
-                    ) : null}
-                    {locale === 'en' ? ' to number:' : ' إلى الرقم:'}
-                  </span>
+                  <span>{tDialog.rich('transferTo', { amount: () => remaining })}</span>
                 </li>
                 <li className="flex items-center justify-center rounded-md border bg-background p-3">
                   <span className="font-mono text-lg font-bold" dir="ltr">
@@ -165,28 +149,24 @@ export function PayDialog({
                 </li>
                 <li className="flex gap-2">
                   <span className="font-semibold text-primary">
-                    {locale === 'en' ? '2.' : '٢.'}
+                    2.
                   </span>
                   <span>
-                    {locale === 'en'
-                      ? 'Keep the transaction receipt and enter its reference below.'
-                      : 'احتفظ بإيصال العملية وأدخل رقمها أدناه.'}
+                    {tDialog('stepKeepReceipt')}
                   </span>
                 </li>
                 <li className="flex gap-2">
                   <span className="font-semibold text-primary">
-                    {locale === 'en' ? '3.' : '٣.'}
+                    3.
                   </span>
                   <span>
-                    {locale === 'en'
-                      ? 'Payment status becomes "Pending Review" until confirmed by staff.'
-                      : 'تُصبح الدفعة «قيد المراجعة» حتى يؤكّدها موظف البلدية.'}
+                    {tDialog('stepPendingReview')}
                   </span>
                 </li>
               </ol>
 
               <Field
-                label={locale === 'en' ? 'Transfer Reference Number' : 'رقم عملية التحويل'}
+                label={tDialog('referenceLabel')}
                 htmlFor="whish-ref"
                 required
               >
@@ -216,14 +196,14 @@ export function PayDialog({
           ) : (
             <>
               <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-                {locale === 'en' ? 'Cancel' : 'إلغاء'}
+                {tDialog('cancel')}
               </Button>
               <Button
                 disabled={!canSubmit}
                 onClick={() => onDeclare({ method: 'WHISH_MONEY', whishTransactionRef: reference.trim() })}
               >
                 {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                {locale === 'en' ? 'Declare Payment' : 'أبلغ عن الدفع'}
+                {tDialog('declare')}
               </Button>
             </>
           )}
