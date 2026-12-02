@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 import { fetchTenantConfig } from '@/lib/tenant-config.server';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { LanguageSwitcher } from '@/components/language-switcher';
@@ -24,6 +25,7 @@ export default async function CitizenLayout({
   if (!config) notFound();
 
   const { branding } = config;
+  const t = await getTranslations({ locale, namespace: 'citizen' });
 
   return (
     <>
@@ -44,9 +46,7 @@ export default async function CitizenLayout({
             <p className="text-lg font-bold leading-tight">
               {locale === 'en' ? (config.name || config.nameAr) : (config.nameAr || config.name)}
             </p>
-            <p className="text-sm text-muted-foreground">
-              {locale === 'en' ? 'Property & Residency Registry' : 'تسجيل العقارات والوحدات السكنية'}
-            </p>
+            <p className="text-sm text-muted-foreground">{t('serviceTitle')}</p>
           </div>
 
           {/* `ms-auto` rather than `justify-between` on the row: the header has
@@ -64,7 +64,7 @@ export default async function CitizenLayout({
       <footer className="mt-16 border-t py-6 text-center text-sm text-muted-foreground">
         {config.supportPhone ? (
           <p>
-            {locale === 'en' ? 'For assistance, contact the municipality: ' : 'للمساعدة اتصل بالبلدية: '}
+            {t('supportContact')}
             <a
               className="font-medium text-primary hover:underline"
               href={`tel:${config.supportPhone}`}

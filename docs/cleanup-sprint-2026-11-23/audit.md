@@ -2313,6 +2313,63 @@ Each pass first lands the tasks already listed for its pages (named below); what
 - **Problem:** Citizens on phones, many elderly (PRODUCT.md): 360px and slow connections first; SUBMIT-05 for the payment buttons.
 - **Depends on:** PAGE-02, SUBMIT-05
 - **Acceptance criteria / Verification:** as PAGE-07, staff-only items adapted; `citizen-payments.test.ts` passes.
+- **Measured 2026-12-01 on `develop@a0bfcec9`:** PAGE-02 and SUBMIT-05 are on develop (#203, #204). About 107 inline pairs:
+  «ملفّي» 54 (1,202 lines, over 600), «مدفوعاتي» 18, the pay dialog 20, the payments sign-in 7, the request wizard 2 (668
+  lines, over 600), the request page, «طلباتي», the front door 1 each, the layout 3. **The staff-only items, adapted:** the
+  portal mounts no query cache, toasts or tooltips (frontend CLAUDE.md), so its reads stay its own; the session goes
+  through `useCitizenSession`, a failed re-read keeps what is shown (`readView`), and the lists stay cards (a citizen's own
+  bills: no paging or search). «مدفوعاتي» keeps its own sign-in by رقم مرجعي and phone, the pay-only door decision U-23
+  kept. In three stacked parts: the payments door, «ملفّي» (with its split), the requests (with the wizard's split), the
+  front door and the layout.
+- **Part 1 done 2026-12-01, the payments door** (`refactor/cleanup-page-16-payments`, on `develop@a0bfcec9`). A net first
+  (`lib/page-16-payments.test.ts`: every kind of bill with online payment paused and open, none, a failed read, the pay
+  dialog with and without a Whish number and on cash, a report sent, refused and followed by a failed re-read, a Whish
+  checkout that could not start, and the sign-in empty, refused and done; every word in both languages, held as text in
+  `lib/__fixtures__/page-16-payments.json`, written from the old code). Words moved first and checked alone: the fixture
+  came back identical but for the dialog's step digits. Then: «مدفوعاتي», its sign-in and the pay dialog read
+  `citizenPayments.page`, `citizenPayments.login` and `payDialog` (41 keys); the session through `useCitizenSession`
+  (which takes the sign-in path and gives the `name` now), the kit's `LoadingState` / `EmptyState` / `ErrorState`.
+  **Fixed:** a failed first read showed «لا توجد رسوم مستحقة عليك» and «0 ل.ل» owed under the error — on a page about
+  money, an answer nobody gave (now the failure, with a retry); a failed re-read after a report had no retry (now
+  `RefreshFailedAlert`); «خروج» and «دخول» were not guarded (two presses: two sign-outs, two sign-ins; now refs); the
+  dialog's Whish steps were «١. ٢. ٣.» in Arabic (TYP-4). The four contract cases fail on the old code. **Not done:** a
+  browser render at 360px.
+- **Part 2 done 2026-12-01, «ملفّي»** (`refactor/cleanup-page-16-my-file`, stacked on part 1). A net first
+  (`lib/page-16-my-file.test.ts`: a household file with every detail, kind of property and unit — a vacancy, a seasonal home
+  and its months, exemptions with and without a last day, an owner's share, shared rights, a house's held units, land with
+  no رقم العقار, a tenancy in a war-damaged building — and every kind of bill, with online payment paused and open; the
+  three other kinds of file; a failed read; a Whish checkout that could not start; every word, placeholder, aria-label and
+  title in both languages, held as text in `lib/__fixtures__/page-16-my-file.json`, written from the old code; «طلباتي» stood
+  in for, part 3's). In three checked steps: the split, by line range with the code unchanged (net unchanged; `page.tsx`
+  1,202 → 347, `components/citizen/my-file/` `profile-card.tsx` 341, `property-row.tsx` 351, `payment-list.tsx` 171); the
+  words (54 pairs, 51 keys in `myFile.*`; net unchanged); then the behaviour: the session through `useCitizenSession`.
+  **Fixed:** a failed first read drew an empty file with «المستحق عليك 0 ل.ل» and «لا توجد رسوم مستحقة — ملفّك مسدَّد
+  بالكامل» (now the failure, a retry and «خروج»); «خروج» was not guarded; «1 claims past due date» (now a plural); a flat's
+  shared rights were joined with «, » in Arabic. `citizen-payments.test.ts` reads «ملفّي» as the page and its pieces now.
+  The three contract cases fail on the old page. **Not done:** a browser render at 360px.
+- **Part 3 done 2026-12-01, the requests, the front door and the layout** (`refactor/cleanup-page-16-requests`, stacked
+  on part 2, the last). A net first (`lib/page-16-requests.test.ts`: the wizard's first step, a load that failed, the
+  property step once a type needing no property is chosen, a required-field error clearing once answered; a filed
+  request ready, a first read that failed, two regressions on a re-read that fails after it; «طلباتي» with requests and
+  with none; the front door empty, opening a file, a failed open, a double press; every word in both languages, held as
+  text in `lib/__fixtures__/page-16-requests.json`, written from the old code). Then the split, by moving the wizard's
+  four step bodies unchanged into `components/citizen/request-wizard/` (`type-step.tsx`, `property-step.tsx`,
+  `papers-step.tsx`, `review-step.tsx`; `new/page.tsx` 837 → 541 after develop's request-forms rework, which this part was re-applied onto; under 600 now). **Fixed:** three direction icons
+  (the wizard's «السابق»/«التالي», the filed request page's «ملفّي» link, «طلباتي»'s row chevron) read a
+  `locale === 'en' ? ArrowLeft : ArrowRight` (or `ChevronLeft`/`ChevronRight`) pair instead of the rest of the app's one
+  icon with `rtl:rotate-180` (TXT-1-adjacent, found during the split); the filed request's own page replaced its whole
+  content with the generic error on a re-read that failed after a stalled «ادفع الآن» or an added paper, instead of
+  keeping the request on screen (now `readView`/`RefreshFailedAlert`, the same class PAGE-16 parts 1 and 2 fixed on
+  their own pages); the front door's «عرض ملفّي» had no synchronous guard against a double press (SUBMIT-01's pattern,
+  now a ref) and worded a failed open as an inline `locale === 'en' ? '…' : '…'` sentence instead of a message
+  (`citizen.openFailed`); the citizen layout (`(citizen)/layout.tsx`, a server component) read its subtitle and
+  support line the same way — the subtitle now reads the already-written, unread `citizen.serviceTitle`, the support
+  line the new `citizen.supportContact` (the municipality-name ternary above them is left alone: it picks between two
+  already-localized data fields, `config.name`/`config.nameAr`, not two hardcoded strings). The contract cases marked
+  PAGE-16 in the test file (the two re-read regressions, the front door's double-press guard) fail on the old code.
+  **Not done:** a browser render at 360px; the layout's own words cannot be driven through this
+  suite's `vitest` (`getTranslations` needs the `react-server` build condition, which plain `vitest` never sets), so
+  they are read by `lib/messages-parity.test.ts` and by `pnpm typecheck`/`build:check` instead.
 
 ---
 
