@@ -233,6 +233,98 @@
       "unlock": "تأكيد ومتابعة"
     }
   },
+  "myFile": {
+    "page": {
+      "amountDue": "المستحق عليك",
+      "settled": "المسدَّد",
+      "overdue": "متأخّرات",
+      "noOverdueClaims": "لا متأخّرات",
+      "loadFailed": "تعذّر تحميل ملفّك. يرجى المحاولة لاحقاً.",
+      "whishFailed": "تعذّر بدء الدفع عبر Whish.",
+      "loading": "جارٍ تحميل ملفّك…",
+      "incompleteTitle": "معلومات ناقصة في ملفّك",
+      "incompleteHint": "لم تتمكّن البلدية من تسجيل ما يلي. أحضرها إلى البلدية — أو أرسلها عبر واتساب — ليكتمل ملفّك.",
+      "notesTitle": "ملاحظات من البلدية",
+      "outstandingTitle": "رسوم مستحقة عليك",
+      "outstandingEmpty": "لا توجد رسوم مستحقة — ملفّك مسدَّد بالكامل.",
+      "settledTitle": "رسوم سدّدتها",
+      "settledEmpty": "لم تُسجَّل أي دفعة بعد.",
+      "propertiesTitle": "عقاراتك المسجّلة",
+      "propertiesEmpty": "لا توجد عقارات مسجّلة.",
+      "inquiries": "للاستفسار أو الاعتراض على أي مبلغ، يرجى مراجعة البلدية.",
+      "overdueCount": "{count} مطالبة تجاوزت موعدها"
+    },
+    "profile": {
+      "disabledAccount": "حساب معطّل",
+      "signOut": "خروج",
+      "phoneNumber": "رقم الهاتف",
+      "whatsapp": "واتساب",
+      "localContact": "جهة الاتصال المحلية",
+      "localContactPhone": "هاتف جهة الاتصال المحلية",
+      "identityDocument": "وثيقة الإثبات",
+      "nationality": "الجنسية",
+      "lebanese": "لبناني",
+      "residencyStatus": "صفة الإقامة",
+      "maritalStatus": "الحالة الاجتماعية",
+      "civilRecordNumber": "رقم السجل",
+      "propertiesCount": "عدد العقارات",
+      "copyReference": "نسخ الرقم المرجعي",
+      "residencePlace": "مكان الإقامة",
+      "maskedHint": "آخر ثلاثة أرقام فقط",
+      "householdMembers": "عدد أفراد الأسرة (المقيمين في المنزل)",
+      "registeredMembers": "إجمالي المسجلين في القيد",
+      "registered": "مسجّل منذ {date}",
+      "motherName": "اسم الأم وشهرتها"
+    },
+    "property": {
+      "unit": "وحدة",
+      "noParcelNumber": "رقم العقار غير مسجَّل",
+      "seasonalOwnerBilled": "مسجَّلة كمسكن موسمي — يبقى رسم الإشغال على المالك ما لم يُقدَّم تصريح بالشغور إلى البلدية.",
+      "area": "{area} م²",
+      "floor": "الطابق {floor}",
+      "shares": "الأسهم {shares}/2400",
+      "parcel": "رقم العقار <mono>{number}</mono>",
+      "owner": "المالك: {name}",
+      "vacancy": "سجّلت البلدية هذه الوحدة شاغرة بتاريخ {date} — إن لم تكن كذلك، يرجى إبلاغ البلدية.",
+      "presentMonths": "أشهر الحضور المسجَّلة: {months}"
+    },
+    "bills": {
+      "payWithWhish": "ادفع عبر Whish",
+      "paidOn": "سُدّد في {date}",
+      "due": "استحقاق {date}"
+    }
+  },
+  "citizenPayments": {
+    "page": {
+      "signOut": "خروج",
+      "totalDues": "إجمالي المستحقات",
+      "earliestDueDate": "أقرب موعد استحقاق",
+      "totalPaid": "إجمالي المسدّد",
+      "loading": "جارٍ التحميل…",
+      "payWithWhish": "ادفع عبر Whish",
+      "otherMethods": "طرق أخرى",
+      "loadFailed": "تعذّر تحميل مستحقاتك.",
+      "declareFailed": "تعذّر تسجيل الدفعة.",
+      "whishFailed": "تعذّر بدء الدفع عبر Whish.",
+      "title": "الرسوم والمدفوعات",
+      "invoices": "مطالباتي",
+      "emptyTitle": "لا توجد رسوم مستحقة عليك.",
+      "emptyHint": "ستظهر هنا أي رسوم تصدرها البلدية لاحقاً.",
+      "underReview": "تم استلام إبلاغك بالدفع. سيؤكّده موظف البلدية بعد التحقق من وصول المبلغ.",
+      "cancelled": "ألغت البلدية هذه المطالبة، ولا مبلغ مستحقاً عليها.",
+      "welcome": "أهلاً {name}",
+      "due": "استحقاق {date}"
+    },
+    "login": {
+      "referenceNumber": "الرقم المرجعي",
+      "phoneNumber": "رقم الهاتف",
+      "failed": "تعذّر تسجيل الدخول.",
+      "title": "الرسوم والمدفوعات",
+      "hint": "ادخل برقمك المرجعي ورقم هاتفك لعرض مستحقاتك.",
+      "signIn": "دخول",
+      "forgotReference": "إذا نسيت رقمك المرجعي، يمكنك مراجعة البلدية مع هويتك وسيتمكن الموظف من استخراجه لك."
+    }
+  },
   "common": {
     "listSeparator": "، ",
     "closeMenu": "إغلاق القائمة",
@@ -423,6 +515,8 @@
     "referenceMaskHint": "مطبوع على وصل الدفع وعلى إفادة التسجيل. الشرطات تُضاف تلقائياً.",
     "viewMyFile": "عرض ملفّي",
     "dontKnowReference": "لا تعرف رقمك المرجعي؟",
+    "openFailed": "تعذّر فتح الملف. يرجى المحاولة لاحقاً.",
+    "supportContact": "للمساعدة اتصل بالبلدية: ",
     "signInSms": "تسجيل الدخول عبر رسالة نصية SMS",
     "serviceTitle": "تسجيل العقارات والوحدات السكنية",
     "billsTitle": "فواتير الرسوم والتحصيل",
@@ -2392,6 +2486,22 @@
     "howToPay": "طريقة الدفع"
   },
   "payDialog": {
+    "close": "إغلاق",
+    "cancel": "إلغاء",
+    "cashTitle": "نقداً في البلدية",
+    "cashHint": "ادفع في مكتب المالية واستلم إيصالاً.",
+    "whishTitle": "تحويل عبر Whish Money",
+    "whishHint": "حوّل المبلغ ثم أدخل رقم العملية.",
+    "defaultOffice": "مبنى البلدية — مكتب المالية",
+    "defaultHours": "خلال أوقات الدوام الرسمية",
+    "cashNote": "أحضر رقمك المرجعي. تُحدَّث حالة الدفعة بعد أن يسجّلها الموظف.",
+    "stepKeepReceipt": "احتفظ بإيصال العملية وأدخل رقمها أدناه.",
+    "stepPendingReview": "تُصبح الدفعة «قيد المراجعة» حتى يؤكّدها موظف البلدية.",
+    "referenceLabel": "رقم عملية التحويل",
+    "declare": "أبلغ عن الدفع",
+    "title": "دفع {title}",
+    "amountDue": "المبلغ المستحق: <amount></amount>",
+    "transferTo": "افتح تطبيق Whish Money وحوّل <amount></amount> إلى الرقم:",
     "cashDone": "حسناً"
   },
   "citizenArchive": {

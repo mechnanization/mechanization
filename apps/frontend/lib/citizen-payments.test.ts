@@ -123,7 +123,14 @@ describe('the portal screens read the per-bill rule from here', () => {
   const FRONTEND = join(__dirname, '..');
   const read = (...path: string[]): string => readFileSync(join(FRONTEND, ...path), 'utf8');
   const payDialog = read('components', 'citizen', 'pay-dialog.tsx');
-  const myFile = read('app', '[tenant]', '[locale]', '(citizen)', 'my-file', 'page.tsx');
+  // «ملفّي» is its page and the pieces it was split into (PAGE-16): the bill list sits in `my-file/payment-list.tsx`.
+  const myFilePieces = join(FRONTEND, 'components', 'citizen', 'my-file');
+  const myFile = [
+    read('app', '[tenant]', '[locale]', '(citizen)', 'my-file', 'page.tsx'),
+    ...readdirSync(myFilePieces)
+      .filter((file) => file.endsWith('.tsx'))
+      .map((file) => readFileSync(join(myFilePieces, file), 'utf8')),
+  ].join('\n');
   const paymentsPage = read('app', '[tenant]', '[locale]', '(citizen)', 'payments', 'page.tsx');
 
   it('the pay dialog asks for what is left, written in the page’s language', () => {
@@ -167,6 +174,8 @@ describe('the portal screens read the per-bill rule from here', () => {
     expect(pages.length).toBeGreaterThanOrEqual(4);
     const readers = pages.filter((file) => /\.(outstandingTotal|paidTotal)\b/.test(readFileSync(join(portal, file), 'utf8')));
     expect(readers).toEqual([]);
+    // «ملفّي»'s pieces too, since it was split (PAGE-16).
+    expect(myFile).not.toMatch(/\.(outstandingTotal|paidTotal)\b/);
   });
 
   /*

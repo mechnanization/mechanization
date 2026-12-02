@@ -4,7 +4,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, ArrowRight, CreditCard, FileText, Loader2 } from 'lucide-react';
+import { ArrowLeft, CreditCard, FileText, Loader2 } from 'lucide-react';
 import {
   getLabels,
   REQUEST_ATTACHMENT_TYPE,
@@ -17,6 +17,7 @@ import { formatDate } from '@/lib/dates';
 import { compressPaper } from '@/lib/image-compression';
 import { ONLINE_PAYMENT_OPEN, onlineCopy } from '@/lib/online-payment';
 import { attachmentProblem, REQUEST_ATTACHMENT_ACCEPT, REQUEST_ATTACHMENT_MAX_MB } from '@/lib/request-attachments';
+import { readView } from '@/lib/read-view';
 import { requestTitle } from '@/lib/request-title';
 import { requestStatusBadge } from '@/lib/request-status';
 import {
@@ -27,6 +28,7 @@ import {
   type MyCitizenRequestView,
 } from '@/lib/requests-api';
 import { useCitizenSession } from '@/lib/use-citizen-session';
+import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,6 +38,7 @@ import { FileInput } from '@/components/ui/file-input';
 import { Money } from '@/components/ui/money';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ErrorState } from '@/components/ui/states';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { formName } from '@/components/request-forms/form-renderer';
 import { answerText, questionName } from '@/lib/request-form-display';
@@ -68,8 +71,11 @@ export default function MyRequestPage({
   const failedPapers = Number(searchParams.get('failed') ?? '0') || 0;
   const { token, endIfSignedOut } = useCitizenSession(tenant, base);
 
-  const [request, setRequest] = useState<MyCitizenRequestView | null>(null);
+  /** Undefined until the first answer; kept across a failed re-read (PAGE-16). */
+  const [data, setData] = useState<MyCitizenRequestView | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** The read never reached the server: its remedy is the connection, not the request. */
+  const [offline, setOffline] = useState(false);
   const [paying, setPaying] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -79,12 +85,13 @@ export default function MyRequestPage({
     async (signal?: AbortSignal) => {
       if (!token) return;
       try {
-        setRequest(await getMyRequest(tenant, token, { id: requestId }, signal));
+        setData(await getMyRequest(tenant, token, { id: requestId }, signal));
         setLoadError(null);
       } catch (caught) {
         if (signal?.aborted) return;
         logApiError(caught);
         if (endIfSignedOut(caught)) return;
+        setOffline(caught instanceof ApiRequestError && caught.status === 0);
         setLoadError(
           caught instanceof ApiRequestError && caught.code === 'REQUEST_NOT_FOUND' ? t('notFound') : t('loadError'),
         );
@@ -98,6 +105,9 @@ export default function MyRequestPage({
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  const view = readView(data, loadError);
+  const request = view.state === 'ready' ? view.data : undefined;
 
   /**
    * «ادفع الآن»: the fee's bill, raised or answered, then Whish's checkout. Not
@@ -124,7 +134,6 @@ export default function MyRequestPage({
     }
   };
 
-  const Back = locale === 'en' ? ArrowLeft : ArrowRight;
   /**
    * «ادفع الآن»: not while online payment is paused (lib/online-payment.ts) — the fee is paid at
    * the municipality — nor while an identity copy is missing or a payment is being checked.
@@ -147,26 +156,23 @@ export default function MyRequestPage({
         href={`${base}/my-file`}
         className="inline-flex min-h-touch items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
-        <Back className="size-4" aria-hidden />
+        <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
         {t('back')}
       </Link>
 
-      {loadError ? (
-        <div className="space-y-3">
-          <Alert variant="destructive" live="alert">
-            {loadError}
-          </Alert>
-          <Button type="button" variant="outline" onClick={() => void load()}>
-            {t('retry')}
-          </Button>
-        </div>
-      ) : !request ? (
+      {view.state === 'failed' ? (
+        <ErrorState description={view.error} offline={offline} onRetry={() => void load()} retryLabel={t('retry')} />
+      ) : view.state === 'loading' ? (
         <div className="space-y-3" aria-busy="true">
           <Skeleton className="h-10 w-2/3" />
           <Skeleton className="h-40 w-full" />
         </div>
       ) : (
+        (() => {
+          const request = view.data;
+          return (
         <>
+          {view.refreshFailed ? <RefreshFailedAlert message={view.refreshFailed} onRetry={() => void load()} /> : null}
           <div className="space-y-2">
             <h1 className="text-2xl font-bold">{requestTitle(request, locale, labels.requestType)}</h1>
             <p className="flex flex-wrap items-center gap-2 text-sm">
@@ -304,7 +310,7 @@ export default function MyRequestPage({
               busyLabel={t('cancelling')}
               onConfirm={async () => {
                 try {
-                  setRequest(await cancelMyRequest(tenant, token, { id: request.id }));
+                  setData(await cancelMyRequest(tenant, token, { id: request.id }));
                   setCancelling(false);
                 } catch (caught) {
                   logApiError(caught);
@@ -315,6 +321,8 @@ export default function MyRequestPage({
             />
           ) : null}
         </>
+          );
+        })()
       )}
     </div>
   );

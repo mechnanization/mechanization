@@ -41,10 +41,9 @@ describe('the staff session is read through useStaffSession', () => {
   });
 
   it('app: only the staff login page and the citizen pages do', () => {
+    // «مدفوعاتي» and «ملفّي» read it through `useCitizenSession` since PAGE-16 (the payments door with its own sign-in, U-23).
     expect(callers('app')).toEqual([
-      'app/[tenant]/[locale]/(citizen)/my-file/page.tsx',
       'app/[tenant]/[locale]/(citizen)/page.tsx',
-      'app/[tenant]/[locale]/(citizen)/payments/page.tsx',
       'app/[tenant]/[locale]/[adminPath]/login/page.tsx',
     ]);
   });
