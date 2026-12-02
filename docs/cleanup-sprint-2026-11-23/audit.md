@@ -1981,6 +1981,24 @@ Each pass first lands the tasks already listed for its pages (named below); what
   said in the page's comment); `saveLabel` and the completion questions' words belong to
   `components/admin/complete-record-dialog.tsx` (1,577 lines, 13 pairs), which the citizen file also draws: part 2.
   **Not done:** a browser render at 360px.
+- **Part 2 done 2026-12-02, the citizen file** (`refactor/cleanup-page-08-citizen-file`, on part 1). A net first
+  (`lib/page-08-citizen-file.test.ts`: a household with everything on it — open fields, notes and papers on its newest
+  application, an older one, tenants past and present, every kind of bill — as the manager and as a viewer, a non-resident
+  owner's record that keeps its household data, an estate, a deactivated file with no bills, a file that does not exist and
+  a read that failed; every word, label and title in both languages, in `lib/__fixtures__/page-08-citizen-file.json`, written
+  from the old code). Then the split, by line range with the code unchanged (`citizens/[citizenId]/page.tsx` 1,797 → 544;
+  the facts, their cards and the phone links in `components/admin/citizen-file/facts.tsx`, the identity, contact and
+  registration facts in `citizen-facts.tsx`, `FeesPanel`, `LandlordOfSection`, `RegistrationCards` and the header actions
+  in files of their own beside `bills-panel.tsx`; the net unchanged), the words (`citizenFile.*`, 97 keys, `bills-panel.tsx`'s
+  too; the net changed only where English counted: «1 payment awaiting», «unverified fields»), then the behaviour.
+  **Fixed:** the file was read in an effect, under no key, so a payment made on the cash page, a card ended on «العقارات» or
+  a bulk settlement was not on the file when the clerk came back (now `useStaffQuery` under `['citizen-profile', tenant,
+  citizenId]`, the key those screens invalidate, with the tenant config and the settings under the keys every screen shares);
+  a re-read that failed after a write went unsaid, an unhandled rejection (now a `RefreshFailedAlert` over the kept file); a first read that
+  failed said so in an alert with a way to the dashboard and no retry (now `ErrorState` with a retry, and the header's way back
+  to the register), and a file that does not exist is said in the server's `CITIZEN_NOT_FOUND` words with nothing to retry.
+  The four contract cases fail on the old page. **Left as it is:** `complete-record-dialog.tsx` (1,577 lines, 13 pairs) is
+  logged as GOD-36: its words need a net of its own, and the page stands it in. **Not done:** a browser render.
 
 ## [PAGE-09] Bring the buildings, map and zones pages to the page contract
 - **Priority:** P2 · **Assignee:** Abed · **Estimate:** L · **Category:** UI/UX
@@ -2333,6 +2351,7 @@ Filled in by whoever executes a task (section 0, step 4). One row per finding; t
 | GOD-35 | PAGE-09 | `components/admin/units/occupants/add-person-form.tsx` (812, 21) | «إضافة شخص إلى الوحدة» | No: as GOD-26 | docs/code-quality.md, the large-file row |
 | ERR-11 | PAGE-09 | `messages/en.json` and `messages/ar.json`, `errors.STAFF_NOT_FOUND` (lines 845 and 918 of each) | The key is written twice in both files. `JSON.parse` keeps the second, so the first, longer wording («…Refresh the page…») is dead text; the parity test reads the parsed object and cannot see it, and a script that parses and rewrites a message file drops one silently (PAGE-09 part 4 inserted its keys as text for that reason) | **Fixed** in the merge train of 2026-12-01 (#270–#285): the message files were merged as JSON, which keeps one key, the wording the app already showed; logged as ERR-10 at first, an id ARCH-12's row holds | docs/code-quality.md, Frontend |
 | DEAD-22 | DEAD-10 | `settings/settings-ui.tsx` `LocalOnlyNotice`, `settingsCopy.common.notConnected` / `notConnectedHint` | Written for the backup history; nothing renders it (already in the knip baseline) | No: `settings-ui.tsx` is outside this change and in Abed's DEAD-06 sweep | docs/code-quality.md, the frontend dead-modules row |
+| GOD-36 | PAGE-08 | `components/admin/complete-record-dialog.tsx` (1,577 lines, 13 inline pairs) | «استكمال البيانات الناقصة»: the citizen file's and «فحص الملف»'s completion dialog, its questions, fields and save in one component, its words inline | No: a split of its own with a net of its own, as GOD-26; PAGE-08 stands it in | docs/code-quality.md, the large-file row |
 
 ---
 

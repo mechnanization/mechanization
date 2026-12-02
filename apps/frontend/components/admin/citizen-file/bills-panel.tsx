@@ -58,11 +58,11 @@ export function BillsPanel({
   onReceipt: (payment: CitizenProfilePayment) => void;
   locale: string;
 }) {
-  const en = locale === 'en';
+  const t = useTranslations('citizenFile');
   const tSelect = useTranslations('bulkSettle.select');
   const tReceipts = useTranslations('billReceipts');
   const arrearsPropertyText = useArrearsPropertyText();
-  const tableLabels = useTableLabels({ empty: en ? 'No fees billed yet' : 'لا رسوم بعد' });
+  const tableLabels = useTableLabels({ empty: t('bills.empty') });
 
   const pagePayments = payments.slice(page * BILLS_PAGE_SIZE, (page + 1) * BILLS_PAGE_SIZE);
   /** This page's bills that may be ticked, and where «تحديد الكل» stands over them. */
@@ -80,7 +80,7 @@ export function BillsPanel({
     return [
       {
         id: 'item',
-        header: en ? 'Item' : 'البند',
+        header: t('bills.item'),
         meta: { mobile: 'primary' },
         cell: ({ row }) => {
           const payment = row.original;
@@ -119,8 +119,7 @@ export function BillsPanel({
                 ) : null}
                 {payment.reviewNote ? (
                   <p className="text-xs font-normal text-muted-foreground">
-                    {en ? 'Staff note: ' : 'ملاحظة الموظف: '}
-                    {payment.reviewNote}
+                    {t('bills.staffNote', { note: payment.reviewNote })}
                   </p>
                 ) : null}
               </div>
@@ -130,21 +129,21 @@ export function BillsPanel({
       },
       {
         id: 'status',
-        header: en ? 'Status' : 'الحالة',
+        header: t('bills.status'),
         cell: ({ row }) => {
           const payment = row.original;
           const partly = payment.paymentStatus !== 'PAID' && payment.paidAmount > 0;
           return (
             <span>
               {labels.paymentStatus?.[payment.paymentStatus as never] ?? payment.paymentStatus}
-              {partly ? (en ? ' · partly paid' : ' · جزئياً') : null}
+              {partly ? ` · ${t('bills.partlyPaid')}` : null}
             </span>
           );
         },
       },
       {
         id: 'due',
-        header: en ? 'Due' : 'الاستحقاق',
+        header: t('bills.due'),
         cell: ({ row }) => {
           const payment = row.original;
           return (
@@ -153,8 +152,7 @@ export function BillsPanel({
               {formatDate(payment.dueDate)}
               {payment.paidAt ? (
                 <span className="ms-1 text-xs text-success">
-                  ({en ? 'paid ' : 'سُدّد '}
-                  {formatDate(payment.paidAt)})
+                  {t('bills.paidOn', { date: formatDate(payment.paidAt) })}
                 </span>
               ) : null}
             </span>
@@ -163,7 +161,7 @@ export function BillsPanel({
       },
       {
         id: 'frequency',
-        header: en ? 'Frequency' : 'الدورية',
+        header: t('bills.frequency'),
         cell: ({ row }) => {
           const { frequency } = row.original;
           return frequency ? (labels.feeFrequency?.[frequency as never] ?? frequency) : null;
@@ -171,7 +169,7 @@ export function BillsPanel({
       },
       {
         id: 'amount',
-        header: en ? 'Amount' : 'المبلغ',
+        header: t('bills.amount'),
         meta: { align: 'end' },
         cell: ({ row }) => {
           const payment = row.original;
@@ -181,8 +179,7 @@ export function BillsPanel({
               <Money amount={payment.amount} exact className="text-base font-bold" />
               {partly ? (
                 <p className="text-xs font-normal text-muted-foreground">
-                  {en ? 'Remaining ' : 'متبقٍ '}
-                  <Money amount={payment.remaining} exact />
+                  {t('bills.remaining')} <Money amount={payment.remaining} exact />
                 </p>
               ) : null}
             </div>
@@ -210,12 +207,8 @@ export function BillsPanel({
                     <>
                       <Banknote className="size-4" aria-hidden />
                       {canTakeCash
-                        ? en
-                          ? 'Record cash'
-                          : 'تسجيل دفعة نقدية'
-                        : en
-                          ? 'Record payment'
-                          : 'تسجيل دفعة'}
+                        ? t('bills.recordCash')
+                        : t('bills.recordPayment')}
                     </>
                   ) : (
                     <>
@@ -234,7 +227,7 @@ export function BillsPanel({
               {payment.paidAmount > 0 && !payment.sharedUnit ? (
                 <Button size="sm" variant="ghost" onClick={() => onReceipt(payment)}>
                   <ReceiptIcon className="size-4" aria-hidden />
-                  {en ? 'Receipt' : 'الوصل'}
+                  {t('bills.receipt')}
                 </Button>
               ) : null}
             </div>
@@ -243,7 +236,7 @@ export function BillsPanel({
       },
     ];
   }, [
-    en,
+    t,
     locale,
     selection,
     citizen,
