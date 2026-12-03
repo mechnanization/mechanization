@@ -172,7 +172,7 @@ export interface OutOfScopeUnit {
  * behaviour before them — every category the target type names, the statuses
  * the bearer has always charged, every kind of file.
  */
-export interface NoticeScope {
+interface NoticeScope {
   categories?: readonly string[];
   unitStates?: readonly string[];
   residences?: readonly string[];
