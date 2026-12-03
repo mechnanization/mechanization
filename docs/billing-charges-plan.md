@@ -3,7 +3,7 @@
 Last verified against the code: `feat/billing-payer-review-rules` (on `feat/billing-foundation`, with
 `chore/migration-0126` merged in): the readers of an unreadable scope (BF-73), the payer table (BF-20), two occupants
 a review conflict (BF-60), vacancy relief by the year and its renewal, worklist and count (BF-2A), the migration
-numbers moved up by one (§10), BF-62's design (§3.7), 2026-12-03; `feat/billing-foundation` (on `develop@e503633c`),
+numbers moved up by one (§10), BF-62's design (§3.7), the production counts for BF-2A and BF-62, 2026-12-03; `feat/billing-foundation` (on `develop@e503633c`),
 2026-12-03.
 
 The design the billing sprint builds against (Jira sprint 346, tickets labelled `billing-sprint`, ids `BF-xx`). The
@@ -188,9 +188,13 @@ bill (D5 of 2026-10-23). Both are `it.failing` cases in the harness until BF-11 
     (`VACANCIES_TO_CONFIRM`), both from one SQL scope (`unconfirmedVacancyScope`) so they and the bill name the same
     flats. The worklist reads the unit's own answer; a flat with none whose owner's card says «شاغرة» is held by billing
     and joins the list once «مراجعة حالة الوحدات» writes the card's answer onto it.
-  - **Before the release** (BF-71): count on production through `prod_ro` how many «شاغرة» and «قيد الإنجاز» units
-    have no confirmation of this year — the number of flats the first run will hold. Not taken in BF-2A: the read was
-    refused by the permission layer on 2026-12-03.
+  - **On production** (counted 2026-12-03 through `prod_ro`, the worklist's own rule; `tenant_albazourieh`, the one
+    municipality the read-only views cover): 569 census flats claim the relief. 315 hold a confirmation, every one made
+    in 2026; 153 «شاغرة» and 101 «قيد الإنجاز» have none. So a run judged in 2026 holds **254** flats, and one judged in
+    2027 holds **all 569** until they are confirmed again — the 315 confirmations lapse on 31 December 2026, and renewing
+    them is the field round the worklist exists for, before the first 2027 run. No card without a census unit states
+    either («شاغرة» or «قيد الإنجاز»: 0 cards, 0 lines), so D8b changes nothing there today. Re-count before the release
+    (BF-71).
 
 ### 3.5 The supplementary charge (D7, S10)
 
@@ -224,7 +228,13 @@ forward** (the user's decision of 2026-12-03): when a filing is attached to an e
 cards move onto it, as «دمج ملفين» moves a merged file's (`citizen-merge.plan.ts`): a flat restated on both keeps one
 copy and the other ends «سُجِّل خطأً», an owner on one and a tenant on the other refuses, and the «غير مؤكَّد» flags
 follow their cards. Files that already hold two filings get a one-off repair the user runs on production (a guarded
-dry run first). Built in its own PR, after BF-2A; the production count of such files is still to be taken.
+dry run first). Built in its own PR, after BF-2A.
+
+**On production** (counted 2026-12-03 through `prod_ro`, `tenant_albazourieh`): of 1,693 files with a filing, 4 have
+two or more, and only **2 files keep open cards on an older filing — 2 cards in all**. One of the two is restated on the
+newest filing (the same kind and رقم العقار: a copy to end «سُجِّل خطأً»), the other is to move; no flat is held in one
+role on one filing and another on the other. The repair is two cards, done by the guarded hand-written procedure of a
+data repair rather than a script; the attach-time carry-forward is what keeps it from recurring.
 
 ## 4. The payer table (BF-20)
 
