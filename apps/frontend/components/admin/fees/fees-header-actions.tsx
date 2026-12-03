@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
  *
  * It was eight controls in a row for a manager, and «إصدار رسم جديد», the page's
  * job, was off-screen at 360px. Now one primary action and first in reading order
- * («إصدار رسم جديد»), one secondary («تكليف مباشر»), and the pages around the
+ * («إصدار رسم جديد»), one secondary («تكليف مباشر», `fees/new?kind=charge`), and the pages around the
  * ledger in one «المزيد» menu (PRIM-26). Each of those stays behind the role
  * check it had, so a role that may read none of the optional ones sees «إشعارات
  * الرسوم» alone, which every ledger reader may.
@@ -25,7 +25,6 @@ export function FeesHeaderActions({
   base,
   locale,
   canIssue,
-  onDirectCharge,
   canReadCorrections,
   canReadExemptions,
   canPrepareArrears,
@@ -33,9 +32,8 @@ export function FeesHeaderActions({
 }: {
   base: string;
   locale: string;
-  /** `FEE_ISSUE_ROLES`: a new fee and a direct charge. */
+  /** `FEE_ISSUE_ROLES`: a new fee and a direct charge, the two kinds of `fees/new`. */
   canIssue: boolean;
-  onDirectCharge: () => void;
   /** `PAYMENT_REVIEW_READ_ROLES`. */
   canReadCorrections: boolean;
   /** `FEE_EXEMPTION_READ_ROLES`: the list names the people on each unit. */
@@ -70,9 +68,11 @@ export function FeesHeaderActions({
               {t('issue')}
             </Link>
           </Button>
-          <Button variant="outline" size="sm" onClick={onDirectCharge}>
-            <UserPlus className="size-4" aria-hidden />
-            {t('directCharge')}
+          <Button asChild variant="outline" size="sm">
+            <Link href={`${base}/fees/new?kind=charge`}>
+              <UserPlus className="size-4" aria-hidden />
+              {t('directCharge')}
+            </Link>
           </Button>
         </>
       ) : null}

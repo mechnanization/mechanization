@@ -12,7 +12,7 @@ import { useId } from 'react';
  *
  * A `role="group"` named by its heading rather than a `<fieldset>`: a legend
  * does not take part in a grid, and the group is announced the same way. Used
- * by the details and scope steps (`issue-fee-form.tsx`, `notice-scope.tsx`);
+ * by the details and scope steps (`claim-form.tsx`, `notice-scope.tsx`);
  * the parent draws the rules with `divide-y`.
  */
 export function FormSection({
