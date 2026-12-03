@@ -1003,6 +1003,7 @@
     "FEE_DUE_DATE_INVALID": "تاريخ الاستحقاق غير صالح",
     "FEE_PERIOD_BEFORE_ARREARS_CUTOFF": "سنة {year} قبل سنة بدء الفوترة ({cutoffYear}): تُدخل كمتأخرات سنوات سابقة، ولا يصدر بها إشعار حتى لا تُفوتر مرتين",
     "FEE_NOTICE_NOT_FOUND": "إشعار الرسم غير موجود",
+    "FEE_NOTICE_SCOPE_UNREADABLE": "نطاق هذا الإشعار محفوظ بصيغة لا يقرؤها هذا الإصدار من النظام، فلن يُفوتَر به أحد حتى يُحدَّث النظام. أبلغ الدعم الفني.",
     "PAYMENT_NOT_FOUND": "الدفعة غير موجودة",
     "PAYMENT_ALREADY_PAID": "هذه الدفعة مسدّدة بالفعل",
     "PAYMENT_ALREADY_UNDER_REVIEW": "هذه الدفعة قيد المراجعة بالفعل",

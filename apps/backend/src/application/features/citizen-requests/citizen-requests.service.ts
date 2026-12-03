@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   citizenDisplayName,
   getLabels,
+  isOverdueOn,
   municipalToday,
   OPEN_REQUEST_STATUSES,
   REQUEST_ATTACHMENTS_MAX,
@@ -1175,8 +1176,8 @@ function feeShown(
 }
 
 function billStatus(bill: { paymentStatus: string; dueDate: Date }): RequestBillView['paymentStatus'] {
-  // OVERDUE is never stored; it is UNPAID past its due date, read the same way everywhere.
-  if (bill.paymentStatus === 'UNPAID' && bill.dueDate.getTime() < Date.now()) return 'OVERDUE';
+  // OVERDUE is never stored; it is UNPAID past its due day, read the same way everywhere (`isOverdueOn`).
+  if (bill.paymentStatus === 'UNPAID' && isOverdueOn(bill.dueDate, municipalToday())) return 'OVERDUE';
   return bill.paymentStatus as RequestBillView['paymentStatus'];
 }
 

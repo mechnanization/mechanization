@@ -1,4 +1,10 @@
-import { citizenDisplayName, citizenStoredName, WORKLIST_PAGE_DEFAULT, WORKLIST_PAGE_MAX } from '@mechanization/shared-schemas';
+import {
+  citizenDisplayName,
+  citizenStoredName,
+  municipalToday,
+  WORKLIST_PAGE_DEFAULT,
+  WORKLIST_PAGE_MAX,
+} from '@mechanization/shared-schemas';
 import { APP_CONFIG } from '../../common/app.config';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -60,6 +66,7 @@ import { landlordNamesToStore } from '../../common/landlord-name';
 import { assertNotMergedAway } from './merged-away';
 import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 import { billsOwedBy } from '../fees/shared-bill-view';
+import { overdueSql } from '../fees/overdue';
 import { LandlordLinkQueueService } from './landlord-link-queue.service';
 import { LandlordUnlinkService } from './landlord-unlink.service';
 import { CitizenDuplicatesService } from './citizen-duplicates.service';
@@ -168,7 +175,8 @@ export interface CitizenListItem {
   /**
    * The slice of `outstandingTotal` whose due date has passed — المتأخرات.
    *
-   * Derived from `dueDate < now()` at read time for the same reason
+   * Derived from the due day at read time (`overdueSql`: due before the
+   * municipal day, BF-43) for the same reason
    * `FeesService` derives the OVERDUE status that way: a stored flag is wrong
    * for every hour between a due date passing and a job next running. This
    * system charges no penalty on top, so a late fee *is* the unpaid fee — it
@@ -446,6 +454,10 @@ export class CitizensService {
       cannot use either index, so each figure scanned every bill in the
       municipality once per citizen on the list (review of PR #136).
     */
+    // «متأخرة» by the municipal day, never the clock (`overdueSql`, BF-43), fixed once for every figure below.
+    const today = municipalToday();
+    const pastDue = overdueSql(Prisma.sql`p."dueDate"`, today);
+    const owedPastDue = overdueSql(Prisma.sql`o."dueDate"`, today);
     const owes = Prisma.sql`p.id IN (
       SELECT o.id FROM ${this.S}citizen_payments o WHERE o."citizenId" = u.id
       UNION ALL
@@ -535,12 +547,12 @@ export class CitizensService {
           COALESCE((SELECT sum(p.amount - p."paidAmount") FROM ${this.S}citizen_payments p
                      WHERE ${owes}
                        AND p."paymentStatus" = 'UNPAID'
-                       AND p."dueDate" < now()), 0)::float8
+                       AND ${pastDue}), 0)::float8
             AS "overdueTotal",
           (SELECT count(*)::int FROM ${this.S}citizen_payments p
             WHERE ${owes}
               AND p."paymentStatus" = 'UNPAID'
-              AND p."dueDate" < now())
+              AND ${pastDue})
             AS "overdueCount",
           (SELECT count(*)::int FROM ${this.S}citizen_payments p
             WHERE ${owes} AND p."paymentStatus" = 'PENDING_REVIEW')
@@ -588,13 +600,13 @@ export class CitizensService {
           (SELECT COALESCE(sum(o.amount - o."paidAmount"), 0)::float8 FROM owed o
             WHERE o."paymentStatus" NOT IN ('PAID', 'CANCELLED', 'WRITTEN_OFF')) AS "allOutstanding",
           (SELECT COALESCE(sum(o.amount - o."paidAmount"), 0)::float8 FROM owed o
-            WHERE o."paymentStatus" = 'UNPAID' AND o."dueDate" < now()) AS "allOverdue",
+            WHERE o."paymentStatus" = 'UNPAID' AND ${owedPastDue}) AS "allOverdue",
           -- People in arrears: a shared bill overdue puts each of its debtors there.
           count(*) FILTER (
             WHERE (SELECT count(*) FROM ${this.S}citizen_payments p
                     WHERE ${owes}
                       AND p."paymentStatus" = 'UNPAID'
-                      AND p."dueDate" < now()) > 0
+                      AND ${pastDue}) > 0
           )::int AS "allInArrears",
           /*
             How many records still need finishing, over the whole search — not

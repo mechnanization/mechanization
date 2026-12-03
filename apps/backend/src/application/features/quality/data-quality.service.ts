@@ -179,6 +179,7 @@ export class DataQualityService {
       this.houseCardsOnMultiUnitBuildings(),
       this.unitLevelsToConfirm(),
       this.feeExemptionsEnded(),
+      this.recurringNoticesOnClosedFiles(),
     ]);
 
     const computed = groups
@@ -1099,6 +1100,57 @@ export class DataQualityService {
         dismissable: false,
       };
     });
+  }
+
+  /**
+   * Active recurring notices for one named citizen whose file is archived or
+   * merged into another (`RECURRING_NOTICE_ON_CLOSED_FILE`, BF-61, audit finding
+   * 17). The recurring run bills nobody for them and records each period
+   * SKIPPED; this says so once, per notice, rather than once a night in the
+   * log. A merge normally re-points the notice to the surviving file, so a
+   * merged target here is a merge the re-pointing missed. Dismissable: the
+   * office may keep the notice for a file it expects to restore.
+   */
+  private async recurringNoticesOnClosedFiles(): Promise<RawFinding[]> {
+    const rows = await this.db.$queryRaw<
+      Array<{
+        noticeId: string;
+        title: string;
+        issuedById: string | null;
+        createdAt: Date;
+        citizenId: string;
+        firstName: string;
+        middleName: string | null;
+        lastName: string;
+        residence: string | null;
+        archived: boolean;
+      }>
+    >`
+      SELECT n.id AS "noticeId", n.title, n."issuedById", n."createdAt",
+             u.id AS "citizenId", u."firstName", u."middleName", u."lastName", u.residence::text AS residence,
+             (NOT u."isActive") AS archived
+        FROM ${this.S}fee_notices n
+        JOIN ${this.S}users u ON u.id = n."targetCitizenId"
+       WHERE n."isActive"
+         AND n.frequency <> 'ONCE'
+         AND n."targetType" = 'INDIVIDUAL_CITIZEN'
+         AND (NOT u."isActive"
+              OR EXISTS (SELECT 1 FROM ${this.S}citizen_merges m
+                          WHERE m."absorbedId" = u.id AND m."undoneAt" IS NULL))
+       ORDER BY n."createdAt"
+    `;
+    return rows.map((row) => ({
+      kind: 'RECURRING_NOTICE_ON_CLOSED_FILE' as const,
+      subjectKey: row.noticeId,
+      severity: 'LOW' as const,
+      detail: row.archived
+        ? `الإشعار المتكرر «${row.title}» موجَّه إلى ملف مؤرشف، والملف المؤرشف لا تُصدَر عليه رسوم — يُسجَّل «تخطٍّ» في كل دورة ولا يُفوتر أحد. أوقف الإشعار من «إشعارات الرسوم»، أو أعِد الملف من الأرشيف إن كان يجب تكليفه`
+        : `الإشعار المتكرر «${row.title}» موجَّه إلى ملف دُمج في ملف آخر ولم يُنقل إليه — يُسجَّل «تخطٍّ» في كل دورة ولا يُفوتر أحد. أوقف الإشعار وأصدره من جديد على الملف الباقي`,
+      subjects: [{ kind: 'citizen' as const, id: row.citizenId, label: fullName(row), secondary: null }],
+      officerIds: row.issuedById ? [row.issuedById] : [],
+      at: row.createdAt.toISOString(),
+      dismissable: true,
+    }));
   }
 
   private async houseCardsOnMultiUnitBuildings(): Promise<RawFinding[]> {

@@ -1,6 +1,9 @@
 import {
   billRemaining,
   citizenDisplayName,
+  dueDayStart,
+  hasMeasuredArea,
+  isOverdueOn,
   DEFAULT_EXCHANGE_TOLERANCE_PERCENT,
   DEFAULT_LARGE_EXCHANGE_THRESHOLD,
   defaultUnitStates,
@@ -176,19 +179,38 @@ export interface NoticeScope {
 /**
  * A stored notice's scope: its one `targetCategory` or its list, and the
  * filters kept in `fee_notices.scope`, read back through the schema that let
- * them in. A stored scope that no longer parses fails that notice's read,
- * named, rather than billing it unfiltered.
+ * them in. A stored scope that does not parse — a key this build does not know,
+ * written by a newer one (BF-02), or a value out of shape — fails that notice's
+ * read with `FEE_NOTICE_SCOPE_UNREADABLE`, naming the notice, rather than
+ * billing it unfiltered. The recurring run records it FAILED under that code.
  */
-export function scopeOf(notice: { targetCategory: string | null; scope: unknown }): NoticeScope & {
+export function scopeOf(notice: { id: string; targetCategory: string | null; scope: unknown }): NoticeScope & {
   acknowledgedWarnings?: readonly string[];
 } {
-  const stored: FeeNoticeScope = notice.scope == null ? {} : feeNoticeScopeSchema.parse(notice.scope);
+  const stored: FeeNoticeScope = notice.scope == null ? {} : readStoredScope(notice.id, notice.scope);
   return {
     categories: stored.categories ?? (notice.targetCategory ? [notice.targetCategory] : undefined),
     unitStates: stored.unitStates,
     residences: stored.residences,
     acknowledgedWarnings: stored.acknowledgedWarnings,
   };
+}
+
+/**
+ * `fee_notices.scope` through the strict schema, or a coded refusal. The keys
+ * and the issue codes go in the message (they are column names and zod codes,
+ * never row content); the values never do.
+ */
+function readStoredScope(noticeId: string, scope: unknown): FeeNoticeScope {
+  const parsed = feeNoticeScopeSchema.safeParse(scope);
+  if (parsed.success) return parsed.data;
+  const unknownKeys = parsed.error.issues.flatMap((issue) => (issue.code === 'unrecognized_keys' ? issue.keys : []));
+  const issues = parsed.error.issues.map((issue) => `${issue.path.map(String).join('.') || '(scope)'}:${issue.code}`);
+  throw new ConflictError({
+    code: 'FEE_NOTICE_SCOPE_UNREADABLE',
+    message: `Fee notice ${noticeId}: its stored scope cannot be read by this build (${issues.join(', ')}); nobody is billed by it`,
+    params: { noticeId, keys: unknownKeys.join(', ') },
+  });
 }
 
 /** The categories a notice sent: its list, or its one `targetCategory`, or none for every category. */
@@ -631,8 +653,11 @@ export function assessCitizen(
       contributes nothing to it either way — so refusing the whole citizen over
       a missing مساحة there would strand a household for a measurement that
       could not change what they owe by a pound.
+
+      An area of 0 is no measurement either (`hasMeasuredArea`, BF-61): it billed
+      the unit nothing instead of refusing it.
     */
-    const missing = units.find((unit) => unit.unitArea === null);
+    const missing = units.find((unit) => !hasMeasuredArea(unit.unitArea));
     if (missing) {
       return {
         kind: 'unassessable',
@@ -1067,14 +1092,19 @@ export function attachOccupancies<T extends OccupancyClaimable, U>(
  *
  * Exported for its own tests: the rule is one line of `where`, invisible in an
  * integration suite that has to reach a database to see it at all.
+ *
+ * The boundary is the start of the municipal day `now` falls on, as a due day is
+ * stored (`dueDayStart`), never `now` itself: a bill due today is not overdue
+ * today (`isOverdueOn`, BF-43).
  */
 export function paymentStatusWhere(
   status: string | undefined,
   now: Date,
 ): Record<string, unknown> {
   if (!status) return {};
-  if (status === 'OVERDUE') return { paymentStatus: 'UNPAID', dueDate: { lt: now } };
-  if (status === 'UNPAID') return { paymentStatus: 'UNPAID', dueDate: { gte: now } };
+  const today = dueDayStart(municipalToday(now));
+  if (status === 'OVERDUE') return { paymentStatus: 'UNPAID', dueDate: { lt: today } };
+  if (status === 'UNPAID') return { paymentStatus: 'UNPAID', dueDate: { gte: today } };
   return { paymentStatus: status };
 }
 
@@ -2141,7 +2171,7 @@ export class FeesService {
       // stored status would be wrong for every hour between the due date
       // passing and the job next running.
       paymentStatus:
-        row.paymentStatus === 'UNPAID' && row.dueDate < now ? 'OVERDUE' : row.paymentStatus,
+        row.paymentStatus === 'UNPAID' && isOverdueOn(row.dueDate, municipalToday(now)) ? 'OVERDUE' : row.paymentStatus,
       paymentMethod: row.paymentMethod,
       whishTransactionRef: row.whishTransactionRef,
       paidAt: row.paidAt?.toISOString() ?? null,
@@ -2750,7 +2780,7 @@ export class FeesService {
       /** When the bill was raised — the tie-break of «oldest first» in a bulk settlement. */
       createdAt: row.createdAt.toISOString(),
       paymentStatus:
-        row.paymentStatus === 'UNPAID' && row.dueDate < now ? 'OVERDUE' : row.paymentStatus,
+        row.paymentStatus === 'UNPAID' && isOverdueOn(row.dueDate, municipalToday(now)) ? 'OVERDUE' : row.paymentStatus,
       paymentMethod: row.paymentMethod,
       whishTransactionRef: row.whishTransactionRef,
       paidAt: row.paidAt?.toISOString() ?? null,
@@ -2925,16 +2955,12 @@ export class FeesService {
         orderBy: { paymentStatus: 'asc' },
       }),
     );
-    // Split the stored UNPAID bucket the way the list and the status cell do.
+    // Split the stored UNPAID bucket the way the list and the status cell do, by the same rule.
     const overdue = await withConnectionRetry(() =>
-      this.db.citizenPayment.count({
-        where: { paymentStatus: 'UNPAID', dueDate: { lt: now } },
-      }),
+      this.db.citizenPayment.count({ where: paymentStatusWhere('OVERDUE', now) }),
     );
     const notYetDue = await withConnectionRetry(() =>
-      this.db.citizenPayment.count({
-        where: { paymentStatus: 'UNPAID', dueDate: { gte: now } },
-      }),
+      this.db.citizenPayment.count({ where: paymentStatusWhere('UNPAID', now) }),
     );
     const storedStatuses = stored.map((row) => String(row.paymentStatus));
     const statuses = [

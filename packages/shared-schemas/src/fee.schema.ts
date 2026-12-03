@@ -84,6 +84,32 @@ export function billRemaining(bill: { paymentStatus: string; amount: number; pai
   return billOwesNothing(bill.paymentStatus) ? 0 : Math.max(bill.amount - bill.paidAmount, 0);
 }
 
+/**
+ * «متأخرة»: the municipal day (`municipalToday(now)`) is after the due day (BF-43,
+ * audit finding 16).
+ *
+ * A bill's due date is a **calendar day**, not an instant. Every writer stores it as
+ * 00:00 UTC of that day (`new Date('YYYY-MM-DD')`, an old debt's
+ * `${day}T00:00:00.000Z`, a request bill's municipal day), so the day is the stored
+ * instant's UTC date (`calendarDayOf`). Compared with the clock instead, a bill read
+ * «متأخرة» from 02:00 or 03:00 Beirut time on its own due day, and the recurring
+ * run, which raises a period's bills at 02:00 UTC on the 1st, gave a bill due on the
+ * 1st that was overdue at birth. It is the day the art. 109 late penalty counts from.
+ *
+ * Due today
+ * is never overdue, in winter or summer time; due yesterday it is. The SQL twin is
+ * the backend's `overdueSql` (`"dueDate" < $day::date`) and the Prisma filter
+ * `dueDate: { lt: dueDayStart(day) }`: change them together.
+ */
+export function isOverdueOn(dueDate: Date, day: string): boolean {
+  return dueDate.getTime() < dueDayStart(day).getTime();
+}
+
+/** How a due day is stored: 00:00 UTC of it. A bill due before this instant is overdue on `day`. */
+export function dueDayStart(day: string): Date {
+  return new Date(`${day}T00:00:00.000Z`);
+}
+
 export const PAYMENT_METHOD = ['CASH', 'WHISH_MONEY', 'COLLECTOR'] as const;
 export const paymentMethodSchema = z.enum(PAYMENT_METHOD);
 export type PaymentMethod = (typeof PAYMENT_METHOD)[number];
@@ -307,8 +333,16 @@ function distinctChoice<T extends readonly [string, ...string[]]>(values: T, req
  * The notice's scope as stored (`fee_notices.scope`, 0100), read back by the
  * biller through this schema as the bracket table is through `feeMatrixSchema`.
  * Each key absent is its default; see `FEE_SCOPE_WARNING` above.
+ *
+ * **Strict: a key it does not know fails the read** (BF-02, review R19). A plain
+ * object drops unknown keys, so a build older than the one that stored a new
+ * filter (`unitTypeIds`, `zoneIds`, …) would read a recurring notice on «مسجد» as
+ * a notice on everything and bill the town unfiltered every night. Refused, the
+ * notice fails its run, named, and bills nobody. This reader therefore ships to
+ * production before any build writes a new key (`docs/billing-charges-plan.md`).
+ * The request schemas borrow its fields through `.shape` and are not strict.
  */
-export const feeNoticeScopeSchema = z.object({
+export const feeNoticeScopeSchema = z.strictObject({
   categories: distinctChoice(FEE_TARGET_CATEGORY, 'اختر نوعاً واحداً على الأقل').optional(),
   unitStates: distinctChoice(UNIT_STATUS, 'اختر حالة واحدة على الأقل').optional(),
   residences: distinctChoice(CITIZEN_RESIDENCE, 'اختر نوع إقامة واحداً على الأقل').optional(),
@@ -675,6 +709,17 @@ type BracketMiss = 'NOT_IN_TABLE' | 'NO_AREA' | 'NO_BRACKET';
  * the table does not price, or one with no area, is a miss and is never priced
  * by guess: the biller reports it, and the drawer says so.
  */
+/**
+ * An area a fee can be priced by: a finite number above 0 (BF-61, audit finding 15).
+ * Null is a unit nobody measured, and so is 0 — the forms refuse it, but an import
+ * or a data repair can store it, and 0 fell in the first bracket of a scale that
+ * starts at 0 and was free under PER_AREA. Both are `NO_AREA`, refused, wherever a
+ * fee reads an area: `matchBracket` and `assessCitizen`'s PER_AREA check.
+ */
+export function hasMeasuredArea(area: number | null | undefined): area is number {
+  return area !== null && area !== undefined && Number.isFinite(area) && area > 0;
+}
+
 export function matchBracket<B extends Pick<FeeMatrixBracket, 'unitTypes' | 'levels' | 'minArea' | 'maxArea'>>(
   unit: { unitType: string | null; unitArea: number | null; levels?: number | null },
   brackets: readonly B[],
@@ -683,7 +728,7 @@ export function matchBracket<B extends Pick<FeeMatrixBracket, 'unitTypes' | 'lev
   if (unitType === null || !brackets.some((row) => (row.unitTypes as readonly string[]).includes(unitType))) {
     return { kind: 'miss', reason: 'NOT_IN_TABLE' };
   }
-  if (unit.unitArea === null || !Number.isFinite(unit.unitArea)) return { kind: 'miss', reason: 'NO_AREA' };
+  if (!hasMeasuredArea(unit.unitArea)) return { kind: 'miss', reason: 'NO_AREA' };
   const area = unit.unitArea;
   const levels = unitLevels(unit);
   const bracket = brackets.find(

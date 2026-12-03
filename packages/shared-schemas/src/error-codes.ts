@@ -44,6 +44,10 @@ export const ERROR_CODES = [
   // entered as old debts, and a notice would bill them a second time (docs/old-debts-plan.md §8).
   'FEE_PERIOD_BEFORE_ARREARS_CUTOFF',
   'FEE_NOTICE_NOT_FOUND',
+  // A notice's stored scope (`fee_notices.scope`) this build cannot read: a key it does not know (written by a newer
+  // build) or a value out of shape. The notice is billed by nobody rather than unfiltered (BF-02). `params.noticeId`,
+  // `params.keys` the unknown keys if any.
+  'FEE_NOTICE_SCOPE_UNREADABLE',
   'PAYMENT_NOT_FOUND',
   'PAYMENT_ALREADY_PAID',
   'PAYMENT_ALREADY_UNDER_REVIEW',

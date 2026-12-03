@@ -334,6 +334,16 @@ describe('billing authority — a building the card does not itemise', () => {
     );
   });
 
+  it('refuses a per-area bill over an area of 0, which billed the flat nothing (BF-61, finding 15)', () => {
+    const zero = emptyBuilding([{ role: 'OWNER', unitType: 'APARTMENT', unitArea: 0 }]);
+    expect(assessCitizen([zero], { amount: 100, basis: 'PER_AREA' })).toMatchObject({
+      kind: 'unassessable',
+      code: 'NO_AREA',
+    });
+    // Under PER_UNIT the area is not read, so an area of 0 decides nothing there.
+    expect(assessCitizen([zero], { amount: 100, basis: 'PER_UNIT' }).kind).toBe('assessed');
+  });
+
   it('refuses a per-area bill over an occupancy with no recorded area', () => {
     // The existing guard reaches these units too — read as zero the flat is
     // free, read as a default it is fiction with a number attached.
