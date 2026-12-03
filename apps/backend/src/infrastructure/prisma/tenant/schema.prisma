@@ -125,6 +125,17 @@ model User {
   /// succeeds, and again once the account is removed there.
   day3atiUserId     String? @db.Uuid
   // CHECK users_complaints_staff_only (0123): only a STAFF row carries either.
+  /// The key of the one Day3ati role an administrator chose for this account
+  /// (migration 0124): `news_editor`, `complaints_officer`, or a role the
+  /// village made. NULL: no Day3ati account. Since 2026-12-02 it decides what
+  /// is sent to Day3ati, in place of `handlesComplaints` and the staff role.
+  day3atiRole        String?
+  /// The permissions Day3ati listed for that role when it was last chosen or
+  /// synced (0124). Our News and Complaints screens follow them. Empty while
+  /// there is no role.
+  day3atiPermissions String[] @default([])
+  // CHECKs users_day3ati_role_staff_only, users_day3ati_permissions_need_role
+  // and users_day3ati_role_key (0124).
 
   // ── Citizen-only ──
   /// NOT NULL with a default rather than nullable, so a filter excluding owner
