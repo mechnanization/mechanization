@@ -45,6 +45,12 @@
  *  - **VACANCY_WITH_OCCUPANT** — a standing vacancy with someone registered
  *    inside. Every door that records an occupant closes the vacancy first, so
  *    this should not happen; if it does, it is shown rather than rewritten.
+ *  - **SEVERAL_OCCUPANTS** — two or more current مستأجر or شاغل بتسامح spells on
+ *    one flat (BF-60, audit finding 8b). A flat has one occupant-fee bearer, and
+ *    each spell's own card would be charged the whole fee. Two files in one flat
+ *    are one occupancy (a household lives on one file: a couple, or flatmates who
+ *    share the rent), so a person ends the spell that is not the occupancy, rather
+ *    than the rule choosing whose it is (docs/billing-charges-plan.md §4).
  *
  * A flat with a conflict is under review, and its occupancy fee is held until
  * the conflict is gone (the user's decision, 2026-09-30).
@@ -61,7 +67,8 @@ const EMPTY = new Set(['VACANT', 'UNDER_CONSTRUCTION']);
 type UnitStatusConflict =
   | { kind: 'LET_WITHOUT_OCCUPANT'; status: string }
   | { kind: 'OWNER_STATEMENT_DIFFERS'; stated: string; status: string }
-  | { kind: 'VACANCY_WITH_OCCUPANT' };
+  | { kind: 'VACANCY_WITH_OCCUPANT' }
+  | { kind: 'SEVERAL_OCCUPANTS'; count: number };
 
 export interface UnitStatusFacts {
   /** `Unit.unitStatus` as stored now. */
@@ -94,6 +101,11 @@ export function feeBearerClass(status: string | null | undefined): 'OWNER' | 'OT
   return 'OWNER';
 }
 
+/** How many current spells on the flat are someone other than an owner. */
+function occupantCount(liveRoles: readonly string[]): number {
+  return liveRoles.filter((role) => role === 'TENANT' || role === 'FREE_OCCUPANT').length;
+}
+
 /** The status a live occupant implies, or null when only owners are recorded. */
 function occupantImpliedStatus(liveRoles: readonly string[]): string | null {
   if (liveRoles.includes('TENANT')) return 'RENTED';
@@ -114,6 +126,10 @@ export function settleUnitStatus(facts: UnitStatusFacts): SettledUnitStatus {
   } else {
     status = facts.current;
   }
+
+  // Two مستأجر, or a مستأجر and a شاغل بتسامح: one flat, one occupant who pays (BF-60).
+  const occupants = occupantCount(facts.liveRoles);
+  if (occupants > 1) conflicts.push({ kind: 'SEVERAL_OCCUPANTS', count: occupants });
 
   /*
     «مؤجرة» / «مشغولة بتسامح» with nobody of that kind registered — read from
@@ -167,5 +183,7 @@ export function describeUnitStatusConflict(
       )}» — تحقّق وصحِّح أحدهما`;
     case 'VACANCY_WITH_OCCUPANT':
       return 'الوحدة مؤكَّد شغورها وفيها مستأجر أو شاغل مسجَّل — أنهِ أحدهما';
+    case 'SEVERAL_OCCUPANTS':
+      return `في الوحدة ${conflict.count} شاغلين مسجَّلين (مستأجر أو شاغل بتسامح)، ولها شاغل واحد يدفع رسم الإشغال — أنهِ الإشغال الذي ليس هو`;
   }
 }

@@ -215,12 +215,15 @@ describeIfDb('billing scenarios on the test town', () => {
 
   // ─────────  Known gaps: each red the day its sprint ticket fixes it  ─────────
 
-  it.failing('a flat two tenants are registered in is charged once (BF-60, audit finding 8b)', async () => {
+  it('holds a flat two occupants are registered in, and bills neither, while one tenant pays as ever (BF-60, audit finding 8b)', async () => {
     await extendTown(harness.town, {
       households: [
         { key: 'G1-OWNER', firstName: 'سمير', lastName: 'حيدر' },
         { key: 'G1-T1', firstName: 'كريم', lastName: 'شحادة' },
         { key: 'G1-T2', firstName: 'وسام', lastName: 'شحادة' },
+        { key: 'G1-T3', firstName: 'رامي', lastName: 'زين' },
+        { key: 'G1-F1', firstName: 'هدى', lastName: 'زين' },
+        { key: 'G1-T4', firstName: 'فادي', lastName: 'مراد' },
       ],
       buildings: [
         {
@@ -230,6 +233,7 @@ describeIfDb('billing scenarios on the test town', () => {
           structureType: 'RESIDENTIAL_BUILDING',
           units: [
             {
+              // Two tenants in one clinic: each card would be charged the whole fee.
               key: 'g1-clinic',
               unitType: 'CLINIC',
               area: 70,
@@ -240,11 +244,41 @@ describeIfDb('billing scenarios on the test town', () => {
                 { household: 'G1-T2', role: 'TENANT' },
               ],
             },
+            {
+              // A tenant and a شاغل بتسامح: still one clinic, one occupant who pays.
+              key: 'g1-clinic-b',
+              unitType: 'CLINIC',
+              area: 60,
+              status: 'RENTED',
+              owners: [{ household: 'G1-OWNER' }],
+              occupants: [
+                { household: 'G1-T3', role: 'TENANT' },
+                { household: 'G1-F1', role: 'FREE_OCCUPANT' },
+              ],
+            },
+            {
+              // One tenant: billed as ever.
+              key: 'g1-clinic-c',
+              unitType: 'CLINIC',
+              area: 50,
+              status: 'RENTED',
+              owners: [{ household: 'G1-OWNER' }],
+              occupants: [{ household: 'G1-T4', role: 'TENANT' }],
+            },
           ],
         },
       ],
     });
-    const bills = await issueAndRead(harness, { basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 100_000, categories: ['CLINIC'] });
+    const spec = { basis: 'PER_UNIT' as const, bearer: 'OCCUPANT' as const, amount: 100_000, categories: ['CLINIC'] };
+    const { clientRequestId: _key, ...asked } = noticeInput(spec);
+
+    // The preview is the issue's own plan: the two clinics held and counted, once each.
+    const preview = await harness.feeNotices.previewNotice(asked);
+    expect(preview.notCharged.heldUnits).toBe(2);
+    expect(preview.billedCitizens).toBe(1);
+
+    const bills = await issueAndRead(harness, spec);
+    expect(bills.map((bill) => [harness.town.household(bill.citizenId!), Number(bill.amount)])).toEqual([['G1-T4', 100_000]]);
     expect(invariantBreaches(bills, harness.town, 'OCCUPANT', true)).toEqual([]);
   });
 
