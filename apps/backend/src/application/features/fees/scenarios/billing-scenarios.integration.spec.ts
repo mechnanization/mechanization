@@ -111,7 +111,8 @@ describeIfDb('billing scenarios on the test town', () => {
           H35: 100_000, // a house known only from its card
           H39: 100_000, // a shop known only from its card
         },
-        // Not billed: vacant (H07 with proof, H08 without), under construction (H09), uninhabitable (H17),
+        // Not billed: vacant (H07 confirmed in 2026; H08 on the owner's word, held as BF-2A's unproven relief),
+        // under construction (H09, held likewise), uninhabitable (H17),
         // held under review (H18: the owner's card says «مؤجرة» and nobody rents it), let or lent (H02, H04,
         // H28, H31), a mosque exempt from fees (H30), a tenant who left (H24) and an owner of a vacant flat (H25).
         unassessable: ['H38'], // a building the census has not counted
@@ -211,6 +212,60 @@ describeIfDb('billing scenarios on the test town', () => {
       { basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 100_000, targetType: 'INDIVIDUAL_CITIZEN', targetCitizen: 'H10' },
       { own: { H10: 180_000 } },
     );
+  });
+
+  it('holds vacancy relief nobody proved for the year, and lets off only a flat confirmed empty that year (BF-2A, D8)', async () => {
+    await extendTown(harness.town, {
+      households: [{ key: 'G4-OWNER', firstName: 'جميل', lastName: 'صعب' }],
+      buildings: [
+        {
+          key: 'G4',
+          parcel: '904',
+          zone: 'Z2',
+          structureType: 'RESIDENTIAL_BUILDING',
+          units: [
+            // Confirmed at 00:30 on 1 January in Beirut (22:30 UTC the day before): 2026's, proven.
+            { key: 'g4-a', unitType: 'APARTMENT', area: 80, status: 'VACANT', owners: [{ household: 'G4-OWNER' }], vacancyConfirmed: '2025-12-31T22:30:00.000Z' },
+            // Confirmed at 23:30 on 31 December in Beirut: 2025's, lapsed on the night it was made.
+            { key: 'g4-b', unitType: 'APARTMENT', area: 80, status: 'VACANT', owners: [{ household: 'G4-OWNER' }], vacancyConfirmed: '2025-12-31T21:30:00.000Z' },
+            // The owner's word alone.
+            { key: 'g4-c', unitType: 'APARTMENT', area: 80, status: 'VACANT', owners: [{ household: 'G4-OWNER' }] },
+            // «قيد الإنجاز» needs the same proof (the user's decision of 2026-12-03).
+            { key: 'g4-d', unitType: 'APARTMENT', area: 80, status: 'UNDER_CONSTRUCTION', owners: [{ household: 'G4-OWNER' }] },
+            { key: 'g4-e', unitType: 'APARTMENT', area: 80, status: 'OWNER_OCCUPIED', owners: [{ household: 'G4-OWNER' }] },
+          ],
+        },
+      ],
+      // A house no census unit backs, stated «شاغرة»: nothing can prove it (the user's decision of 2026-12-03).
+      cardOnly: [{ key: 'g4-house', household: 'G4-OWNER', propertyType: 'HOUSE', parcel: '905', zone: 'Z2', unitType: 'INDEPENDENT_HOUSE', area: 120, status: 'VACANT' }],
+    });
+    const notice = (over: { unitStates?: string[] } = {}) =>
+      ({
+        title: 'رسم الإشغال',
+        amount: 100_000,
+        basis: 'PER_UNIT',
+        bearer: 'OCCUPANT',
+        frequency: 'ANNUALLY',
+        targetType: 'INDIVIDUAL_CITIZEN',
+        targetCitizenId: harness.town.citizen('G4-OWNER'),
+        dueDate: '2026-03-31',
+        ...over,
+      }) as unknown as Parameters<typeof harness.feeNotices.previewNotice>[0];
+
+    // An occupancy fee: the lived-in flat is billed; the proven vacancy is out of scope; the rest are held.
+    const occupancy = await harness.feeNotices.previewNotice(notice());
+    expect(occupancy).toMatchObject({ billedCitizens: 1, expectedRevenue: 100_000 });
+    expect(occupancy.notCharged).toMatchObject({ heldUnits: 4, outOfScopeUnits: 1, outOfScopeByState: { VACANT: 1 } });
+
+    // A notice that charges empty units gives no relief, so nothing is held: all six to their owner.
+    const everyState = ['OWNER_OCCUPIED', 'RENTED', 'FREE_OCCUPIED', 'SEASONAL', 'VACANT', 'UNDER_CONSTRUCTION'];
+    const charged = await harness.feeNotices.previewNotice(notice({ unitStates: everyState }));
+    expect(charged).toMatchObject({ billedCitizens: 1, expectedRevenue: 600_000 });
+    expect(charged.notCharged).toMatchObject({ heldUnits: 0, outOfScopeUnits: 0 });
+
+    // 2027: even the confirmation of 1 January 2026 has lapsed, and the flat is held until confirmed again.
+    const nextYear = await harness.feeNotices.previewNotice({ ...notice(), dueDate: '2027-03-31' });
+    expect(nextYear.notCharged).toMatchObject({ heldUnits: 5, outOfScopeUnits: 0 });
   });
 
   // ─────────  Known gaps: each red the day its sprint ticket fixes it  ─────────

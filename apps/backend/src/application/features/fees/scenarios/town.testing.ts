@@ -54,8 +54,12 @@ interface TownUnit {
   occupants?: Array<{ household: HouseholdKey; role: 'TENANT' | 'FREE_OCCUPANT' }>;
   /** Spells that ended: a tenant who left, the seller of a flat. Their cards are ended too. */
   former?: Array<{ household: HouseholdKey; role: 'OWNER' | 'TENANT' }>;
-  /** «تأكيد الشغور» on record. */
-  vacancyConfirmed?: boolean;
+  /**
+   * «تأكيد الشغور» on record: `true` observed on `VACANCY_OBSERVED`, in the
+   * year the town's notices bill; an ISO instant to date it (a lapsed one, or
+   * one at the edge of a year, BF-2A).
+   */
+  vacancyConfirmed?: boolean | string;
   /** «معفاة من الرسوم». */
   exempt?: 'PLACE_OF_WORSHIP' | 'PUBLIC_FACILITY';
   /** A current damage reading saying «غير صالحة للسكن». */
@@ -87,6 +91,12 @@ export interface CardOnlyHolding {
   area: number;
   /** A BUILDING card on a building the census has not counted: no units at all. */
   unsurveyed?: boolean;
+  /**
+   * What the card says of it. Absent: «مشغولة من المالك» on a HOUSE card, nothing
+   * on the rest. «شاغرة» on a card no census unit backs claims relief nothing
+   * can prove (BF-2A).
+   */
+  status?: 'VACANT' | 'UNDER_CONSTRUCTION';
 }
 
 const HOUSEHOLDS: Household[] = [
@@ -353,6 +363,12 @@ interface TownContext {
 
 const contexts = new WeakMap<Town, TownContext>();
 const FILED = new Date('2025-06-01T08:00:00.000Z');
+/**
+ * When a `vacancyConfirmed: true` flat was found empty: in 2026, the year the
+ * town's notices bill, since a confirmation counts for its calendar year alone
+ * (BF-2A, D8).
+ */
+const VACANCY_OBSERVED = new Date('2026-01-10T08:00:00.000Z');
 const ENDED = new Date('2025-09-01T08:00:00.000Z');
 
 /**
@@ -565,7 +581,12 @@ async function writeBuilding(ctx: TownContext, town: Town, building: TownBuildin
 
     if (unit.vacancyConfirmed) {
       await db.unitVacancyConfirmation.create({
-        data: { unitId: created.id, observedAt: FILED, confirmedById: ctx.clerkId, previousUnitStatus: 'VACANT' },
+        data: {
+          unitId: created.id,
+          observedAt: typeof unit.vacancyConfirmed === 'string' ? new Date(unit.vacancyConfirmed) : VACANCY_OBSERVED,
+          confirmedById: ctx.clerkId,
+          previousUnitStatus: 'VACANT',
+        },
       });
     }
     if (unit.uninhabitable) {
@@ -608,9 +629,9 @@ async function writeCardOnly(ctx: TownContext, town: Town, holding: CardOnlyHold
       propertyNumber: holding.parcel,
       buildingId,
       ...(lines ? {} : { unitType: holding.unitType, unitArea: holding.unsurveyed ? null : holding.area }),
-      unitStatus: holding.propertyType === 'HOUSE' ? 'OWNER_OCCUPIED' : null,
+      unitStatus: lines ? null : (holding.status ?? (holding.propertyType === 'HOUSE' ? 'OWNER_OCCUPIED' : null)),
       units: lines
-        ? { create: { unitType: holding.unitType as never, floor: '0', unitArea: holding.area, unitStatus: 'OWNER_OCCUPIED' } }
+        ? { create: { unitType: holding.unitType as never, floor: '0', unitArea: holding.area, unitStatus: holding.status ?? 'OWNER_OCCUPIED' } }
         : undefined,
     },
   });
@@ -618,7 +639,7 @@ async function writeCardOnly(ctx: TownContext, town: Town, holding: CardOnlyHold
     key: holding.key,
     unitId: null,
     lineKey: `${holding.propertyType}:${holding.parcel}`,
-    status: 'OWNER_OCCUPIED',
+    status: holding.status ?? 'OWNER_OCCUPIED',
     owners: [{ citizenId: town.citizen(holding.household), shares: null }],
     occupants: [],
   });

@@ -1,3 +1,5 @@
+import { municipalToday } from './cash-policy';
+
 /**
  * What a flat's «حالة الوحدة» is, decided in one place.
  *
@@ -75,6 +77,12 @@ export interface UnitStatusFacts {
   current: string | null;
   /** Whether a «تأكيد الشغور» is standing on the unit. */
   standingVacancy: boolean;
+  /**
+   * The municipal day (`YYYY-MM-DD`, Beirut) the standing confirmation was
+   * observed on, for `unprovenVacancy`: it counts for that calendar year only
+   * (BF-2A). Absent or null with no confirmation standing.
+   */
+  vacancyObservedOn?: string | null;
   /** The role of every current spell on the unit — OWNER, TENANT, FREE_OCCUPANT. */
   liveRoles: readonly string[];
   /**
@@ -165,6 +173,70 @@ export function settleUnitStatus(facts: UnitStatusFacts): SettledUnitStatus {
   }
 
   return { status, conflicts };
+}
+
+/**
+ * «الشغور غير مؤكَّد» — vacancy relief nobody has proven for this year (BF-2A,
+ * decision D8 of 2026-12-01; docs/billing-charges-plan.md §3.4).
+ *
+ * An occupancy fee lets off a flat nobody lives in: «شاغرة», and «قيد الإنجاز»,
+ * which needs the same proof (the user's decision of 2026-12-03). The relief
+ * rests on a «تأكيد الشغور» — an officer's finding with a basis and a date —
+ * and that finding counts for the calendar year it was observed in: it lapses
+ * on 31 December (Law 60/1988 art. 14, the yearly declaration), so the next
+ * year's period finds the flat unproven until it is confirmed again.
+ *
+ * Judged on `judgedOn` (a municipal day: the billing day for a bill, today for
+ * the worklist), so it is a question about a day, not a conflict the records
+ * hold; the «تعارض» cases never open for it. Answers the state whose relief is
+ * unproven, and the year of the standing confirmation when one stands but
+ * lapsed, or null when the relief is proven or no relief is claimed.
+ *
+ * The state read is the settled one (`settleUnitStatus`), or, while the unit
+ * has no answer, an owner's card: billing reads the card then.
+ */
+export function unprovenVacancy(
+  facts: Pick<UnitStatusFacts, 'current' | 'standingVacancy' | 'vacancyObservedOn' | 'liveRoles' | 'ownerStatements'>,
+  judgedOn: string,
+): { status: string; confirmedYear: number | null } | null {
+  const settled = settleUnitStatus({ ...facts, vacancyObservedOn: facts.vacancyObservedOn ?? null });
+  const status =
+    settled.status !== null
+      ? settled.status
+      : (facts.ownerStatements.find((stated): stated is string => stated != null && EMPTY.has(stated)) ?? null);
+  if (status === null || !EMPTY.has(status)) return null;
+  return vacancyProvenFor(facts.standingVacancy ? (facts.vacancyObservedOn ?? null) : null, judgedOn)
+    ? null
+    : { status, confirmedYear: facts.standingVacancy && facts.vacancyObservedOn ? yearOf(facts.vacancyObservedOn) : null };
+}
+
+/**
+ * Whether a confirmation observed on `observedOn` proves vacancy on `judgedOn`:
+ * the same calendar year, both municipal days. A holding with no census unit
+ * (`observedOn` null) can carry no confirmation, so its stated «شاغرة» is never
+ * proven (the user's decision of 2026-12-03).
+ */
+export function vacancyProvenFor(observedOn: string | null, judgedOn: string): boolean {
+  return observedOn !== null && yearOf(observedOn) === yearOf(judgedOn);
+}
+
+/**
+ * Whether a standing confirmation observed at `observedAt` has lapsed by `today`
+ * (both read on Beirut's calendar): it was made in an earlier calendar year, so
+ * the flat's occupancy fee is held until an officer confirms it again, which
+ * renews it (`confirmVacancy`, `RENEWED`; BF-2A).
+ */
+export function vacancyConfirmationLapsed(observedAt: string | Date, today: string = municipalToday()): boolean {
+  return !vacancyProvenFor(municipalToday(new Date(observedAt)), today);
+}
+
+/** Whether a stated حالة الوحدة claims the relief: «شاغرة» or «قيد الإنجاز». */
+export function claimsVacancyRelief(status: string | null | undefined): boolean {
+  return status != null && EMPTY.has(status);
+}
+
+function yearOf(day: string): number {
+  return Number(day.slice(0, 4));
 }
 
 /** Arabic text for a conflict, for the case note and the drawer. */

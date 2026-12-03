@@ -8072,5 +8072,10 @@
         "openNow": "Open now"
       }
     }
+  },
+  "vacancyRenewal": {
+    "renew": "Confirm vacant again",
+    "standing": "Its owner is not billed the occupancy fee for it in the year the vacancy was confirmed.",
+    "lapsed": "This confirmation lapsed on 31 December {year}: the unit’s occupancy fee is held for review until it is confirmed again by a visit this year."
   }
 }

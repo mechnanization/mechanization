@@ -1186,6 +1186,16 @@ export const vacancyEndReasonSchema = arabicEnum(
 export type VacancyEndReason = z.infer<typeof vacancyEndReasonSchema>;
 
 /**
+ * Every reason an ended confirmation can carry: the two a person chooses
+ * (`VACANCY_END_REASON`, the input), and `RENEWED` (0126), which only the server
+ * writes — a flat confirmed empty again in a new calendar year ends last year's
+ * confirmation, since one counts for its own year alone (BF-2A, D8). Read by the
+ * views and the labels; never offered in «إلغاء التأكيد».
+ */
+export const RECORDED_VACANCY_END_REASON = [...VACANCY_END_REASON, 'RENEWED'] as const;
+export type RecordedVacancyEndReason = (typeof RECORDED_VACANCY_END_REASON)[number];
+
+/**
  * The one place the three taxonomies are allowed to meet.
  *
  * `StructureType` describes what stands on the parcel, `PropertyType` describes

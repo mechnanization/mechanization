@@ -40,7 +40,7 @@ import type {
   UnitStatus,
   UnitType,
   VacancyBasis,
-  VacancyEndReason,
+  RecordedVacancyEndReason,
   ArrearsBatchStatus,
   ArrearsComponent,
   ArrearsLineDecision,
@@ -564,7 +564,8 @@ export const ar = {
   vacancyEndReason: {
     RECORDED_IN_ERROR: 'سُجِّل بالخطأ — لم تكن شاغرة',
     NO_LONGER_VACANT: 'لم تعد شاغرة',
-  } satisfies Record<VacancyEndReason, string>,
+    RENEWED: 'جُدِّد التأكيد لسنة جديدة',
+  } satisfies Record<RecordedVacancyEndReason, string>,
 
   /**
    * نوع الملف — a household that lives in the town, or somebody who lives
@@ -1098,7 +1099,8 @@ export const en = {
   vacancyEndReason: {
     RECORDED_IN_ERROR: 'Recorded in error — it was not vacant',
     NO_LONGER_VACANT: 'No longer vacant',
-  } satisfies Record<VacancyEndReason, string>,
+    RENEWED: 'Confirmed again for a new year',
+  } satisfies Record<RecordedVacancyEndReason, string>,
 
   citizenResidence: {
     RESIDENT: 'Household living in the town',

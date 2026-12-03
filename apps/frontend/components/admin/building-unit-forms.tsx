@@ -20,6 +20,7 @@ import {
   spanLimits,
   SURVEY_STATUS,
   unitStatusForRole,
+  vacancyConfirmationLapsed,
   type BuildingLifecycle,
   type CaseType,
   type DamageLevel,
@@ -98,6 +99,16 @@ export const VISIT_OUTCOMES = SURVEY_STATUS.filter(
  */
 export function activeVacancy(unit: UnitWithOccupants): UnitVacancyConfirmation | null {
   return (unit.vacancies ?? []).find((row) => row.endedAt === null) ?? null;
+}
+
+/**
+ * The standing confirmation when it was made in an earlier calendar year: it
+ * lapsed on 31 December, the flat's occupancy fee is held, and «تأكيد الشغور»
+ * renews it (BF-2A, D8; `vacancyConfirmationLapsed`).
+ */
+export function lapsedVacancy(unit: UnitWithOccupants): UnitVacancyConfirmation | null {
+  const standing = activeVacancy(unit);
+  return standing && vacancyConfirmationLapsed(standing.observedAt) ? standing : null;
 }
 
 /** The five tints a unit can wear. See `cellBadge` and `UnitStateLegend`. */
@@ -1057,7 +1068,8 @@ async function logVisitWithFollowUpUnguarded(
  * owners are settled by a تصريح بالشغور in the seasonal panel above.
  */
 export function vacancyBlocker(unit: UnitWithOccupants, en: boolean): string | null {
-  if (activeVacancy(unit)) {
+  // A lapsed confirmation is renewed by confirming again (BF-2A).
+  if (activeVacancy(unit) && !lapsedVacancy(unit)) {
     return en ? 'This unit is already confirmed vacant.' : 'الوحدة مؤكَّد شغورها مسبقاً.';
   }
   if (livingOccupants(unit).length > 0) {

@@ -958,6 +958,44 @@ describeIfDb('BuildingsService', () => {
       expect(await db.unitVacancyConfirmation.count({ where: { unitId, endedAt: null } })).toBe(1);
     });
 
+    /*
+      A confirmation counts for its calendar year (BF-2A, D8): confirming the flat
+      again in a later year renews it — last year's ended as RENEWED, this
+      year's standing, the first one's «before» carried so an undo still puts
+      back what the flat said before any of them.
+    */
+    it('renews a confirmation made in an earlier calendar year', async () => {
+      const { buildingId, unitId } = await flat('9616');
+      await occupancyWrites.recordOccupancy(
+        { unitId, citizenId: await citizen('نبيل'), role: 'OWNER', unitStatus: 'RENTED' },
+        actor(),
+      );
+      const lastYear = new Date(Date.UTC(new Date().getUTCFullYear() - 1, 5, 1, 9));
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION', observedAt: lastYear }, actor());
+
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+
+      const rows = await db.unitVacancyConfirmation.findMany({ where: { unitId }, orderBy: { observedAt: 'asc' } });
+      expect(rows.map((row) => [row.endReason, row.endedAt === null])).toEqual([
+        ['RENEWED', false],
+        [null, true],
+      ]);
+      // Both the old and the new say what the flat was before the first: «مؤجرة», not «شاغرة».
+      expect(rows.map((row) => row.previousUnitStatus)).toEqual(['RENTED', 'RENTED']);
+      expect((await unitOf(buildingId, unitId))?.unitStatus).toBe('VACANT');
+    });
+
+    it('still refuses a second confirmation within the same year', async () => {
+      const { unitId } = await flat('9617');
+      const thisYear = new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1, 9));
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION', observedAt: thisYear }, actor());
+
+      await expect(unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor())).rejects.toMatchObject({
+        code: 'UNIT_VACANCY_ALREADY_CONFIRMED',
+      });
+      expect(await db.unitVacancyConfirmation.count({ where: { unitId } })).toBe(1);
+    });
+
     it('puts the unit back when the confirmation was recorded in error', async () => {
       const { buildingId, unitId } = await flat('9620');
       await occupancyWrites.recordOccupancy(

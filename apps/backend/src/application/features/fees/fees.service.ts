@@ -7,6 +7,7 @@ import {
   DEFAULT_EXCHANGE_TOLERANCE_PERCENT,
   DEFAULT_LARGE_EXCHANGE_THRESHOLD,
   chargedUnitStates,
+  claimsVacancyRelief,
   feeNoticeScopeSchema,
   feeUnitState,
   payerRoleOfCard,
@@ -554,9 +555,18 @@ export function assessCitizen(
     marked «مؤجرة» with nobody in it is exactly the guess under review, so
     counting it as an exemption would report as settled what is not.
   */
-  const reviewing = bearer === 'OCCUPANT' ? held.filter((unit) => unit.underReview) : [];
+  const states = chargedUnitStates({ bearer, unitStates: notice.unitStates });
+  /*
+    Vacancy relief nobody has proven for the year (BF-2A, D8): a «شاغرة» or
+    «قيد الإنجاز» flat with no «تأكيد الشغور» observed that year, or a card
+    with no census unit to carry one. Held, not let off — but only where this
+    notice would let it off: a notice that charges empty flats gives no relief,
+    so there is nothing to prove.
+  */
+  const reliefHeld = (unit: BillableUnit) => Boolean(unit.reliefUnproven) && !inScope(unit, states);
   /** Held under review for this notice — the occupancy fee only, as above. */
-  const inReview = (unit: BillableUnit) => bearer === 'OCCUPANT' && unit.underReview;
+  const inReview = (unit: BillableUnit) => bearer === 'OCCUPANT' && (unit.underReview || reliefHeld(unit));
+  const reviewing = held.filter(inReview);
   /*
     A flat nobody can live in is charged nothing — to anybody, under any
     rate-based notice — until a re-inspection reads it habitable (the user's
@@ -584,7 +594,6 @@ export function assessCitizen(
     from the bearer rule's exclusions, with each unit's state, so the preview
     can say «12 شاغرة» rather than one number for every reason.
   */
-  const states = chargedUnitStates({ bearer, unitStates: notice.unitStates });
   const scoped = decided.filter((unit) => inScope(unit, states));
   const outOfScope = decided.filter((unit) => !inScope(unit, states));
   const outOfScopeUnits = outOfScope.map((unit) => ({ unitId: unit.unitId ?? null, state: feeUnitState(unit) }));
@@ -1965,10 +1974,12 @@ export class FeesService {
       const review: Awaited<ReturnType<typeof unitsUnderReview>> =
         heldHere.size === 0
           ? new Map()
-          : await withConnectionRetry(() => unitsUnderReview(this.db, [...heldHere]));
+          : await withConnectionRetry(() => unitsUnderReview(this.db, [...heldHere], { judgedOn: options.exemptOn }));
       /** Held: the flat's records disagree in a way the rule cannot settle. */
       const underReview = (unitId: string | undefined | null) =>
         Boolean(unitId && (review.get(unitId)?.conflicts.length ?? 0) > 0);
+      /** Its vacancy relief is not proven for the billing day's year (BF-2A); `assessCitizen` decides whether that holds it. */
+      const reliefUnproven = (unitId: string | undefined | null) => Boolean(unitId && review.get(unitId)?.unprovenVacancy);
       /*
         The flats nobody can live in, by the same reading the screens show
         (`isUninhabitableReading`): recomputed from the damage log every run,
@@ -2032,6 +2043,7 @@ export class FeesService {
           unitArea: unknown;
           unitStatus: string | null;
           underReview: boolean;
+          reliefUnproven: boolean;
           uninhabitable: boolean;
           unitId: string;
           unitCode: string;
@@ -2050,6 +2062,7 @@ export class FeesService {
             unitId: occupancy.unit.id,
             unitStatus: settledStatus(occupancy.unit.id, occupancy.unit.unitStatus),
             underReview: underReview(occupancy.unit.id),
+            reliefUnproven: reliefUnproven(occupancy.unit.id),
             uninhabitable: uninhabitable(occupancy.unit.id),
             unitCode: occupancy.unit.unitCode,
             exempt: isFeeExemptOn(occupancy.unit, options.exemptOn),
@@ -2089,6 +2102,13 @@ export class FeesService {
               card.propertyType === 'HOUSE' &&
               card.units.length === 0 &&
               Boolean(card.buildingId && reviewedSoleUnit.has(card.buildingId)),
+            /*
+              A card with no census unit that states «شاغرة» or «قيد الإنجاز»
+              claims relief nothing can prove: a «تأكيد الشغور» sits on a census
+              unit (BF-2A; the user's decision of 2026-12-03). A منزل on a census
+              flat is replaced just below by that flat's own answer.
+            */
+            reliefUnproven: claimsVacancyRelief(card.unitStatus),
             ...(card.propertyType === 'HOUSE' && card.units.length === 0 && card.buildingId && soleUnits.has(card.buildingId)
               ? (() => {
                   const sole = soleUnits.get(card.buildingId!)!;
@@ -2100,6 +2120,7 @@ export class FeesService {
                     levels: sole.levels,
                     ...(card.occupancyType === 'OWNER' ? ownerShareFor(sole.id, row.id) : {}),
                     uninhabitable: uninhabitable(sole.id),
+                    reliefUnproven: reliefUnproven(sole.id),
                     /*
                       A منزل card that states nothing bills by its flat's answer —
                       «مؤجرة» with a tenant registered in it, «شاغرة» under a
@@ -2113,11 +2134,14 @@ export class FeesService {
               : {}),
             units: card.units.map((line) => ({
               ...line,
+              // A line with no census unit: the same unprovable claim as a card's.
+              reliefUnproven: !line.unit && claimsVacancyRelief(line.unitStatus),
               unit: line.unit
                 ? {
                     ...line.unit,
                     unitStatus: settledStatus(line.unit.id, line.unit.unitStatus) as never,
                     underReview: underReview(line.unit.id),
+                    reliefUnproven: reliefUnproven(line.unit.id),
                     uninhabitable: uninhabitable(line.unit.id),
                     exempt: isFeeExemptOn(line.unit, options.exemptOn),
                     ...(card.occupancyType === 'OWNER' ? ownerShareFor(line.unit.id, row.id) : {}),
