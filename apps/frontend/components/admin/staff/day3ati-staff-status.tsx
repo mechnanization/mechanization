@@ -1,41 +1,50 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2, MessageSquareWarning, RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw, Smartphone } from 'lucide-react';
+import type { Day3atiRoleOption } from '@mechanization/shared-schemas';
 import { syncStaffDay3ati, type StaffSummary } from '@/lib/api-client';
 import { complaintKeys, useComplaintWrite } from '@/lib/complaints';
+import { day3atiRoleName, day3atiRolesKey } from '@/lib/day3ati-roles';
 import { Button } from '@/components/ui/button';
 import { CellTag } from '@/components/ui/cell-tag';
 import { ActionTooltip } from '@/components/ui/tooltip';
 import { useToast } from '@/components/ui/toast';
 
-/** Day3ati has not yet let this client create complaints officers: asked of them on D3-446 (2026-11-30). */
+/** Day3ati has not let this client give the role (asked of them for `complaints_officer` on D3-446, 2026-11-30). */
 const ROLE_NOT_ALLOWED = 'integration.role_not_allowed';
 
 /**
- * A staff row's «يعالج الشكاوى»: whether Day3ati has accepted the account as a
- * complaints officer, and «مزامنة مع دعيتي», which sends its Day3ati role again
- * and says what Day3ati answered. Nothing is drawn for an account that does not
- * handle complaints.
+ * A staff row's Day3ati account: the role an administrator chose for it, whether
+ * Day3ati has accepted the account, and «مزامنة مع دعيتي», which sends it again
+ * and says what Day3ati answered. Nothing is drawn for an account with no Day3ati
+ * role: it is the municipality's alone.
  */
-export function ComplaintsStaffStatus({
+export function Day3atiStaffStatus({
   tenant,
   token,
   staff,
+  roles,
   canSync,
 }: {
   tenant: string;
   token: string | null;
   staff: StaffSummary;
+  /** Day3ati's list, to name the role in the page's language (its key when it is not there). */
+  roles: readonly Day3atiRoleOption[];
   /** `POST staff/:id/day3ati-sync` is the administrator's. */
   canSync: boolean;
 }) {
-  const t = useTranslations('staff.complaints');
+  const t = useTranslations('staff.day3ati.status');
+  const locale = useLocale();
   const toast = useToast();
   const client = useQueryClient();
   const write = useComplaintWrite(t('syncFailed'));
-  if (!staff.handlesComplaints) return null;
+  if (!staff.day3atiRole) return null;
+
+  const roleName = day3atiRoleName(roles, staff.day3atiRole, locale);
+  const ready = staff.day3atiReady === true;
 
   const sync = (): void => {
     if (!token) return;
@@ -54,6 +63,8 @@ export function ComplaintsStaffStatus({
         }
         await Promise.all([
           client.invalidateQueries({ queryKey: ['staff', tenant] }),
+          // The sync asked Day3ati for its list afresh: the names and permissions may have moved.
+          client.invalidateQueries({ queryKey: day3atiRolesKey(tenant) }),
           client.invalidateQueries({ queryKey: complaintKeys.officers(tenant) }),
           client.invalidateQueries({ queryKey: complaintKeys.availability(tenant) }),
         ]);
@@ -68,11 +79,11 @@ export function ComplaintsStaffStatus({
 
   return (
     <span className="inline-flex items-center gap-1">
-      <ActionTooltip label={staff.complaintsReady ? t('readyHint') : t('waitingHint')}>
+      <ActionTooltip label={ready ? t('readyHint', { role: roleName }) : t('waitingHint', { role: roleName })}>
         <span tabIndex={0} className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <CellTag tone={staff.complaintsReady ? 'primary' : 'warning'}>
-            <MessageSquareWarning className="size-3.5" aria-hidden />
-            {staff.complaintsReady ? t('officer') : t('waiting')}
+          <CellTag tone={ready ? 'primary' : 'warning'}>
+            <Smartphone className="size-3.5" aria-hidden />
+            {ready ? roleName : t('waiting', { role: roleName })}
           </CellTag>
         </span>
       </ActionTooltip>

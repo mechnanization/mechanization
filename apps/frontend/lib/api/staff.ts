@@ -1,4 +1,4 @@
-import { type StaffDay3atiSyncResult, type StaffPresenceResponse, type StaffSelf, type TotpReauth, type InspectorProfileResponse, type RecordInspectorPayoutInput, type RecordInspectorPayoutResult } from '@mechanization/shared-schemas';
+import { type Day3atiRolesAnswer, type StaffDay3atiSyncResult, type StaffPresenceResponse, type StaffSelf, type TotpReauth, type InspectorProfileResponse, type RecordInspectorPayoutInput, type RecordInspectorPayoutResult } from '@mechanization/shared-schemas';
 import { apiFetch } from './core';
 
 // ───────────────────────────  Staff accounts  ───────────────────────────
@@ -12,10 +12,12 @@ export interface StaffSummary {
   role: string;
   isActive: boolean;
   hasConfirmedTotp?: boolean;
-  /** «يعالج الشكاوى» (0123). */
-  handlesComplaints?: boolean;
-  /** Day3ati has accepted the account as a complaints officer. */
-  complaintsReady?: boolean;
+  /** The Day3ati role chosen for the account (0124), or null: it is ours alone. */
+  day3atiRole?: string | null;
+  /** What that role allows on Day3ati, as last listed (0124). */
+  day3atiPermissions?: string[];
+  /** It has a Day3ati role and Day3ati has accepted it. */
+  day3atiReady?: boolean;
   /** Performance & commission metrics for field inspectors */
   registeredCitizensCount?: number;
   registeredPropertiesCount?: number;
@@ -83,7 +85,8 @@ export function createStaff(
     firstName: string;
     lastName: string;
     role: string;
-    handlesComplaints?: boolean;
+    /** A key from `getDay3atiRoles`; null or absent: no Day3ati account. */
+    day3atiRole?: string | null;
   },
 ) {
   return apiFetch<{ id: string; totp?: { secret: string; keyUri: string } }>(tenant, '/staff', {
@@ -104,7 +107,8 @@ export function updateStaff(
     firstName?: string;
     lastName?: string;
     role?: string;
-    handlesComplaints?: boolean;
+    /** A key replaces the Day3ati role, null removes the Day3ati account, absent leaves it. */
+    day3atiRole?: string | null;
   },
 ) {
   return apiFetch<{ updated: boolean }>(tenant, `/staff/${encodeURIComponent(id)}`, {
@@ -112,6 +116,14 @@ export function updateStaff(
     method: 'PATCH',
     body: JSON.stringify(input),
   });
+}
+
+/**
+ * The Day3ati roles the staff form offers, and why there are none when there are none
+ * (`GET staff/day3ati-roles`, the administrator's). Day3ati's own names and permissions.
+ */
+export function getDay3atiRoles(tenant: string, token: string, signal?: AbortSignal) {
+  return apiFetch<Day3atiRolesAnswer>(tenant, '/staff/day3ati-roles', { token, signal });
 }
 
 /** «مزامنة مع دعيتي»: sends the account's Day3ati role now and answers what happened. */

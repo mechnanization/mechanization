@@ -1,4 +1,4 @@
-import { citizenDisplayName } from '@mechanization/shared-schemas';
+import { citizenDisplayName, DAY3ATI_COMPLAINTS_PERMISSION } from '@mechanization/shared-schemas';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/tenant-client';
 import { isUniqueViolation, isUniqueViolationOn } from '../prisma/prisma-errors';
@@ -8,6 +8,7 @@ import {
   CitizenChoice,
   ComplaintOfficerRow,
   DeletedStaffSummary,
+  StaffDay3atiRole,
   StaffSummary,
   TotpLockoutPolicy,
   TotpStepOutcome,
@@ -37,7 +38,8 @@ function toStaff(row: Prisma.UserGetPayload<object>): User {
     totpConfirmedAt: row.totpConfirmedAt,
     totpPendingSecret: row.totpPendingSecret,
     totpLockedUntil: row.totpLockedUntil,
-    handlesComplaints: row.handlesComplaints,
+    day3atiRole: row.day3atiRole,
+    day3atiPermissions: row.day3atiPermissions,
     day3atiUserId: row.day3atiUserId,
   });
 }
@@ -291,7 +293,8 @@ export class PrismaUserRepository implements UserRepository {
         lastLoginAt: true,
         lastSeenAt: true,
         totpConfirmedAt: true,
-        handlesComplaints: true,
+        day3atiRole: true,
+        day3atiPermissions: true,
         day3atiUserId: true,
       },
       orderBy: { createdAt: 'asc' },
@@ -386,8 +389,9 @@ export class PrismaUserRepository implements UserRepository {
         role: row.role as StaffRole,
         isActive: row.isActive,
         hasConfirmedTotp: Boolean(row.totpConfirmedAt),
-        handlesComplaints: row.handlesComplaints,
-        complaintsReady: row.handlesComplaints && row.day3atiUserId !== null,
+        day3atiRole: row.day3atiRole,
+        day3atiPermissions: row.day3atiPermissions,
+        day3atiReady: row.day3atiRole !== null && row.day3atiUserId !== null,
         registeredCitizensCount: regCitizens,
         registeredPropertiesCount: regProperties,
         totalEarnings,
@@ -413,7 +417,7 @@ export class PrismaUserRepository implements UserRepository {
     firstName: string;
     lastName: string;
     role: StaffRole;
-    handlesComplaints?: boolean;
+    day3ati?: StaffDay3atiRole | null;
   }): Promise<string> {
     const existing = await this.db.user.findFirst({
       where: { email: input.email.toLowerCase(), kind: 'STAFF' },
@@ -435,7 +439,9 @@ export class PrismaUserRepository implements UserRepository {
         firstName: input.firstName,
         lastName: input.lastName,
         role: input.role,
-        handlesComplaints: input.handlesComplaints === true,
+        ...(input.day3ati
+          ? { day3atiRole: input.day3ati.role, day3atiPermissions: [...input.day3ati.permissions] }
+          : {}),
       },
       select: { id: true },
     });
@@ -451,7 +457,7 @@ export class PrismaUserRepository implements UserRepository {
       firstName?: string;
       lastName?: string;
       role?: StaffRole;
-      handlesComplaints?: boolean;
+      day3ati?: StaffDay3atiRole | null;
     },
   ): Promise<void> {
     if (patch.email) {
@@ -488,8 +494,13 @@ export class PrismaUserRepository implements UserRepository {
       ...(patch.firstName ? { firstName: patch.firstName } : {}),
       ...(patch.lastName ? { lastName: patch.lastName } : {}),
       ...(patch.role ? { role: patch.role } : {}),
-      // The complaints switch revokes nothing: its routes read it from the row on every call.
-      ...(patch.handlesComplaints !== undefined ? { handlesComplaints: patch.handlesComplaints } : {}),
+      // The Day3ati role revokes nothing: the News and complaints routes read it from the row on every call.
+      ...(patch.day3ati !== undefined
+        ? {
+            day3atiRole: patch.day3ati?.role ?? null,
+            day3atiPermissions: patch.day3ati ? [...patch.day3ati.permissions] : [],
+          }
+        : {}),
       ...(revokes ? { tokenVersion: { increment: 1 } } : {}),
     });
   }
@@ -498,10 +509,25 @@ export class PrismaUserRepository implements UserRepository {
     await this.updateStaffRow(id, { day3atiUserId });
   }
 
+  async refreshDay3atiPermissions(id: string, role: string, permissions: readonly string[]): Promise<void> {
+    await this.db.user.updateMany({
+      where: { id, kind: 'STAFF', day3atiRole: role },
+      data: { day3atiPermissions: [...permissions] },
+    });
+  }
+
   async listComplaintOfficers(): Promise<ComplaintOfficerRow[]> {
     const rows = await this.db.user.findMany({
-      where: { kind: 'STAFF', deletedAt: null, handlesComplaints: true },
-      select: { id: true, firstName: true, lastName: true, role: true, isActive: true, day3atiUserId: true },
+      where: { kind: 'STAFF', deletedAt: null, day3atiPermissions: { has: DAY3ATI_COMPLAINTS_PERMISSION } },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        role: true,
+        isActive: true,
+        day3atiUserId: true,
+        day3atiPermissions: true,
+      },
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
     });
     return rows.map((row) => ({
@@ -510,6 +536,7 @@ export class PrismaUserRepository implements UserRepository {
       role: row.role as StaffRole,
       isActive: row.isActive,
       day3atiUserId: row.day3atiUserId,
+      day3atiPermissions: row.day3atiPermissions,
     }));
   }
 

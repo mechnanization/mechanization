@@ -218,14 +218,15 @@ describe('ComplaintsOfficersService', () => {
     kind: 'STAFF',
     role: 'COLLECTOR',
     isActive: true,
-    handlesComplaints: true,
+    day3atiRole: 'complaints_officer',
+    day3atiPermissions: ['complaints.manage', 'complaints.view'],
     day3atiUserId: 'd3-user',
     ...over,
   });
   const of = (row: unknown) =>
     new ComplaintsOfficersService({ findById: jest.fn().mockResolvedValue(row) } as unknown as UserRepository);
 
-  it('admits a switched-on account Day3ati accepted', async () => {
+  it('admits an account whose Day3ati role manages complaints, once Day3ati accepted it', async () => {
     await expect(of(officer()).assertOfficer('u')).resolves.toBeUndefined();
   });
 
@@ -233,8 +234,9 @@ describe('ComplaintsOfficersService', () => {
     ['no account', null],
     ['a citizen', officer({ kind: 'CITIZEN' })],
     ['a disabled account', officer({ isActive: false })],
-    ['the switch off', officer({ handlesComplaints: false })],
-    ['«مشاهد فقط» with the switch on', officer({ role: 'VIEWER' })],
+    ['a role that does not manage complaints', officer({ day3atiRole: 'news_editor', day3atiPermissions: ['news.write'] })],
+    ['a role that only views them', officer({ day3atiPermissions: ['complaints.view'] })],
+    ['«مشاهد فقط», whatever is stored', officer({ role: 'VIEWER' })],
   ])('refuses %s as not an officer', async (_label, row) => {
     await expect(of(row).assertOfficer('u')).rejects.toMatchObject({ code: 'COMPLAINTS_NOT_AN_OFFICER' });
   });
@@ -245,11 +247,12 @@ describe('ComplaintsOfficersService', () => {
     });
   });
 
-  it('lists the switched-on accounts whose role may carry the switch', async () => {
+  it('lists the accounts whose Day3ati role manages complaints, never «مشاهد فقط»', async () => {
+    const manages = ['complaints.manage'];
     const service = new ComplaintsOfficersService({
       listComplaintOfficers: jest.fn().mockResolvedValue([
-        { id: 'a', fullName: 'A', role: 'COLLECTOR', isActive: true, day3atiUserId: null },
-        { id: 'b', fullName: 'B', role: 'VIEWER', isActive: true, day3atiUserId: null },
+        { id: 'a', fullName: 'A', role: 'COLLECTOR', isActive: true, day3atiUserId: null, day3atiPermissions: manages },
+        { id: 'b', fullName: 'B', role: 'VIEWER', isActive: true, day3atiUserId: null, day3atiPermissions: manages },
       ]),
     } as unknown as UserRepository);
     await expect(service.list()).resolves.toEqual([
@@ -269,7 +272,7 @@ describe('ComplaintsAvailabilityService', () => {
     const users = {
       findById: jest.fn().mockResolvedValue(
         over.account === undefined
-          ? { role: 'COLLECTOR', handlesComplaints: true, day3atiUserId: 'd3' }
+          ? { role: 'COLLECTOR', isActive: true, day3atiPermissions: ['complaints.manage'], day3atiUserId: 'd3' }
           : over.account,
       ),
     } as unknown as UserRepository;
@@ -294,9 +297,11 @@ describe('ComplaintsAvailabilityService', () => {
     await expect(setup({ modules: null }).forStaff('t', 'u')).resolves.toMatchObject({ reason: 'NOT_LINKED' });
   });
 
-  it('is never provisioned without the switch, whatever id is left on the row', async () => {
+  it('is never provisioned without a role that manages complaints, whatever id is left on the row', async () => {
     await expect(
-      setup({ account: { role: 'COLLECTOR', handlesComplaints: false, day3atiUserId: 'd3' } }).forStaff('t', 'u'),
+      setup({
+        account: { role: 'COLLECTOR', isActive: true, day3atiPermissions: ['news.write'], day3atiUserId: 'd3' },
+      }).forStaff('t', 'u'),
     ).resolves.toMatchObject({ officer: false, provisioned: false });
   });
 });

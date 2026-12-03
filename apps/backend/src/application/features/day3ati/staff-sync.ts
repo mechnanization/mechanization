@@ -1,22 +1,21 @@
-import { hasStaffRole, isComplaintsOfficer, NEWS_EDITOR_ROLES } from '@mechanization/shared-schemas';
+import { DAY3ATI_COMPLAINTS_PERMISSION, DAY3ATI_STAFF_ROLES, hasStaffRole } from '@mechanization/shared-schemas';
 import {
   Day3atiApiError,
   type Day3atiIntegration,
   type Day3atiStaffAccount,
-  type Day3atiStaffRole,
 } from '../../../domain/interfaces/day3ati-integration.interface';
 
 /**
- * Keeping Day3ati's staff accounts in step with ours (News and Complaints).
+ * Keeping Day3ati's staff accounts in step with ours.
  *
- * Who has one is decided here, once: a staff account that is active and not
- * deleted has a `complaints_officer` account in Day3ati when it is switched on
- * to handle complaints (`isComplaintsOfficer`, 0123), otherwise a `news_editor`
- * one when it is in `NEWS_EDITOR_ROLES`, otherwise none. Day3ati gives a user
- * one role, so a complaints officer is not a News editor too. `planStaffSync`
- * reads the account as it is now and says what Day3ati must be told, so a
- * repeated or out-of-order event cannot leave it wrong: the plan never depends
- * on what the event said happened, only on the row.
+ * Who has one, and in which role, is what an administrator chose in the staff
+ * form (`users.day3atiRole`, 0124; decision of 2026-12-02): an account that is
+ * active, not deleted, in a role that may hold one (`DAY3ATI_STAFF_ROLES`) and
+ * given a Day3ati role has an account there in that role; any other has none.
+ * Day3ati gives a user one role, and a PUT with another replaces it.
+ * `planStaffSync` reads the account as it is now and says what Day3ati must be
+ * told, so a repeated or out-of-order event cannot leave it wrong: the plan
+ * never depends on what the event said happened, only on the row.
  */
 
 /** The staff actions that can change who has a Day3ati account. A restore stays disabled, so it changes nothing. */
@@ -28,11 +27,11 @@ const SYNCED_ACTIONS: ReadonlySet<string> = new Set([
   'STAFF_DELETED',
 ]);
 
-/** The fields of an update that Day3ati holds a copy of (the rest, an email or a password, it never sees). */
-const SYNCED_FIELDS = ['role', 'firstName', 'lastName', 'handlesComplaints'] as const;
+/** The fields of an update that Day3ati holds a copy of, or that decide its account (the rest it never sees). */
+const SYNCED_FIELDS = ['role', 'firstName', 'lastName', 'day3atiRole'] as const;
 
 /** The fields whose change can take a Day3ati account away. */
-const ROLE_FIELDS: readonly string[] = ['role', 'handlesComplaints'];
+const ROLE_FIELDS: readonly string[] = ['role', 'day3atiRole'];
 
 /** Our staff have no language of their own yet, and Arabic is the one Day3ati requires. */
 const DAY3ATI_STAFF_LANGUAGE = 'ar' as const;
@@ -43,19 +42,22 @@ export interface StaffSyncUser {
   isActive: boolean;
   /** «first last», as every screen names a staff member. */
   fullName: string;
-  /** «يعالج الشكاوى» (0123). */
-  handlesComplaints?: boolean;
+  /** The Day3ati role chosen for the account (0124), or null for none. */
+  day3atiRole?: string | null;
+  /** What that role allows, as last listed (0124). */
+  day3atiPermissions?: readonly string[];
 }
 
 export type StaffSyncPlan =
-  | { kind: 'upsert'; account: Day3atiStaffAccount }
+  /** `needsUserId`: the account handles complaints, whose teams name it by Day3ati's id, so a PUT without it is not done. */
+  | { kind: 'upsert'; account: Day3atiStaffAccount; needsUserId: boolean }
   | { kind: 'remove' }
   | { kind: 'none' };
 
-/** The one Day3ati role an account should have, or `null` for no account there. */
-function day3atiRoleOf(user: StaffSyncUser): Day3atiStaffRole | null {
-  if (isComplaintsOfficer(user)) return 'complaints_officer';
-  return hasStaffRole(NEWS_EDITOR_ROLES, user.role) ? 'news_editor' : null;
+/** The Day3ati role the account should have, or `null` for no account there. */
+function day3atiRoleOf(user: StaffSyncUser): string | null {
+  const role = user.day3atiRole?.trim();
+  return role && hasStaffRole(DAY3ATI_STAFF_ROLES, user.role) ? role : null;
 }
 
 export function planStaffSync(input: {
@@ -75,18 +77,20 @@ export function planStaffSync(input: {
   const displayName = input.user.fullName.trim();
 
   if (input.user.isActive && role) {
-    return displayName ? { kind: 'upsert', account: { displayName, role, language: DAY3ATI_STAFF_LANGUAGE } } : none;
+    if (!displayName) return none;
+    const needsUserId = (input.user.day3atiPermissions ?? []).includes(DAY3ATI_COMPLAINTS_PERMISSION);
+    return { kind: 'upsert', account: { displayName, role, language: DAY3ATI_STAFF_LANGUAGE }, needsUserId };
   }
 
   // No (or no longer an) account. Remove when they had one that stopped (switched off, deleted), or when their
-  // role or complaints switch was just changed away from it; a name change on someone who never had one is no news.
+  // Day3ati role (or the staff role that may hold one) was just changed away; a rename of someone with none is no news.
   const mayHaveHadAnAccount =
     role !== null || (input.action === 'STAFF_UPDATED' && ROLE_FIELDS.some((field) => changed.includes(field)));
   return mayHaveHadAnAccount ? { kind: 'remove' } : none;
 }
 
 export type StaffSyncOutcome =
-  /** `day3atiUserId` is set only for a complaints officer, whom teams and assignments name by it. */
+  /** `day3atiUserId`: the id Day3ati answered with, or null when its answer did not say. */
   | { outcome: 'upserted'; day3atiUserId: string | null }
   | { outcome: 'removed' | 'skipped' }
   | { outcome: 'tenant_not_mapped' }
@@ -116,11 +120,9 @@ export async function applyStaffSync(
     try {
       if (plan.kind === 'upsert') {
         const provisioned = await integration.upsertStaff(tenantSlug, staffId, plan.account);
-        if (plan.account.role !== 'complaints_officer') return { outcome: 'upserted', day3atiUserId: null };
         // An officer without Day3ati's id could never be put in a team: not done until it is known.
-        return provisioned.userId
-          ? { outcome: 'upserted', day3atiUserId: provisioned.userId }
-          : { outcome: 'failed', code: 'day3ati.bad_response' };
+        if (plan.needsUserId && !provisioned.userId) return { outcome: 'failed', code: 'day3ati.bad_response' };
+        return { outcome: 'upserted', day3atiUserId: provisioned.userId };
       }
       await integration.removeStaff(tenantSlug, staffId);
       return { outcome: 'removed' };

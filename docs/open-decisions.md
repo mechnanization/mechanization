@@ -1452,6 +1452,26 @@ accounts as handling complaints («يعالج الشكاوى», `users.handlesCo
 `complaints_officer`s and give up News, because Day3ati gives a user one role. Nobody else changes. Any role but
 «مشاهد فقط» may be switched on.
 
+**Superseded on 2026-12-02** by §31: the switch is gone, and a complaints officer is an account whose chosen
+Day3ati role manages complaints.
+
 **Waiting on Day3ati (2026-11-30).** Day3ati staging refuses our client the `complaints_officer` role (403
 `integration.role_not_allowed`, both municipalities), so no account can be provisioned and the live checks of
 D3-409 cannot run until Day3ati allows it. Reported on D3-446.
+
+## 31. A staff account's Day3ati role (decided 2026-12-02)
+
+**The role is chosen, not worked out.** Decided by Hashem, on Day3ati's guide «list the roles you can give»
+(received from Fedaa): the staff form asks whether to create the account on Day3ati and, if so, which one of the
+roles Day3ati lists for the municipality (`GET /api/v1/integration/tenants/{tenant}/roles`). It replaces both earlier
+rules: `news_editor` for the administrator and the administrative officer (2026-11-20) and the «يعالج الشكاوى»
+switch (§30). The key is stored on the account (`users.day3atiRole`, 0124); existing accounts were given the role they
+held (0125). A new administrator or administrative officer starts ticked as `news_editor`, which the administrator
+may change. «مشاهد فقط» never holds one.
+
+**Our screens follow the role's permissions.** Decided by Hashem the same day: «الأخبار» opens for a role with
+`news.write`, «الشكاوى» for one with `complaints.manage`, whatever the staff role, as Day3ati checks permissions and
+never role names. The permissions are stored as Day3ati listed them when the role was given or last synced.
+
+**Still to do.** `users.handlesComplaints` is no longer read; its drop is a later contract release. Day3ati staging
+still has to allow `complaints_officer` for our client (D3-446).

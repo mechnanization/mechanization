@@ -11,6 +11,7 @@ import {
 import type { RecordInspectorPayoutInput } from '@mechanization/shared-schemas';
 import { StaffService } from '../../application/features/staff/staff.service';
 import { Day3atiStaffSyncService } from '../../application/features/day3ati/day3ati-staff-sync.service';
+import { Day3atiRolesService } from '../../application/features/day3ati/day3ati-roles.service';
 import { StaffPresenceService } from '../../application/features/identity/staff-presence.service';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
@@ -39,6 +40,7 @@ export class StaffController {
     private readonly staff: StaffService,
     private readonly presenceService: StaffPresenceService,
     private readonly day3ati: Day3atiStaffSyncService,
+    private readonly day3atiRoles: Day3atiRolesService,
   ) {}
 
   /**
@@ -61,6 +63,17 @@ export class StaffController {
   @Get('presence')
   async presence() {
     return this.presenceService.presence();
+  }
+
+  /**
+   * The Day3ati roles the staff form offers: the ones Day3ati lets this client give in
+   * the municipality's village, kept a few minutes, and why there are none when there
+   * are none (`NOT_CONFIGURED`, `NOT_LINKED`, `UNAVAILABLE`). Read only; Day3ati's own
+   * names and permissions, no person.
+   */
+  @Get('day3ati-roles')
+  day3atiRolesList(@CurrentTenant('slug') tenantSlug: string) {
+    return this.day3atiRoles.list(tenantSlug);
   }
 
   /** The accounts a super admin has deleted, to restore one from. */
@@ -90,7 +103,7 @@ export class StaffController {
       firstName: string;
       lastName: string;
       role: StaffRole;
-      handlesComplaints?: boolean;
+      day3atiRole?: string | null;
     },
     @CurrentActor() actor: StaffActor,
   ) {
@@ -112,7 +125,7 @@ export class StaffController {
       firstName?: string;
       lastName?: string;
       role?: StaffRole;
-      handlesComplaints?: boolean;
+      day3atiRole?: string | null;
     },
     @CurrentActor() actor: StaffActor,
   ) {
@@ -126,9 +139,9 @@ export class StaffController {
   }
 
   /**
-   * «مزامنة مع دعيتي»: sends the account's Day3ati role now (a complaints officer,
-   * a News editor, or none) and answers what happened, so an account that is not
-   * ready says why. Day3ati's PUT and DELETE are safe to repeat.
+   * «مزامنة مع دعيتي»: sends the account's Day3ati role now (the one chosen in the
+   * staff form, or none) and answers what happened, so an account that is not ready
+   * says why. Day3ati's PUT and DELETE are safe to repeat.
    */
   @Post(':id/day3ati-sync')
   @HttpCode(200)

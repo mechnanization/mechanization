@@ -14,16 +14,18 @@ import { newsPublisherKindSchema, type NewsPublisherKind } from './enums';
 export const NEWS_MODULE_KEY = 'news';
 
 /**
- * Why News is not available, when it is not. `HANDLES_COMPLAINTS` is about the
- * signed-in account, not the municipality: Day3ati gave it the complaints role,
- * which replaces the News one.
+ * Why News is not available, when it is not. `NOT_AN_EDITOR` is about the
+ * signed-in account, not the municipality: its Day3ati role does not write News
+ * (`isNewsEditor`), or it has none. `HANDLES_COMPLAINTS` is no longer answered
+ * (it was the complaints role replacing the News one, before the role was chosen
+ * in the staff form on 2026-12-02); an older screen may still read it.
  */
-type NewsUnavailableReason = 'NOT_CONFIGURED' | 'NOT_LINKED' | 'MODULE_OFF' | 'HANDLES_COMPLAINTS';
+type NewsUnavailableReason = 'NOT_CONFIGURED' | 'NOT_LINKED' | 'MODULE_OFF' | 'NOT_AN_EDITOR' | 'HANDLES_COMPLAINTS';
 
 /**
- * Whether News is on for the signed-in editor: the municipality's Day3ati
- * village lists the news module, and the account was not made a complaints
- * officer there. The screens are hidden from an account for which it is `false`.
+ * Whether News is on for the signed-in account: its Day3ati role writes News,
+ * and the municipality's Day3ati village lists the news module. The screens are
+ * hidden from an account for which it is `false`.
  */
 export interface NewsAvailability {
   enabled: boolean;

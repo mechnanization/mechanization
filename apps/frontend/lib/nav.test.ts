@@ -266,10 +266,16 @@ describe('News and the village that may not have it', () => {
   const newsPaths = (groups: ReturnType<typeof visibleGroups>) =>
     groups.flatMap((group) => group.items).filter((item) => item.path.startsWith('/news')).map((item) => item.path);
 
-  // NAV-05: the categories and publishers open from the articles page's header, and are the row's `also`.
-  it('shows the one News row to the administrator and the administrative officer', () => {
-    for (const role of ['SUPER_ADMIN', 'ADMINISTRATIVE_OFFICER']) {
-      expect(newsPaths(visibleGroups(role))).toEqual(['/news/articles']);
+  /*
+    NAV-05: the categories and publishers open from the articles page's header, and are the row's `also`.
+    Since 2026-12-02 any working role may manage News: whether this account does is its Day3ati role's
+    (`news.write`), which `GET news/availability` answers and the shell passes as `newsEnabled`.
+  */
+  const WORKING = ['SUPER_ADMIN', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'FIELD_INSPECTOR', 'COLLECTOR', 'ACCOUNTANT'];
+
+  it('shows the one News row to any working role whose account manages News', () => {
+    for (const role of WORKING) {
+      expect(newsPaths(visibleGroups(role, { newsEnabled: true }))).toEqual(['/news/articles']);
     }
   });
 
@@ -278,14 +284,15 @@ describe('News and the village that may not have it', () => {
     expect(row?.also).toEqual(['/news/categories', '/news/publishers']);
     for (const path of ['/news/categories', '/news/publishers']) {
       for (const role of STAFF_ROLE) {
-        expect(canAccessPath(`${BASE}${path}`, BASE, role)).toBe(['SUPER_ADMIN', 'ADMINISTRATIVE_OFFICER'].includes(role));
+        expect(canAccessPath(`${BASE}${path}`, BASE, role)).toBe(WORKING.includes(role));
       }
     }
   });
 
-  it('never shows them to any other role', () => {
-    for (const role of ['AUDITOR', 'FIELD_INSPECTOR', 'COLLECTOR', 'ACCOUNTANT', 'VIEWER']) {
-      expect(newsPaths(visibleGroups(role))).toEqual([]);
+  it('never shows them to «مشاهد فقط», nor to an account Day3ati says does not manage News', () => {
+    expect(newsPaths(visibleGroups('VIEWER', { newsEnabled: true }))).toEqual([]);
+    for (const role of WORKING) {
+      expect(newsPaths(visibleGroups(role, { newsEnabled: false }))).toEqual([]);
     }
   });
 

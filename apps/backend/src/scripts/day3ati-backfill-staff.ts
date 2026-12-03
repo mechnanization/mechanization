@@ -9,11 +9,11 @@
  * Day3ati account as the user changes. It cannot know about the people who were
  * already here, and a change made while Day3ati was down is only retried on the
  * account's next change, so this walks every staff account of one municipality
- * and brings Day3ati to the state the sync rules describe (`planStaffSync`):
- * an active account switched on for complaints is a `complaints_officer`, whose
- * Day3ati id is saved (`users.day3atiUserId`, 0123); otherwise an active
- * administrator or administrative officer has a `news_editor` account; a
- * deactivated one, and one still holding an officer id it should no longer have,
+ * and brings Day3ati to the state the sync rules describe (`planStaffSync`): an
+ * active account given a Day3ati role in the staff form (`users.day3atiRole`,
+ * 0124) has an account there in that role, whose Day3ati id is saved
+ * (`users.day3atiUserId`, 0123) and whose permissions are refreshed from Day3ati's
+ * role list; a deactivated one, and one still holding a Day3ati id with no role,
  * is removed; every other account is not sent at all.
  *
  * Without `--apply` it is a dry run: it reads our accounts, says what it would
@@ -29,13 +29,15 @@
  * (`Day3atiNotConfiguredError`).
  *
  * `staff:create` runs the same walk, with `--apply`, for the one account it has
- * just made (`staffIds`): it writes the row itself, so no `staff.changed` reaches
- * the sync.
+ * just made (`staffIds`), giving it its Day3ati role first (`giveRole`, when
+ * Day3ati lists it): it writes the row itself, so no `staff.changed` reaches the
+ * sync.
  */
 import { ConfigService } from '@nestjs/config';
 import { PrismaClient as RegistryPrismaClient } from '../generated/registry-client';
 import { PrismaClient as TenantPrismaClient } from '../generated/tenant-client';
 import { TenantSlug } from '../domain/value-objects/tenant-slug.vo';
+import type { Day3atiRoleOption } from '@mechanization/shared-schemas';
 import { applyStaffSync, planStaffSync, type StaffSyncPlan } from '../application/features/day3ati/staff-sync';
 import { Day3atiIntegrationClient } from '../infrastructure/day3ati/day3ati-integration.client';
 import { Day3atiTokenService } from '../infrastructure/day3ati/day3ati-token.service';
@@ -45,6 +47,11 @@ interface Args {
   apply: boolean;
   /** Only these accounts (`staff:create`'s new one); every staff account when absent. */
   staffIds?: readonly string[];
+  /**
+   * With `staffIds`: the Day3ati role key to give those accounts that hold none yet, stored only when
+   * Day3ati lists it for the municipality (`staff:create`'s new account).
+   */
+  giveRole?: string;
 }
 
 /** The four `DAY3ATI_*` settings are not all set: nothing was read or sent. */
@@ -102,26 +109,53 @@ export async function backfillDay3atiStaff(args: Args): Promise<boolean> {
           isActive: true,
           firstName: true,
           lastName: true,
-          handlesComplaints: true,
+          day3atiRole: true,
+          day3atiPermissions: true,
           day3atiUserId: true,
         },
         orderBy: { createdAt: 'asc' },
       });
 
+      // What Day3ati lists each role as allowing now; a list that cannot be read leaves the stored permissions.
+      let listed: Day3atiRoleOption[] | null = null;
+      try {
+        listed = await integration.listRoles(tenant.slug);
+      } catch (error) {
+        console.warn(`${mode}the role list could not be read (${error instanceof Error ? error.name : 'unknown error'})`);
+      }
+
+      if (args.giveRole && args.staffIds) {
+        const given = listed?.find((role) => role.key === args.giveRole);
+        if (!given) {
+          console.warn(`${mode}Day3ati does not list the role '${args.giveRole}' here: none was given`);
+        } else {
+          for (const row of staff.filter((candidate) => candidate.day3atiRole === null)) {
+            if (args.apply) {
+              await db.user.updateMany({
+                where: { id: row.id, kind: 'STAFF', day3atiRole: null },
+                data: { day3atiRole: given.key, day3atiPermissions: given.permissions },
+              });
+            }
+            row.day3atiRole = given.key;
+            row.day3atiPermissions = given.permissions;
+            console.log(`${mode}ROLE   ${row.id} (${given.key})`);
+          }
+        }
+      }
+
       const counts = { upsert: 0, remove: 0, none: 0, failed: 0, tenantNotMapped: 0 };
 
       for (const row of staff) {
-        // An account still holding an officer id is planned as a change of role and switch, so one that
-        // should have none any more is removed; every other account as if it were new.
+        // An account still holding a Day3ati id is planned as a change of its Day3ati role, so one that should
+        // have none any more is removed; every other account as if it were new.
         const plan: StaffSyncPlan = planStaffSync({
-          ...(row.day3atiUserId
-            ? { action: 'STAFF_UPDATED', changed: ['role', 'handlesComplaints'] }
-            : { action: 'STAFF_CREATED' }),
+          ...(row.day3atiUserId ? { action: 'STAFF_UPDATED', changed: ['day3atiRole'] } : { action: 'STAFF_CREATED' }),
           user: {
             role: row.role,
             isActive: row.isActive,
             fullName: `${row.firstName ?? ''} ${row.lastName ?? ''}`,
-            handlesComplaints: row.handlesComplaints,
+            day3atiRole: row.day3atiRole,
+            day3atiPermissions: row.day3atiPermissions,
           },
         });
         counts[plan.kind] += 1;
@@ -140,10 +174,18 @@ export async function backfillDay3atiStaff(args: Args): Promise<boolean> {
           console.error(`  Day3ati has no village for '${tenant.slug}' (integration.tenant_not_mapped): stopping.`);
           break;
         } else if (result.outcome === 'upserted' || result.outcome === 'removed') {
-          // As the sync service keeps it: the officer's Day3ati id, dropped once the account is no officer there.
-          const day3atiUserId = result.outcome === 'upserted' ? result.day3atiUserId : null;
+          // As the sync service keeps it: Day3ati's id (a PUT whose answer did not say keeps the one known),
+          // dropped once the account has none there; and the role's permissions as Day3ati lists them now.
+          const day3atiUserId = result.outcome === 'upserted' ? (result.day3atiUserId ?? row.day3atiUserId) : null;
           if (day3atiUserId !== row.day3atiUserId) {
             await db.user.updateMany({ where: { id: row.id, kind: 'STAFF' }, data: { day3atiUserId } });
+          }
+          const role = plan.kind === 'upsert' ? listed?.find((option) => option.key === plan.account.role) : undefined;
+          if (role && !samePermissions(role.permissions, row.day3atiPermissions)) {
+            await db.user.updateMany({
+              where: { id: row.id, kind: 'STAFF', day3atiRole: role.key },
+              data: { day3atiPermissions: role.permissions },
+            });
           }
         }
       }
@@ -160,6 +202,10 @@ export async function backfillDay3atiStaff(args: Args): Promise<boolean> {
   } finally {
     await registry.$disconnect();
   }
+}
+
+function samePermissions(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((permission) => b.includes(permission));
 }
 
 if (require.main === module) {

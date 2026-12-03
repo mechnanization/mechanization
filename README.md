@@ -1,6 +1,6 @@
 # Mechanization (منظومة المكننة البلدية)
 
-Last verified against the code: `fix/day3ati-staff-create-sync` (on `develop@a0bfcec9`): `staff:create` sends the new account to Day3ati, 2026-12-01; `feat/complaints-integration` (on `develop@a0bfcec9`): the Day3ati staff backfill covers complaints officers, 2026-12-01; `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): `@supabase/supabase-js` out of the backend's dependencies (DEAD-08), the backend's Vercel files deleted (DEAD-09); no command, setup step or onboarding step here changed, 2026-11-29; `chore/cleanup-dead-01-05-15-17` (on `refactor/cleanup-arch-15-16-21-22-24`, #259): the backend's `test:e2e` script gone (DEAD-03); no command here changed, 2026-11-29; `refactor/cleanup-arch-15-16-21-22-24` (on `refactor/cleanup-arch-10-14-err-03`, #258): Node 24 from `.nvmrc`, the shared-schemas tests in `pnpm test`, `pnpm check:parity` (ARCH-21, ARCH-22, ARCH-24), 2026-11-28; `refactor/cleanup-god-06-10` (on `refactor/cleanup-god-01-05-arch-03`, #253, with #198 merged in): `pnpm db:seed:census` unchanged in use (its services rewired, GOD-06), 2026-11-27; `fix/cleanup-sec-10-dead-18-dry-01` (on `develop@5bf5856`): `pnpm lint:unused` under Test (DEAD-18), 2026-11-24; `fix/review-follow-ups` (on `develop@e8bb71f`): `--reset-totp` clears the TOTP lockout, 2026-11-20; `feat/day3ati-staff-sync` (on `feat/day3ati-token-service@c10c166`): the `day3ati:backfill-staff` script and the News accounts it creates, 2026-11-20; `fix/pr88-review` (on `develop@be4f053`), 2026-10-06; the frontend dev server on Turbopack, `develop@4634bdb`, 2026-10-15.
+Last verified against the code: `feat/day3ati-staff-roles` (on `chore/migration-0124`, `develop@c453c379`): `staff:create --day3ati-role`, the Day3ati role chosen in the staff form, 2026-12-02; `fix/day3ati-staff-create-sync` (on `develop@a0bfcec9`): `staff:create` sends the new account to Day3ati, 2026-12-01; `feat/complaints-integration` (on `develop@a0bfcec9`): the Day3ati staff backfill covers complaints officers, 2026-12-01; `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): `@supabase/supabase-js` out of the backend's dependencies (DEAD-08), the backend's Vercel files deleted (DEAD-09); no command, setup step or onboarding step here changed, 2026-11-29; `chore/cleanup-dead-01-05-15-17` (on `refactor/cleanup-arch-15-16-21-22-24`, #259): the backend's `test:e2e` script gone (DEAD-03); no command here changed, 2026-11-29; `refactor/cleanup-arch-15-16-21-22-24` (on `refactor/cleanup-arch-10-14-err-03`, #258): Node 24 from `.nvmrc`, the shared-schemas tests in `pnpm test`, `pnpm check:parity` (ARCH-21, ARCH-22, ARCH-24), 2026-11-28; `refactor/cleanup-god-06-10` (on `refactor/cleanup-god-01-05-arch-03`, #253, with #198 merged in): `pnpm db:seed:census` unchanged in use (its services rewired, GOD-06), 2026-11-27; `fix/cleanup-sec-10-dead-18-dry-01` (on `develop@5bf5856`): `pnpm lint:unused` under Test (DEAD-18), 2026-11-24; `fix/review-follow-ups` (on `develop@e8bb71f`): `--reset-totp` clears the TOTP lockout, 2026-11-20; `feat/day3ati-staff-sync` (on `feat/day3ati-token-service@c10c166`): the `day3ati:backfill-staff` script and the News accounts it creates, 2026-11-20; `fix/pr88-review` (on `develop@be4f053`), 2026-10-06; the frontend dev server on Turbopack, `develop@4634bdb`, 2026-10-15.
 
 A registration system for Lebanese municipalities: the citizen register, the
 building and unit census, the cadastre map, fees and payments. Each
@@ -102,11 +102,14 @@ database. A reissue also clears the account's lockout after wrong codes (`0101`)
 so it is the way back in for an administrator who locked themselves out. Staff added later come from the dashboard, and a `SUPER_ADMIN`
 created there gets its enrolment secret in the same response.
 
-When the four `DAY3ATI_*` settings are set, an administrator or administrative
-officer also gets a News account on Day3ati as they are created or changed, from
-the dashboard or by `staff:create` (which prints what Day3ati answered, and the
-command to run again if it did not take the account), and an account switched on
-to handle complaints («يعالج الشكاوى») gets a complaints officer one instead.
+When the four `DAY3ATI_*` settings are set, an account given a Day3ati role
+(«حساب على دعيتي» in the staff form, one of the roles Day3ati lists for the
+municipality) gets that account on Day3ati as it is created or changed. From the
+dashboard the administrator chooses the role; `staff:create` gives the role the
+form would suggest (`news_editor` for an administrator or administrative officer)
+when Day3ati lists it, or the one `--day3ati-role <key>` names, `none` for none,
+and prints what Day3ati answered and the command to run again if it did not take
+the account.
 Without that account News refuses them («لا يملك حسابك صلاحية الوصول إلى الأخبار»,
 Day3ati's `oauth.invalid_grant`). Staff who existed before are brought across with
 `pnpm --filter @mechanization/backend day3ati:backfill-staff --slug <slug>`

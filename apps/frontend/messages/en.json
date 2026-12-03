@@ -1554,7 +1554,12 @@
     "COMPLAINTS_ASSIGNEE_NEEDS_TEAM": "Choose the team before the person.",
     "COMPLAINTS_ASSIGNEE_NOT_IN_TEAM": "This person is not in the chosen team.",
     "COMPLAINTS_REPORT_MERGED": "This complaint was merged into another, so it cannot be changed. Follow it there.",
-    "COMPLAINTS_MERGE_TARGET_NOT_FOUND": "The complaint to merge into is no longer available."
+    "COMPLAINTS_MERGE_TARGET_NOT_FOUND": "The complaint to merge into is no longer available.",
+    "STAFF_DAY3ATI_ROLE_NOT_ELIGIBLE": "A “viewer only” account is not given a Day3ati account. Remove the Day3ati role or choose another permission.",
+    "STAFF_DAY3ATI_ROLE_NOT_OFFERED": "Day3ati does not offer the role “{role}” for this municipality. Choose one from the list.",
+    "STAFF_DAY3ATI_NOT_CONNECTED": "This municipality is not linked to Day3ati, so no role can be given there. Save the account without Day3ati.",
+    "STAFF_DAY3ATI_ROLES_UNAVAILABLE": "Could not reach Day3ati to check the role. Save the account without Day3ati or try later.",
+    "NEWS_NOT_AN_EDITOR": "Your Day3ati role does not manage News. The municipality’s administrator changes it on the “Staff” page."
   },
   "damage": {
     "readFailed": {
@@ -2972,27 +2977,54 @@
         "addedOn": "Added on"
       }
     },
-    "complaints": {
-      "officer": "Handles complaints",
-      "waiting": "Waiting for Day3ati",
-      "readyHint": "Day3ati has accepted this account as a complaints officer.",
-      "waitingHint": "Day3ati has not accepted this account yet.",
-      "sync": "Sync with Day3ati",
-      "syncNamed": "Sync {name}’s account with Day3ati",
-      "syncFailed": "Could not sync.",
-      "result": {
-        "upserted": "Day3ati accepted {name}’s account.",
-        "removed": "{name}’s account was removed from Day3ati.",
-        "skipped": "This role has no account on Day3ati.",
-        "notMapped": "This municipality is not linked to Day3ati.",
-        "failed": "Day3ati refused the sync",
-        "roleNotAllowed": "Day3ati does not yet let this system create complaints officers. Contact Day3ati. (Code: {code})",
-        "refusal": "Code: {code}"
+    "day3ati": {
+      "loadError": "Could not read the Day3ati roles.",
+      "title": "Day3ati account (residents’ app)",
+      "hint": "The staff member works in the residents’ app in the role you choose. Leave it unticked to keep the account in the municipality system only.",
+      "switch": "Create a Day3ati account for this staff member",
+      "switchHeld": "This staff member has a Day3ati account",
+      "viewer": "A “viewer only” account is not given a Day3ati account.",
+      "loading": "Loading the Day3ati roles…",
+      "unavailableTitle": "Could not reach Day3ati",
+      "unavailable": "No role can be chosen right now. You can save the account without Day3ati and add it later, or try again.",
+      "retry": "Try again",
+      "notConnected": {
+        "NOT_CONFIGURED": "This system is not connected to Day3ati yet, so the account stays in the municipality system only.",
+        "NOT_LINKED": "This municipality is not linked to a Day3ati village, so the account stays in the municipality system only."
       },
-      "switch": "Handles complaints",
-      "switchHint": "The account becomes a complaints officer in the residents’ app (Day3ati) and gets the “Complaints” screens.",
-      "viewerHint": "A “viewer only” account does not handle complaints.",
-      "replacesNews": "Day3ati gives each account one role: this account will lose News editing."
+      "noRoles": "Day3ati has not allowed any role for this municipality yet. Contact Day3ati.",
+      "role": "Role on Day3ati",
+      "rolePlaceholder": "Choose a role",
+      "chooseRole": "Choose a Day3ati role, or untick the box.",
+      "heldButGone": "{key} (no longer offered)",
+      "heldButGoneHint": "Day3ati no longer offers this role for this municipality. Choose another, or the sync will be refused.",
+      "opens": "Opens in the municipality dashboard: {screens}.",
+      "opensNone": "Opens no screens in the municipality dashboard; works in Day3ati only.",
+      "screens": {
+        "news": "News",
+        "complaints": "Complaints"
+      },
+      "change": {
+        "replace": "The new role replaces the current one on Day3ati.",
+        "remove": "This staff member’s Day3ati account will be removed, and the screens its role opens will close to them."
+      },
+      "status": {
+        "waiting": "{role} · waiting for Day3ati",
+        "readyHint": "Day3ati has accepted this account as “{role}”.",
+        "waitingHint": "Day3ati has not accepted this account as “{role}” yet.",
+        "sync": "Sync with Day3ati",
+        "syncNamed": "Sync {name}’s account with Day3ati",
+        "syncFailed": "Could not sync.",
+        "result": {
+          "upserted": "Day3ati accepted {name}’s account.",
+          "removed": "{name}’s account was removed from Day3ati.",
+          "skipped": "Day3ati is not connected to this system.",
+          "notMapped": "This municipality is not linked to Day3ati.",
+          "failed": "Day3ati refused the sync",
+          "roleNotAllowed": "Day3ati does not let this system give this role. Choose another role or contact Day3ati. (Code: {code})",
+          "refusal": "Code: {code}"
+        }
+      }
     }
   },
   "feeAssessment": {
@@ -7565,7 +7597,7 @@
       "loadErrorTitle": "Could not open Complaints",
       "checkAgain": "Check again",
       "notOfficerTitle": "Your account does not handle complaints",
-      "notOfficerHint": "The municipality administrator switches on “Handles complaints” for your account on the Staff page.",
+      "notOfficerHint": "The municipality’s administrator gives your account a Day3ati role that handles complaints, on the “Staff” page.",
       "offTitle": "Complaints is not switched on",
       "offReason": {
         "NOT_CONFIGURED": "This system is not connected to the residents’ app yet.",

@@ -319,30 +319,22 @@ export const MAP_READ_ROLES = [
 export const INSPECTOR_PROFILE_ROLES = ['SUPER_ADMIN', 'FIELD_INSPECTOR'] as const satisfies readonly StaffRole[];
 
 /**
- * Who manages the municipality's News on Day3ati (decided 2026-11-20: the
- * administrator and the administrative officer). These are the roles the server
- * creates a Day3ati staff account for (`news_editor`); every other role has no
- * account there, so no News call can be made on its behalf. A role added here is
- * provisioned the next time its account changes or the backfill runs. An account
- * switched on for complaints (below) is a `complaints_officer` instead.
+ * The roles that may reach the News routes at all: every role that works the
+ * system. Which of those accounts manage News is their Day3ati role's to say
+ * (`isNewsEditor` in `day3ati-staff.schema.ts`: its permissions include
+ * `news.write`), asked of the account's row on every call. Until 2026-12-02 this
+ * set was the administrator and the administrative officer, and it decided who
+ * was a `news_editor`; the role is now chosen in the staff form.
  */
-export const NEWS_EDITOR_ROLES = ['SUPER_ADMIN', 'ADMINISTRATIVE_OFFICER'] as const satisfies readonly StaffRole[];
+export const NEWS_EDITOR_ROLES: readonly StaffRole[] = [...WORKING_STAFF_ROLES];
 
 /**
- * The roles an account may be switched on to handle the municipality's
- * complaints with: every role that works the system, so never «مشاهد فقط», who
- * writes nothing. A switched-on account (`users.handlesComplaints`) is provisioned
- * on Day3ati as `complaints_officer`, which replaces `news_editor`: Day3ati gives
- * a user one role, so that account stops managing News (decided 2026-11-30).
- * Every complaints route takes this set and then asks the switch itself
- * (`isComplaintsOfficer`).
+ * The roles that may reach the complaints routes at all: every role that works
+ * the system. Which of those accounts handle complaints is their Day3ati role's
+ * to say (`isComplaintsOfficer` in `day3ati-staff.schema.ts`: its permissions
+ * include `complaints.manage`), asked of the account's row on every call.
  */
 export const COMPLAINTS_OFFICER_ROLES: readonly StaffRole[] = [...WORKING_STAFF_ROLES];
-
-/** Whether this account handles complaints: switched on, and in a role that may be. */
-export function isComplaintsOfficer(account: { role?: string | null; handlesComplaints?: boolean | null }): boolean {
-  return account.handlesComplaints === true && hasStaffRole(COMPLAINTS_OFFICER_ROLES, account.role);
-}
 
 /** Whether `role` is one of `roles`. Null and unknown roles are not. */
 export function hasStaffRole(roles: readonly string[], role: string | null | undefined): boolean {
