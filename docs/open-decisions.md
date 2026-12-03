@@ -1475,3 +1475,81 @@ never role names. The permissions are stored as Day3ati listed them when the rol
 
 **Still to do.** `users.handlesComplaints` is no longer read; its drop is a later contract release. Day3ati staging
 still has to allow `complaints_officer` for our client (D3-446).
+
+## 32. Billing: unit charges, «إصدار مطالبة» and «غرامة» (decided 2026-12-01 and 2026-12-03)
+
+Decided by Hashem in the billing review of 2026-12-01 («MECH Sprint 5 – Billing», tickets `BF-xx`, Jira D3-448 to
+D3-493), with D14 revised the same day on what a member of the municipality's staff told him of its practice. The
+spec questions were answered on 2026-12-03 (BF-01). Every answer was the option recommended. The design that carries
+them out is [billing-charges-plan.md](billing-charges-plan.md); the review that led to them is kept outside the repo.
+
+### 32.1 The sixteen decisions (2026-12-01)
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | Unit types on a bill | The real types: one box per type, «مكتب» means offices only, and every type added later can be chosen. A notice issued before keeps the wide meaning it was issued with |
+| D2 | Unit types on the citizen card | The card chooses from the same list: `unitTypeId` on cards and card lines (a migration) |
+| D3 | Who pays | One payer table on «على من»: each unit state with its payer, and presets («الشاغل الفعلي», «المالك», «المستأجرون فقط», «الشاغلون بتسامح فقط», «الوحدات الشاغرة»). It replaces the bearer cards, «الوحدات المشمولة» and «حالة الوحدة» |
+| D4 | One person | The same filters, plus a pick of the person's units. «تكليف مباشر» and «غرامة» become kinds of one «إصدار مطالبة» flow |
+| D5 | FLAT aimed at a type | Once per person who bears at least one unit in scope; nothing for a person with no match; each co-owner once (the decision of 2026-10-08 stands) |
+| D6 | Fee names | A managed catalogue «أنواع الرسوم» (legal basis, default bearer and basis, the art. 109 flag, revenue article); a unit is charged once per fee type per period |
+| D7 | Units found mid-period | Once per unit everywhere, plus a supplementary charge for a unit first billable later in the period (newly registered or surveyed, released from a hold). A new holder of a unit already charged is never charged again (D14). Its amount: §32.2, S10 |
+| D8 | Vacancy | Relief needs «تأكيد الشغور»; without it the unit is held for review. Relief lapses on 31 December |
+| D9 | Kinds of «غرامة» | Both: violation fines first, then the art. 109 late penalty |
+| D10 | Late penalty | A linked penalty charge kept by a nightly job: 2% × the unpaid amount × the months late, counted from the end of the art. 107 period, never compounded, frozen when paid, waived only by «شطب» |
+| D11 | Violation fines | Reference required, the manager approves, an optional link to a property (it then blocks «براءة ذمة»), its own revenue line, never penalised, cancelled only with a reason |
+| D12 | Place | Sectors (map zones) and a list of أرقام عقارات, as filters |
+| D13 | The bill model | **Unit charges, a person owes them.** The atom is one unit × one fee × one period, naming who is liable; a bill groups a person's charges; a payment settles charges. No backfill: production holds no bills (re-counted before the release) |
+| D14 | A change of holder mid-period | **Revised the same day on the municipality's practice** (the first answer was «by month»). A periodic fee («مسقفات» and the like) falls on the unit **once per period**, on whoever holds it when it falls (the day the period is billed). No pro-rata. A sale or a new tenant cuts nothing: if the period is paid the newcomer owes nothing for it; if not, the charge stays on the unit |
+| D15 | Clearance | A unit's unpaid charges block its «براءة ذمة», whoever was charged: a seller asking for clearance pays them first. A buyer who skipped the clearance finds them on his file when he registers the unit («ديون على الوحدة من مالك سابق»). The charge keeps the person it was raised on; whoever pays is recorded as the payer |
+| D16 | Co-owners | Parts under every basis (equal, by أسهم, responsible owner), `TIERED_AREA` included, rounded by largest remainder so the parts add up to the whole. **This reverses D5 of 2026-10-23** (one shared bill per co-owned unit under `TIERED_AREA`) |
+
+### 32.2 The spec's answers (2026-12-03)
+
+| # | Question | Answer |
+|---|---|---|
+| S1, S2 | A prepaid year then a sale; the month a change takes effect | Answered by D14 as revised: the period is charged once, to the holder when it falls; nothing is refunded or cut on a sale |
+| S3 | A part-payment on a charge carrying a late penalty | **The fee first, then the penalty**: clearing the fee stops the penalty growing sooner; the penalty stays its own charge until paid. Between charges, the oldest due first, as old debts already settle |
+| S4 | A fine's number book | **Its own, «FIN-»**, as old debts have «ARR-»: the number says it is a fine, and fines report on their own revenue line. Art. 101 raises fines by «أمر قبض», apart from the fee rolls |
+| S5 | Frequency, and two notices of one fee type | **One frequency per fee type**, so «once per period» has one meaning. **The first notice to charge a unit for a fee type and period wins**: to give schools their own rate, the clerk issues the schools' notice before the town-wide one, and the preview shows the units already charged |
+| S6 | A unit with no census row (land, a tent, an unsurveyed building, a house with no census structure) | **Keyed by its card line** (`propertyEntryId`, or the line). When the census records the unit, the census unit takes over the key, and a period already charged through the card is not charged again |
+| S7 | A correction or an accepted appeal lowers a charge already paid | **A credit on the person's file**, used against their next charges. Cash back only through a voucher the manager approves, from the treasury |
+| S8 | A second filing (audit finding 10) | **Bill every open card of every filing of the person.** The unit key (one charge per unit, fee type and period) stops a property restated on both filings from being charged twice |
+| S9 | Law and practice | **Build the practice now; the legal adviser confirms it before the release**, as a gate in BF-71. The rule is the practice (D14); art. 102 supports it (the basic rolls are drawn on the situation of 31 December), and art. 11 is the reason vacancy relief exists (D8) |
+| S10 | (raised by BF-01, from art. 11) The amount of D7's supplementary charge | **By cause.** A unit occupied before the period began but found or released late (surveyed late, released from review) owes the **whole period**. A unit whose occupancy began during the period (a new building, a first tenant) owes the **months left**, a part of a month counted as a whole month (art. 11) |
+
+### 32.3 What the law says (Law 60/1988, «الرسوم والعلاوات البلدية»)
+
+Read on 2026-12-03 from the official text published by the Directorate General of Local Administrations and Councils
+(DGLAC PDF, as amended to Law 326 of 28/06/2001). Quoted word for word.
+
+- **Art. 3**: «يفرض على شاغلي الأبنية رسم سنوي على القيمة التأجيرية…» — the rental-value fee falls on the *occupants*
+  of buildings, and buildings include fixed structures used as buildings and «الأراضي الفضاء المستعملة لغايات
+  استثمارية غير زراعية».
+- **Art. 4**: «يفرض الرسم على شاغل البناء مستأجراً كان أو مالكاً.»
+- **Art. 11**: «ينشأ الحق بالرسم في السنة نفسها التي يجري فيها الإشغال ويفرض عن مدة الإشغال الفعلية مع إحتساب كسر
+  الشهر شهراً كاملاً.» (S9, S10)
+- **Art. 14**: the owner informs the municipality in writing of the occupancy and of every change of use or of
+  occupant by 31 December; «كل من يخالف أحكام هذه المادة يتعرض لغرامة قدرها 500 ل.ل.» — a non-declaration fine of 500
+  pounds, worth nothing today, so nothing is built for it.
+- **Art. 101**: «تفرض الرسوم والغرامات التي تستوفى مرة واحدة بموجب أوامر قبض… وتفرض الرسوم التي تستوفى سنويا بموجب
+  جداول تكليف…» (S4)
+- **Art. 102**: «تنظم جداول التكليف الأساسية سنويا على أساس مطرح الرسم ومقداره وماهيته التي كانت عليه بتاريخ 31 كانون
+  الأول من السنة السابقة.» (D14, S9)
+- **Art. 106**: the fee is paid in one sum within two months of the notice in the Official Gazette that the basic
+  rolls are put into collection, or of a supplementary roll's personal notification.
+- **Art. 107**: «تبدأ مهلة الشهرين… في اليوم التالي لنشر الإعلان في الجريدة الرسمية أو لتاريخ تبليغ التكليف الإضافي
+  أو التكميلي وتنتهي بانتهاء الدوام الرسمي في اليوم الذي يطابق تاريخه تاريخ ابتداء المهلة… وإذا انتهت المهلة المذكورة
+  في يوم عطلة مددت حكما إلى أول يوم عمل يليه.»
+- **Art. 108**: instalments in special cases, the head of the municipality's executive authority deciding.
+- **Art. 109**: «إن المبالغ التي لم تسدد لغاية انتهاء المدة المحددة في المادة 107 من هذا القانون تضاف إليها غرامة قدرها
+  اثنان بالمئة عن كل شهر تأخير، على أن يعتبر كسر الشهر شهرا كاملا. تترتب غرامة التأخير على القيمة التي لم تسدد من
+  الرسم، ولا تعتبر هذه الغرامة من ملحقات الرسم التي تترتب عليها غرامة تأخير جديدة.» (D10)
+- **Art. 165**: fines the courts impose for building, traffic, public-health and other municipal violations go to the
+  municipality where the violation took place (D11).
+
+Elsewhere: budget laws have cut the penalty before (the 2004 budget law, art. 42: 90% off penalties up to
+31/12/2003), so an amnesty is a «شطب» by decision, not a change of rule; decree-law 118/1977 art. 74 makes the
+municipal police «ضابطة عدلية» who write the «محضر ضبط» a violation fine rests on.
+
+**Still open.** The legal adviser's confirmation of D14 and S9 (a gate in BF-71).
