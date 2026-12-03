@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import type { Day3atiRoleOption } from '@mechanization/shared-schemas';
 import type { StaffSummary } from '@/lib/api-client';
 import { formatDate } from '@/lib/dates';
 import type { useStaffPresence } from '@/lib/use-staff-presence';
@@ -23,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { CellTag } from '@/components/ui/cell-tag';
 import { ActionTooltip } from '@/components/ui/tooltip';
 import { PresenceCell } from '@/components/admin/staff/presence-cell';
-import { ComplaintsStaffStatus } from '@/components/admin/staff/complaints-staff-status';
+import { Day3atiStaffStatus } from '@/components/admin/staff/day3ati-staff-status';
 
 /** What a row's actions do; the page owns the state each one opens. */
 export interface StaffRowActions {
@@ -51,6 +52,7 @@ export function useStaffColumns({
   tenant,
   token,
   canSyncDay3ati,
+  day3atiRoles,
 }: {
   selfId: string | null;
   busyId: string | null;
@@ -60,10 +62,12 @@ export function useStaffColumns({
   canPaySalary: boolean;
   canPayCommission: boolean;
   actions: StaffRowActions;
-  /** «يعالج الشكاوى» and its Day3ati sync in the status cell (`ComplaintsStaffStatus`). */
+  /** The account's Day3ati role and its sync in the status cell (`Day3atiStaffStatus`). */
   tenant: string;
   token: string | null;
   canSyncDay3ati: boolean;
+  /** Day3ati's role list, to name a role in the page's language. */
+  day3atiRoles: readonly Day3atiRoleOption[];
 }): ColumnDef<StaffSummary>[] {
   const tStaff = useTranslations('staff');
   const t = useTranslations('staff.directory');
@@ -137,7 +141,13 @@ export function useStaffColumns({
                 </span>
               </ActionTooltip>
             ) : null}
-            <ComplaintsStaffStatus tenant={tenant} token={token} staff={row.original} canSync={canSyncDay3ati} />
+            <Day3atiStaffStatus
+              tenant={tenant}
+              token={token}
+              staff={row.original}
+              roles={day3atiRoles}
+              canSync={canSyncDay3ati}
+            />
           </div>
         ),
       },
@@ -301,6 +311,7 @@ export function useStaffColumns({
       tenant,
       token,
       canSyncDay3ati,
+      day3atiRoles,
     ],
   );
 }

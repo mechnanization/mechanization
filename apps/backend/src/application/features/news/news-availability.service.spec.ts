@@ -76,25 +76,40 @@ describe('NewsAvailabilityService', () => {
   });
 
   describe('for the signed-in account', () => {
-    const officer = { role: 'ADMINISTRATIVE_OFFICER', handlesComplaints: true, day3atiUserId: 'd3-user' };
+    /** An account whose Day3ati role writes News (0124). */
+    const editor = {
+      kind: 'STAFF',
+      isActive: true,
+      role: 'FIELD_INSPECTOR',
+      day3atiRole: 'news_and_reports',
+      day3atiPermissions: ['news.write'],
+    };
 
-    it('is off for an account Day3ati made a complaints officer, without asking about the municipality', async () => {
-      const { service, villageOf } = setup({ account: officer });
+    it('is the municipality’s answer for an account whose Day3ati role writes News, whatever its staff role', async () => {
+      const { service } = setup({ account: editor });
+      await expect(service.forStaff('albazourieh', 'user-1')).resolves.toEqual({ enabled: true, reason: null });
+    });
+
+    it.each([
+      ['a role that does not write News', { ...editor, day3atiRole: 'complaints_officer', day3atiPermissions: ['complaints.manage'] }],
+      ['no Day3ati role', { ...editor, day3atiRole: null, day3atiPermissions: [] }],
+      ['«مشاهد فقط», whatever is stored', { ...editor, role: 'VIEWER' }],
+      ['a disabled account', { ...editor, isActive: false }],
+      ['no account', null],
+    ])('is off for %s, without asking about the municipality', async (_label, account) => {
+      const { service, villageOf } = setup({ account: account ?? undefined });
       await expect(service.forStaff('albazourieh', 'user-1')).resolves.toEqual({
         enabled: false,
-        reason: 'HANDLES_COMPLAINTS',
+        reason: 'NOT_AN_EDITOR',
       });
       expect(villageOf).not.toHaveBeenCalled();
     });
 
-    it('stays the municipality’s answer while Day3ati has not accepted the account as an officer', async () => {
-      const { service } = setup({ account: { ...officer, day3atiUserId: undefined } });
-      await expect(service.forStaff('albazourieh', 'user-1')).resolves.toEqual({ enabled: true, reason: null });
-    });
-
-    it('ignores an id left behind once the switch is off', async () => {
-      const { service } = setup({ account: { ...officer, handlesComplaints: false } });
-      await expect(service.forStaff('albazourieh', 'user-1')).resolves.toEqual({ enabled: true, reason: null });
+    it('refuses a News route to an account that does not write News, and admits one that does', async () => {
+      await expect(setup({ account: editor }).service.assertEditor('user-1')).resolves.toBeUndefined();
+      await expect(
+        setup({ account: { ...editor, day3atiPermissions: ['news.publish'] } }).service.assertEditor('user-1'),
+      ).rejects.toMatchObject({ code: 'NEWS_NOT_AN_EDITOR' });
     });
   });
 });

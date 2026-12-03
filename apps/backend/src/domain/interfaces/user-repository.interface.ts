@@ -174,7 +174,8 @@ export interface UserRepository {
     firstName: string;
     lastName: string;
     role: StaffRole;
-    handlesComplaints?: boolean;
+    /** The Day3ati role chosen, with what Day3ati lists it as allowing (0124); absent or null for none. */
+    day3ati?: StaffDay3atiRole | null;
   }): Promise<string>;
 
   updateStaff(
@@ -185,16 +186,22 @@ export interface UserRepository {
       firstName?: string;
       lastName?: string;
       role?: StaffRole;
-      handlesComplaints?: boolean;
+      /** A Day3ati role replaces the one held; null removes it; absent leaves it (0124). */
+      day3ati?: StaffDay3atiRole | null;
     },
   ): Promise<void>;
 
   /**
-   * The Day3ati id of a staff account accepted there as a complaints officer, or
-   * null when it no longer is one (0123). Staff only; it changes no session.
+   * The Day3ati id of a staff account Day3ati accepted, or null once it has no
+   * account there (0123). Staff only; it changes no session.
    */
   setDay3atiUserId(id: string, day3atiUserId: string | null): Promise<void>;
-  /** Every account switched on to handle complaints and not deleted, disabled ones included. */
+  /**
+   * What Day3ati lists `role` as allowing now, written only while the account
+   * still holds that role (a choice made meanwhile wins). Staff only.
+   */
+  refreshDay3atiPermissions(id: string, role: string, permissions: readonly string[]): Promise<void>;
+  /** Every account whose Day3ati role manages complaints, not deleted, disabled ones included. */
   listComplaintOfficers(): Promise<ComplaintOfficerRow[]>;
 
   /** Soft delete — the row stays so its audit trail keeps a name attached. */
@@ -213,13 +220,21 @@ export interface UserRepository {
   listDeletedStaff(): Promise<DeletedStaffSummary[]>;
 }
 
-/** An account switched on to handle complaints (0123). */
+/** A Day3ati role as stored on a staff account (0124): its key, and what Day3ati listed it as allowing. */
+export interface StaffDay3atiRole {
+  role: string;
+  permissions: readonly string[];
+}
+
+/** An account whose Day3ati role manages complaints (0124). */
 export interface ComplaintOfficerRow {
   id: string;
   fullName: string;
   role: StaffRole;
   isActive: boolean;
   day3atiUserId: string | null;
+  /** What its Day3ati role allows (0124): the list holds those that manage complaints. */
+  day3atiPermissions: string[];
 }
 
 /** A deleted staff account, as the «الموظفون المحذوفون» list shows it. */
@@ -240,10 +255,12 @@ export interface StaffSummary {
   role: StaffRole;
   isActive: boolean;
   hasConfirmedTotp?: boolean;
-  /** «يعالج الشكاوى» (0123). */
-  handlesComplaints: boolean;
-  /** Day3ati has accepted the account as a complaints officer. */
-  complaintsReady: boolean;
+  /** The Day3ati role chosen for the account (0124), or null: ours alone. */
+  day3atiRole: string | null;
+  /** What that role allows on Day3ati, as last listed (0124). */
+  day3atiPermissions: string[];
+  /** The account has a Day3ati role and Day3ati has accepted it (its id is known). */
+  day3atiReady: boolean;
   /** Performance & commission metrics for field inspectors */
   registeredCitizensCount?: number;
   registeredPropertiesCount?: number;

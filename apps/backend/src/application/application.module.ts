@@ -65,6 +65,7 @@ import { DayClosureService } from './features/treasury/day-closure.service';
 import { DailyCountService } from './features/treasury/daily-count.service';
 import { DailyCashReportService } from './features/treasury/daily-cash-report.service';
 import { Day3atiStaffSyncService } from './features/day3ati/day3ati-staff-sync.service';
+import { Day3atiRolesService } from './features/day3ati/day3ati-roles.service';
 import { NewsArticlesService } from './features/news/news-articles.service';
 import { NewsAvailabilityService } from './features/news/news-availability.service';
 import { NewsCatalogService } from './features/news/news-catalog.service';
@@ -145,6 +146,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     DailyCashReportService,
     StaffService,
     Day3atiStaffSyncService,
+    Day3atiRolesService,
     NewsCatalogService,
     NewsArticlesService,
     NewsMediaService,
@@ -222,6 +224,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     DailyCashReportService,
     StaffService,
     Day3atiStaffSyncService,
+    Day3atiRolesService,
     NewsCatalogService,
     NewsArticlesService,
     NewsMediaService,

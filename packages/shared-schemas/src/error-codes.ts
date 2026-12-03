@@ -760,8 +760,18 @@ export const ERROR_CODES = [
   // it as a complaints officer yet.
   'COMPLAINTS_NOT_AN_OFFICER',
   'COMPLAINTS_ACCOUNT_NOT_READY',
-  // «يعالج الشكاوى» on an account whose role may not carry it (409).
+  // «يعالج الشكاوى» on an account whose role may not carry it (409). Retired with the switch on 2026-12-02;
+  // kept, as every code is, so an older screen still words it.
   'STAFF_COMPLAINTS_ROLE_NOT_ELIGIBLE',
+  // The Day3ati role chosen in the staff form (0124). A role on an account whose role may hold none
+  // («مشاهد فقط») (409); a key Day3ati does not list for this municipality (409); Day3ati not connected for
+  // it — the settings unset or no village (409); its role list could not be read (409).
+  'STAFF_DAY3ATI_ROLE_NOT_ELIGIBLE',
+  'STAFF_DAY3ATI_ROLE_NOT_OFFERED',
+  'STAFF_DAY3ATI_NOT_CONNECTED',
+  'STAFF_DAY3ATI_ROLES_UNAVAILABLE',
+  // This API's own (403): a News route called by an account whose Day3ati role does not write News.
+  'NEWS_NOT_AN_EDITOR',
   // One act Day3ati refused (its `complaints.*` codes), each worded by the screen (409).
   'COMPLAINTS_ORDER_MISMATCH',
   'COMPLAINTS_STATUS_REPLACEMENT_REFUSED',

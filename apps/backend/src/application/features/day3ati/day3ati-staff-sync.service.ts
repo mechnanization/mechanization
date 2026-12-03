@@ -7,7 +7,8 @@ import {
 } from '../../../domain/interfaces/day3ati-integration.interface';
 import { USER_REPOSITORY } from '../../../domain/interfaces/base-repository.interface';
 import type { UserRepository } from '../../../domain/interfaces/user-repository.interface';
-import { applyStaffSync, planStaffSync, type StaffSyncOutcome } from './staff-sync';
+import { applyStaffSync, planStaffSync, type StaffSyncOutcome, type StaffSyncPlan } from './staff-sync';
+import { Day3atiRolesService } from './day3ati-roles.service';
 import type { StaffActor } from '../../common/actor';
 import { NotFoundError } from '../../common/exceptions';
 import { EVENTS, OnAppEvent, publish } from '../../common/events';
@@ -21,8 +22,10 @@ interface StaffChangedEvent {
 
 /**
  * Creates, updates and removes a user's Day3ati staff account as their account
- * here changes (`staff.changed`, the event `StaffService` already emits), and
- * keeps the Day3ati id of a complaints officer (`users.day3atiUserId`, 0123).
+ * here changes (`staff.changed`, the event `StaffService` already emits), in the
+ * Day3ati role an administrator chose (`users.day3atiRole`, 0124), and keeps the
+ * Day3ati id Day3ati answers with (`users.day3atiUserId`, 0123) and what it lists
+ * the role as allowing (`users.day3atiPermissions`).
  *
  * - **Never in the way of the save.** The listener starts the work and returns;
  *   a Day3ati that is down, slow or refusing is logged by its code (never a
@@ -48,6 +51,7 @@ export class Day3atiStaffSyncService {
     @Inject(DAY3ATI_INTEGRATION) private readonly integration: Day3atiIntegration,
     @Inject(USER_REPOSITORY) private readonly users: UserRepository,
     private readonly events: EventEmitter2,
+    private readonly roles: Day3atiRolesService,
   ) {}
 
   @OnAppEvent(EVENTS.STAFF_CHANGED)
@@ -79,10 +83,11 @@ export class Day3atiStaffSyncService {
       throw new NotFoundError({ code: 'STAFF_NOT_FOUND', message: 'Staff was not found' });
     }
 
-    // Asked by hand, so a municipality Day3ati could not place before is asked about again.
+    // Asked by hand, so a municipality Day3ati could not place before, and its role list, are asked about again.
     this.unmappedTenants.delete(tenantSlug);
-    // As an update of the role and the switch, so the plan decides between an account and none from the row.
-    const event = { tenantSlug, staffId, action: 'STAFF_UPDATED', changed: ['role', 'handlesComplaints'] };
+    this.roles.forget(tenantSlug);
+    // As an update of the Day3ati role, so the plan decides between an account and none from the row.
+    const event = { tenantSlug, staffId, action: 'STAFF_UPDATED', changed: ['day3atiRole'] };
     const outcome = this.integration.isConfigured
       ? await this.queued(event, () => this.run(event))
       : ({ outcome: 'skipped' } satisfies StaffSyncOutcome);
@@ -100,6 +105,17 @@ export class Day3atiStaffSyncService {
       actorRole: actor.role,
     });
     return result;
+  }
+
+  /**
+   * After Day3ati accepted a role, what it lists that role as allowing now: a village may change a role's
+   * permissions, and our screens follow them. Best effort: a list that cannot be read leaves the stored ones.
+   */
+  private async refreshPermissions(event: StaffChangedEvent, plan: StaffSyncPlan, stored: readonly string[]): Promise<void> {
+    if (plan.kind !== 'upsert') return;
+    const listed = await this.roles.find(event.tenantSlug, plan.account.role);
+    if (!listed || sameSet(listed.permissions, stored)) return;
+    await this.users.refreshDay3atiPermissions(event.staffId, plan.account.role, listed.permissions);
   }
 
   /** Runs the work after whatever is already queued for this account. */
@@ -125,7 +141,8 @@ export class Day3atiStaffSyncService {
             role: staff.role,
             isActive: staff.isActive,
             fullName: staff.fullName,
-            handlesComplaints: staff.handlesComplaints,
+            day3atiRole: staff.day3atiRole,
+            day3atiPermissions: staff.day3atiPermissions,
           }
         : null,
     });
@@ -133,11 +150,14 @@ export class Day3atiStaffSyncService {
     const result = await applyStaffSync(this.integration, event.tenantSlug, event.staffId, plan);
 
     if (result.outcome === 'upserted' || result.outcome === 'removed') {
-      // Day3ati accepted it: the officer's id is kept, and dropped once the account is no officer there.
-      const day3atiUserId = result.outcome === 'upserted' ? result.day3atiUserId : null;
-      if (staff && (staff.day3atiUserId ?? null) !== day3atiUserId) {
+      // Day3ati accepted it: its id is kept (a PUT whose answer did not say leaves the one known), and dropped
+      // once the account has none there.
+      const known = staff?.day3atiUserId ?? null;
+      const day3atiUserId = result.outcome === 'upserted' ? (result.day3atiUserId ?? known) : null;
+      if (staff && known !== day3atiUserId) {
         await this.users.setDay3atiUserId(event.staffId, day3atiUserId);
       }
+      if (result.outcome === 'upserted') await this.refreshPermissions(event, plan, staff?.day3atiPermissions ?? []);
     } else if (result.outcome === 'tenant_not_mapped') {
       this.unmappedTenants.add(event.tenantSlug);
       this.logger.warn(
@@ -152,6 +172,10 @@ export class Day3atiStaffSyncService {
     }
     return result;
   }
+}
+
+function sameSet(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item) => b.includes(item));
 }
 
 function describe(error: unknown): string {

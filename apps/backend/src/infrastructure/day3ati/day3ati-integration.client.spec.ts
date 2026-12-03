@@ -186,6 +186,60 @@ describe('Day3atiIntegrationClient', () => {
     });
   });
 
+  describe('the roles this client may give (Day3ati guide, 2026-12-02)', () => {
+    const complaints = {
+      key: 'complaints_officer',
+      name: { ar: 'مسؤول الشكاوى', en: 'Complaints officer', fr: 'Responsable des signalements' },
+      description: { ar: 'يتابع شكاوى السكان', en: "Handles residents' reports", fr: '' },
+      permissions: ['complaints.view', 'complaints.manage', 'dashboard.access'],
+    };
+
+    it('GETs them for the tenant with the client token, keeping key, names, description and permissions', async () => {
+      fetchMock.mockResolvedValue(answer(200, [complaints]));
+
+      await expect(make().listRoles('maarakeh')).resolves.toEqual([
+        {
+          key: 'complaints_officer',
+          name: { ar: 'مسؤول الشكاوى', en: 'Complaints officer', fr: 'Responsable des signalements' },
+          description: { ar: 'يتابع شكاوى السكان', en: "Handles residents' reports", fr: null },
+          permissions: ['complaints.manage', 'complaints.view', 'dashboard.access'],
+        },
+      ]);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('https://day3ati.example.test/api/v1/integration/tenants/maarakeh/roles');
+      expect(init.method).toBe('GET');
+      expect((init.headers as Record<string, string>).authorization).toBe('Bearer client-token');
+    });
+
+    it('takes a role with no description, and leaves out one with no key, no Arabic name, or a key seen before', async () => {
+      fetchMock.mockResolvedValue(
+        answer(200, [
+          { key: 'news_editor', name: { ar: 'محرر الأخبار' }, description: null, permissions: ['news.write'] },
+          { name: { ar: 'بلا مفتاح' }, permissions: [] },
+          { key: 'no_arabic', name: { en: 'English only' }, permissions: [] },
+          { key: 'bad key/../x', name: { ar: 'مفتاح' }, permissions: [] },
+          { key: 'news_editor', name: { ar: 'مكرر' }, permissions: [] },
+        ]),
+      );
+      await expect(make().listRoles('albazourieh')).resolves.toEqual([
+        { key: 'news_editor', name: { ar: 'محرر الأخبار', en: null, fr: null }, description: null, permissions: ['news.write'] },
+      ]);
+    });
+
+    it("carries Day3ati's code when it refuses, as for every integration call", async () => {
+      fetchMock.mockResolvedValue(answer(404, { code: 'integration.tenant_not_mapped' }));
+      await expect(make().listRoles('albazourieh')).rejects.toMatchObject({ code: 'integration.tenant_not_mapped' });
+    });
+
+    it('is a bad answer when it is not a list, and refuses a tenant that could change the path', async () => {
+      fetchMock.mockResolvedValue(answer(200, { roles: [] }));
+      await expect(make().listRoles('albazourieh')).rejects.toMatchObject({ code: 'day3ati.bad_response' });
+      fetchMock.mockClear();
+      await expect(make().listRoles('../villages')).rejects.toMatchObject({ code: 'day3ati.invalid_subject' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
   it('refuses while Day3ati is not configured', async () => {
     const off = tokens({ isConfigured: false });
     await expect(make(off).removeStaff('albazourieh', 'user-1')).rejects.toMatchObject({

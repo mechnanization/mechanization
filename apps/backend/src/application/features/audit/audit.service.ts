@@ -153,7 +153,7 @@ export class AuditService {
         ...(payload.email ? { email: payload.email } : {}),
         ...(payload.role ? { role: payload.role } : {}),
         ...(payload.changed ? { changed: payload.changed } : {}),
-        ...(payload.handlesComplaints !== undefined ? { handlesComplaints: payload.handlesComplaints } : {}),
+        ...(payload.day3atiRole !== undefined ? { day3atiRole: payload.day3atiRole } : {}),
         ...(payload.day3ati ? { day3ati: payload.day3ati } : {}),
       },
     });

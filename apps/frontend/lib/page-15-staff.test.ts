@@ -41,6 +41,11 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   getStaff: vi.fn(),
   createStaff: vi.fn(),
 }));
+vi.mock('@/lib/day3ati-roles', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/day3ati-roles')>()),
+  // Day3ati connected, with no role offered: the directory's words are the subject here.
+  useDay3atiRoles: () => ({ data: { status: 'READY', roles: [] }, loading: false, error: null, refetch: () => undefined }),
+}));
 vi.mock('@/lib/use-staff-presence', () => ({
   useStaffPresence: () => ({ isOnline: () => false, lastSeen: () => null, now: () => new Date('2026-12-01T10:00:00Z') }),
 }));
@@ -57,7 +62,14 @@ vi.mock('@/components/admin/staff-form', async () => {
         ? h('button', {
             type: 'button',
             'data-save': true,
-            onClick: () => onSubmit({ firstName: 'Karim', lastName: 'Saleh', email: 'karim@example.org', password: 'secret-pass-1', role: 'SUPER_ADMIN' }),
+            onClick: () => onSubmit({
+                firstName: 'Karim',
+                lastName: 'Saleh',
+                email: 'karim@example.org',
+                password: 'secret-pass-1',
+                role: 'SUPER_ADMIN',
+                day3ati: { on: false, role: '' },
+              }),
           })
         : null,
   };

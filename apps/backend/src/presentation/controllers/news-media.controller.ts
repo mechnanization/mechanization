@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, HttpCode, Param, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, HttpCode, Param, Post, Put, Query, UploadedFile, UseInterceptors, UseGuards } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   NEWS_EDITOR_ROLES,
@@ -14,6 +14,7 @@ import type { NewsActor } from '../../application/features/news/news-changes';
 import { NewsMediaService } from '../../application/features/news/news-media.service';
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
 import { Roles } from '../decorators/roles.decorator';
+import { NewsEditorGuard } from '../guards/news-editor.guard';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { optionalOneOf } from './query-params';
 
@@ -35,6 +36,7 @@ const MEDIA_UPLOAD = FileInterceptor('file', {
  * may say `processing`) or a PDF; the editor reads the article again to follow
  * it. `?lang=` is the language of Day3ati's own messages.
  */
+@UseGuards(NewsEditorGuard)
 @Controller('t/:tenantSlug/news/articles/:id/media')
 export class NewsMediaController {
   constructor(private readonly media: NewsMediaService) {}

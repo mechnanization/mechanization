@@ -34,8 +34,8 @@ type ComplaintsUnavailableReason = 'NOT_CONFIGURED' | 'NOT_LINKED' | 'MODULE_OFF
 /**
  * Whether Complaints is on for the municipality and for the signed-in account.
  * The screens are offered only when all three are true: the village lists the
- * module (`enabled`), the account is switched on to handle complaints
- * (`officer`), and Day3ati has accepted it as a complaints officer
+ * module (`enabled`), the account's Day3ati role manages complaints
+ * (`officer`, `isComplaintsOfficer`), and Day3ati has accepted the account
  * (`provisioned`).
  */
 export interface ComplaintsAvailability {
@@ -469,7 +469,7 @@ export interface ComplaintStatsView {
   byCategory: ComplaintCategoryStats[];
 }
 
-/** A staff account switched on to handle complaints. */
+/** A staff account whose Day3ati role manages complaints. */
 export interface ComplaintOfficer {
   staffId: string;
   fullName: string;
@@ -479,7 +479,7 @@ export interface ComplaintOfficer {
   day3atiUserId: string | null;
 }
 
-/** What «مزامنة مع دعيتي» did for one staff account (`POST staff/:id/day3ati-sync`). */
+/** What «مزامنة مع دعيتي» did for one staff account (`POST staff/:id/day3ati-sync`), whatever its Day3ati role. */
 export interface StaffDay3atiSyncResult {
   outcome: 'upserted' | 'removed' | 'skipped' | 'tenant_not_mapped' | 'failed';
   /** Day3ati's own code when it refused (`integration.role_not_allowed`), else null. */

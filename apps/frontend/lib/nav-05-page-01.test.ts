@@ -80,8 +80,8 @@ describe('«الأخبار» in the sidebar (NAV-05)', () => {
     expect(row?.textContent?.trim()).toBe('News');
   });
 
-  it('leaves it out for a role that does not edit the news, and when News is off', async () => {
-    await sidebar({ role: 'ACCOUNTANT' });
+  it('leaves it out for «مشاهد فقط», and when News is off for the account', async () => {
+    await sidebar({ role: 'VIEWER' });
     expect(links().some((href) => href?.includes('/news'))).toBe(false);
     await sidebar({ role: 'SUPER_ADMIN', newsEnabled: false });
     expect(links().some((href) => href?.includes('/news'))).toBe(false);

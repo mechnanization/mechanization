@@ -30,9 +30,11 @@ export interface StaffProps {
   totpPendingSecret?: string | null;
   /** While in the future, no code is checked for this account (0101). */
   totpLockedUntil?: Date | null;
-  /** «يعالج الشكاوى» (0123): this account handles the municipality's complaints on Day3ati. */
-  handlesComplaints?: boolean;
-  /** Its Day3ati id once Day3ati accepted it as a complaints officer (0123), else null. */
+  /** The key of the Day3ati role an administrator chose for this account (0124); null: no Day3ati account. */
+  day3atiRole?: string | null;
+  /** The permissions Day3ati listed for that role when it was last chosen or synced (0124). */
+  day3atiPermissions?: readonly string[];
+  /** Its Day3ati id once Day3ati accepted the account (0123), else null. */
   day3atiUserId?: string | null;
 }
 
@@ -173,12 +175,17 @@ export class User extends AggregateRoot<typeof DOMAIN_EVENTS.USER_LOGGED_IN> {
     return Boolean(this.attrs.totpSecret && this.attrs.totpConfirmedAt);
   }
 
-  /** «يعالج الشكاوى» (0123): the switch alone; whether the role may carry it is the caller's check. */
-  get handlesComplaints(): boolean {
-    return this.attrs.handlesComplaints === true;
+  /** The Day3ati role chosen for this account (0124), or null for none. */
+  get day3atiRole(): string | null {
+    return (this.attrs.day3atiRole as string | null | undefined) ?? null;
   }
 
-  /** The Day3ati id this account has as a complaints officer (0123), if Day3ati accepted it. */
+  /** What that role allows on Day3ati, as last listed (0124); empty with no role. */
+  get day3atiPermissions(): readonly string[] {
+    return (this.attrs.day3atiPermissions as readonly string[] | undefined) ?? [];
+  }
+
+  /** The Day3ati id of this account (0123), once Day3ati accepted it. */
   get day3atiUserId(): string | undefined {
     return (this.attrs.day3atiUserId as string | null | undefined) ?? undefined;
   }

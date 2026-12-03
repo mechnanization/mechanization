@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { staffRoleSchema, type StaffRole } from './enums';
 import { internationalPhone } from './primitives';
+import { day3atiRoleKeySchema } from './day3ati-staff.schema';
 
 /**
  * One auth vocabulary for both citizens and staff.
@@ -157,8 +158,11 @@ export const createStaffUserSchema = z.object({
   firstName: z.string().trim().min(2, 'الاسم قصير جداً').max(60),
   lastName: z.string().trim().min(2, 'الشهرة قصيرة جداً').max(60),
   role: staffRoleSchema,
-  /** «يعالج الشكاوى» (0123). Absent means no. Read it as `=== true`. */
-  handlesComplaints: z.boolean().optional(),
+  /**
+   * The Day3ati role the account is given (0124): a key from `GET staff/day3ati-roles`.
+   * Absent or null: the account is ours alone, with no Day3ati account.
+   */
+  day3atiRole: day3atiRoleKeySchema.nullable().optional(),
 });
 
 /**
@@ -173,8 +177,8 @@ export const updateStaffUserSchema = z
     firstName: z.string().trim().min(2, 'الاسم قصير جداً').max(60).optional(),
     lastName: z.string().trim().min(2, 'الشهرة قصيرة جداً').max(60).optional(),
     role: staffRoleSchema.optional(),
-    /** «يعالج الشكاوى» (0123). Absent leaves the switch as it is. */
-    handlesComplaints: z.boolean().optional(),
+    /** The Day3ati role (0124): a key replaces the one held, null removes the Day3ati account, absent leaves it. */
+    day3atiRole: day3atiRoleKeySchema.nullable().optional(),
   })
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: 'لا يوجد ما يتم تحديثه',

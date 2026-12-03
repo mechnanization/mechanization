@@ -8,6 +8,7 @@ import { DiscoveredRoute, discoverRoutes } from './route-discovery';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
+import { NewsEditorGuard } from '../guards/news-editor.guard';
 
 /*
   The route inventory: who can reach every route the API serves.
@@ -634,6 +635,45 @@ describe('the complaints routes', () => {
   it('asks the account’s switch on every route but availability', () => {
     const unguarded = complaints.filter((route) => !guardsOf(route).includes(ComplaintsOfficerGuard));
     expect(unguarded.map((route) => route.name)).toEqual(['ComplaintsController.isAvailable']);
+  });
+});
+
+/*
+  «الأخبار» on Day3ati: the accounts whose Day3ati role writes News (0124, decided
+  2026-12-02). The role set admits every working role (never «مشاهد فقط»), and the
+  account's own role is asked by `NewsEditorGuard` on every route but `availability`,
+  which answers whether the caller manages News at all. A News route without the
+  guard would let any working role write the municipality's News.
+*/
+describe('the News routes', () => {
+  const news = routes().filter((route) => route.name.startsWith('News'));
+  const WORKING_ROLES = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'FIELD_INSPECTOR', 'SUPER_ADMIN'];
+  const guardsOf = (route: Route) => [
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.controller) as unknown[] | undefined) ?? []),
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.handler) as unknown[] | undefined) ?? []),
+  ];
+
+  it('finds them, so the checks below are about something', () => {
+    expect(news.length).toBeGreaterThan(15);
+  });
+
+  it('admits the working roles on every route, and «مشاهد فقط» on none', () => {
+    for (const route of news) {
+      expect({ name: route.name, roles: [...(route.roles ?? [])].sort() }).toEqual({ name: route.name, roles: WORKING_ROLES });
+    }
+  });
+
+  it('asks the account’s Day3ati role on every route but availability', () => {
+    const unguarded = news.filter((route) => !guardsOf(route).includes(NewsEditorGuard));
+    expect(unguarded.map((route) => route.name)).toEqual(['NewsController.isAvailable']);
+  });
+});
+
+describe('the Day3ati role list for the staff form', () => {
+  it('is the administrator’s, read only', () => {
+    const route = routes().find((candidate) => candidate.name === 'StaffController.day3atiRolesList');
+    expect(route).toMatchObject({ method: RequestMethod.GET, path: 'day3ati-roles', isPublic: false });
+    expect(route?.roles).toEqual(['SUPER_ADMIN']);
   });
 });
 

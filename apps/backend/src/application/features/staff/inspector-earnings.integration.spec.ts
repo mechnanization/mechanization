@@ -153,6 +153,7 @@ describeIfDb('Who is paid for a unit line', () => {
       new ExpensesService(context, ledger, audit),
       ledger,
       audit,
+      {} as never,
     );
 
     registrar = await officer('المسجّل');

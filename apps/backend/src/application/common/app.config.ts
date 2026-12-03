@@ -155,6 +155,11 @@ export const APP_CONFIG = {
      * in another process. Its own process forgets at once.
      */
     tokenVersionTtlSeconds: 30,
+    /**
+     * `Day3atiRolesService`: the roles Day3ati lets this client give in a village. Its guide asks for
+     * «a few minutes per tenant»; a role Day3ati allows or withdraws reaches the staff form within this.
+     */
+    day3atiRolesTtlSeconds: 300,
   },
 
   /**

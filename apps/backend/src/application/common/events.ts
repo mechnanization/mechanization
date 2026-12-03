@@ -112,8 +112,8 @@ export interface StaffChange {
   action: string;
   email?: string;
   role?: string;
-  /** «يعالج الشكاوى» as it now stands, when this change set it (0123). */
-  handlesComplaints?: boolean;
+  /** The Day3ati role key as it now stands, when this change set it (0124); null when it removed it. */
+  day3atiRole?: string | null;
   /** What a sync by hand with Day3ati did (`STAFF_DAY3ATI_SYNCED`): the outcome and Day3ati's code. */
   day3ati?: { outcome: string; code: string | null };
   /** Which fields moved, never their values. */

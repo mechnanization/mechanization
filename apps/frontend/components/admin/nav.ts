@@ -714,8 +714,8 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   /*
     «الشكاوى» — the reports residents send from Day3ati's app, handled here as
-    the signed-in officer (MECH Sprint 4). Whoever an administrator switched on
-    to handle complaints (`handlesComplaints`), among the working roles; the
+    the signed-in officer (MECH Sprint 4). Whoever an administrator gave a
+    Day3ati role that manages complaints (`complaints.manage`, 0124), among the working roles; the
     shell passes `complaintsEnabled` only once Day3ati has said the
     municipality has Complaints and has accepted this account
     (`complaintsRowsShown`). One row under its own name, as «الأخبار»: the
@@ -736,8 +736,8 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   /*
     «الأخبار» — the municipality's News, kept on Day3ati and managed from here
-    as the signed-in user (`NEWS_EDITOR_ROLES`: the administrator and the
-    administrative officer, the two who have an account there). Its own group
+    as the signed-in user (`NEWS_EDITOR_ROLES`: every working role; which account manages News is its
+    Day3ati role's, `news.write`, answered by `GET news/availability` as `newsEnabled`, 2026-12-02). Its own group
     because it is neither the register nor the books: a screen of its own job.
     One row (NAV-05, 2026-11-25), under its own name with no heading above it:
     the two lists the articles are filed and published by, «أقسام الأخبار» and

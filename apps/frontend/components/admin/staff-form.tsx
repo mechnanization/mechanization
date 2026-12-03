@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
-import { getLabels, staffPasswordPairSchema } from '@mechanization/shared-schemas';
+import { getLabels, staffPasswordPairSchema, type Day3atiRolesAnswer } from '@mechanization/shared-schemas';
 import type { StaffSummary } from '@/lib/api-client';
-import { COMPLAINTS_OFFICER_ROLES, NEWS_EDITOR_ROLES, hasRole } from '@/lib/staff-roles';
+import { day3atiProblem, initialDay3atiChoice, type Day3atiChoice } from '@/lib/day3ati-roles';
+import { Day3atiRoleField } from '@/components/admin/staff/day3ati-role-field';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -36,8 +35,8 @@ export interface StaffFormValues {
   password: string;
   confirmPassword: string;
   role: string;
-  /** «يعالج الشكاوى»: the account is a complaints officer on Day3ati, and not a News editor there. */
-  handlesComplaints: boolean;
+  /** «حساب دعيتي»: whether the account also works in the residents' app, and in which Day3ati role. */
+  day3ati: Day3atiChoice;
 }
 
 const EMPTY: StaffFormValues = {
@@ -47,7 +46,7 @@ const EMPTY: StaffFormValues = {
   password: '',
   confirmPassword: '',
   role: 'FIELD_INSPECTOR',
-  handlesComplaints: false,
+  day3ati: { on: false, role: '' },
 };
 
 export function StaffForm({
@@ -58,7 +57,7 @@ export function StaffForm({
   onOpenChange,
   onSubmit,
   locale = 'ar',
-  complaintsOn = false,
+  day3ati,
 }: {
   open: boolean;
   /** null = creating. */
@@ -68,20 +67,32 @@ export function StaffForm({
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: StaffFormValues) => void;
   locale?: string;
-  /** This municipality has Complaints on Day3ati: the form offers «يعالج الشكاوى». */
-  complaintsOn?: boolean;
+  /** The Day3ati roles this municipality may give (`useDay3atiRoles`), and how reading them went. */
+  day3ati: {
+    answer: Day3atiRolesAnswer | undefined;
+    loading: boolean;
+    failed: boolean;
+    retry: () => void;
+  };
 }) {
   const labels = getLabels(locale);
-  const t = useTranslations('staff.complaints');
 
   const [values, setValues] = useState<StaffFormValues>(EMPTY);
   const [showPassword, setShowPassword] = useState(false);
   const [touched, setTouched] = useState(false);
+  /*
+    Whether the administrator has touched «حساب دعيتي» since the form opened. Until they do, a new
+    account's section follows the suggestion for its staff role (`news_editor` for the administrator and
+    the administrative officer) as the role changes and as Day3ati's list arrives; once they do, what
+    they chose stands.
+  */
+  const day3atiTouched = useRef(false);
 
   useEffect(() => {
     if (!open) return;
     setTouched(false);
     setShowPassword(false);
+    day3atiTouched.current = false;
     setValues(
       editing
         ? {
@@ -91,11 +102,26 @@ export function StaffForm({
             password: '',
             confirmPassword: '',
             role: editing.role,
-            handlesComplaints: editing.handlesComplaints ?? false,
+            day3ati: initialDay3atiChoice({
+              isEditing: true,
+              editingRole: editing.day3atiRole,
+              staffRole: editing.role,
+              answer: undefined,
+            }),
           }
         : EMPTY,
     );
   }, [open, editing]);
+
+  // A new account's suggestion, kept in step with its staff role and Day3ati's list until touched.
+  const answer = day3ati.answer;
+  useEffect(() => {
+    if (!open || editing || day3atiTouched.current) return;
+    setValues((previous) => ({
+      ...previous,
+      day3ati: initialDay3atiChoice({ isEditing: false, editingRole: null, staffRole: previous.role, answer }),
+    }));
+  }, [open, editing, answer, values.role]);
 
   const set = (patch: Partial<StaffFormValues>) =>
     setValues((previous) => ({ ...previous, ...patch }));
@@ -120,16 +146,13 @@ export function StaffForm({
           ?.message ?? null)
       : null;
 
-  // Offered where Complaints is on, and wherever an account already has the switch, so it can be turned off.
-  const offersComplaints = complaintsOn || Boolean(editing?.handlesComplaints);
-  const mayHandleComplaints = hasRole(COMPLAINTS_OFFICER_ROLES, values.role);
-  const handlesComplaints = mayHandleComplaints && values.handlesComplaints;
-
   const complete =
     values.firstName.trim().length >= 2 &&
     values.lastName.trim().length >= 2 &&
     values.email.trim().length > 3 &&
-    (passwordCheck ? passwordCheck.success : true);
+    (passwordCheck ? passwordCheck.success : true) &&
+    // «مشاهد فقط» holds no Day3ati role: the box is shown off and nothing is sent, so it does not hold the save.
+    (values.role === 'VIEWER' || day3atiProblem(values.day3ati) === null);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -264,25 +287,23 @@ export function StaffForm({
             </Select>
           </Field>
 
-          {offersComplaints ? (
-            <div className="space-y-2 rounded-lg border p-3">
-              <label className="flex items-start gap-3 text-sm">
-                <Checkbox
-                  checked={handlesComplaints}
-                  disabled={!mayHandleComplaints || submitting}
-                  aria-describedby="staff-complaints-hint"
-                  onCheckedChange={(on) => set({ handlesComplaints: on === true })}
-                />
-                <span className="font-medium">{t('switch')}</span>
-              </label>
-              <p id="staff-complaints-hint" className="text-xs text-muted-foreground">
-                {mayHandleComplaints ? t('switchHint') : t('viewerHint')}
-              </p>
-              {handlesComplaints && hasRole(NEWS_EDITOR_ROLES, values.role) ? (
-                <Alert variant="warning">{t('replacesNews')}</Alert>
-              ) : null}
-            </div>
-          ) : null}
+          <Day3atiRoleField
+            choice={values.day3ati}
+            onChange={(next) => {
+              day3atiTouched.current = true;
+              set({ day3ati: next });
+            }}
+            staffRole={values.role}
+            answer={day3ati.answer}
+            loading={day3ati.loading}
+            failed={day3ati.failed}
+            onRetry={day3ati.retry}
+            editingRole={editing?.day3atiRole ?? null}
+            isEditing={Boolean(editing)}
+            disabled={submitting}
+            showErrors={touched}
+            locale={locale}
+          />
         </div>
 
         <DialogFooter className="shrink-0 gap-2 border-t p-6">
