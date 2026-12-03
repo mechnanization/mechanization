@@ -246,6 +246,11 @@ export const ERROR_CODES = [
   'UNIT_TYPE_NAME_TAKEN',
   'UNIT_TYPE_SYSTEM_BASE',
   'UNIT_TYPE_BASE_IN_USE',
+  // «أنواع الرسوم» (migration 0127, BF-28): a type that does not exist; a name another type has
+  // (`params.name`); a frequency change on a type notices were issued for (`params.count`, S5).
+  'FEE_TYPE_NOT_FOUND',
+  'FEE_TYPE_NAME_TAKEN',
+  'FEE_TYPE_FREQUENCY_IN_USE',
   // «تركة (ورثة المرحوم)» (migration 0076)
   'ESTATE_OWNS_ONLY',
   // One home on several levels, and a house that grows (migration 0095, decision D28)
