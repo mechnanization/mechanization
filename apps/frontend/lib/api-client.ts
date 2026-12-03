@@ -125,6 +125,7 @@ export {
   getReviewQueue,
   getUnsurveyedUnits,
   getReinspections,
+  getVacanciesToConfirm,
   staleEditOf,
   getCitizenForm,
   reviewCitizenEdit,

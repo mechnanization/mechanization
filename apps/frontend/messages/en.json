@@ -609,7 +609,8 @@
     "tabsLabel": "Worklists",
     "tabs": {
       "unsurveyed": "Unsurveyed units",
-      "reinspections": "Awaiting re-inspection"
+      "reinspections": "Awaiting re-inspection",
+      "vacancies": "Vacancies to confirm"
     }
   },
   "access": {
@@ -8077,5 +8078,28 @@
     "renew": "Confirm vacant again",
     "standing": "Its owner is not billed the occupancy fee for it in the year the vacancy was confirmed.",
     "lapsed": "This confirmation lapsed on 31 December {year}: the unit’s occupancy fee is held for review until it is confirmed again by a visit this year."
+  },
+  "vacanciesToConfirm": {
+    "loadError": "Could not load the vacancies to confirm.",
+    "searchPlaceholder": "Search by unit or building code, or plot number",
+    "empty": "No vacancies to confirm this year.",
+    "emptyHintAll": "Every «Vacant» or «Under construction» unit is confirmed for this year.",
+    "emptyHintMine": "None of your units needs a vacancy confirmed this year.",
+    "feeNotice": "An owner is let off the occupancy fee on a vacant or unfinished unit only with a vacancy confirmed in the same year, and a confirmation lapses on 31 December. The occupancy fee on every unit here is held until its vacancy is confirmed from the unit matrix.",
+    "waiting": "Waiting for a confirmation",
+    "lapsedCount": "{count, plural, one {{count} lapsed} other {{count} lapsed}}",
+    "columns": {
+      "unit": "Unit",
+      "state": "State",
+      "lapsed": "Last confirmed",
+      "officer": "Staff member",
+      "actions": "Actions"
+    },
+    "parcel": "Plot {number}",
+    "never": "Never confirmed",
+    "lapsedOn": "{date} — lapsed",
+    "narrowTo": "Show only {name}’s units",
+    "openMatrix": "Open the units to confirm",
+    "openMatrixFor": "Open the building’s units to confirm {name}"
   }
 }

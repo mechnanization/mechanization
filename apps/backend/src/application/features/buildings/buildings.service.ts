@@ -19,10 +19,11 @@ import {
   type UpdateBuildingInput,
   type WorklistQuery,
   type ReinspectionsPage,
+  type VacanciesToConfirmPage,
   IMPAIRED_DAMAGE_LEVELS,
 } from '@mechanization/shared-schemas';
 import { worklistOwner, type WorklistViewer } from '../../common/worklist-viewer';
-import { reinspections, unsurveyedUnits } from './census-worklists';
+import { reinspections, unsurveyedUnits, vacanciesToConfirm } from './census-worklists';
 import { assertNoFeeExemptionHistory } from './fee-exemption';
 import { resolveBuildingType } from './building-types';
 import { buildingSuffixLockKey } from './suffix-lock-key';
@@ -406,6 +407,15 @@ export class BuildingsService {
    */
   async reinspections(query: WorklistQuery, viewer?: WorklistViewer): Promise<ReinspectionsPage> {
     const page = await withConnectionRetry(() => reinspections(this.db, this.S, query, viewer));
+    return { ...page, seesAll: worklistOwner(viewer) === null };
+  }
+
+  /**
+   * «شغور بحاجة إلى تأكيد» (BF-2A) — see `vacanciesToConfirm` in `census-worklists.ts`.
+   * `seesAll` tells the screen whether it is showing everyone's.
+   */
+  async vacanciesToConfirm(query: WorklistQuery, viewer?: WorklistViewer): Promise<VacanciesToConfirmPage> {
+    const page = await withConnectionRetry(() => vacanciesToConfirm(this.db, this.S, query, viewer));
     return { ...page, seesAll: worklistOwner(viewer) === null };
   }
 

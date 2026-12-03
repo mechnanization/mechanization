@@ -1,4 +1,4 @@
-import { IMPORT_BATCH_SIZE, type BlockRefusal, type PropertyNumberCheckResponse, type ReinspectionsPage, type CitizenImportResult, type CitizenMergePreview, type CitizenMergeRecord, type CitizenMergeResult, type CitizenUnmergePreview, type CitizenRecordStatus, type CitizenResidence, type DuplicateMatchedOn, type FieldFlag, type ImportRow, type PossibleDuplicateMatch, type PossibleDuplicatesQuery, type SurveyStatus, type UnitType } from '@mechanization/shared-schemas';
+import { IMPORT_BATCH_SIZE, type BlockRefusal, type PropertyNumberCheckResponse, type ReinspectionsPage, type VacanciesToConfirmPage, type CitizenImportResult, type CitizenMergePreview, type CitizenMergeRecord, type CitizenMergeResult, type CitizenUnmergePreview, type CitizenRecordStatus, type CitizenResidence, type DuplicateMatchedOn, type FieldFlag, type ImportRow, type PossibleDuplicateMatch, type PossibleDuplicatesQuery, type SurveyStatus, type UnitType } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests, peekCachedRequest } from '../request-cache';
 import { ApiRequestError, apiFetch } from './core';
 import { invalidateCensus, type CensusSyncResult } from './buildings';
@@ -268,6 +268,19 @@ export function getReinspections(
   signal?: AbortSignal,
 ) {
   return apiFetch<ReinspectionsPage>(tenant, `/buildings/reinspections?${worklistQuery(filter)}`, {
+    token,
+    signal,
+  });
+}
+
+/** «شغور بحاجة إلى تأكيد» (BF-2A): the flats whose vacancy relief nobody confirmed this year. */
+export function getVacanciesToConfirm(
+  tenant: string,
+  token: string,
+  filter: WorklistFilter = {},
+  signal?: AbortSignal,
+) {
+  return apiFetch<VacanciesToConfirmPage>(tenant, `/buildings/vacancies-to-confirm?${worklistQuery(filter)}`, {
     token,
     signal,
   });

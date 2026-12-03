@@ -28,6 +28,7 @@ import { metresBetween } from '../buildings/buildings.service';
 import { unitsUnderReview } from '../buildings/unit-status';
 import { currentReadingForUnit, uninhabitableSql } from '../buildings/habitability';
 import { feeExemptSql } from '../buildings/fee-exemption';
+import { unconfirmedVacancyScope } from '../buildings/census-worklists';
 import {
   activeOwnerSpells,
   checkResponsibleOwners,
@@ -180,6 +181,7 @@ export class DataQualityService {
       this.unitLevelsToConfirm(),
       this.feeExemptionsEnded(),
       this.recurringNoticesOnClosedFiles(),
+      this.vacanciesToConfirm(),
     ]);
 
     const computed = groups
@@ -1150,6 +1152,47 @@ export class DataQualityService {
       officerIds: row.issuedById ? [row.issuedById] : [],
       at: row.createdAt.toISOString(),
       dismissable: true,
+    }));
+  }
+
+  /**
+   * Buildings with flats whose vacancy relief nobody confirmed this year
+   * (`VACANCIES_TO_CONFIRM`, BF-2A): the same flats as «شغور بحاجة إلى تأكيد»
+   * (`unconfirmedVacancyScope`), counted per building, so billing's hold, the
+   * worklist and this say one thing. Keyed by building and year: 1 January
+   * opens a new one for every flat whose confirmation lapsed.
+   */
+  private async vacanciesToConfirm(): Promise<RawFinding[]> {
+    const year = Number(municipalToday().slice(0, 4));
+    const scope = unconfirmedVacancyScope(this.S, year);
+    const rows = await this.db.$queryRaw<
+      Array<{ buildingId: string; code: string; name: string | null; parcelNumber: string | null; createdById: string | null; units: number; lapsed: number }>
+    >`
+      SELECT b.id AS "buildingId", b.code, b.name, b."parcelNumber", b."createdById",
+             count(*)::int AS units, count(standing."observedAt")::int AS lapsed
+      ${scope.from}
+      ${scope.where}
+      GROUP BY b.id, b.code, b.name, b."parcelNumber", b."createdById"
+      ORDER BY b.code
+    `;
+    return rows.map((row) => ({
+      kind: 'VACANCIES_TO_CONFIRM' as const,
+      subjectKey: `${row.buildingId}:${year}`,
+      severity: 'MEDIUM' as const,
+      detail: `${row.units} وحدة في المبنى «شاغرة» أو «قيد الإنجاز» بلا «تأكيد شغور» لسنة ${year}${
+        row.lapsed > 0 ? ` (منها ${row.lapsed} انتهى تأكيدها في 31 كانون الأول)` : ''
+      } — رسوم الإشغال عنها معلَّقة حتى تُؤكَّد. القائمة في «قوائم العمل الميداني» › «شغور بحاجة إلى تأكيد»`,
+      subjects: [
+        {
+          kind: 'building' as const,
+          id: row.buildingId,
+          label: row.name ? `${row.code} — ${row.name}` : row.code,
+          secondary: row.parcelNumber ? `عقار ${row.parcelNumber}` : null,
+        },
+      ],
+      officerIds: row.createdById ? [row.createdById] : [],
+      at: new Date().toISOString(),
+      dismissable: false,
     }));
   }
 
