@@ -994,6 +994,12 @@ export const feeNoticeDuplicateSchema = z.object({
   dueDate: z.string(),
   issuedAt: z.string(),
   billCount: z.number().int().nonnegative(),
+  /**
+   * This build cannot read the notice's stored filters (a newer build stored
+   * them, then was rolled back; BF-02, BF-73), so whom it reaches is unknown and
+   * it is listed as a possible duplicate rather than passed over.
+   */
+  scopeUnreadable: z.boolean(),
 });
 export type FeeNoticeDuplicate = z.infer<typeof feeNoticeDuplicateSchema>;
 

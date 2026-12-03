@@ -19,7 +19,7 @@ import {
   type BillFigure,
   type ChangeKind,
 } from './bill-corrections';
-import { assessCitizen, FeesService, flatCategoryCharge, scopeOf, type CitizenHoldings } from './fees.service';
+import { assessCitizen, FeesService, flatCategoryCharge, readableScopeOf, type CitizenHoldings } from './fees.service';
 import { billingDayOfPeriod } from '../buildings/fee-exemption';
 import { StaffActor } from '../../common/actor';
 
@@ -67,8 +67,11 @@ interface CorrectionAffectedBill {
 export interface CorrectionAffectedList {
   items: CorrectionAffectedBill[];
   total: number;
-  /** Over the whole list, not the page. */
-  totals: { billedTooMuch: number; billedTooLittle: number; unassessable: number; reviewed: number };
+  /**
+   * Over the whole list, not the page. `scopeUnreadable`: open bills left out because this build cannot
+   * read their notice's stored filters (BF-73), so no figure can be worked out for them.
+   */
+  totals: { billedTooMuch: number; billedTooLittle: number; unassessable: number; reviewed: number; scopeUnreadable: number };
 }
 
 interface OpenBill {
@@ -84,14 +87,14 @@ interface OpenBill {
   createdAt: Date;
   assessment: unknown;
   feeNotice: {
-    /** Named by `scopeOf` when the stored scope cannot be read (BF-02). */
+    /** The notice the scope is read for (`readableScopeOf`). */
     id: string;
     amount: unknown;
     basis: string;
     bearer: string;
     targetType: string;
     targetCategory: string | null;
-    /** «من يشمل الإشعار» (0100), read through `scopeOf`. */
+    /** «من يشمل الإشعار» (0100), read through `readableScopeOf`. */
     scope: unknown;
   } | null;
 }
@@ -123,14 +126,14 @@ export class CorrectionBillsService {
   async list(query: { includeReviewed: boolean; limit: number; offset: number }): Promise<CorrectionAffectedList> {
     const now = new Date();
     const bills = await this.openBills();
-    const { figures, holdings } = await this.figuresFor(bills);
+    const { figures, holdings, scopeUnreadable } = await this.figuresFor(bills);
 
     const differing = bills.filter((bill) => {
       const figure = figures.get(bill.id);
       return figure !== undefined && !(figure.kind === 'ASSESSED' && figure.amount === Number(bill.amount));
     });
     if (differing.length === 0) {
-      return { items: [], total: 0, totals: { billedTooMuch: 0, billedTooLittle: 0, unassessable: 0, reviewed: 0 } };
+      return { items: [], total: 0, totals: { billedTooMuch: 0, billedTooLittle: 0, unassessable: 0, reviewed: 0, scopeUnreadable } };
     }
 
     // A flat charge's figure needed no holdings; tracing its changes does.
@@ -162,7 +165,7 @@ export class CorrectionBillsService {
       figure.kind === 'ASSESSED' ? figure.amount - Number(bill.amount)
         : figure.kind === 'NOT_TARGETED' ? -Number(bill.amount)
           : null;
-    const totals = { billedTooMuch: 0, billedTooLittle: 0, unassessable: 0, reviewed: 0 };
+    const totals = { billedTooMuch: 0, billedTooLittle: 0, unassessable: 0, reviewed: 0, scopeUnreadable };
     for (const { bill, figure, current } of listed) {
       const difference = differenceOf(bill, figure);
       if (difference === null) totals.unassessable += 1;
@@ -358,9 +361,18 @@ export class CorrectionBillsService {
   /** Each bill's figure if it were raised today, by payment id — and the holdings read for it. */
   private async figuresFor(
     bills: readonly OpenBill[],
-  ): Promise<{ figures: Map<string, BillFigure>; holdings: Map<string, CitizenHoldings> }> {
-    const rated = bills.filter((bill) => bill.feeNotice && bill.feeNotice.basis !== 'FLAT');
-    const flat = bills.filter((bill) => bill.feeNotice && bill.feeNotice.basis === 'FLAT');
+  ): Promise<{ figures: Map<string, BillFigure>; holdings: Map<string, CitizenHoldings>; scopeUnreadable: number }> {
+    // Each notice's scope (0100) as its run reads it: one category or several, its statuses, its kinds of file.
+    const scopes = new Map(bills.flatMap((bill) => (bill.feeNotice ? [[bill.id, readableScopeOf(bill.feeNotice)] as const] : [])));
+    /*
+      A bill whose notice a newer build stored (BF-73): its filters cannot be
+      read, so no figure is worked out and it is left off the list, counted,
+      rather than failing the whole list or being figured unfiltered.
+    */
+    const unreadable = new Set([...scopes].filter(([, scope]) => scope === null).map(([id]) => id));
+    const readable = bills.filter((bill) => bill.feeNotice && !unreadable.has(bill.id));
+    const rated = readable.filter((bill) => bill.feeNotice!.basis !== 'FLAT');
+    const flat = readable.filter((bill) => bill.feeNotice!.basis === 'FLAT');
     const figures = new Map<string, BillFigure>();
 
     /*
@@ -369,8 +381,6 @@ export class CorrectionBillsService {
       or another co-owner's to pay under «مالك مسؤول», owes nothing for it
       (`flatCategoryCharge`).
     */
-    // Each notice's scope (0100) as its run reads it: one category or several, its statuses, its kinds of file.
-    const scopes = new Map(bills.map((bill) => [bill.id, scopeOf(bill.feeNotice!)]));
     const flatByCategory = flat.filter((bill) => scopes.get(bill.id)!.categories);
     /*
       Read once per billing day: a unit's exemption is judged on the first day
@@ -441,7 +451,7 @@ export class CorrectionBillsService {
         : { amount: Math.round(Number(notice.amount)), assessment: null };
       figures.set(bill.id, { kind: 'ASSESSED', amount: charge.amount, assessment: charge.assessment });
     }
-    return { figures, holdings };
+    return { figures, holdings, scopeUnreadable: unreadable.size };
   }
 
   /**

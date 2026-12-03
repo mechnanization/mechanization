@@ -21,6 +21,7 @@ import { readView } from '@/lib/read-view';
 import { formatLbp } from '@/lib/currency';
 import { BillReviewDialog, CorrectionBillCard } from '@/components/admin/correction-bills';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
+import { Alert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pager } from '@/components/ui/pager';
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -174,6 +175,11 @@ export default function CorrectionBillsPage({
         />
         {data && data.total > 0 ? <p className="text-sm text-muted-foreground">{summary}</p> : null}
       </div>
+
+      {/* Bills of a notice this build cannot read (BF-73): left off the list, so say how many. */}
+      {data && data.totals.scopeUnreadable > 0 ? (
+        <Alert variant="warning">{t('scopeUnreadable', { count: data.totals.scopeUnreadable })}</Alert>
+      ) : null}
 
       {view.state === 'ready' && view.refreshFailed ? (
         <RefreshFailedAlert message={view.refreshFailed} onRetry={() => listQuery.refetch()} />

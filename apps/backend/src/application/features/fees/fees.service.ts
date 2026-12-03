@@ -184,10 +184,36 @@ export interface NoticeScope {
  * read with `FEE_NOTICE_SCOPE_UNREADABLE`, naming the notice, rather than
  * billing it unfiltered. The recurring run records it FAILED under that code.
  */
-export function scopeOf(notice: { id: string; targetCategory: string | null; scope: unknown }): NoticeScope & {
-  acknowledgedWarnings?: readonly string[];
-} {
+export function scopeOf(notice: StoredNoticeScope): ReadNoticeScope {
   const stored: FeeNoticeScope = notice.scope == null ? {} : readStoredScope(notice.id, notice.scope);
+  return scopeFrom(notice, stored);
+}
+
+/** What `scopeOf` reads a notice from. */
+export interface StoredNoticeScope {
+  id: string;
+  targetCategory: string | null;
+  scope: unknown;
+}
+
+/** A notice's scope as `scopeOf` answers it. */
+export type ReadNoticeScope = NoticeScope & { acknowledgedWarnings?: readonly string[] };
+
+/**
+ * `scopeOf` for the readers that list notices rather than bill by them (BF-73):
+ * `null` where `scopeOf` refuses, so one notice a newer build stored cannot
+ * fail «إشعارات الرسوم», the duplicate check of every similar notice, or
+ * «فواتير تأثّرت بتصحيحات». Each caller says what `null` means to it; none may
+ * read it as «no filter». Whatever bills (the issue, the preview's own scope,
+ * the recurring run) keeps the strict `scopeOf`.
+ */
+export function readableScopeOf(notice: StoredNoticeScope): ReadNoticeScope | null {
+  if (notice.scope == null) return scopeFrom(notice, {});
+  const parsed = feeNoticeScopeSchema.safeParse(notice.scope);
+  return parsed.success ? scopeFrom(notice, parsed.data) : null;
+}
+
+function scopeFrom(notice: StoredNoticeScope, stored: FeeNoticeScope): ReadNoticeScope {
   return {
     categories: stored.categories ?? (notice.targetCategory ? [notice.targetCategory] : undefined),
     unitStates: stored.unitStates,

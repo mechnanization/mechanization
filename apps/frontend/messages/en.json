@@ -3109,7 +3109,8 @@
         "placeholder": "e.g. The citizen was told; the council will decide on a refund.",
         "cancel": "Cancel",
         "save": "Save the decision"
-      }
+      },
+      "scopeUnreadable": "{count, plural, one {One open bill was} other {{count} open bills were}} not worked out: their notices were saved by a newer version whose scope this one cannot read."
     },
     "header": {
       "issue": "Issue New Fee",
@@ -3168,7 +3169,8 @@
         "PAYMENT_CLAIM_UNDER_REVIEW": "a payment claim on it is under review — decide it first",
         "BILL_ALREADY_CANCELLED": "already cancelled",
         "BILL_ALREADY_WRITTEN_OFF": "written off"
-      }
+      },
+      "scopeUnreadable": "Scope unreadable by this version"
     },
     "matrix": {
       "field": "Bracket table",
@@ -3432,7 +3434,8 @@
         "item": "{frequency}, issued {issuedAt}, {count, plural, one {one bill} other {{count} bills}} this period",
         "body": "If this is the same fee, it has already been issued: issuing it again bills everyone twice. Issue it only if it is a different fee on the same basis and target.",
         "confirm": "{count, plural, one {This is a different fee from the one above, and I want to issue it} other {This is a different fee from the ones above, and I want to issue it}}",
-        "confirmNeeded": "Confirm that it is a different fee to enable «Issue the bills»."
+        "confirmNeeded": "Confirm that it is a different fee to enable «Issue the bills».",
+        "scopeUnreadable": "This version cannot read this notice's scope, so whom it reaches is unknown: check it before confirming."
       }
     },
     "register": {
