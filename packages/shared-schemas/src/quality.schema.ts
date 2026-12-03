@@ -183,6 +183,16 @@ export const QUALITY_FINDING_KIND = [
    * when the notice is stopped («إيقاف الإشعار») or the file restored.
    */
   'RECURRING_NOTICE_ON_CLOSED_FILE',
+  /**
+   * A building with flats that read «شاغرة» or «قيد الإنجاز» and no «تأكيد
+   * الشغور» this calendar year (BF-2A, D8): their occupancy fee is held until an
+   * officer confirms them. One per building and year, counting its flats, so a
+   * town of empty flats is a list of buildings to walk, not hundreds of rows;
+   * the flats themselves are on «قوائم العمل الميداني» › «شغور بحاجة إلى تأكيد».
+   * MEDIUM, not dismissable: it closes when the last of them is confirmed, or
+   * found occupied.
+   */
+  'VACANCIES_TO_CONFIRM',
 ] as const;
 export type QualityFindingKind = (typeof QUALITY_FINDING_KIND)[number];
 
@@ -246,6 +256,7 @@ export function qualityLabels(locale: string) {
       RECURRING_NOTICE_ON_CLOSED_FILE: en
         ? 'Recurring notice on an archived or merged file'
         : 'إشعار متكرر على ملف مؤرشف أو مدموج',
+      VACANCIES_TO_CONFIRM: en ? 'Vacancies to confirm this year' : 'شغور بحاجة إلى تأكيد هذه السنة',
     } satisfies Record<QualityFindingKind, string>,
     /**
      * What the re-check found, as one word.

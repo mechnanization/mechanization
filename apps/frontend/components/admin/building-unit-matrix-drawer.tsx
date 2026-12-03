@@ -79,6 +79,7 @@ import { useStaffRole, useStaffViewer } from '@/lib/use-staff-session';
 import { DuplexMergeButton } from '@/components/admin/duplex-merge-dialog';
 import {
   activeVacancy,
+  lapsedVacancy,
   BuildingSummaryBadges,
   CaseForm,
   cellBadge,
@@ -194,6 +195,7 @@ export function BuildingUnitMatrixDrawer({
   const en = locale === 'en';
   const { adminPath = '' } = useParams<{ adminPath?: string }>();
   const base = `/${tenant}/${locale}/${adminPath}`;
+  const tVacancy = useTranslations('vacancyRenewal');
   const tOwnerBilling = useTranslations('ownerBilling');
   const tFeeExemption = useTranslations('feeExemption');
   const labels = getLabels(locale);
@@ -1305,7 +1307,7 @@ export function BuildingUnitMatrixDrawer({
                         a greyed-out «تأكيد الشغور» beside it would read as the
                         action being unavailable rather than already done.
                       */}
-                      {activeVacancy(selectedUnit) ? null : (
+                      {activeVacancy(selectedUnit) && !lapsedVacancy(selectedUnit) ? null : (
                         <Button
                           size="sm"
                           variant={action === 'vacancy' ? 'default' : 'outline'}
@@ -1317,7 +1319,7 @@ export function BuildingUnitMatrixDrawer({
                           }}
                         >
                           <DoorClosed className="size-4" aria-hidden />
-                          {en ? 'Confirm vacant' : 'تأكيد الشغور'}
+                          {lapsedVacancy(selectedUnit) ? tVacancy('renew') : en ? 'Confirm vacant' : 'تأكيد الشغور'}
                         </Button>
                       )}
                       <Button

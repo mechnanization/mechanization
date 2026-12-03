@@ -7,10 +7,11 @@ import {
   defaultUnitStates,
   FEE_TARGET_CATEGORY,
   getLabels,
+  payerPresetOf,
+  unitPayer,
   UNIT_STATUS,
   UNOCCUPIED_UNIT_STATUS,
   type FeeTargetCategory,
-  type UnitStatus,
 } from '@mechanization/shared-schemas';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -29,14 +30,6 @@ export const SCOPE_FIELD_ID = {
   residences: `fee-residence-${CITIZEN_RESIDENCE[0]}`,
   targetCategories: 'fee-category-all',
 } as const;
-
-/** Who pays for a unit in this state under this bearer, as the step says it beside each box. */
-function payerOf(state: UnitStatus, bearer: NoticeDraft['bearer']): 'owner' | 'tenant' | 'freeOccupant' {
-  if (bearer === 'OWNER') return 'owner';
-  if (state === 'RENTED') return 'tenant';
-  if (state === 'FREE_OCCUPIED') return 'freeOccupant';
-  return 'owner';
-}
 
 /** A value added to a list, or taken out of it, in the list's own order. */
 function toggled<T extends string>(order: readonly T[], chosen: readonly T[], value: T, on: boolean): T[] {
@@ -122,7 +115,8 @@ export function NoticeScopeFields({
                         {t('states.notOwed')}
                       </span>
                     ) : (
-                      t('states.payer', { payer: payerOf(state, values.bearer) })
+                      // Who pays it if ticked: the payer table's cell, shared with the server (`unitPayer`, BF-20).
+                      t('states.payer', { payer: unitPayer(state, values.bearer) })
                     )
                   }
                 />
@@ -221,13 +215,23 @@ export function ScopeWarnings({ values, locale }: { values: NoticeDraft; locale:
   const states = unitStatesOf(values);
   const leftOutStates = defaultUnitStates(values.bearer).filter((state) => !states.includes(state));
   const leftOutKinds = CITIZEN_RESIDENCE.filter((kind) => !values.residences.includes(kind));
+  /*
+    A preset of «من يدفع» that leaves states out does so on purpose (BF-20):
+    its warning says what the preset charges, not that a box was missed. The
+    code, and so the confirmation the server asks for, is the same.
+  */
+  const preset = payerPresetOf(values.bearer, values.unitStates);
+  const wordingOf = (warning: string) =>
+    warning === 'STATE_LEFT_OUT' && preset && preset !== 'ACTUAL_OCCUPANT' && preset !== 'OWNER'
+      ? `warnings.preset.${preset}`
+      : `warnings.${warning}`;
 
   return (
     <Alert variant="warning" title={t('warnings.title')}>
       <ul className="list-disc space-y-1 ps-5">
         {warnings.map((warning) => (
           <li key={warning}>
-            {t(`warnings.${warning}`, {
+            {t(wordingOf(warning), {
               states: leftOutStates.map((state) => labels.unitStatus[state]).join(t('separator')),
               kinds: leftOutKinds.map((kind) => labels.citizenResidence[kind]).join(t('separator')),
             })}

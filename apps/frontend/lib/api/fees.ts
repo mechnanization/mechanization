@@ -217,6 +217,8 @@ export interface FeeNoticeSummary {
   targetCategories: string[] | null;
   unitStates: string[] | null;
   residences: string[] | null;
+  /** This build cannot read the notice's stored filters (a newer build wrote them; BF-73): the three above say nothing. */
+  scopeUnreadable: boolean;
   targetCitizenName: string | null;
   dueDate: string;
   instructions: string | null;
@@ -560,7 +562,8 @@ export interface CorrectionAffectedBill {
 export interface CorrectionAffectedList {
   items: CorrectionAffectedBill[];
   total: number;
-  totals: { billedTooMuch: number; billedTooLittle: number; unassessable: number; reviewed: number };
+  /** `scopeUnreadable`: open bills left off because this build cannot read their notice's filters (BF-73). */
+  totals: { billedTooMuch: number; billedTooLittle: number; unassessable: number; reviewed: number; scopeUnreadable: number };
 }
 
 export function getCorrectionAffectedBills(

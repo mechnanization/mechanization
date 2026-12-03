@@ -112,6 +112,25 @@ describe('settleUnitStatus — what it puts to a person', () => {
     expect(settleUnitStatus(facts({ current: 'VACANT', ownerStatements: [null, null] })).conflicts).toEqual([]);
   });
 
+  it('flags two occupants in one flat — each card would be charged the whole fee (BF-60, audit 8b)', () => {
+    expect(settleUnitStatus(facts({ liveRoles: ['OWNER', 'TENANT', 'TENANT'] }))).toEqual({
+      status: 'RENTED',
+      conflicts: [{ kind: 'SEVERAL_OCCUPANTS', count: 2 }],
+    });
+    // A tenant and a شاغل بتسامح: still one flat, one occupant who pays.
+    expect(settleUnitStatus(facts({ liveRoles: ['TENANT', 'FREE_OCCUPANT'] })).conflicts).toEqual([
+      { kind: 'SEVERAL_OCCUPANTS', count: 2 },
+    ]);
+    expect(settleUnitStatus(facts({ liveRoles: ['FREE_OCCUPANT', 'FREE_OCCUPANT', 'FREE_OCCUPANT'] })).conflicts).toEqual([
+      { kind: 'SEVERAL_OCCUPANTS', count: 3 },
+    ]);
+  });
+
+  it('does not flag one occupant beside the owners, however many owners there are', () => {
+    expect(settleUnitStatus(facts({ liveRoles: ['OWNER', 'OWNER', 'TENANT'] })).conflicts).toEqual([]);
+    expect(settleUnitStatus(facts({ liveRoles: ['OWNER', 'OWNER'] })).conflicts).toEqual([]);
+  });
+
   it('reports each differing statement once, however many co-owners filed it', () => {
     expect(
       settleUnitStatus(facts({ current: 'VACANT', ownerStatements: ['OWNER_OCCUPIED', 'OWNER_OCCUPIED'] }))

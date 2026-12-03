@@ -609,7 +609,8 @@
     "tabsLabel": "Worklists",
     "tabs": {
       "unsurveyed": "Unsurveyed units",
-      "reinspections": "Awaiting re-inspection"
+      "reinspections": "Awaiting re-inspection",
+      "vacancies": "Vacancies to confirm"
     }
   },
   "access": {
@@ -3109,7 +3110,8 @@
         "placeholder": "e.g. The citizen was told; the council will decide on a refund.",
         "cancel": "Cancel",
         "save": "Save the decision"
-      }
+      },
+      "scopeUnreadable": "{count, plural, one {One open bill was} other {{count} open bills were}} not worked out: their notices were saved by a newer version whose scope this one cannot read."
     },
     "header": {
       "issue": "Issue New Fee",
@@ -3168,7 +3170,8 @@
         "PAYMENT_CLAIM_UNDER_REVIEW": "a payment claim on it is under review — decide it first",
         "BILL_ALREADY_CANCELLED": "already cancelled",
         "BILL_ALREADY_WRITTEN_OFF": "written off"
-      }
+      },
+      "scopeUnreadable": "Scope unreadable by this version"
     },
     "matrix": {
       "field": "Bracket table",
@@ -3351,14 +3354,6 @@
       "basis": "How it is charged",
       "amount": "{basis, select, PER_AREA {Rate per m²} PER_UNIT {Rate per unit} other {Amount}}",
       "lbp": "LBP",
-      "bearer": "Levied on",
-      "occupancy": {
-        "label": "Units charged",
-        "OCCUPIED": "Occupied",
-        "VACANT": "Vacant",
-        "ALL": "Both",
-        "custom": "A custom choice, made under “Unit status” on the Scope step."
-      },
       "dueDate": "Due date",
       "frequency": "Frequency",
       "instructions": "Payment instructions / notes",
@@ -3432,7 +3427,12 @@
         "item": "{frequency}, issued {issuedAt}, {count, plural, one {one bill} other {{count} bills}} this period",
         "body": "If this is the same fee, it has already been issued: issuing it again bills everyone twice. Issue it only if it is a different fee on the same basis and target.",
         "confirm": "{count, plural, one {This is a different fee from the one above, and I want to issue it} other {This is a different fee from the ones above, and I want to issue it}}",
-        "confirmNeeded": "Confirm that it is a different fee to enable «Issue the bills»."
+        "confirmNeeded": "Confirm that it is a different fee to enable «Issue the bills».",
+        "scopeUnreadable": "This version cannot read this notice's scope, so whom it reaches is unknown: check it before confirming."
+      },
+      "payer": {
+        "label": "Who pays",
+        "custom": "A custom choice made in «Unit status» on the scope step."
       }
     },
     "register": {
@@ -3533,7 +3533,12 @@
         "title": "Warnings on the notice’s scope",
         "UNOCCUPIED_CHARGED": "An occupant-borne fee will be charged on vacant or unfinished units, paid by their owner. Municipal Fees Law 60/1988 levies neither the rental-value fee nor the cleaning fee on an unoccupied unit.",
         "STATE_LEFT_OUT": "A status the law charges this fee on is left out ({states}): less is collected than the law levies.",
-        "RESIDENCE_LEFT_OUT": "A residence kind is left out ({kinds}): the law grants no exemption by where a person lives."
+        "RESIDENCE_LEFT_OUT": "A residence kind is left out ({kinds}): the law grants no exemption by where a person lives.",
+        "preset": {
+          "TENANTS_ONLY": "«Tenants only»: this fee is charged on rented units alone, and {states} are left out on purpose, though the law charges them.",
+          "FREE_OCCUPANTS_ONLY": "«Rent-free occupants only»: this fee is charged on units occupied rent-free alone, and {states} are left out on purpose, though the law charges them.",
+          "VACANT_UNITS": "«Vacant units»: this fee is charged to owners on their vacant and under-construction units alone, and {states} are left out on purpose."
+        }
       }
     }
   },
@@ -8068,5 +8073,33 @@
         "openNow": "Open now"
       }
     }
+  },
+  "vacancyRenewal": {
+    "renew": "Confirm vacant again",
+    "standing": "Its owner is not billed the occupancy fee for it in the year the vacancy was confirmed.",
+    "lapsed": "This confirmation lapsed on 31 December {year}: the unit’s occupancy fee is held for review until it is confirmed again by a visit this year."
+  },
+  "vacanciesToConfirm": {
+    "loadError": "Could not load the vacancies to confirm.",
+    "searchPlaceholder": "Search by unit or building code, or plot number",
+    "empty": "No vacancies to confirm this year.",
+    "emptyHintAll": "Every «Vacant» or «Under construction» unit is confirmed for this year.",
+    "emptyHintMine": "None of your units needs a vacancy confirmed this year.",
+    "feeNotice": "An owner is let off the occupancy fee on a vacant or unfinished unit only with a vacancy confirmed in the same year, and a confirmation lapses on 31 December. The occupancy fee on every unit here is held until its vacancy is confirmed from the unit matrix.",
+    "waiting": "Waiting for a confirmation",
+    "lapsedCount": "{count, plural, one {{count} lapsed} other {{count} lapsed}}",
+    "columns": {
+      "unit": "Unit",
+      "state": "State",
+      "lapsed": "Last confirmed",
+      "officer": "Staff member",
+      "actions": "Actions"
+    },
+    "parcel": "Plot {number}",
+    "never": "Never confirmed",
+    "lapsedOn": "{date} — lapsed",
+    "narrowTo": "Show only {name}’s units",
+    "openMatrix": "Open the units to confirm",
+    "openMatrixFor": "Open the building’s units to confirm {name}"
   }
 }

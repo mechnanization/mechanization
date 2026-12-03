@@ -76,6 +76,14 @@ export interface BillableUnit {
    */
   underReview: boolean;
   /**
+   * The unit claims vacancy relief — «شاغرة» or «قيد الإنجاز» — that nobody has
+   * proven for the billing day's year (BF-2A, D8): no «تأكيد الشغور» observed
+   * that year, or no census unit to carry one. Under an occupancy fee that would
+   * let the unit off, it is held for review instead (`assessCitizen`). Set by
+   * billing, which judges the day; absent is false.
+   */
+  reliefUnproven?: boolean;
+  /**
    * The flat's current damage reading says nobody can live in it — it is
    * charged no fee at all until a re-inspection says otherwise (decisions of
    * 2026-10-05 and 2026-10-07; `assessCitizen`). Like `underReview`, only ever true for a
@@ -144,6 +152,8 @@ export interface LinkedUnit {
   unitStatus?: string | null;
   /** See `BillableUnit.underReview`. */
   underReview?: boolean;
+  /** See `BillableUnit.reliefUnproven`. */
+  reliefUnproven?: boolean;
   /** See `BillableUnit.uninhabitable`. */
   uninhabitable?: boolean;
   /** See `BillableUnit.unitCode`. */
@@ -172,6 +182,8 @@ export interface BillablePropertyEntry {
    * twin of `LinkedUnit.underReview`, for the shape that has no unit rows.
    */
   underReview?: boolean;
+  /** The card-level twin of `LinkedUnit.reliefUnproven`: its one flat's, or the card's own «شاغرة» with no census unit. */
+  reliefUnproven?: boolean;
   /** A منزل whose one flat is read «غير صالحة للسكن» — the card-level twin of `LinkedUnit.uninhabitable`. */
   uninhabitable?: boolean;
   /** The one flat of the structure a منزل card names, when billing found it. */
@@ -203,6 +215,8 @@ export interface BillablePropertyEntry {
     unitType: string | null;
     unitArea: { toString(): string } | number | null;
     unitStatus?: string | null;
+    /** A line with no census unit that states «شاغرة» or «قيد الإنجاز»: relief nothing can prove (BF-2A). */
+    reliefUnproven?: boolean;
     unit?: LinkedUnit | null;
   }>;
   /**
@@ -222,6 +236,7 @@ export interface BillablePropertyEntry {
     unitArea: { toString(): string } | number | null;
     unitStatus?: string | null;
     underReview?: boolean;
+    reliefUnproven?: boolean;
     uninhabitable?: boolean;
     unitCode?: string | null;
     /** Set on an OWNER spell of a co-owned flat. See `BillableUnit.ownerShare`. */
@@ -317,6 +332,7 @@ function heldThroughOccupancy(entry: BillablePropertyEntry): BillableUnit[] | nu
     propertyType: entry.propertyType,
     propertyNumber: entry.propertyNumber,
     underReview: occupancy.underReview ?? false,
+    reliefUnproven: occupancy.reliefUnproven ?? false,
     uninhabitable: occupancy.uninhabitable ?? false,
     unitId: occupancy.unitId ?? null,
     ...(occupancy.unitCode ? { unitCode: occupancy.unitCode } : {}),
@@ -402,6 +418,7 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
       propertyType: entry.propertyType,
       propertyNumber: entry.propertyNumber,
       underReview: line.unit?.underReview ?? false,
+      reliefUnproven: (line.unit ? line.unit.reliefUnproven : line.reliefUnproven) ?? false,
       uninhabitable: line.unit?.uninhabitable ?? false,
       unitId: line.unit?.id ?? null,
       ...(line.unit?.unitCode ? { unitCode: line.unit.unitCode } : {}),
@@ -429,6 +446,7 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
       propertyType: entry.propertyType,
       propertyNumber: entry.propertyNumber,
       underReview: entry.underReview ?? false,
+      reliefUnproven: entry.reliefUnproven ?? false,
       uninhabitable: entry.uninhabitable ?? false,
       unitId: entry.soleUnitId ?? null,
       ...(entry.soleUnitCode ? { unitCode: entry.soleUnitCode } : {}),

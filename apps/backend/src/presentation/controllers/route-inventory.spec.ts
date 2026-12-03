@@ -146,6 +146,7 @@ describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’
       'BuildingsController.list',
       'BuildingsController.unsurveyedUnits',
       'BuildingsController.reinspections',
+      'BuildingsController.vacanciesToConfirm',
       'CasesController.list',
       'CasesController.summary',
       'FeesController.summary',

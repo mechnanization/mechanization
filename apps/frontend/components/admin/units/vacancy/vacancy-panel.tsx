@@ -1,11 +1,13 @@
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { DoorClosed, Undo2 } from 'lucide-react';
-import { getLabels, type VacancyEndReason } from '@mechanization/shared-schemas';
+import { getLabels, municipalToday, type VacancyEndReason } from '@mechanization/shared-schemas';
 import { type UnitVacancyConfirmation, type UnitWithOccupants } from '@/lib/api-client';
 import { formatDate } from '@/lib/dates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { activeVacancy } from '../../building-unit-forms';
+import { Alert } from '@/components/ui/alert';
+import { activeVacancy, lapsedVacancy } from '../../building-unit-forms';
 import { EndVacancyDialog } from './end-vacancy-dialog';
 
 /**
@@ -44,8 +46,11 @@ export function VacancyPanel({
   const en = locale === 'en';
   const labels = getLabels(locale);
   const [ending, setEnding] = useState<UnitVacancyConfirmation | null>(null);
+  const tVacancy = useTranslations('vacancyRenewal');
 
   const standing = activeVacancy(unit);
+  // Made in an earlier year: it lapsed on 31 December, and the flat's occupancy fee is held until renewed (BF-2A).
+  const lapsed = lapsedVacancy(unit);
   const closed = (unit.vacancies ?? []).filter(
     (row) => row.endedAt !== null && row.endReason !== 'RECORDED_IN_ERROR',
   );
@@ -75,11 +80,14 @@ export function VacancyPanel({
           {standing.notes ? (
             <p className="text-xs leading-relaxed">{standing.notes}</p>
           ) : null}
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {en
-              ? 'The owner is not billed the occupancy fee for it while this stands.'
-              : 'لا تُحتسب على المالك رسوم الإشغال عنها ما دام هذا التأكيد قائماً.'}
-          </p>
+          {lapsed ? (
+            <Alert variant="warning">
+              {/* The year it counted for, on Beirut's calendar; text, so it is never grouped as «2,025». */}
+              {tVacancy('lapsed', { year: municipalToday(new Date(lapsed.observedAt)).slice(0, 4) })}
+            </Alert>
+          ) : (
+            <p className="text-xs leading-relaxed text-muted-foreground">{tVacancy('standing')}</p>
+          )}
           {canWrite ? (
             <Button
               size="sm"

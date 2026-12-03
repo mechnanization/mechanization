@@ -321,6 +321,97 @@ export function feeScopeWarnings(notice: {
   return warnings;
 }
 
+/**
+ * «من يدفع» — the payer table (BF-20, decision D3 of 2026-12-01;
+ * docs/billing-charges-plan.md §4). One rule for who pays each unit state,
+ * read by the server's assessment (`bearsFee`, `inScope`), the wizard's boxes
+ * and the preview, so a change to one cannot drift from the others.
+ *
+ * Who pays a unit is a role on it, not a person: the owner (in parts, among
+ * co-owners), the tenant, or the شاغل بتسامح. A card carries its holder's role
+ * (`payerRoleOfCard`), and a card bears a unit's fee when its role is the
+ * unit's payer.
+ */
+export const FEE_PAYER_ROLE = ['owner', 'tenant', 'freeOccupant'] as const;
+export type FeePayerRole = (typeof FEE_PAYER_ROLE)[number];
+/** A payer, or nobody: a state the notice does not charge. */
+export type FeePayer = FeePayerRole | 'nobody';
+
+/**
+ * Who pays a unit in this state when it is charged. Under `OWNER` the owner,
+ * whatever the state. Under `OCCUPANT` whoever is inside: the tenant of a
+ * مؤجرة unit, the شاغل بتسامح of a مشغولة بتسامح one, and the owner of the rest
+ * — of the one he lives in, of a مسكن موسمي whose owner is billed while away
+ * (`OWNER_BILLED_WHILE_ABSENT`), and of a شاغرة or قيد الإنجاز unit a notice
+ * charges deliberately (`UNOCCUPIED_CHARGED`), since nobody else is there.
+ */
+export function unitPayer(state: string, bearer: FeeBearer): FeePayerRole {
+  if (bearer === 'OWNER') return 'owner';
+  if (state === 'RENTED') return 'tenant';
+  if (state === 'FREE_OCCUPIED') return 'freeOccupant';
+  return 'owner';
+}
+
+/** The states a notice charges: those it names, or its bearer's own (`defaultUnitStates`). */
+export function chargedUnitStates(scope: { bearer: FeeBearer; unitStates?: readonly string[] | null }): readonly string[] {
+  return scope.unitStates ?? defaultUnitStates(scope.bearer);
+}
+
+/** The payer table's cell: who pays a unit in this state under this notice, or nobody. */
+export function payerOf(
+  state: string,
+  scope: { bearer: FeeBearer; unitStates?: readonly string[] | null },
+): FeePayer {
+  return chargedUnitStates(scope).includes(state) ? unitPayer(state, scope.bearer) : 'nobody';
+}
+
+/** The role a card gives its holder on its units (`OCCUPANCY_TYPE`). */
+export function payerRoleOfCard(occupancyType: string): FeePayerRole {
+  if (occupancyType === 'TENANT') return 'tenant';
+  if (occupancyType === 'FREE_OCCUPANT') return 'freeOccupant';
+  return 'owner';
+}
+
+/**
+ * The presets of «من يدفع»: each a bearer and the states it charges, the same
+ * pair the earlier controls stored, so a notice issued through a preset is
+ * stored exactly as the same choice was before (the stored scope holds only
+ * what departs from the bearer's defaults; `storedScope` in the backend).
+ *
+ *  - `ACTUAL_OCCUPANT` «الشاغل الفعلي» — the default for an occupancy fee.
+ *  - `OWNER` «المالك» — every unit, whatever its state, to its owner.
+ *  - `TENANTS_ONLY` «المستأجرون فقط» — مؤجرة units, to their tenants.
+ *  - `FREE_OCCUPANTS_ONLY` «الشاغلون بتسامح فقط».
+ *  - `VACANT_UNITS` «الوحدات الشاغرة» — شاغرة and قيد الإنجاز, to their owners.
+ *
+ * Any other pair is a custom choice (`payerPresetOf` null), made box by box.
+ */
+export const FEE_PAYER_PRESET = ['ACTUAL_OCCUPANT', 'OWNER', 'TENANTS_ONLY', 'FREE_OCCUPANTS_ONLY', 'VACANT_UNITS'] as const;
+export type FeePayerPreset = (typeof FEE_PAYER_PRESET)[number];
+
+export const FEE_PAYER_PRESETS: Readonly<Record<FeePayerPreset, { bearer: FeeBearer; unitStates: readonly UnitStatus[] }>> = {
+  ACTUAL_OCCUPANT: { bearer: 'OCCUPANT', unitStates: defaultUnitStates('OCCUPANT') },
+  OWNER: { bearer: 'OWNER', unitStates: defaultUnitStates('OWNER') },
+  TENANTS_ONLY: { bearer: 'OCCUPANT', unitStates: ['RENTED'] },
+  FREE_OCCUPANTS_ONLY: { bearer: 'OCCUPANT', unitStates: ['FREE_OCCUPIED'] },
+  VACANT_UNITS: { bearer: 'OWNER', unitStates: [...UNOCCUPIED_UNIT_STATUS] },
+};
+
+/** The preset a bearer and its states are, or null for a custom choice. Absent states are the bearer's own. */
+export function payerPresetOf(bearer: FeeBearer, unitStates?: readonly string[] | null): FeePayerPreset | null {
+  const states = chargedUnitStates({ bearer, unitStates });
+  return (
+    FEE_PAYER_PRESET.find((preset) => {
+      const candidate = FEE_PAYER_PRESETS[preset];
+      return (
+        candidate.bearer === bearer &&
+        candidate.unitStates.length === states.length &&
+        candidate.unitStates.every((state) => states.includes(state))
+      );
+    }) ?? null
+  );
+}
+
 /** A list of distinct enum values, at least one. */
 function distinctChoice<T extends readonly [string, ...string[]]>(values: T, required: string) {
   return z
@@ -994,6 +1085,12 @@ export const feeNoticeDuplicateSchema = z.object({
   dueDate: z.string(),
   issuedAt: z.string(),
   billCount: z.number().int().nonnegative(),
+  /**
+   * This build cannot read the notice's stored filters (a newer build stored
+   * them, then was rolled back; BF-02, BF-73), so whom it reaches is unknown and
+   * it is listed as a possible duplicate rather than passed over.
+   */
+  scopeUnreadable: z.boolean(),
 });
 export type FeeNoticeDuplicate = z.infer<typeof feeNoticeDuplicateSchema>;
 

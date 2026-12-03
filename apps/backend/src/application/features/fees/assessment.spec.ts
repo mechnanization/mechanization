@@ -372,6 +372,8 @@ describe('billable units — one list from two storage shapes', () => {
         propertyType: 'LAND',
         // A plot has no canonical unit, so nothing can hold it for review or as uninhabitable.
         underReview: false,
+        // It states no «شاغرة», so it claims no relief to prove (BF-2A).
+        reliefUnproven: false,
         uninhabitable: false,
         unitId: null,
         propertyNumber: '1553',

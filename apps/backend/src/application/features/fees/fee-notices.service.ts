@@ -42,6 +42,7 @@ import {
   periodBeforeCutoff,
   periodKeyFor,
   periodYearOf,
+  readableScopeOf,
   scopeOf,
 } from './fees.service';
 import { StaffActor } from '../../common/actor';
@@ -233,7 +234,13 @@ export class FeeNoticesService {
     );
 
     const items = rows.map((row) => {
-      const scope = scopeOf(row);
+      /*
+        Read leniently (BF-73): a notice a newer build stored, after a rollback,
+        is listed with its filters unknown, not left to fail the page, so the
+        manager can still find it and stop it. Nothing here bills by it.
+      */
+      const read = readableScopeOf(row);
+      const scope = read ?? {};
       return {
       id: row.id,
       title: row.title,
@@ -250,6 +257,8 @@ export class FeeNoticesService {
       targetCategories: row.targetType === 'BUILDING_CATEGORY' ? scope.categories ?? null : null,
       unitStates: scope.unitStates ?? null,
       residences: scope.residences ?? null,
+      /** This build cannot read the notice's stored filters (BF-02); the three above say nothing then. */
+      scopeUnreadable: read === null,
       targetCitizenName: row.targetCitizen ? citizenDisplayName(row.targetCitizen, { middleName: false }) : null,
       dueDate: row.dueDate.toISOString(),
       instructions: row.instructions,
@@ -958,12 +967,21 @@ export class FeeNoticesService {
     const periodKey = periodKeyFor(input.frequency, dueDate);
     const found: FeeNoticeDuplicate[] = [];
     for (const notice of candidates) {
+      /*
+        A notice whose stored scope this build cannot read (BF-73) may reach
+        the same people: whom it reaches is unknown, so it is a possible
+        duplicate the clerk confirms by id, never a refusal of every similar
+        notice and never passed over.
+      */
+      const scope = readableScopeOf(notice);
       const theirs = {
         targetType: input.targetType,
         targetCitizenId: notice.targetCitizenId,
-        categories: scopeOf(notice).categories,
+        categories: scope?.categories,
       };
-      if (!sameTarget(target, theirs)) continue;
+      // Only the categories come from the scope; the type and the citizen are columns.
+      const categoriesUnknown = scope === null && input.targetType === 'BUILDING_CATEGORY';
+      if (!categoriesUnknown && !sameTarget(target, theirs)) continue;
       if (input.frequency === 'ONCE' && !sameMonth(notice.dueDate, dueDate)) continue;
       // Shared unit bills (0099) carry the notice and the period too, so they count.
       const billCount = await client.citizenPayment.count({
@@ -980,6 +998,7 @@ export class FeeNoticesService {
         dueDate: notice.dueDate.toISOString(),
         issuedAt: notice.createdAt.toISOString(),
         billCount,
+        scopeUnreadable: scope === null,
       });
     }
     return found;

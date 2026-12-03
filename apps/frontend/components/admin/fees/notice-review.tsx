@@ -217,6 +217,7 @@ function ReviewBody({
                           issuedAt: formatDate(duplicate.issuedAt),
                           count: duplicate.billCount,
                         })}
+                        {duplicate.scopeUnreadable ? <span className="block text-xs">{t('duplicates.scopeUnreadable')}</span> : null}
                       </li>
                     ))}
                   </ul>
