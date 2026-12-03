@@ -6,9 +6,11 @@ import {
   isOverdueOn,
   DEFAULT_EXCHANGE_TOLERANCE_PERCENT,
   DEFAULT_LARGE_EXCHANGE_THRESHOLD,
-  defaultUnitStates,
+  chargedUnitStates,
   feeNoticeScopeSchema,
   feeUnitState,
+  payerRoleOfCard,
+  unitPayer,
   isFeeExemptOn,
   judgeExchange,
   NON_PERSON_RESIDENCE,
@@ -34,7 +36,6 @@ import {
   BACKDATE_WINDOW_DAYS,
   canOverrideCashRules,
   daysBetween,
-  isOccupiedByOthers,
   municipalToday,
   ownerShareOf,
   readLevelFactors,
@@ -306,7 +307,11 @@ function unitMatches(unit: BillableUnit, categories?: readonly string[]): boolea
  * occupancy fee leaves them out unless the clerk ticked them and confirmed the
  * warning, and then the owner — the only person there is — bears it.
  *
- * The owner's exemption reads `isOccupiedByOthers`, not `!== 'RENTED'`, and the
+ * The rule is the payer table's (`unitPayer`, BF-20), shared with the wizard and
+ * the preview: a card bears the unit when its holder's role
+ * (`payerRoleOfCard`) is the payer of the unit's state (`feeUnitState`).
+ *
+ * The owner's exemption reads both occupied-by-others states, not `!== 'RENTED'`, and the
  * difference is not cosmetic. The register has three ways to be the شاغل and
  * had only two ways to say so, so a شاغل بتسامح fell through the comparison:
  * their owner answered «مشغولة من المالك» — the only value left — and paid the
@@ -321,12 +326,7 @@ function unitMatches(unit: BillableUnit, categories?: readonly string[]): boolea
  * the column existed.
  */
 function bearsFee(unit: BillableUnit, bearer: FeeBearer): boolean {
-  if (bearer === 'OWNER') return unit.occupancyType === 'OWNER';
-
-  // A non-owner card is the occupant's own, and carries no status to consult.
-  if (unit.occupancyType !== 'OWNER') return true;
-
-  return !isOccupiedByOthers(unit.unitStatus);
+  return unitPayer(feeUnitState(unit), bearer) === payerRoleOfCard(unit.occupancyType);
 }
 
 /**
@@ -584,7 +584,7 @@ export function assessCitizen(
     from the bearer rule's exclusions, with each unit's state, so the preview
     can say «12 شاغرة» rather than one number for every reason.
   */
-  const states = notice.unitStates ?? defaultUnitStates(bearer);
+  const states = chargedUnitStates({ bearer, unitStates: notice.unitStates });
   const scoped = decided.filter((unit) => inScope(unit, states));
   const outOfScope = decided.filter((unit) => !inScope(unit, states));
   const outOfScopeUnits = outOfScope.map((unit) => ({ unitId: unit.unitId ?? null, state: feeUnitState(unit) }));

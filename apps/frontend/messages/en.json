@@ -3353,14 +3353,6 @@
       "basis": "How it is charged",
       "amount": "{basis, select, PER_AREA {Rate per m²} PER_UNIT {Rate per unit} other {Amount}}",
       "lbp": "LBP",
-      "bearer": "Levied on",
-      "occupancy": {
-        "label": "Units charged",
-        "OCCUPIED": "Occupied",
-        "VACANT": "Vacant",
-        "ALL": "Both",
-        "custom": "A custom choice, made under “Unit status” on the Scope step."
-      },
       "dueDate": "Due date",
       "frequency": "Frequency",
       "instructions": "Payment instructions / notes",
@@ -3436,6 +3428,10 @@
         "confirm": "{count, plural, one {This is a different fee from the one above, and I want to issue it} other {This is a different fee from the ones above, and I want to issue it}}",
         "confirmNeeded": "Confirm that it is a different fee to enable «Issue the bills».",
         "scopeUnreadable": "This version cannot read this notice's scope, so whom it reaches is unknown: check it before confirming."
+      },
+      "payer": {
+        "label": "Who pays",
+        "custom": "A custom choice made in «Unit status» on the scope step."
       }
     },
     "register": {
@@ -3536,7 +3532,12 @@
         "title": "Warnings on the notice’s scope",
         "UNOCCUPIED_CHARGED": "An occupant-borne fee will be charged on vacant or unfinished units, paid by their owner. Municipal Fees Law 60/1988 levies neither the rental-value fee nor the cleaning fee on an unoccupied unit.",
         "STATE_LEFT_OUT": "A status the law charges this fee on is left out ({states}): less is collected than the law levies.",
-        "RESIDENCE_LEFT_OUT": "A residence kind is left out ({kinds}): the law grants no exemption by where a person lives."
+        "RESIDENCE_LEFT_OUT": "A residence kind is left out ({kinds}): the law grants no exemption by where a person lives.",
+        "preset": {
+          "TENANTS_ONLY": "«Tenants only»: this fee is charged on rented units alone, and {states} are left out on purpose, though the law charges them.",
+          "FREE_OCCUPANTS_ONLY": "«Rent-free occupants only»: this fee is charged on units occupied rent-free alone, and {states} are left out on purpose, though the law charges them.",
+          "VACANT_UNITS": "«Vacant units»: this fee is charged to owners on their vacant and under-construction units alone, and {states} are left out on purpose."
+        }
       }
     }
   },

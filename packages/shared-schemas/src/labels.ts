@@ -48,7 +48,7 @@ import type {
 import type { ArrearsFeeType } from './arrears.schema';
 import type { CaseStatus } from './case.schema';
 import type { TreasuryDayStatus } from './treasury-closing.schema';
-import type { FeeBasis, FeeBearer, FeeTargetCategory } from './fee.schema';
+import type { FeeBasis, FeeBearer, FeePayerPreset, FeeTargetCategory } from './fee.schema';
 
 /** Arabic display labels. Keep UI copy here, not inside the schemas. */
 export const ar = {
@@ -162,6 +162,15 @@ export const ar = {
     OCCUPANT: 'الشاغل',
     OWNER: 'المالك',
   } satisfies Record<FeeBearer, string>,
+
+  /** «من يدفع»: the presets of the payer table (`FEE_PAYER_PRESETS`, BF-20). */
+  feePayerPreset: {
+    ACTUAL_OCCUPANT: 'الشاغل الفعلي',
+    OWNER: 'المالك',
+    TENANTS_ONLY: 'المستأجرون فقط',
+    FREE_OCCUPANTS_ONLY: 'الشاغلون بتسامح فقط',
+    VACANT_UNITS: 'الوحدات الشاغرة',
+  } satisfies Record<FeePayerPreset, string>,
 
   /**
    * The one line that says what choosing a bearer actually does.
@@ -754,6 +763,14 @@ export const en = {
     OCCUPANT: 'The occupant',
     OWNER: 'The owner',
   } satisfies Record<FeeBearer, string>,
+
+  feePayerPreset: {
+    ACTUAL_OCCUPANT: 'Whoever occupies it',
+    OWNER: 'The owner',
+    TENANTS_ONLY: 'Tenants only',
+    FREE_OCCUPANTS_ONLY: 'Rent-free occupants only',
+    VACANT_UNITS: 'Vacant units',
+  } satisfies Record<FeePayerPreset, string>,
 
   feeBearerHint: {
     OCCUPANT:
