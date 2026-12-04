@@ -1,0 +1,87 @@
+# Billing scenarios: the test town
+
+Last verified against the code: `feat/billing-foundation` (on `develop@e503633c`), 2026-12-03.
+
+The billing scenario harness (Jira BF-03). One synthetic town of about forty named households, and
+one rule for every case: a notice must bill exactly the people and amounts the case names, three times
+over (the preview, the issue, and the recurring run for the next period), and every bill must keep the
+billing invariants. Synthetic data only: no name, number or place in the town belongs to anyone.
+
+| File | What it holds |
+|---|---|
+| `town.testing.ts` | The town (`HOUSEHOLDS`, `BUILDINGS`, `CARD_ONLY`), `buildTown`, `extendTown`, and each unit's facts |
+| `expect-bills.testing.ts` | `expectBills(harness, notice, expected)` and `invariantBreaches` |
+| `throwaway-database.testing.ts` | `throwawayDatabaseUrl`: refuses any database but a throwaway one on this machine |
+| `billing-scenarios.integration.spec.ts` | The cases |
+
+## Running it
+
+It runs only against a throwaway Postgres 17 on this machine. It refuses a remote host, the local dev
+database (`municipality_db_local`) and port 5434, and it is skipped while `TEST_DATABASE_URL` is unset.
+
+```bash
+docker run -d --name bf-pg17-test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=billing_test \
+  -p 127.0.0.1:5441:5432 postgres:17-alpine
+TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:5441/billing_test \
+  pnpm --filter @mechanization/backend exec jest src/application/features/fees/scenarios
+docker rm -f bf-pg17-test
+```
+
+CI runs it with the other database suites (`localhost:5432/test`).
+
+## What a case asserts
+
+`expectBills` issues an annual notice first due 2026-03-31, then runs the recurring biller for 2027, and
+checks:
+
+1. **The bills.** Each person's own bill and each shared unit bill, for 2026 and again for 2027, equal
+   the case's `expected`. A household the case leaves out must be billed nothing. A failure prints a diff
+   household by household.
+2. **The preview matches the issue.** The billed people, the shared bills, the revenue and the people
+   «تعذّر احتساب رسمهم» are the same in the preview as in what the issue wrote.
+3. **The invariants** (not under FLAT, whose bills name no unit):
+   - no unit is charged in full more than once per notice and period;
+   - on a notice that reaches every co-owner, the co-owners' parts add up to the whole;
+   - whoever is charged for a unit is the person the bearer rule names. Under OCCUPANT that is the
+     occupant, or the owner of a flat nobody else occupies; under OWNER it is the owner. This is today's
+     payer rule, and the payer table (BF-20) replaces it here.
+
+The notice is stopped afterwards, so the next case's recurring run bills nothing of it.
+
+## Adding a household
+
+1. Add it to `HOUSEHOLDS` with a key (`H42`), a synthetic name, and its kind of file (`residence`,
+   `archived`, `mergedInto`).
+2. Give it what it holds. A census unit goes in `BUILDINGS`, with its `status`, `owners` (with `shares`
+   and `ownerBillingMode` for co-owners), `occupants`, `former` spells, and `vacancyConfirmed`, `exempt`,
+   `uninhabitable` or `ownerCardSays`. A holding known only from a card goes in `CARD_ONLY`.
+3. **Every whole-town case now reaches it.** Work out by hand what each one should charge it, from the
+   documented rules, and add that to the case's `expected`. Never copy a figure from the engine's output.
+
+A household that only one case needs (a gap case, for example) is added in that case with
+`extendTown`, after the whole-town cases, so it changes none of their figures. Give its unit a type or
+a property kind the town's other cases do not reach (`CLINIC`, `WAREHOUSE`).
+
+## Adding a case
+
+```ts
+it('what the notice is, in a sentence', async () => {
+  await expectBills(
+    harness,
+    { basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 100_000, targetType: 'BUILDING_CATEGORY', targetCategories: ['BUILDING'] },
+    { own: { H01: 100_000 /* … */ }, shared: { 'b1-09': { amount: 1_500_000, debtors: ['H11', 'H12'] } }, unassessable: ['H38'] },
+  );
+});
+```
+
+Write the expectation from the rule, with a comment naming it wherever the reason is not obvious (for
+example «D5: the responsible owner is not the only debtor»). If the engine disagrees:
+
+- **Your reading of the rule is wrong.** Correct the expectation, and cite the rule that corrected you.
+- **The engine breaks a documented rule.** If a sprint ticket already fixes it, write the case as
+  `it.failing('… (BF-xx)')`, asserting the correct outcome. It stays green while the gap is open and turns
+  red the day the fix lands; that is the signal to make it an ordinary `it`. Check by running it once as
+  `it` that it fails for the reason the ticket names, not for a setup error. If no ticket covers the
+  breach, file one in the sprint (label `found-in-sprint`, «relates to» BF-03) and only then add the case.
+
+Each engine ticket of the billing sprint adds its own cases here.

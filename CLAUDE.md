@@ -3,7 +3,7 @@
 Last verified against the code: `develop@8742c5b`, 2026-10-03; the two tiered-fees rows
 (the routing table and the docs table), `fix/fee-wizard-review`, 2026-10-26; the majors line
 (zod 4) on `fix/dependency-audit`, 2026-10-28; `jsdom` (tests only) on `chore/test-renderer-jsdom`, 2026-11-24; the two old-debts rows, `docs/old-debts-plan`,
-2026-11-21; the `lint:unused` command and definition-of-done lines, `fix/cleanup-sec-10-dead-18-dry-01`,
+2026-11-21; the two billing-charges rows (the routing table and the docs table), `feat/billing-foundation`, 2026-12-03; the `lint:unused` command and definition-of-done lines, `fix/cleanup-sec-10-dead-18-dry-01`,
 2026-11-24; the frontend-shell row's Sentry path (the scrubber moved to shared-schemas),
 `fix/cleanup-dry-02-06`, 2026-11-24; the release line in Git (CI before the migration),
 `fix/cleanup-sec-04-06-07-09-12`, 2026-11-28; the Commands table (the shared-schemas tests, `pnpm check:parity`, Node from `.nvmrc`),
@@ -121,6 +121,7 @@ Every command below is a `package.json` script. Run them from the repo root.
 | Municipal requests and certificates (براءة ذمة, إفادات, the request queue, the portal's «طلباتي») | [docs/municipal-requests-plan.md](docs/municipal-requests-plan.md) |
 | Request forms: a form the manager defines instead of a code change (the builder, versions, answers, linked fields) | [docs/request-forms-plan.md](docs/request-forms-plan.md); its open questions in [docs/open-decisions.md](docs/open-decisions.md) §29 |
 | Fees by area bracket (`TIERED_AREA`), the shared unit bill, the notice preview, stopping and cancelling a notice | [docs/fees-system-rearchitecture-specification.md](docs/fees-system-rearchitecture-specification.md) |
+| The billing sprint: unit charges, the payer table, «إصدار مطالبة», fee types, fines, the art. 109 late penalty, the scenario harness | [docs/billing-charges-plan.md](docs/billing-charges-plan.md); its decisions in [docs/open-decisions.md](docs/open-decisions.md) §32 |
 | Old debts «متأخرات سنوات سابقة»: the template, the import, approval, «للمطابقة», «شطب» | [docs/old-debts-plan.md](docs/old-debts-plan.md) |
 | Open product and legal decisions | [docs/open-decisions.md](docs/open-decisions.md) |
 | Who the users are, the staff roles, what the product does | [PRODUCT.md](PRODUCT.md) |
@@ -214,6 +215,7 @@ Docs, tests, lockfiles and generated files never trigger it.
 | Citizen requests and certificates | `apps/backend/src/application/features/citizen-requests/**` | [docs/municipal-requests-plan.md](docs/municipal-requests-plan.md) |
 | Request forms (admin-defined forms for requests) | `apps/backend/src/application/features/request-forms/**` | [docs/request-forms-plan.md](docs/request-forms-plan.md) |
 | Fees by area bracket and the shared unit bill | `apps/backend/src/application/features/fees/tiered-area.ts`, `apps/backend/src/application/features/fees/shared-bill-view.ts` | [docs/fees-system-rearchitecture-specification.md](docs/fees-system-rearchitecture-specification.md) |
+| Billing: notices, charges, payments, the recurring run, the scenario harness | `apps/backend/src/application/features/fees/**` | [docs/billing-charges-plan.md](docs/billing-charges-plan.md) |
 | Old debts (arrears) | `apps/backend/src/application/features/arrears/**` | [docs/old-debts-plan.md](docs/old-debts-plan.md) |
 | A staff role, a user kind, or a user-facing capability added or removed | — | [PRODUCT.md](PRODUCT.md) |
 | A canonical doc or heading renamed or moved | — | the section map in [AGENTS.md](AGENTS.md), and every link to it |

@@ -1,4 +1,4 @@
-import { citizenDisplayName, municipalToday } from '@mechanization/shared-schemas';
+import { citizenDisplayName, isOverdueOn, municipalToday } from '@mechanization/shared-schemas';
 import { Inject, Injectable } from '@nestjs/common';
 import type { FeeAssessment, FeeAssessmentLine, FeeBasis, FeeBearer } from '@mechanization/shared-schemas';
 import { AuditLogEntry } from '../../../domain/entities/audit-log-entry.entity';
@@ -84,6 +84,8 @@ interface OpenBill {
   createdAt: Date;
   assessment: unknown;
   feeNotice: {
+    /** Named by `scopeOf` when the stored scope cannot be read (BF-02). */
+    id: string;
     amount: unknown;
     basis: string;
     bearer: string;
@@ -191,7 +193,10 @@ export class CorrectionBillsService {
           title: bill.title,
           periodKey: bill.periodKey,
           dueDate: bill.dueDate.toISOString(),
-          status: bill.paymentStatus === 'UNPAID' && bill.dueDate < now ? 'OVERDUE' : bill.paymentStatus,
+          status:
+            bill.paymentStatus === 'UNPAID' && isOverdueOn(bill.dueDate, municipalToday(now))
+              ? 'OVERDUE'
+              : bill.paymentStatus,
           raisedAt: bill.createdAt.toISOString(),
           amount: Number(bill.amount),
           paidAmount: Number(bill.paidAmount),
@@ -327,7 +332,15 @@ export class CorrectionBillsService {
           createdAt: true,
           assessment: true,
           feeNotice: {
-            select: { amount: true, basis: true, bearer: true, targetType: true, targetCategory: true, scope: true },
+            select: {
+              id: true,
+              amount: true,
+              basis: true,
+              bearer: true,
+              targetType: true,
+              targetCategory: true,
+              scope: true,
+            },
           },
         },
       }),

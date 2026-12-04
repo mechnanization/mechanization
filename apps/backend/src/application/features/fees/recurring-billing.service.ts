@@ -21,6 +21,7 @@ import {
 } from './fees.service';
 import { FeeNoticesService } from './fee-notices.service';
 import { StaffActor } from '../../common/actor';
+import { DomainError } from '../../common/exceptions';
 import { EVENTS, publish } from '../../common/events';
 
 /**
@@ -34,8 +35,13 @@ import { EVENTS, publish } from '../../common/events';
  * carry no row content and are what an operator actually needs to tell a
  * timeout from a constraint. The message itself goes to the log, on a machine
  * that is allowed to hold it.
+ *
+ * A coded refusal (`DomainError`) is recorded by its code — `FEE_NOTICE_SCOPE_UNREADABLE`
+ * says what to fix where `ConflictError` did not (BF-02). A code is a fixed
+ * identifier from `ERROR_CODES`, never row content.
  */
-function classifyBillingFailure(error: unknown): string {
+export function classifyBillingFailure(error: unknown): string {
+  if (error instanceof DomainError) return error.code;
   if (error && typeof error === 'object') {
     const code = (error as { code?: unknown }).code;
     if (typeof code === 'string' && /^P\d{4}$/.test(code)) return `prisma:${code}`;
@@ -44,6 +50,18 @@ function classifyBillingFailure(error: unknown): string {
     if (typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name)) return name;
   }
   return 'unknown';
+}
+
+/**
+ * The refusals that mean a one-citizen notice's file is closed to new fees —
+ * archived (`FEE_CITIZEN_ARCHIVED`) or merged into another (`CITIZEN_MERGED_AWAY`),
+ * both from `FeesService.chargeableCitizen` — and so a period the run skips,
+ * never one it failed (BF-61).
+ */
+function closedFileRefusal(error: unknown): boolean {
+  return (
+    error instanceof DomainError && (error.code === 'FEE_CITIZEN_ARCHIVED' || error.code === 'CITIZEN_MERGED_AWAY')
+  );
 }
 
 /**
@@ -158,13 +176,33 @@ export class RecurringBillingService {
       // billing, and someone deactivated should drop out of it. Through the
       // scope the notice was issued with (0100), read back like its table.
       const scope = scopeOf(notice);
-      const citizenIds = await this.fees.resolveTargets({
-        targetType: notice.targetType as never,
-        targetCategories: scope.categories,
-        targetCitizenId: notice.targetCitizenId ?? undefined,
-        residences: scope.residences,
-        basis: notice.basis,
-      } as never);
+      let citizenIds: string[];
+      try {
+        citizenIds = await this.fees.resolveTargets({
+          targetType: notice.targetType as never,
+          targetCategories: scope.categories,
+          targetCitizenId: notice.targetCitizenId ?? undefined,
+          residences: scope.residences,
+          basis: notice.basis,
+        } as never);
+      } catch (error) {
+        /*
+          A notice for one named citizen whose file was archived, or merged into
+          another, bills nobody: that is the right outcome, not a billing failure
+          (BF-61, audit finding 17). Recorded FAILED, it repeated every night and
+          hid the real failures in the ledger. SKIPPED, and said once in
+          «ملاحظات الجودة» (`RECURRING_NOTICE_ON_CLOSED_FILE`); the ledger's CHECK
+          keeps a reason off a SKIPPED row, so the code goes to the log.
+        */
+        if (notice.targetType === 'INDIVIDUAL_CITIZEN' && closedFileRefusal(error)) {
+          this.logger.log(
+            `Recurring "${notice.title}" (${periodKey}): skipped, its one citizen's file takes no new fees (${(error as DomainError).code})`,
+          );
+          await this.recordBillingRun(notice.id, periodKey, startedAt, { outcome: 'SKIPPED' });
+          continue;
+        }
+        throw error;
+      }
 
       if (citizenIds.length === 0) {
         await this.recordBillingRun(notice.id, periodKey, startedAt, { outcome: 'SKIPPED' });

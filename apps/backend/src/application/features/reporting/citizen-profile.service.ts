@@ -6,6 +6,7 @@ import {
   effectiveOwnerBilling,
   isCoOwned,
   isFeeExemptOn,
+  isOverdueOn,
   municipalToday,
   ownerShareOf,
 } from '@mechanization/shared-schemas';
@@ -844,7 +845,7 @@ export class CitizenProfileService {
       currency: payment.currency,
       dueDate: payment.dueDate.toISOString(),
       paymentStatus:
-        payment.paymentStatus === 'UNPAID' && payment.dueDate < now
+        payment.paymentStatus === 'UNPAID' && isOverdueOn(payment.dueDate, municipalToday(now))
           ? 'OVERDUE'
           : payment.paymentStatus,
       paymentMethod: payment.paymentMethod,

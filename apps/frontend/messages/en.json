@@ -1003,6 +1003,7 @@
     "FEE_DUE_DATE_INVALID": "The due date is not valid.",
     "FEE_PERIOD_BEFORE_ARREARS_CUTOFF": "{year} is before the billing start year ({cutoffYear}): those years are entered as old debts, and a notice would bill them twice.",
     "FEE_NOTICE_NOT_FOUND": "This fee notice could not be found.",
+    "FEE_NOTICE_SCOPE_UNREADABLE": "This notice's scope is stored in a form this version of the system cannot read, so it bills nobody until the system is updated. Tell technical support.",
     "PAYMENT_NOT_FOUND": "This payment could not be found.",
     "PAYMENT_ALREADY_PAID": "This payment has already been settled.",
     "PAYMENT_ALREADY_UNDER_REVIEW": "This payment is already under review.",

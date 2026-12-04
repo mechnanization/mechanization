@@ -1,0 +1,306 @@
+# Billing charges: the plan for «MECH Sprint 5 – Billing»
+
+Last verified against the code: `feat/billing-foundation` (on `develop@e503633c`), 2026-12-03.
+
+The design the billing sprint builds against (Jira sprint 346, tickets labelled `billing-sprint`, ids `BF-xx`). The
+decisions it carries out, who took them and when, and the law behind them are in
+[open-decisions.md §32](open-decisions.md#32-billing-unit-charges-إصدار-مطالبة-and-غرامة-decided-2026-12-01-and-2026-12-03).
+Today's engine, which this replaces piece by piece, is described in
+[fees-system-rearchitecture-specification.md](fees-system-rearchitecture-specification.md) and in the «Co-owner
+billing» to «من يشمل الإشعار» sections of [apps/backend/CLAUDE.md](../apps/backend/CLAUDE.md).
+
+**Status.** A plan. Only the foundation is built: the strict scope reader (BF-02), «متأخرة» by the municipal day
+(BF-43), an area of 0 and a closed file's notice (BF-61), and the scenario harness (BF-03,
+[apps/backend/src/application/features/fees/scenarios/](../apps/backend/src/application/features/fees/scenarios/README.md)).
+Every table and route below is still to come, and nothing here describes production.
+
+---
+
+## 1. Why the atom changes
+
+Today a bill is one row per person, notice and period (`citizen_payments`, unique on citizen × notice × period), and
+the units it charges are text lines in its `assessment` JSON. Only `TIERED_AREA` shared bills are per unit, so two
+models run side by side. What that costs:
+
+- **A unit can be charged twice in one period.** A flat sold or re-let mid-period is charged again, in full, to the
+  newcomer, because nothing records that the unit was already charged (audit finding 2).
+- **What a property owes is estimated, not known.** «المستحق على عقار» splits a person's bill across their parcels by
+  `parcelShareOf` (unit count, or area × share). «براءة ذمة» would rest on it.
+- **A part-payment cannot be traced to a flat, and a correction can only cancel the whole bill** (finding 4).
+- **The new rules need per-unit facts:** the late penalty, the supplementary charge and «once per fee type» all
+  need them, and today they exist only as JSON text.
+
+So the atom becomes **a charge: one unit × one fee type × one period, naming who is liable** (D13). The debt stays a
+person's, because Law 60/1988 art. 4 makes the fee the occupant's and art. 102 draws the roll on the situation at a
+date. A bill is a grouping of one person's charges, and a payment settles specific charges.
+
+## 2. The charge model
+
+### 2.1 Tables (BF-10, BF-27, BF-40)
+
+All tenant tables, written in the migrations of §10.
+
+**`fee_types`** «أنواع الرسوم» (BF-27). `id`, `nameAr`, `nameEn`, `legalBasis` (text: «القانون 60/1988، المادة 3»),
+`frequency` (`FeeFrequency`; one per type, S5), `defaultBearer`, `defaultBasis`, `lateFeeApplies` (the art. 109 flag;
+false for a fine), `revenueArticle` (the budget code it reports under), `isActive`, `isSystem`, `sortOrder`, audit
+columns. A notice carries `feeTypeId` (nullable while old notices exist; required on new ones by the API).
+
+**`fee_charges`** (BF-10). One row per unit, fee type, period and liable person.
+
+| Column | Meaning |
+|---|---|
+| `id` | |
+| `kind` | `PERIODIC` (a notice's period), `SUPPLEMENTARY` (D7), `DIRECT` («تكليف مباشر»), `FINE` (a violation, BF-41), `LATE_PENALTY` (art. 109, BF-42) |
+| `feeTypeId`, `feeNoticeId` | `feeNoticeId` null on a direct charge or a fine |
+| `periodKey` | as today (`2027`, `2027-03`, `2027-H1`, `ONCE`) |
+| `unitId` | the census unit, when there is one |
+| `propertyEntryId`, `buildingUnitId` | the card, or the card line, for a unit with no census row (S6) |
+| `unitKey` | `unit:<unitId>`, else `line:<buildingUnitId>`, else `card:<propertyEntryId>`, else null for a person-level charge (FLAT, a fine with no property, a direct charge). Written by the planner, never by a person |
+| `liableCitizenId` | who owes it. Never changes (D15) |
+| `partNumerator`, `partDenominator` | the co-owner's part (D16); 1/1 when one person holds it |
+| `amount`, `currency` | the part's amount, after the largest-remainder split |
+| `line` | JSON: the snapshot of what the charge was raised on (type, area, levels, bracket, state, payer rule): today's assessment line, per charge |
+| `billId` | the `citizen_payments` row that groups it: one bill per person, notice and period, as today |
+| `status` | `OPEN`, `PAID`, `CANCELLED`, `WRITTEN_OFF`; the amount paid comes from the allocations |
+| `penaltyOfChargeId` | on a `LATE_PENALTY`, the charge it is a penalty on (BF-40) |
+| `cause`, `monthsCharged` | on a `SUPPLEMENTARY`, why it is one (S10) and how many months it charges |
+| `raisedAt`, `raisedById` | `raisedById` null for the nightly run (actor SYSTEM) |
+
+Unique keys:
+
+- `(unitKey, feeTypeId, periodKey, liableCitizenId)` where `kind IN ('PERIODIC','SUPPLEMENTARY')` and the status is not
+  `CANCELLED`: a person is charged for a unit once per fee type and period.
+- The rule a unique key cannot say, kept by the planner under a per-unit advisory lock: **a unit's parts for a fee
+  type and period add up to 1**, and once any part exists, nobody new is charged for that unit, fee type and period
+  (D14). `fee_charges_unit_period_lock` is the lock key (`<schema>:unit-period:<unitKey>:<feeTypeId>:<periodKey>`).
+- A person-level `PERIODIC` charge (FLAT): `(liableCitizenId, feeTypeId, periodKey)`.
+- `(penaltyOfChargeId)` unique on `LATE_PENALTY`: one penalty charge per charge, updated as it grows.
+
+**`payment_allocations`** (BF-10). `id`, `paymentTransactionId` (the receipt), `chargeId`, `amount` (in the charge's
+currency), `reversalOfId` (a reversal is an opposing row, as on the ledger), `createdAt`. A charge's paid amount is the
+sum of its live allocations. One receipt may allocate to many charges; a charge may be paid by several receipts.
+
+**`violation_types`, `violation_fines`** (BF-40). A type: name, legal basis, default amount, revenue article, active.
+A fine: its «FIN-» number (S4; a new book, `FINE`, in `DOCUMENT_PREFIX`), the citizen, the type, the reference («محضر ضبط» number or
+decision number, required), the date, the amount, an optional property (`unitId` or `propertyEntryId`), the status
+(`PENDING_APPROVAL`, `APPROVED`, `CANCELLED`), who recorded, approved or cancelled it and why. An approved fine raises
+one `FINE` charge.
+
+**`citizen_credits`** (S7; BF-74, D3-495). A credit on a person's file: the amount, the currency, why
+(a correction or an appeal on a paid charge), the charge it came from, and its uses (allocations of the credit to later
+charges) or its refund voucher.
+
+### 2.2 How a FLAT charge lives beside unit charges
+
+A FLAT notice with no type, place or payer filter charges people, not units: `unitKey` null, one charge per person and
+period. A FLAT notice aimed at a type, a place or a payer (D5) charges **once per person who bears at least one unit
+in scope**. The charge stays person-level (`unitKey` null), and its `line` lists the units that made the person liable.
+Co-owners each pay once (the decision of 2026-10-08).
+
+### 2.3 The bill
+
+`citizen_payments` stays the bill a person is handed («INV-»), so receipts, the counter, Whish and the treasury keep
+their rows. Its `amount` becomes the sum of its charges, its `paidAmount` the sum of their allocations, and its
+`assessment` is replaced by the charges (BF-15 retires the JSON readers). The shared unit bill of 0099 (`citizenId`
+null, `citizen_payment_debtors`) is retired with D5 of 2026-10-23 (D16): every co-owner has their own charge.
+
+## 3. The rules, with worked examples
+
+Every example is a case in the scenario harness when its ticket lands. Rates: a PER_UNIT annual fee of 100,000 ل.ل
+unless said otherwise.
+
+### 3.1 Once per period, to whoever holds the unit when it falls (D14)
+
+The period falls on the day it is billed: the first issue, or the night the recurring run first bills it. The holder
+on that day is charged; nobody else is, that period.
+
+- **A sale with the period paid.** Flat 3 is charged for 2027 to its owner Samir on 1 February and paid. He sells to
+  Nadim in May. Nadim owes nothing for 2027; his first charge is 2028.
+- **A sale with the period unpaid.** The same, unpaid. The charge stays Samir's (`liableCitizenId`), on flat 3. When
+  Samir asks for «براءة ذمة» on flat 3 it is refused until the charge is paid (D15). Nadim is not charged for 2027.
+- **A buyer who skipped the clearance.** The sale went through without «براءة ذمة». When Nadim registers flat 3, his
+  file shows «ديون على الوحدة من مالك سابق»: Samir's 2027 charge, still Samir's. Whoever pays it is recorded as the
+  payer (`payment_transactions.paidByCitizenId`); the charge never moves to Nadim.
+- **A tenant who left owing.** Hala rents flat 5 and is charged its 2027 occupancy fee on 1 February. She leaves in
+  June without paying. The charge stays Hala's and stays on flat 5: the owner's clearance on flat 5 is refused until
+  it is paid (D15). The next tenant owes nothing for 2027.
+
+### 3.2 Co-owners: parts under every basis (D16)
+
+The parts come from `ownerShareOf` (`owner-share.ts`): equal by default, by أسهم over their sum, or the responsible
+owner alone. **Rounded by largest remainder**: each part is floored to the pound, and the pounds left over go one by
+one to the largest remainders (ties by the owner's id), so the parts add up to the whole.
+
+| Unit and fee | Equal | أسهم 1800 / 600 | Responsible owner A |
+|---|---|---|---|
+| PER_UNIT 100,000, three owners | 33,334 / 33,333 / 33,333 | — | 100,000 / 0 / 0 |
+| PER_UNIT 100,000, two owners | 50,000 / 50,000 | 75,000 / 25,000 | 100,000 / 0 |
+| PER_AREA 1,000/m², 100 m², two owners | 50,000 / 50,000 | 75,000 / 25,000 | 100,000 / 0 |
+| TIERED, bracket 1,500,000, two owners | 750,000 / 750,000 | 1,125,000 / 375,000 | 1,500,000 / 0 |
+| FLAT 50,000 aimed at the type, two owners | 50,000 each (D5: each co-owner once) | 50,000 each | 50,000 each |
+
+Today the three equal owners pay 33,330 each, 99,990 in all (finding 14), and a tiered co-owned unit is one shared
+bill (D5 of 2026-10-23). Both are `it.failing` cases in the harness until BF-11 lands.
+
+### 3.3 A duplex, a house, land, a tent, an unsurveyed building
+
+- **A duplex** (D28): one unit, two levels. Under PER_UNIT it counts the level factor (`levelFactors`, 1.8 by
+  default): 180,000. Under PER_AREA its whole area. Under TIERED the bracket of its own scale (levels 2).
+- **A house** with its census unit: priced from the census unit (finding 9 is fixed by reading the unit's area and
+  type), one roof per storey under PER_UNIT. A house with no census structure: priced from its card, keyed by the
+  card (S6).
+- **Land**: keyed by its card (S6). Charged only by a notice whose property kinds include land; the payer table ticks
+  built property by default (D3). Land is never a «unit» of a PER_UNIT notice on built property (finding 12).
+- **A tent**: as land, keyed by its card, charged only when tents are ticked.
+- **An unsurveyed building** (a «مبنى» card on a building whose units nobody has counted): unassessable
+  (`UNSURVEYED`), listed in «تعذّر احتساب رسمهم», never guessed. When the census counts its units, the next run charges
+  them; within a period already billed, a supplementary charge (§3.5).
+
+### 3.4 Exempt, uninhabitable, vacant
+
+- **Exempt** (`isFeeExemptOn`, 0104): judged on the first day of the period. No charge; counted in the preview.
+- **Uninhabitable** (a current «غير صالحة للسكن» reading): no charge of any fee, owner-borne included (the decision
+  of 2026-10-07).
+- **Vacant** (D8): relief only with a standing «تأكيد الشغور»; a unit stated vacant without one is held for review, and
+  relief lapses on 31 December, so the next year's period finds it unconfirmed until it is confirmed again (BF-2A).
+
+### 3.5 The supplementary charge (D7, S10)
+
+A unit first billable after its period was billed gets a `SUPPLEMENTARY` charge the next night, for that period, if
+nobody has been charged for it that period.
+
+- **Occupied before the period began, found or released late** (surveyed in June, released from review in May):
+  the **whole period**.
+- **Occupancy began during the period** (a new building first occupied in September, a first tenant): the **months
+  left**, the month it began counted whole (art. 11): an annual fee of 120,000 for occupancy from 10 September is
+  4 months = 40,000.
+
+The cause comes from the unit's history (the census `fromDate` of the first live spell, the building's creation,
+the hold's release), and the clerk can correct it on the preview of the next run (BF-12).
+
+### 3.6 Once per fee type per period, across notices (D6, S5)
+
+A fee type has one frequency. Before charging a unit, the planner looks for any live charge of that unit, fee type and
+period, from any notice. **The first notice wins.** A town-wide «رسم النظافة» issued on 1 February charges the schools;
+a «رسم النظافة» notice on «مدرسة» issued on 15 February finds them charged and charges nothing for them, and its preview
+says how many units it found already charged. To give schools their own rate, the clerk issues the schools' notice
+first.
+
+## 4. The payer table (BF-20)
+
+One rule, shared by the preview, the issue, the run and the screens: for each unit state, who pays. «الشاغل» is the
+person with a live TENANT or FREE_OCCUPANT spell, else the owner who occupies it.
+
+| State | الشاغل الفعلي (default for an occupancy fee) | المالك (default for an owner-borne fee) | المستأجرون فقط | الشاغلون بتسامح فقط | الوحدات الشاغرة |
+|---|---|---|---|---|---|
+| OWNER_OCCUPIED | the owner(s), in parts | the owner(s), in parts | — | — | — |
+| RENTED | the tenant | the owner(s) | the tenant | — | — |
+| FREE_OCCUPIED | the free occupant | the owner(s) | — | the free occupant | — |
+| SEASONAL | the owner(s) | the owner(s) | — | — | — |
+| VACANT (with «تأكيد الشغور») | — | the owner(s) | — | — | the owner(s) |
+| UNDER_CONSTRUCTION | — | the owner(s) | — | — | the owner(s) |
+
+«—» is not charged. The clerk may change any cell; a change from the preset's own column is a warning confirmed on the
+review, as `FEE_SCOPE_WARNING` is today. Two tenants in one flat (finding 8b) are a review conflict, not two full
+charges (BF-60).
+
+## 5. The contracts
+
+### 5.1 Scope v2 (BF-24, BF-25, BF-26)
+
+`fee_notices.scope` gains four keys, each absent meaning «no filter»:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `unitTypeIds` | uuid[] | real unit types (D1); replaces the base types in `categories` for new notices |
+| `zoneIds` | uuid[] | sectors (D12) |
+| `propertyNumbers` | string[] | أرقام عقارات, saved in Latin digits (`normalizeDigits`) |
+| `unitIds` | uuid[] | one person's chosen units (D4); only with `INDIVIDUAL_CITIZEN` |
+
+**The rollback rule** (BF-02, built): the stored scope's reader is strict, so a build that meets one of these keys
+refuses the notice (`FEE_NOTICE_SCOPE_UNREADABLE`) and the run records it FAILED, billing nobody. The strict reader is
+on `main` before any of BF-12, BF-24, BF-25 or BF-26 merges.
+
+### 5.2 Preview v2 (BF-33)
+
+The preview answers who pays what for which unit: the people and their charges, paged; figures by payer, by unit type,
+by state and by place; what is left out, by reason (exempt, uninhabitable, held, out of scope, already charged by
+another notice of the fee type, outside the bracket table, unassessable); and the units already charged this period.
+It is the same function as the issue's plan (`planNotice`), so the two cannot disagree; the harness checks it.
+
+## 6. The fee-type catalogue (BF-27, BF-28, BF-29)
+
+«أنواع الرسوم» on its own screen, the manager's (`FEE_TYPE_ADMIN_ROLES`, a new set). Seeded with the fees Law 60/1988
+names that a municipality bills by notice («القيمة التأجيرية», «رسم النظافة», «رسم الأرصفة والمجارير»), each with its
+article, frequency and default bearer. A notice picks a type in place of today's free title (R11); the title stays,
+typed, for the paper. A type in use is switched off, never deleted.
+
+## 7. Fines (BF-40, BF-41)
+
+1. A clerk records a fine: the person, the type, the reference (required), the date, the amount, optionally a
+   property. It is `PENDING_APPROVAL` and owes nothing yet.
+2. The manager approves it: it takes its «FIN-YYMM-NNNN» number and raises a `FINE` charge. It reports under its own
+   revenue article and is never penalised (`lateFeeApplies` false).
+3. Tied to a property, its unpaid charge blocks that property's «براءة ذمة».
+4. Cancelled only with a reason, before or after approval; once money is on it, by the same rule as a bill
+   (`billCancelRefusal`).
+
+## 8. The late penalty, art. 109 (BF-42, BF-43, BF-44)
+
+- **When it starts.** The end of the art. 107 period: two months from the day after the charge is notified (its
+  bill's due date for a notice, the notification for a supplementary or direct charge), ending at the close of the
+  working day; a period ending on a holiday runs to the next working day. «متأخرة» is already read by the municipal
+  day (BF-43, built: `isOverdueOn` and its SQL twin `overdueSql`; a due date is a calendar day stored at 00:00 UTC of
+  it, never an instant).
+- **How much.** 2% of the charge's **unpaid** amount for each month late, a part of a month counted whole. Never on
+  the penalty itself.
+- **How it is kept.** One `LATE_PENALTY` charge per overdue charge (`penaltyOfChargeId`), recomputed by a nightly job;
+  it stops growing the night the charge is paid (frozen, never reduced afterwards).
+- **Payment order** (S3): within a bill, a payment settles the fee first, then its penalty; across bills, the oldest
+  due first.
+- **Waivers.** Only by «شطب» with a decision (an amnesty by budget law is one decision over many charges).
+- Only on a charge whose fee type says `lateFeeApplies`.
+
+## 9. Due dates and days
+
+A due date is a calendar day (BF-43). It stays a `TIMESTAMP(3)` holding 00:00 UTC of the day, read with
+`calendarDayOf`; turning the column into `DATE` is a later contract change no ticket needs yet.
+
+## 10. Migrations and release
+
+The tenant chain stands at **0125** on `develop` (2026-12-03, every unmerged branch checked; none holds a higher
+number). The sprint's migrations, in order, each in its own `chore/migration-NNNN` PR merged before its code
+([database.md](database.md#migrations)):
+
+| # | Ticket | What |
+|---|---|---|
+| 0126 | BF-27 | `fee_types`, `fee_notices.feeTypeId` (nullable), the seed types |
+| 0127 | BF-22 | `property_entries.unitTypeId`, `building_units.unitTypeId` (nullable, FK `unit_type_entries`) |
+| 0128 | BF-10 | `fee_charges`, `payment_allocations`, their indexes and the unique keys of §2.1 |
+| 0129 | BF-40 | `violation_types`, `violation_fines`, `fee_charges.penaltyOfChargeId` |
+
+Re-check the numbers across every unmerged branch before each PR (`git branch -r --no-merged origin/develop`):
+parallel branches reuse numbers and nothing errors.
+
+The release order (BF-72):
+
+1. **BF-02's strict reader reaches `main` first**, in a release of its own, before any build that writes a new scope key.
+2. The migrations, each its own PR to `main`, additive only.
+3. The code, behind the migrations it needs.
+4. **The contract release**, last and on its own (BF-15): the shared unit bill machinery and the JSON-line readers
+   retired, `fee_notices.title` no longer the fee's identity. Destructive DDL, if any, waits for this release.
+
+Rollback: a build may be rolled back across every release but the contract one, because each reads what the earlier
+builds wrote (expand, then contract). The legal adviser's confirmation of D14 and S9 is a gate before the release
+(BF-71).
+
+## 11. Found during the sprint
+
+Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in the sprint with the label
+`found-in-sprint`.
+
+| Found in | What | Ticket |
+|---|---|---|
+| BF-01 | S7 (credits on the file) has no ticket: the correction of a paid charge needs `citizen_credits`, its use against later charges, and its refund voucher | BF-74 (D3-495) |
+| BF-02 | After a rollback, one notice whose scope this build cannot read fails the whole «إشعارات الرسوم» list, the duplicate-notice check of every similar new notice, and «فواتير تأثّرت بتصحيحات», since each reads every notice's scope through `scopeOf` | BF-73 (D3-494); blocks BF-24, BF-25, BF-26 |
+| BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |

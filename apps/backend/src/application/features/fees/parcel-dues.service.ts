@@ -3,6 +3,8 @@ import {
   EASTERN_DIGITS,
   LATIN_DIGITS,
   citizenDisplayName,
+  isOverdueOn,
+  municipalToday,
   normalizeDigits,
   type FeeAssessment,
   type ParcelDues,
@@ -141,7 +143,8 @@ export class ParcelDuesService {
       title: row.title,
       dueDate: row.dueDate.toISOString(),
       // OVERDUE is derived, as everywhere: a stored status lags the calendar.
-      paymentStatus: row.status === 'UNPAID' && row.dueDate < now ? ('OVERDUE' as const) : row.status,
+      paymentStatus:
+        row.status === 'UNPAID' && isOverdueOn(row.dueDate, municipalToday(now)) ? ('OVERDUE' as const) : row.status,
       remaining: Math.max(Number(row.amount) - Number(row.paidAmount), 0),
     });
 

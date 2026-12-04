@@ -1,0 +1,215 @@
+import { randomUUID } from 'node:crypto';
+import { feeScopeWarnings, type CreateFeeNotice, type FeeMatrixBracket } from '@mechanization/shared-schemas';
+import type { PrismaClient as TenantPrismaClient } from '../../../../generated/tenant-client';
+import type { FeeNoticesService } from '../fee-notices.service';
+import type { RecurringBillingService } from '../recurring-billing.service';
+import { lineKeyOf, type HouseholdKey, type Town, type UnitFacts, type UnitKey } from './town.testing';
+
+/**
+ * `expectBills`: a notice must bill exactly these people these amounts, the same
+ * way three times over — the preview, the issue, and the recurring run for the
+ * next period — and every bill must keep the billing invariants (BF-03).
+ *
+ * Each notice is annual, first due `FIRST_DUE` (period 2026); the run is asked for
+ * 2027 at `RUN_AT`. The notice is stopped afterwards, so the next scenario's run
+ * bills nothing of it.
+ */
+const FIRST_DUE = '2026-03-31';
+const FIRST_PERIOD = '2026';
+const RUN_AT = new Date('2027-04-15T09:00:00.000Z');
+const NEXT_PERIOD = '2027';
+
+export interface Harness {
+  db: TenantPrismaClient;
+  feeNotices: FeeNoticesService;
+  recurringBilling: RecurringBillingService;
+  town: Town;
+}
+
+export interface NoticeSpec {
+  title?: string;
+  basis: 'FLAT' | 'PER_UNIT' | 'PER_AREA' | 'TIERED_AREA';
+  bearer: 'OCCUPANT' | 'OWNER';
+  amount: number;
+  targetType: 'ALL_CITIZENS' | 'BUILDING_CATEGORY' | 'INDIVIDUAL_CITIZEN';
+  targetCategories?: string[];
+  targetCitizen?: HouseholdKey;
+  unitStates?: string[];
+  residences?: string[];
+  matrixBrackets?: FeeMatrixBracket[];
+}
+
+export interface Expected {
+  /** Each person's own bill. A household left out is billed nothing. */
+  own: Record<HouseholdKey, number>;
+  /** Each shared unit bill (TIERED_AREA, D5 of 2026-10-23): the unit, its amount, who may pay it. */
+  shared?: Record<UnitKey, { amount: number; debtors: HouseholdKey[] }>;
+  /** Who the preview lists as «تعذّر احتساب رسمهم». */
+  unassessable?: HouseholdKey[];
+}
+
+interface BillRow {
+  citizenId: string | null;
+  unitId: string | null;
+  amount: unknown;
+  assessment: unknown;
+  debtors: Array<{ citizenId: string }>;
+}
+
+interface Line {
+  propertyNumber: string | null;
+  propertyType: string;
+  unitCode?: string | null;
+  unitId?: string;
+  ownerShare?: { mode: string; numerator: number; denominator: number } | null;
+}
+
+export async function expectBills(
+  harness: Harness,
+  spec: NoticeSpec,
+  expected: Expected,
+): Promise<{ noticeId: string }> {
+  const { db, feeNotices, recurringBilling, town } = harness;
+  const input = {
+    title: spec.title ?? `رسم ${randomUUID().slice(0, 8)}`,
+    amount: spec.amount,
+    basis: spec.basis,
+    bearer: spec.bearer,
+    frequency: 'ANNUALLY',
+    targetType: spec.targetType,
+    ...(spec.targetCategories ? { targetCategories: spec.targetCategories } : {}),
+    ...(spec.targetCitizen ? { targetCitizenId: town.citizen(spec.targetCitizen) } : {}),
+    ...(spec.unitStates ? { unitStates: spec.unitStates } : {}),
+    ...(spec.residences ? { residences: spec.residences } : {}),
+    ...(spec.matrixBrackets ? { matrixBrackets: spec.matrixBrackets } : {}),
+    // What the clerk confirms on the scope step; a scenario that ticks a state the law does not charge confirms it.
+    acknowledgedWarnings: feeScopeWarnings({
+      basis: spec.basis,
+      bearer: spec.bearer,
+      unitStates: spec.unitStates,
+      residences: spec.residences,
+    }),
+    dueDate: FIRST_DUE,
+  } as unknown as CreateFeeNotice;
+
+  const preview = await feeNotices.previewNotice(input);
+  const issued = await feeNotices.issue({ ...input, clientRequestId: randomUUID() }, { id: town.clerkId, role: 'SUPER_ADMIN' });
+  const firstBills = await billsOf(db, issued.noticeId, FIRST_PERIOD);
+  await recurringBilling.runRecurringBilling(RUN_AT);
+  const nextBills = await billsOf(db, issued.noticeId, NEXT_PERIOD);
+  await db.feeNotice.update({ where: { id: issued.noticeId }, data: { isActive: false } });
+
+  const want = { own: sorted(expected.own), shared: sorted(expected.shared ?? {}) };
+  expect({ issue: shape(firstBills, town), run: shape(nextBills, town) }).toEqual({ issue: want, run: want });
+
+  // The preview said what the issue then did.
+  const own = firstBills.filter((bill) => bill.citizenId !== null);
+  expect({
+    billedCitizens: preview.billedCitizens,
+    sharedBills: preview.sharedBills,
+    expectedRevenue: preview.expectedRevenue,
+    unassessable: preview.unassessable.map((entry) => town.household(entry.citizenId)).sort(),
+  }).toEqual({
+    billedCitizens: own.length,
+    sharedBills: firstBills.length - own.length,
+    expectedRevenue: firstBills.reduce((sum, bill) => sum + Number(bill.amount), 0),
+    unassessable: [...(expected.unassessable ?? [])].sort(),
+  });
+
+  if (spec.basis !== 'FLAT') {
+    const wholeTown = spec.targetType !== 'INDIVIDUAL_CITIZEN';
+    expect(invariantBreaches(firstBills, town, spec.bearer, wholeTown)).toEqual([]);
+    expect(invariantBreaches(nextBills, town, spec.bearer, wholeTown)).toEqual([]);
+  }
+  return { noticeId: issued.noticeId };
+}
+
+/**
+ * The billing invariants, as breaches a person can read:
+ *  1. no unit charged in full more than once per notice and period;
+ *  2. co-owners' parts add up to the whole unit (on a notice that reaches them all);
+ *  3. whoever is charged for a unit is the person the bearer rule names — the
+ *     occupant under OCCUPANT (the owner of a flat nobody else occupies), the
+ *     owner under OWNER. This is today's payer rule; the payer table (BF-20)
+ *     replaces it here when it lands.
+ */
+export function invariantBreaches(
+  bills: readonly BillRow[],
+  town: Town,
+  bearer: 'OCCUPANT' | 'OWNER',
+  wholeTown: boolean,
+): string[] {
+  const breaches: string[] = [];
+  const byUnitId = new Map(town.facts.filter((fact) => fact.unitId).map((fact) => [fact.unitId!, fact]));
+  const byLineKey = new Map(town.facts.map((fact) => [fact.lineKey, fact]));
+  const charges = new Map<UnitKey, Array<{ who: string; part: number | null }>>();
+  const record = (fact: UnitFacts, who: string, part: number | null) =>
+    charges.set(fact.key, [...(charges.get(fact.key) ?? []), { who, part }]);
+
+  for (const bill of bills) {
+    if (bill.citizenId === null) {
+      const fact = bill.unitId ? byUnitId.get(bill.unitId) : undefined;
+      if (!fact) breaches.push(`a shared bill names a unit the town does not hold (${bill.unitId})`);
+      else record(fact, 'shared', null);
+      continue;
+    }
+    const who = town.household(bill.citizenId);
+    const lines = ((bill.assessment as { lines?: Line[] } | null)?.lines ?? []) as Line[];
+    for (const line of lines) {
+      const fact = (line.unitId ? byUnitId.get(line.unitId) : undefined) ?? byLineKey.get(lineKeyOf(line));
+      if (!fact) {
+        breaches.push(`${who} is billed for ${lineKeyOf(line)}, which the town does not hold`);
+        continue;
+      }
+      const part = line.ownerShare ? line.ownerShare.numerator / line.ownerShare.denominator : null;
+      record(fact, who, part);
+
+      const owner = fact.owners.some((holder) => holder.citizenId === bill.citizenId);
+      const payer =
+        bearer === 'OWNER'
+          ? owner
+          : fact.occupants.length > 0
+            ? fact.occupants.some((occupant) => occupant.citizenId === bill.citizenId)
+            : owner;
+      if (!payer) breaches.push(`${who} is billed for ${fact.key}, whose ${bearer === 'OWNER' ? 'owner' : 'occupant'} is someone else`);
+    }
+  }
+
+  for (const [unit, seen] of charges) {
+    const whole = seen.filter((charge) => charge.part === null);
+    if (whole.length > 1 || (whole.length === 1 && seen.length > 1)) {
+      breaches.push(`${unit} is charged ${seen.length} times (${seen.map((charge) => charge.who).join(', ')})`);
+    } else if (wholeTown && whole.length === 0) {
+      const sum = seen.reduce((total, charge) => total + (charge.part ?? 0), 0);
+      if (Math.abs(sum - 1) > 1e-9) breaches.push(`${unit}: the co-owners' parts add up to ${sum}, not the whole`);
+    }
+  }
+  return breaches.sort();
+}
+
+async function billsOf(db: TenantPrismaClient, noticeId: string, periodKey: string): Promise<BillRow[]> {
+  return db.citizenPayment.findMany({
+    where: { feeNoticeId: noticeId, periodKey, paymentStatus: { not: 'CANCELLED' } },
+    select: { citizenId: true, unitId: true, amount: true, assessment: true, debtors: { select: { citizenId: true } } },
+  });
+}
+
+function shape(bills: readonly BillRow[], town: Town) {
+  const unitKey = new Map(town.facts.filter((fact) => fact.unitId).map((fact) => [fact.unitId!, fact.key]));
+  const own: Record<string, number> = {};
+  const shared: Record<string, { amount: number; debtors: string[] }> = {};
+  for (const bill of bills) {
+    if (bill.citizenId !== null) own[town.household(bill.citizenId)] = Number(bill.amount);
+    else
+      shared[unitKey.get(bill.unitId ?? '') ?? `unit ${bill.unitId}`] = {
+        amount: Number(bill.amount),
+        debtors: bill.debtors.map((debtor) => town.household(debtor.citizenId)).sort(),
+      };
+  }
+  return { own: sorted(own), shared: sorted(shared) };
+}
+
+/** A record with its keys in order, so a diff reads household by household. */
+function sorted<T>(record: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
+}
