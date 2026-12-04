@@ -388,6 +388,17 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
           propertyIds.push(created.id);
         }
 
+        /*
+          A filing added to an existing file carries the earlier filings' open
+          cards onto itself (BF-62): the file is its newest filing everywhere, so
+          cards left behind would go unbilled and unseen, and the next edit's
+          census sync would end their spells. The application's hook decides and
+          writes it here, in this transaction, so a refusal leaves no filing.
+        */
+        if (identity === 'ATTACHED' && input.onAttached) {
+          await input.onAttached(tx, { citizenId: citizen.id, registrationId: registration.id });
+        }
+
         return {
           registrationId: registration.id,
           citizenId: citizen.id,

@@ -405,6 +405,8 @@ model User {
   buildingTypesCreated        BuildingType[]     @relation("BuildingTypeCreatedBy")
   /// Unit types this staff member added (0109).
   unitTypesCreated            UnitTypeEntry[]    @relation("UnitTypeCreatedBy")
+  /// Fee types this staff member added (0127).
+  feeTypesCreated             FeeType[]          @relation("FeeTypeCreatedBy")
 
   /// Staff email is unique within the municipality (i.e. within this schema).
   @@unique([email])
@@ -829,6 +831,11 @@ model PropertyEntry {
   /// all a HOUSE or a LAND ever has. A BUILDING reads its units from
   /// `units` instead — see BuildingUnit.
   unitType       UnitType?
+  /// The «أنواع الوحدات» type the card's unit was filed as (0128, D2). NULL is
+  /// read as the system type of `unitType`; the server writes it with
+  /// `unitType` from the type's `baseType`. RESTRICT.
+  unitTypeId     String?        @db.Uuid
+  unitTypeEntry  UnitTypeEntry? @relation("PropertyEntryUnitType", fields: [unitTypeId], references: [id], onDelete: Restrict)
   landType       LandType?
   buildingName   String?
   floor          String?
@@ -875,6 +882,7 @@ model PropertyEntry {
   /// Every read of a citizen's cards joins on it (0118, audit PERF-03).
   @@index([registrationId])
   @@index([propertyType])
+  @@index([unitTypeId])
   @@index([propertyNumber])
   @@index([latitude, longitude])
   @@index([buildingId])
@@ -908,6 +916,10 @@ model BuildingUnit {
   /// price a PER_AREA notice against a unit with no recorded area rather than
   /// reading the absence as zero.
   unitType     UnitType?
+  /// The line's «أنواع الوحدات» type (0128, D2). NULL is read as the system type
+  /// of `unitType`; written with `unitType` from the type's `baseType`. RESTRICT.
+  unitTypeId    String?        @db.Uuid
+  unitTypeEntry UnitTypeEntry? @relation("BuildingUnitUnitType", fields: [unitTypeId], references: [id], onDelete: Restrict)
   floor        String?
   side         String?
   unitArea     Decimal? @db.Decimal(12, 2)
@@ -952,6 +964,7 @@ model BuildingUnit {
   @@index([propertyEntryId])
   @@index([unitId])
   @@index([filedById])
+  @@index([unitTypeId])
   @@map("building_units")
 }
 
@@ -1455,6 +1468,9 @@ model UnitTypeEntry {
   updatedAt   DateTime @default(now()) @updatedAt
 
   units Unit[]
+  /// Cards and card lines filed under the type (0128).
+  propertyEntries PropertyEntry[] @relation("PropertyEntryUnitType")
+  buildingUnits   BuildingUnit[]  @relation("BuildingUnitUnitType")
 
   @@index([createdById])
   @@map("unit_types")
@@ -2317,12 +2333,58 @@ enum FeeBearer {
   OWNER
 }
 
+/// «أنواع الرسوم» (0127; BF-27, decision D6 of 2026-12-01): the fees a
+/// municipality bills, each with its legal basis, its frequency (one per type,
+/// S5: "once per period" has one meaning), who bears it by default and whether
+/// art. 109's late penalty applies. A notice names its type (`FeeNotice.feeTypeId`);
+/// the charge rows key "once per fee type per period" on it (BF-10). Switched off,
+/// never deleted: the notices' key is RESTRICT. Two system rows are seeded by the
+/// migration (القيمة التأجيرية, رسم صيانة الأرصفة والمجارير); a system row stays
+/// one and a type with notices keeps its frequency (trigger fee_types_guard).
+model FeeType {
+  id             String       @id @default(uuid()) @db.Uuid
+  /// Unique; trimmed and not empty (CHECK fee_types_names_trimmed).
+  nameAr         String       @unique
+  nameEn         String?
+  /// As the law is cited: «القانون 60/1988، المادة 79». Trimmed, not empty, or NULL.
+  legalBasis     String?
+  /// Fixed once a notice was issued for the type (trigger fee_types_guard).
+  frequency      FeeFrequency
+  defaultBearer  FeeBearer    @default(OCCUPANT)
+  /// NULL: the clerk picks the basis on the notice.
+  defaultBasis   FeeBasis?
+  /// Art. 109's 2% a month on what is unpaid. False for a fine.
+  lateFeeApplies Boolean      @default(true)
+  /// باب وبند الموازنة it reports under. NULL until the municipality enters it:
+  /// the codes come from its adopted budget and this system does not invent them.
+  revenueArticle String?
+  isSystem       Boolean      @default(false)
+  isActive       Boolean      @default(true)
+  sortOrder      Int          @default(100)
+  /// NULL on a system row (CHECK fee_types_system_has_no_author); SET NULL
+  /// when the person is removed.
+  createdById    String?      @db.Uuid
+  createdBy      User?        @relation("FeeTypeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @default(now()) @updatedAt
+
+  notices FeeNotice[]
+
+  @@index([createdById])
+  @@map("fee_types")
+}
+
 /// The rule an administrator writes once: "500,000 LBP of رسم النفايات, every
 /// month, for every resident". Issuing it fans out into one `CitizenPayment`
 /// per matching citizen — this row is the template, never the debt.
 model FeeNotice {
   id       String  @id @default(uuid()) @db.Uuid
   title    String
+  /// The fee type it was issued for (0127). NULL on every notice issued before
+  /// the catalogue, which bills exactly as before; required on a new notice by
+  /// the API (BF-29). RESTRICT: a type a notice uses is switched off, never deleted.
+  feeTypeId String?  @db.Uuid
+  feeType   FeeType? @relation(fields: [feeTypeId], references: [id], onDelete: Restrict)
   /// Under FLAT this is the whole invoice. Under the other two it is a rate,
   /// and the register decides the total — see `FeesService.assessCitizen`.
   amount   Decimal @db.Decimal(14, 2)
@@ -2383,6 +2445,7 @@ model FeeNotice {
   billingRuns BillingRunEntry[]
 
   @@index([targetType])
+  @@index([feeTypeId])
   @@map("fee_notices")
 }
 

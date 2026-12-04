@@ -85,6 +85,19 @@ export const UNIT_TYPE_READ_ROLES: readonly StaffRole[] = EVERY_STAFF_ROLE;
  */
 export const UNIT_TYPE_ADMIN_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
 
+/**
+ * Read «أنواع الرسوم» (`GET fee-types`, 0127): every staff role — a notice, a
+ * bill and the citizen file name the fee by its type, and the list names no person.
+ */
+export const FEE_TYPE_READ_ROLES: readonly StaffRole[] = EVERY_STAFF_ROLE;
+
+/**
+ * Add, edit, switch off or on a fee type (`POST`/`PATCH fee-types`): the manager's,
+ * as the unit types and the income categories are. A named set because the screen
+ * shows its controls by it.
+ */
+export const FEE_TYPE_ADMIN_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
 /** The register's own administration: zones. */
 export const REGISTER_ADMIN_ROLES = [
   'SUPER_ADMIN',

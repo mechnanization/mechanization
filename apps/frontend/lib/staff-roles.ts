@@ -21,6 +21,7 @@ import {
   REQUEST_HANDLE_ROLES as SHARED_REQUEST_HANDLE_ROLES,
   BUILDING_TYPE_ADMIN_ROLES as SHARED_BUILDING_TYPE_ADMIN_ROLES,
   UNIT_TYPE_ADMIN_ROLES as SHARED_UNIT_TYPE_ADMIN_ROLES,
+  FEE_TYPE_ADMIN_ROLES as SHARED_FEE_TYPE_ADMIN_ROLES,
   NEWS_EDITOR_ROLES as SHARED_NEWS_EDITOR_ROLES,
   COMPLAINTS_OFFICER_ROLES as SHARED_COMPLAINTS_OFFICER_ROLES,
   FEE_EXEMPTION_GRANT_ROLES as SHARED_FEE_EXEMPTION_GRANT_ROLES,
@@ -208,6 +209,9 @@ export const BUILDING_TYPE_ADMIN_ROLES: readonly string[] = SHARED_BUILDING_TYPE
 
 /** «أنواع الوحدات» (0109): add, edit, switch off or on a unit type — the manager's. */
 export const UNIT_TYPE_ADMIN_ROLES: readonly string[] = SHARED_UNIT_TYPE_ADMIN_ROLES;
+
+/** «أنواع الرسوم» (0127, BF-28): add, edit, switch off or on a fee type — the manager's. */
+export const FEE_TYPE_ADMIN_ROLES: readonly string[] = SHARED_FEE_TYPE_ADMIN_ROLES;
 
 /**
  * Old debts, «متأخرات سنوات سابقة» (0108, docs/old-debts-plan.md): export the template,

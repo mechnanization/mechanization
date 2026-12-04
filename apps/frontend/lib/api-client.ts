@@ -262,6 +262,9 @@ export {
   reversePaymentTransaction,
   runRecurringBilling,
   setNoticeActive,
+  getFeeTypes,
+  createFeeType,
+  updateFeeType,
 } from './api/fees';
 export * from './api/fees';
 
