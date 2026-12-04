@@ -41,6 +41,7 @@ import { SessionRevocationService } from './features/identity/session-revocation
 import { StaffPresenceService } from './features/identity/staff-presence.service';
 import { StaffRefreshTokenService } from './features/identity/staff-refresh-token.service';
 import { RegistrationService } from './features/registration/registration.service';
+import { CarryForwardService } from './features/citizens/carry-forward.service';
 import { ReportingService } from './features/reporting/reporting.service';
 import { CitizenProfileService } from './features/reporting/citizen-profile.service';
 import { TenantService } from './features/tenant/tenant.service';
@@ -109,6 +110,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     StaffPresenceService,
     StaffRefreshTokenService,
     RegistrationService,
+    CarryForwardService,
     DocumentService,
     AuditService,
     ReportingService,
@@ -188,6 +190,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     SessionRevocationService,
     StaffPresenceService,
     RegistrationService,
+    CarryForwardService,
     DocumentService,
     AuditService,
     ReportingService,

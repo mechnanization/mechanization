@@ -25,6 +25,8 @@ import {
 import { RegistrationRepository } from '../../../domain/interfaces/registration-repository.interface';
 import { ConflictError } from '../../common/exceptions';
 import { TenantService } from '../tenant/tenant.service';
+import { CarryForwardService } from '../citizens/carry-forward.service';
+import type { Prisma } from '../../../generated/tenant-client';
 import { EVENTS, publish } from '../../common/events';
 
 /** How many alternative parcel numbers to offer when a number is not found. */
@@ -87,6 +89,7 @@ export class RegistrationService {
     @Inject(PARCEL_REPOSITORY) private readonly parcels: ParcelRepository,
     private readonly tenants: TenantService,
     private readonly events: EventEmitter2,
+    private readonly carryForward: CarryForwardService,
   ) {}
 
   async submit(input: {
@@ -238,6 +241,9 @@ export class RegistrationService {
       notes: input.payload.notes,
       createdById: input.createdById,
       clientSubmissionId: input.payload.clientSubmissionId,
+      // BF-62: a filing attached to an existing file carries the earlier filings' open cards onto itself.
+      onAttached: (transaction, attached) =>
+        this.carryForward.onAttached(transaction as Prisma.TransactionClient, attached, input.createdById ?? null),
     });
 
     // Published only after the transaction committed — nothing is announced

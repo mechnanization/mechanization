@@ -251,6 +251,8 @@ export const ERROR_CODES = [
   'FEE_TYPE_NOT_FOUND',
   'FEE_TYPE_NAME_TAKEN',
   'FEE_TYPE_FREQUENCY_IN_USE',
+  /** A filing attached to a file conflicts with a card on its earlier filing (BF-62): `reason` ROLE, LINK or TOO_MANY. */
+  'FILING_EARLIER_CARDS_CONFLICT',
   // «تركة (ورثة المرحوم)» (migration 0076)
   'ESTATE_OWNS_ONLY',
   // One home on several levels, and a house that grows (migration 0095, decision D28)
