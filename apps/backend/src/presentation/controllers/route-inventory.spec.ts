@@ -154,6 +154,14 @@ describe('the platform operator realm', () => {
         ['PlatformAuthController.logout', true],
         ['PlatformAuthController.me', false],
         ['PlatformAuthController.refresh', true],
+        ['PlatformAuditController.list', false],
+        ['PlatformTenantsController.create', false],
+        ['PlatformTenantsController.deactivate', false],
+        ['PlatformTenantsController.get', false],
+        ['PlatformTenantsController.list', false],
+        ['PlatformTenantsController.reactivate', false],
+        ['PlatformTenantsController.retryProvisioning', false],
+        ['PlatformTenantsController.update', false],
       ].sort(),
     );
   });

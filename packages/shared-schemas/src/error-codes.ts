@@ -629,6 +629,8 @@ export const ERROR_CODES = [
   'PLATFORM_PROVISIONING_NOT_FAILED',
   // A set of features in which one that is on needs one that is off (`details.problems`).
   'PLATFORM_FEATURE_SET_INVALID',
+  // A municipality created by a tier whose features are not decided yet (`TIER_PRESETS` has no entry; `params.tier`).
+  'PLATFORM_TIER_NOT_DEFINED',
   // A disable that hides open work the operator did not confirm, or whose counts moved since (`details.openWork`).
   'PLATFORM_FEATURE_OPEN_WORK_UNCONFIRMED',
   // The same retry key sent for a different body (`params.entity`).

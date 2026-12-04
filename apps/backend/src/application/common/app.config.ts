@@ -230,4 +230,20 @@ export const APP_CONFIG = {
   cadastre: {
     maxFileSizeBytes: 15 * 1024 * 1024,
   },
+
+  /** The System Admin console (docs/platform-admin-plan.md §7). */
+  platform: {
+    /**
+     * A PROVISIONING row claimed longer ago than this is taken to be a crashed run and claimed again.
+     * Proposed in plan §7, **not measured yet**: set it to at least three times a full provisioning on
+     * staging (every tenant migration) once that has been timed. Two runs never overlap whatever it says:
+     * each holds the slug's advisory lock for its whole length.
+     */
+    provisioningClaimTimeoutMinutes: 30,
+    /**
+     * The DDL connection's bounds, as `migrate-all-tenants.ts` sets them by default: a lock it cannot get
+     * fails the run rather than stalling it, and one statement may run five minutes.
+     */
+    provisioningBounds: { lockTimeout: '5s', statementTimeout: '300s' },
+  },
 } as const;

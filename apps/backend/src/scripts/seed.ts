@@ -24,6 +24,7 @@ import { join } from 'node:path';
 import { Client } from 'pg';
 import * as bcrypt from 'bcrypt';
 import { authenticator } from 'otplib';
+import { FEATURE_KEYS } from '@mechanization/shared-schemas';
 import { PrismaClient as RegistryPrismaClient } from '../generated/registry-client';
 import { PrismaClient as TenantPrismaClient } from '../generated/tenant-client';
 import { TenantSlug } from '../domain/value-objects/tenant-slug.vo';
@@ -350,10 +351,17 @@ export async function runSeed(): Promise<void> {
 
       await migrateTenantSchema(ddl, schemaName);
 
+      /*
+        Built above, so READY, as registry 0002's backfill marks every provisioned municipality: a row
+        left PENDING would be claimed by the provisioning job and built again. Created with every feature
+        on, as the backfill switched them on for the municipalities that existed then.
+      */
       await registry.tenant.upsert({
         where: { slug: tenant.slug },
-        update: { provisionedAt: new Date() },
+        update: { provisionedAt: new Date(), provisioningStatus: 'READY', provisioningError: null },
         create: {
+          provisioningStatus: 'READY',
+          features: { create: FEATURE_KEYS.map((featureKey) => ({ featureKey, enabled: true })) },
           slug: tenant.slug,
           name: tenant.name,
           nameAr: tenant.nameAr,

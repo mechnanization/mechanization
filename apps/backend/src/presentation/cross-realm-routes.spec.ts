@@ -217,17 +217,16 @@ describe('an operator realm that is not configured', () => {
       correlationId: undefined,
       message: String(body.message).replace(url, '<url>'),
     });
-    const missingUrl = `/${APP_CONFIG.apiPrefix}/platform/auth/no-such-route`;
-    const missing = await request(app.getHttpServer()).get(missingUrl);
-    expect(missing.status).toBe(404);
-
     for (const route of discoverRoutes().filter((candidate) => candidate.isPlatform)) {
       const method = RequestMethod[route.method];
       const url = urlOf(route);
       const response = await send(app, route);
-      const control = await send(app, { ...route, path: `${route.path}-no-such-route` });
-      expect([route.name, response.status]).toEqual([route.name, 404]);
-      expect(strip(response.body, url)).toEqual(strip(control.body, `${url}-no-such-route`));
+      // The control is the same method on a URL no route serves: the route's own URL, lengthened.
+      const missingUrl = `${url}-no-such-route`;
+      const verb = method.toLowerCase() as 'get' | 'post' | 'put' | 'patch' | 'delete';
+      const control = verb === 'get' ? await request(app.getHttpServer()).get(missingUrl) : await request(app.getHttpServer())[verb](missingUrl).send({});
+      expect([route.name, response.status, control.status]).toEqual([route.name, 404, 404]);
+      expect(strip(response.body, url)).toEqual(strip(control.body, missingUrl));
       expect(response.body.message).toBe(`Cannot ${method} ${url}`);
     }
   });
