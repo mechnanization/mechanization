@@ -3349,16 +3349,21 @@
       },
       "title": "Fee / bill type",
       "titlePlaceholder": "Select from previous bills or type a new title…",
-      "basis": "How it is charged",
+      "basis": "How it is counted",
       "amount": "{basis, select, PER_AREA {Rate per m²} PER_UNIT {Rate per unit} other {Amount}}",
       "lbp": "LBP",
-      "bearer": "Levied on",
-      "occupancy": {
-        "label": "Units charged",
-        "OCCUPIED": "Occupied",
-        "VACANT": "Vacant",
-        "ALL": "Both",
-        "custom": "A custom choice, made under “Unit status” on the Scope step."
+      "bearer": "Who bears the fee",
+      "readout": {
+        "count": {
+          "flat": "One amount for each person charged.",
+          "perUnit": "Counted on the unit: the rate for each unit.",
+          "perArea": "Counted on the unit: the rate × its area (m²).",
+          "tiered": "Counted on the unit by the bracket its area falls in, from the bracket table."
+        },
+        "nature": {
+          "occupant": "Paid by whoever occupies the unit.",
+          "owner": "Paid by the unit’s owner."
+        }
       },
       "dueDate": "Due date",
       "frequency": "Frequency",

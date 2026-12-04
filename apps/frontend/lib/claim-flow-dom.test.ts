@@ -470,3 +470,86 @@ describe('the two kinds, said once', () => {
     }
   });
 });
+
+/** Opens a Radix select from its trigger by the keyboard (jsdom has no pointer capture) and presses the nth option. */
+async function chooseOption(triggerId: string, index: number): Promise<void> {
+  const trigger = byId(triggerId);
+  await act(async () => {
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  const options = [...document.body.querySelectorAll('[role="option"]')];
+  expect(options.length, 'the select’s options').toBeGreaterThan(index);
+  await click(options[index]!);
+}
+const readoutOf = (kind: 'count' | 'nature'): string | null =>
+  document.body.querySelector(`[data-readout="${kind}"]`)?.textContent ?? null;
+const bearerCard = (value: 'OCCUPANT' | 'OWNER') =>
+  document.body.querySelector(`input[name="fee-bearer"][value="${value}"]`);
+
+describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: what each choice says, in %s', (locale) => {
+  const readout = words(locale).issueForm.readout;
+
+  it('opens on a flat fee: one amount per person, and no question about who bears it', async () => {
+    await mount('fee', locale);
+    expect(readoutOf('count')).toBe(readout.count.flat);
+    // A flat fee charges a person and asks the register nothing: the bearer is not asked, and does not speak.
+    expect(bearerCard('OWNER')).toBeNull();
+    expect(readoutOf('nature')).toBeNull();
+  });
+
+  it.each([
+    [1, 'perUnit'],
+    [2, 'perArea'],
+    [3, 'tiered'],
+  ] as const)('says what choice %i of «طريقة الاحتساب» counts on', async (index, key) => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', index);
+    expect(readoutOf('count')).toBe(readout.count[key]);
+    // Every basis but the flat one is about units, so it says who pays them: the occupant until told otherwise.
+    expect(readoutOf('nature')).toBe(readout.nature.occupant);
+  });
+
+  it('follows the bearer the clerk chooses, and keeps it when the basis goes flat and comes back', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 2);
+    await click(bearerCard('OWNER'));
+    expect(readoutOf('nature')).toBe(readout.nature.owner);
+
+    await chooseOption('fee-basis', 0);
+    expect(readoutOf('count')).toBe(readout.count.flat);
+    expect(readoutOf('nature')).toBeNull();
+
+    await chooseOption('fee-basis', 2);
+    expect(readoutOf('nature')).toBe(readout.nature.owner);
+  });
+
+  it('asks the bearer once: not again on the scope step, and no second control for the units’ statuses on this one', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 2);
+    expect(document.body.querySelectorAll('input[name="fee-bearer"]')).toHaveLength(2);
+    // The old «الوحدات المشمولة» control, a short answer to the scope step's «حالة الوحدة» (R4), is gone.
+    expect(text()).not.toContain(locale === 'en' ? 'Units charged' : 'الوحدات المشمولة');
+
+    await typeInto(byId('fee-title'), 'Cleaning fee');
+    await typeInto(byId('fee-amount'), '500000');
+    await typeInto(byId('fee-due'), '2026-12-31');
+    await click(buttonText(words(locale).issueForm.next));
+    expect(document.body.querySelectorAll('input[name="fee-bearer"]')).toHaveLength(0);
+    // The units' statuses are asked here, once.
+    expect(text()).toContain(words(locale).scope.states.legend);
+  });
+
+  it('says nothing about the amount under the bracket basis, which takes it from the table on the next step', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 3);
+    expect(document.getElementById('fee-amount')).toBeNull();
+    expect(text()).toContain(words(locale).issueForm.tieredNext);
+  });
+
+  it('keeps the readouts in the page’s language', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 2);
+    const said = `${readoutOf('count')} ${readoutOf('nature')}`;
+    expect(said).toMatch(locale === 'en' ? /^[^؀-ۿ]+$/ : /[؀-ۿ]/);
+  });
+});

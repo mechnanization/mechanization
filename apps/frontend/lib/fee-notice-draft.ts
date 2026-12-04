@@ -10,9 +10,7 @@ import {
   feeScopeWarnings,
   normalizeDigits,
   STRUCTURAL_UNIT_TYPE,
-  UNIT_STATUS,
   UNIT_TYPE,
-  UNOCCUPIED_UNIT_STATUS,
   type CitizenResidence,
   type FeeBasis,
   type FeeBearer,
@@ -500,42 +498,6 @@ export function noticePayload(values: NoticeDraft): FeeNoticePreviewInput {
 /** The unit states the draft charges: those ticked, or the bearer's own while none was touched. */
 export function unitStatesOf(values: Pick<NoticeDraft, 'unitStates' | 'bearer'>): UnitStatus[] {
   return values.unitStates ?? defaultUnitStates(values.bearer);
-}
-
-/**
- * «الوحدات المشمولة» on the details step (the user's decision, 2026-10-27): the
- * short answer to «حالة الوحدة», whose six boxes on the scope step are the long
- * one. «الشاغلة» is every status but `UNOCCUPIED_UNIT_STATUS` — «مسكن موسمي»
- * counts as occupied, as the enum says — «الشاغرة» is those two, and «الكل»
- * all six. Both write the same `unitStates`, so the two never disagree.
- */
-export const UNIT_OCCUPANCY = ['OCCUPIED', 'VACANT', 'ALL'] as const;
-export type UnitOccupancy = (typeof UNIT_OCCUPANCY)[number];
-
-export function occupancyStates(occupancy: UnitOccupancy): UnitStatus[] {
-  const unoccupied = (state: UnitStatus) => (UNOCCUPIED_UNIT_STATUS as readonly string[]).includes(state);
-  if (occupancy === 'OCCUPIED') return UNIT_STATUS.filter((state) => !unoccupied(state));
-  if (occupancy === 'VACANT') return UNIT_STATUS.filter(unoccupied);
-  return [...UNIT_STATUS];
-}
-
-/** Which of the three the statuses are, or null for a mix ticked box by box on the scope step. */
-export function occupancyOf(states: readonly UnitStatus[]): UnitOccupancy | null {
-  return (
-    UNIT_OCCUPANCY.find((occupancy) => {
-      const expected = occupancyStates(occupancy);
-      return expected.length === states.length && expected.every((state) => states.includes(state));
-    }) ?? null
-  );
-}
-
-/**
- * The `unitStates` a choice of the three sends: null — follow the bearer, as
- * an untouched notice does — when it is what the bearer charges anyway.
- */
-export function unitStatesFor(occupancy: UnitOccupancy, bearer: FeeBearer): UnitStatus[] | null {
-  const states = occupancyStates(occupancy);
-  return occupancyOf(defaultUnitStates(bearer)) === occupancy ? null : states;
 }
 
 /** A choice in the list's own order, so the same ticks always send the same list. */

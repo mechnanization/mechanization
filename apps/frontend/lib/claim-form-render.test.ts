@@ -137,6 +137,17 @@ describe('the claim form’s first paint', () => {
     for (const id of ['fee-title', 'fee-amount', 'fee-due']) expect(charge, id).not.toContain(`id="${id}"`);
   });
 
+  it.each([
+    ['fee-first-step-en', 'en'],
+    ['fee-first-step-ar', 'ar'],
+  ] as const)('%s says what a flat fee is counted on, and draws no control for the units’ statuses', (name, locale) => {
+    const html = render(SCENARIOS[name]!);
+    expect(html).toContain(messages[locale].fees.issueForm.readout.count.flat);
+    // The bearer is not asked under FLAT, so neither its cards nor its sentence are on the page.
+    expect(html).not.toContain('data-readout="nature"');
+    expect(html).not.toContain('name="fee-bearer"');
+  });
+
   it('a charge walks two steps and a fee three, on the stepper', () => {
     const steps = (html: string) => (html.match(/aria-current|<li /g) ?? []).length;
     expect(steps(render(SCENARIOS['charge-first-step-en']!))).toBeLessThan(steps(render(SCENARIOS['fee-first-step-en']!)));
