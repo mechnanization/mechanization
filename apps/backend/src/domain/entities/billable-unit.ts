@@ -121,6 +121,14 @@ export interface BillableUnit {
    * storey. Only ever set for a unit the census holds — levels are on the unit.
    */
   levels?: number;
+  /**
+   * The card this unit was read from, and its card line when it was itemised
+   * (BF-11): what the charge planner keys a unit by when it has no census row
+   * (`unitKey`: `line:<id>`, else `card:<id>`, S6). Absent where the
+   * caller's rows carry no ids.
+   */
+  propertyEntryId?: string | null;
+  buildingUnitId?: string | null;
 }
 
 /** The co-ownership, exemption and level facts each storage shape carries for one flat. */
@@ -170,6 +178,8 @@ export interface LinkedUnit {
 
 /** The stored shape this reads — a property card and its unit rows. */
 export interface BillablePropertyEntry {
+  /** The card's id, when the caller read it (BF-11's unit key). */
+  id?: string;
   propertyType: string;
   propertyNumber: string | null;
   occupancyType: string;
@@ -212,6 +222,8 @@ export interface BillablePropertyEntry {
    * per field rather than per row.
    */
   units: ReadonlyArray<{
+    /** The card line's id, when the caller read it (BF-11's unit key). */
+    id?: string;
     unitType: string | null;
     unitArea: { toString(): string } | number | null;
     unitStatus?: string | null;
@@ -335,6 +347,7 @@ function heldThroughOccupancy(entry: BillablePropertyEntry): BillableUnit[] | nu
     reliefUnproven: occupancy.reliefUnproven ?? false,
     uninhabitable: occupancy.uninhabitable ?? false,
     unitId: occupancy.unitId ?? null,
+    ...(entry.id ? { propertyEntryId: entry.id } : {}),
     ...(occupancy.unitCode ? { unitCode: occupancy.unitCode } : {}),
     ...shareFields(occupancy),
   }));
@@ -421,6 +434,8 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
       reliefUnproven: (line.unit ? line.unit.reliefUnproven : line.reliefUnproven) ?? false,
       uninhabitable: line.unit?.uninhabitable ?? false,
       unitId: line.unit?.id ?? null,
+      ...(entry.id ? { propertyEntryId: entry.id } : {}),
+      ...(line.id ? { buildingUnitId: line.id } : {}),
       ...(line.unit?.unitCode ? { unitCode: line.unit.unitCode } : {}),
       ...shareFields(line.unit),
     }));
@@ -449,6 +464,7 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
       reliefUnproven: entry.reliefUnproven ?? false,
       uninhabitable: entry.uninhabitable ?? false,
       unitId: entry.soleUnitId ?? null,
+      ...(entry.id ? { propertyEntryId: entry.id } : {}),
       ...(entry.soleUnitCode ? { unitCode: entry.soleUnitCode } : {}),
       ...shareFields(entry),
     },
