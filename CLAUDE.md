@@ -9,7 +9,7 @@ Last verified against the code: `develop@8742c5b`, 2026-10-03; the two tiered-fe
 `fix/cleanup-sec-04-06-07-09-12`, 2026-11-28; the Commands table (the shared-schemas tests, `pnpm check:parity`, Node from `.nvmrc`),
 `refactor/cleanup-arch-15-16-21-22-24`, 2026-11-28; the package-script row rechecked (DEAD-01, DEAD-03: no command here changed),
 `chore/cleanup-dead-01-05-15-17`, 2026-11-29; the package-script row rechecked again (DEAD-08: `@supabase/supabase-js` out of the backend; no command here changed),
-`chore/cleanup-dead-08-12`, 2026-11-29; the two request-forms rows, `docs/request-forms-plan`, 2026-11-21; the two platform-admin rows, `docs/platform-admin-plan-section-1`, 2026-12-04. Code wins: where a
+`chore/cleanup-dead-08-12`, 2026-11-29; the two request-forms rows, `docs/request-forms-plan`, 2026-11-21; the two platform-admin rows, `docs/platform-admin-plan-section-1`, and the docs-table row's code paths, `docs/platform-admin-plan-pr-order`, 2026-12-04. Code wins: where a
 doc and the code disagree, the code is the fact and the doc is the bug.
 
 A multi-tenant registration system for Lebanese municipalities: the citizen
@@ -216,7 +216,7 @@ Docs, tests, lockfiles and generated files never trigger it.
 | Request forms (admin-defined forms for requests) | `apps/backend/src/application/features/request-forms/**` | [docs/request-forms-plan.md](docs/request-forms-plan.md) |
 | Fees by area bracket and the shared unit bill | `apps/backend/src/application/features/fees/tiered-area.ts`, `apps/backend/src/application/features/fees/shared-bill-view.ts` | [docs/fees-system-rearchitecture-specification.md](docs/fees-system-rearchitecture-specification.md) |
 | Old debts (arrears) | `apps/backend/src/application/features/arrears/**` | [docs/old-debts-plan.md](docs/old-debts-plan.md) |
-| The System Admin console's design or its decisions (tables, routes, features, billing) | — | [docs/platform-admin-plan.md](docs/platform-admin-plan.md), [docs/open-decisions.md](docs/open-decisions.md) |
+| The System Admin console: the operator realm, municipalities, features, subscriptions (a decision or the design changing counts too) | `apps/backend/src/application/features/platform/**`, `apps/backend/src/presentation/controllers/platform-*.controller.ts`, `apps/backend/src/presentation/guards/{feature,platform-auth}.guard.ts`, `packages/shared-schemas/src/platform-*.ts`, `apps/frontend/lib/platform-*.ts`, `apps/frontend/components/platform/**` | [docs/platform-admin-plan.md](docs/platform-admin-plan.md), [docs/open-decisions.md](docs/open-decisions.md) |
 | A staff role, a user kind, or a user-facing capability added or removed | — | [PRODUCT.md](PRODUCT.md) |
 | A canonical doc or heading renamed or moved | — | the section map in [AGENTS.md](AGENTS.md), and every link to it |
 | A rule broken in a way that cost something | — | [docs/incidents.md](docs/incidents.md) |

@@ -7,9 +7,9 @@
 > [open-decisions.md §33](open-decisions.md#33-system-admin-console-what-the-product-owner-must-decide-2026-12-04);
 > every one is still Undecided. This file is written in pieces, one Jira sub-task each:
 > §1 (D3-206) is what exists today, §3 (D3-207) the registry data model, §4–§7 (D3-208) the operator's auth
-> realm, feature gating, cache invalidation and the provisioning claim, and **§8–§10 (D3-209, this change)** the
-> API contract, the file plan and the shared exports; §2 decisions, the PR order and the test plan follow from
-> D3-210 and D3-191. Where a
+> realm, feature gating, cache invalidation and the provisioning claim, §8–§10 (D3-209) the
+> API contract, the file plan and the shared exports, and **§11–§13 (D3-210, this change)** the PR order and
+> releases, the test plan and the break-down of the stories; §2, the decisions summary, is D3-191's. Where a
 > later section names a table, a route or a file, it takes the name from the code, never from a ticket.
 
 ## 0. How to use this document
@@ -1177,3 +1177,218 @@ Four new files, each exported from `src/index.ts`, plus edits:
 - **The registry's enum values stay in step by hand.** As [packages/shared-schemas/CLAUDE.md](../packages/shared-schemas/CLAUDE.md)
   says of the tenant enums, nothing compares the shared lists with the Prisma ones. A spec in Story 4 compares the four
   enums of §3.3 with the generated registry client's, closing that gap for these four.
+
+---
+
+## 11. PR order and releases
+
+> **D3-210, 2026-12-04, drafted on §33's interim choices.** Branch names follow [CLAUDE.md](../CLAUDE.md#git). The
+> Story numbers are the epic's (§33): 3 migration, 4 shared schemas, 5 operator auth, 6 municipalities, 7 entitlements,
+> 8 subscriptions, 9 console shell, 10 municipalities screens, 11 municipality panel, 12 hiding features, 13 docs,
+> staging test and release.
+
+### 11.1 Why this order
+
+- **The migration ships alone, first** (non-negotiable 5): a push to `main` migrates production, so a migration that
+  reaches `main` must be additive and must land before the code that needs it. It is additive (§3.13), and it also
+  reaches production **before any code reads it**, so production proves the file and its backfill while nothing
+  depends on them.
+- **Enforcement ships last among the backend PRs.** `FeatureGuard` fails closed (§5.2) and a missing `tenant_features`
+  row means off (§3.7), so the guard going live before the rows exist would switch every feature off for every
+  municipality. The enforcement PR therefore has two preconditions that are checked, not assumed (§11.4).
+- **Everything before enforcement is inert for the municipalities.** The annotations (PR-G1), the cache change
+  (PR-C), the operator realm and the console API change nothing a municipality's staff or citizens can see.
+
+### 11.2 The PRs
+
+All target `develop`. "After" means merged to `develop` (and, for the backend, deployed by the release it is in).
+
+| PR | Branch | Story | Holds | After | Inert for municipalities? |
+|---|---|---|---|---|---|
+| **A** | `chore/migration-registry-0002` | 3 | the migration of §3, `schema.prisma`, the two `migration-state` cases and the registry integration spec (§3.14) | §33 answered (P1, P3, P5–P7, P10, P11, P14) | yes: new tables and columns only |
+| **B** | `feat/platform-shared-schemas` | 4 | §10: the four schema files, enums and labels, the 20 codes with `errors.*` in both languages, the reserved-slug list in its three copies | A merged, P6 and P7 decided | yes |
+| **C** | `feat/tenant-cache-eviction` | 6, 7 | §6.2: `RedisCacheService.delete` and `localMaxSeconds`, `TenantService.evict`, `lastKnownGood` refreshed on every read | none | yes; it also tightens today's lag |
+| **D** | `feat/platform-operator-auth` | 5 | §4: env vars, ports and repositories, `PlatformAuthService`, `PlatformAuthGuard`, `@PlatformRoute`, the controller, the CLI, `route-inventory` rules and `cross-realm-routes.spec.ts` | A, B | yes: no operator exists until the CLI makes one |
+| **E** | `feat/platform-tenants-api` | 6 | `TenantSlug` refuses reserved slugs, `TENANT_PROVISIONER` and the job (§7), the municipalities controller, the log's reads, `provision-tenant.ts` as a thin CLI | C, D | yes |
+| **F** | `feat/platform-subscriptions-api` | 8 | the plan function, the services, the repository, the controller | D | yes |
+| **G1** | `feat/feature-annotations` | 7 | `@Feature` / `@CoreFeature`, `FEATURE` keys on all 33 controllers (§1.7), the `route-inventory` feature rule, `feature-gate-routes.spec.ts` with the guard **not yet registered** | B | yes: metadata only |
+| **G2** | `feat/feature-enforcement` | 7 | features in `TenantProps` and on `req.tenant`, `FeatureGuard` registered first, the job checks, the masks of §5.4, the features controller, `features` / `portalFeatures` on the two config routes | A in production with its backfill verified, C, E, G1 | **no**: this is the switch |
+| **H** | `feat/platform-console-shell` | 9 | the console's layout, login, session, API client, `middleware.ts`, `platform.*` messages | D, B, P2 decided | yes |
+| **I** | `feat/platform-console-tenants` | 10 | list, create with provisioning status, edit, deactivate, reactivate | E, H | yes |
+| **J** | `feat/platform-console-panel` | 11 | the Features tab (tiers, switches, disable preview) and the Subscription tab | G2, F, H | yes |
+| **K** | `feat/hide-disabled-features` | 12 | `NavItem.feature`, the palette, tabs and links, the portal's `portalFeatures` | G2 | no: the municipality's UI changes |
+| **L** | `docs/platform-admin-release` | 13 | docs per [CLAUDE.md](../CLAUDE.md#keeping-the-docs-true), the staging checklist's results, the operator runbook | all | yes |
+
+A pull request that edits the plan itself is a `docs/` PR on its own.
+
+**Parallel work.** After A and B, D, F and G1 do not touch each other's files, so they can be written at once. E needs D
+and C. H needs D. Nothing in the frontend (H–K) can be merged ahead of the API it calls.
+
+### 11.3 Releases (`develop` → `main`, one human approval each)
+
+A release is the pull request of [CLAUDE.md](../CLAUDE.md#git): CI and the audit, then production migrates, then
+the API deploys by `deploy-backend.yml`'s candidate and cutover. Four releases, each stopping at a state worth
+checking:
+
+| Release | Holds | Before it | After it, check |
+|---|---|---|---|
+| **R1** | A, C | none | `public._prisma_migrations` has `0002_platform_admin` finished; `tenant_features` holds municipalities × keys on production; the API still serves (C is inert) |
+| **R2** | B, D, E, F, G1 | `PLATFORM_JWT_SECRET` (≠ `JWT_SECRET`) and `PLATFORM_TOTP_KEY` set in the staging and production `.env` (§11.5); R1 live | the API started (the candidate's health check refuses a missing variable); the first operator created by the CLI; a login works; **every `/t/` route still answers as before** (G1 is metadata) |
+| **R3** | G2, K | §11.4's two checks, and the staging pass of §12.6 | the production counts again; every municipality's staff reach every screen they reached before; one deliberate disable and re-enable on a test municipality shows the 404 and the return within 5 s |
+| **R4** | H, I, J | R2 live | the console loads at P2's path and signs in; a municipality created and deactivated through it |
+
+R3 is the only release that can change what a municipality sees, so it is the one to schedule with the product
+owner and not on a Friday.
+
+### 11.4 What must be true before R3 (checked, with the output kept in the PR)
+
+1. **The backfill is on production and complete:** `SELECT t.slug, count(f.*) FROM tenants t LEFT JOIN tenant_features f ON f."tenantId" = t.id GROUP BY t.slug` shows the full key count for every row, and every row is enabled. Run through the tunnel, read-only.
+2. **A new municipality gets its rows at creation** (E), so none provisioned since R1 is dark. If E is not live, run §3.12's insert again for the municipalities that have none.
+
+### 11.5 Operator and environment steps (a person, outside the repo)
+
+- **Both secrets are made by a person** (`PLATFORM_JWT_SECRET`, at least 32 characters and different from `JWT_SECRET`; `PLATFORM_TOTP_KEY`, 32 random bytes) and written to the server's `.env` for staging and production before R2. The files are not in the repository ([security.md](security.md)); `envSchema` refuses to start without them, and the deploy's candidate check turns that into a failed deploy rather than an outage.
+- **The first operator is made on the box, from `dist/`.** A release installs runtime packages only, so there is no `ts-node` there; the existing backfill is run the same way (`node dist/…` from the live release, [database-environments.md](database-environments.md)). The CLI of §4.4 must therefore be compiled into `dist/scripts/`, and Story 5 proves that by running it from a built release.
+- **Nothing here is done by the agent.** A secret comes from the system of record or the user, never from a guess (CLAUDE.md).
+
+### 11.6 Rollback
+
+`rollback-production.yml` switches the box to the previous release and leaves the schema alone. The new registry tables and columns are ignored by the old code (§3.13), so every release above can be rolled back one at a time. After R3, rolling back to R2 returns to ungated routes and leaves `tenant_features` as it was: nothing is lost, and the next R3 is the same release again.
+
+---
+
+## 12. Test plan
+
+The project's suites, from [apps/backend/CLAUDE.md](../apps/backend/CLAUDE.md), CI (`ci.yml`) and the package scripts: backend **jest**
+(`pnpm --filter @mechanization/backend test`; the `*.integration.spec.ts` files run only when `TEST_DATABASE_URL`
+is set, which CI does against a `postgres:17-alpine` service); shared-schemas **vitest**; frontend **vitest** over
+`lib/**/*.test.ts` with jsdom per file; and `pnpm db:test` for `scripts/db`. A new test must fail only for the right
+reason ([code-quality.md](code-quality.md#rules), rule 12): each one below is shown failing against the code it
+guards before it is trusted.
+
+### 12.1 Unit: the pure plans (jest and vitest, no database)
+
+| Subject | File | What it pins |
+|---|---|---|
+| The statement | `subscription-statement.plan.spec.ts` | the version in force on a day (§3.8: the latest `effectiveFrom`, ties by `createdAt`); periods due by cycle; setup fee only in its models; payments and reversals in **integer cents** (as `arrears-report.plan.ts` sums); balance per currency, never converted; paid-through; days overdue; a plan that changes currency starts a second balance |
+| Feature sets | `feature-change.plan.spec.ts` and `featureSetProblems` | `requires` closed in both directions; a tier preset equals its set; a hand change makes the tier NULL; the catalogue's `requires` never cycles; every key's dependencies are in the catalogue |
+| Municipality writes | `platform-tenant.plan.spec.ts` | the editable fields [P4]; the typed confirmation; which statuses a retry may leave |
+| Slugs | `tenant-slug.vo.spec`, `tenant-schema-name.spec` | every reserved name refused; the shared, domain and `.mjs` lists equal |
+| Operator token | `platform-session-token.spec.ts` | issuer, audience and `typ` required; **a staff token and a citizen token refused**, and an operator token refused by the staff `verifySessionToken`; algorithm pinned |
+| The cipher | `totp-secret-cipher.spec.ts` | round trip; a changed byte refused; the `v1:` prefix; a wrong key refused |
+
+**One case needs a product answer first, and is listed in §13.4:** when a monthly plan starts on the 31st, which day
+is the next period due? The plan function cannot be tested against a rule nobody has stated.
+
+### 12.2 Backend, over HTTP, no database
+
+- **`cross-realm-routes.spec.ts`** (§4.3), built like `cross-tenant-routes.spec.ts`, over every route `discoverRoutes()` finds: a staff, a citizen and no token get 401 on every non-public platform route; an operator token gets 401 on every non-public tenant route; every platform route is behind `@PlatformRoute()` and no other is.
+- **`route-inventory.spec.ts`** gains the feature rule (§5.2): every `/t/` route declares one of `@Feature` and `@CoreFeature`, with keys in the catalogue; no platform route declares either. **Shown failing** on a copy of a controller with its decorator removed.
+- **`feature-gate-routes.spec.ts`** (§5.1): for every route of a disabled feature, status and body equal those of an unknown route with the same method and URL shape (minus the correlation id), with no token, a staff token and a citizen token. This is the test that proves the guard runs first.
+- **`job-features.spec.ts`**: every class holding a `@Cron` is in `JOB_FEATURES`.
+- **The guards' order** is read off `PresentationModule`'s `APP_GUARD` list and pinned.
+- **Sign-in:** the same refusal for a wrong password, a wrong code, an unknown email and a disabled operator; the TOTP lockout and replay guard as `totp-reauth.spec.ts` does for staff; the refresh family's rotation, reuse and revocation as `StaffRefreshTokenService`'s specs do.
+
+### 12.3 Integration: a throwaway Postgres 17 (never `municipality_db_local`, staging or production)
+
+| Suite | What it proves |
+|---|---|
+| `registry-platform-admin.integration.spec.ts` (§3.14), on **its own database** | `0001` then `0002` over three seeded municipalities: the backfill's counts and statuses; every CHECK refusing its bad row **by name**; the three ledgers refusing `UPDATE`, `DELETE` and `TRUNCATE`; a reversal of another municipality's payment refused; `0002` applied twice; an empty `prisma migrate diff` |
+| `platform-tenant-writes.integration.spec.ts` | `expectedUpdatedAt`: two writers, the second refused; each write and its audit row commit together, and a forced audit failure rolls the write back; a retry key replays and a changed body is refused |
+| `provisioning-claim.integration.spec.ts` | two claimants race and exactly one wins; a stuck `PROVISIONING` past the timeout is re-claimed; a second claimant that cannot take the advisory lock leaves the row untouched; `FAILED` is not picked up until retried |
+| `tenant-provisioner.integration.spec.ts` | a new schema is created and every tenant migration applied; running it again is a no-op; a half-done run is completed |
+| `platform-subscription.integration.spec.ts` | plans written once; a payment's currency against the plan in force; reversing twice refused; the statement from the ledger equals the pure plan's answer on the same rows |
+| `tenant-features.integration.spec.ts` | the features join in `findBySlug` and `listActive`; a municipality with no rows has none enabled |
+
+### 12.4 Cache, across processes
+
+- **Unit** (§6.4): two `TenantService` instances over two `RedisCacheService` instances sharing one fake Redis client; a write's eviction in A is seen by B within `tenantLocalMaxSeconds` under fake timers; the same with no Redis, B reading a fake registry; `lastKnownGood` refreshed by a Redis read; an exact-key delete leaves `abc-def` when `abc` is deleted.
+- **By hand, on the environment with the real pm2 instance count**, recorded in the PR: switch a feature off and request its route in a loop through nginx; every answer is 404 within 5 s of the commit; then the reverse.
+
+### 12.5 Frontend
+
+- **vitest, `lib/**`:** `platform-session.test.ts` (the token in memory only; a refresh on a 401; two stores never read each other's), `platform-api-client.test.ts` (never sends a tenant), `nav` tests: a row or off-sidebar page without `feature` fails; the staff shell hides a row whose feature is off; **a response with no `features` field shows the rows** (an API one deploy behind must not blank the sidebar; the API's 404 stays the authority); News shows only when the platform enables it **and** Day3ati has it.
+- **jsdom, per file** (`// @vitest-environment jsdom`, the harness `lib/*-dom.test.ts` already uses): the login form, the create form's provisioning status, the disable dialog's preview and typed confirmation, the payment form's reversal.
+- **`messages` parity:** `platform.*` and the 20 `errors.*` complete in both languages ([apps/frontend/CLAUDE.md](../apps/frontend/CLAUDE.md)).
+- **The rendered pass of [ui-ux-standards.md](ui-ux-standards.md) §16**, for H, I, J and K, by the headless harness (a temporary route, `playwright-core`, a mocked API; never staging, never real citizens): 360 px and 1440 px, light and dark, `ar` and `en`, long names and huge figures, empty, error and loading states, keyboard only. The harness is not committed. Each PR says what was rendered and what was not, as the cleanup sprint's PRs do.
+
+### 12.6 End to end on staging (Story 13)
+
+**Not yet runnable, and the plan says so.** [security.md](security.md) lists "whether a staging API process exists" among the things this repository cannot answer, so the first step is to find out; if there is none, a staging API is its own piece of work and goes into §13 before Story 13 can finish. With one:
+
+1. A synthetic municipality, **one fixed slug reused on every run** (nothing is ever deleted from the console, §3.2, and a second creation of the same slug is a replay): create it through the console, watch `PENDING → PROVISIONING → READY`, create its first administrator by CLI.
+2. Sign in as that administrator; open every screen; disable `fees` (the preview's counts match a hand count); the fees routes answer 404 and the sidebar loses its rows; re-enable and see the data exactly as it was.
+3. Deactivate it with a reason; its staff and citizen routes refuse; reactivate.
+4. Record a plan, a payment and a reversal; the statement matches a hand calculation.
+5. **No citizen data** moves in or out (non-negotiable 4): the municipality is empty, or holds the repository's synthetic seed.
+
+### 12.7 What is not covered, said in advance
+
+The browser behaviour of the console on a real phone; the production Redis and pm2 count (§6.1); a registry outage during a switch (§6.2's residual case); and the auditor's reading of the log. Each PR repeats which of these it did not do.
+
+---
+
+## 13. Breaking the stories into sub-tasks
+
+**To be created in Jira after this plan is merged and reviewed with Hashem**, as D3-210 says: the story names then
+follow §8–§10 and the sub-tasks below. Models are the ones this sprint has used: **O** = Opus 5.5 (money, security,
+anything frozen once applied), **S** = Sonnet 5.5.
+
+### 13.1 Sub-tasks
+
+| Story | Sub-task | PR | Model |
+|---|---|---|---|
+| 3 · Migration | Write `0002_platform_admin` and `schema.prisma` from §3 (idempotent, guarded) | A | O |
+| | The two `migration-state` cases and the registry integration spec | A | O |
+| | Apply locally, recount, document in database.md | A | S |
+| 4 · Shared schemas | `platform-features.ts`: the catalogue, tiers, `featureSetProblems`, the reserved list and its three-copy spec | B | O |
+| | The auth, tenants and subscriptions schemas and views | B | S |
+| | Enums, labels, the 20 codes with `errors.*` in both languages; the enum-versus-registry-client spec | B | S |
+| 5 · Operator auth | Config, ports, repositories, the cipher | D | O |
+| | `PlatformAuthService`, refresh service, session token | D | O |
+| | The guard, `@PlatformRoute`, the controller, the cookie, throttles | D | O |
+| | The CLI, compiled into `dist/`, and the `route-inventory` and cross-realm specs | D | S |
+| 6 · Municipalities | `RedisCacheService.delete` and `localMaxSeconds`, `TenantService` eviction (the two-process unit tests) | C | O |
+| | Reserved slugs, `TENANT_PROVISIONER`, the provisioning service | E | O |
+| | The provisioning job and its claim; the CLI as a thin wrapper | E | O |
+| | The controller, the service, the audit service and their integration suite | E | S |
+| 7 · Entitlements | Annotate the 33 controllers, the inventory rule, the guard spec (guard unregistered) | G1 | S |
+| | Features in `TenantProps` and the repositories; the middleware | G2 | O |
+| | `FeatureGuard` first, the 404 equivalence spec | G2 | O |
+| | Jobs and `JOB_FEATURES`; the cross-feature masks; the features controller and the config fields | G2 | O |
+| 8 · Subscriptions | The statement plan and its unit tests | F | O |
+| | The repository, service and controller; the integration suite | F | O |
+| 9 · Console shell | Layout, login, session store, API client, `middleware.ts` | H | S |
+| | Messages and navigation; the §16 pass | H | S |
+| 10 · Municipalities screens | List and create with provisioning status | I | S |
+| | Detail, edit, deactivate, reactivate, retry; the §16 pass | I | S |
+| 11 · Municipality panel | The Features tab and the disable preview | J | O |
+| | The Subscription tab | J | S |
+| | The log page; the §16 pass | J | S |
+| 12 · Hiding features | `NavItem.feature` and the shell, palette and tabs | K | S |
+| | The portal's `portalFeatures`; the lagging-API test | K | S |
+| 13 · Docs, test, release | The docs per CLAUDE.md for every PR; the operator runbook | L | S |
+| | Find or make a staging API; the §12.6 pass | L | O |
+| | R1 to R4 with §11.3's checks recorded | L | O |
+
+### 13.2 Names in the stories that this plan changes
+
+Story titles say "toggle API", "FeatureGuard → 404", "console shell, route outside [tenant]". They stay, with these
+corrections: **the operator's realm has no staff role** (§4.3), the **statement is derived and never stored** (§3.9),
+and **the municipality's own features are read from the cached municipality** (§6), not by a separate request.
+
+### 13.3 The order a person works in
+
+A, B and C first (in any order: they share no file), then D, then E, F and G1 (they share none either), then G2,
+then H to K, then L. The releases are cut as §11.3 says, not per PR.
+
+### 13.4 Questions this plan found that §33 does not ask
+
+Each goes to the decision session (D3-204) or is answered in the PR that needs it:
+
+1. **P10:** the anchor of a recurring period. A plan starting on the 31st: is the next due date the 28th, the 1st, or "the last day"? The statement's tests need it.
+2. **P8:** the Whish callback of a municipality whose fees were switched off, and whether periods missed while fees were off are billed on return (§5.2, §5.3).
+3. **P2:** whether the console's path is on the portal's origin or a subdomain (§4.5 adds the security argument).
+4. **P3:** whether the API's database role may `CREATE SCHEMA` (§7), and whether a staging API exists (§12.6). Both are facts to read from the environment, by a person with access.
+5. **P1:** where the operator's TOTP secret and recovery codes are kept by a person (§33).
+6. **Operations:** who owns the two new secrets (§11.5), and how a lost operator is replaced (the CLI, on the box).
