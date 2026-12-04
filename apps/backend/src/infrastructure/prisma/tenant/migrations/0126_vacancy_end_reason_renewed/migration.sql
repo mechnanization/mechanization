@@ -1,0 +1,27 @@
+-- 0126_vacancy_end_reason_renewed
+--
+-- == What it is for ==
+--
+-- «تأكيد الشغور» counts for the calendar year it was observed in and lapses on
+-- 31 December (BF-2A, decision D8 of 2026-12-01; docs/billing-charges-plan.md
+-- §3.4). An officer renews it the next year by confirming the flat again, and
+-- at most one confirmation stands on a unit at a time
+-- (`unit_vacancy_confirmations_active_key`, 0043). So the renewal ends last
+-- year's row and writes this year's in one transaction, and the ended row has
+-- to say why it ended (`unit_vacancy_confirmations_ended_pair`).
+--
+-- Neither reason that exists is true of it: the confirmation was not
+-- `RECORDED_IN_ERROR`, and the flat is not `NO_LONGER_VACANT` — it is still
+-- empty, and found so again. `RENEWED` says that.
+--
+-- Alone in this file because a value cannot be used in the transaction that
+-- adds it (docs/database.md, "Add an enum value").
+--
+-- == Safety ==
+--
+-- Additive. `ADD VALUE IF NOT EXISTS` takes a brief lock on the type only and
+-- reads or writes no row. Nothing in the build serving production writes or
+-- reads `RENEWED`; the code that writes it ships after this, in its own release.
+-- A rollback is a redeploy.
+
+ALTER TYPE "VacancyEndReason" ADD VALUE IF NOT EXISTS 'RENEWED';
