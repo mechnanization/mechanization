@@ -6,9 +6,9 @@
 > what each municipality pays. The product questions (P1–P14) are in
 > [open-decisions.md §33](open-decisions.md#33-system-admin-console-what-the-product-owner-must-decide-2026-12-04);
 > every one is still Undecided. This file is written in pieces, one Jira sub-task each:
-> §1 (D3-206) is what exists today and **§3 (D3-207, this change)** the registry data model; §2 decisions, the
-> auth and gating design, the API contract, the file plan, the PR order and the test plan follow from D3-208 to
-> D3-210 and D3-191. Where a
+> §1 (D3-206) is what exists today, §3 (D3-207) the registry data model, and **§4–§7 (D3-208, this change)** the
+> operator's auth realm, feature gating, cache invalidation and the provisioning claim; §2 decisions, the API
+> contract, the file plan, the PR order and the test plan follow from D3-209, D3-210 and D3-191. Where a
 > later section names a table, a route or a file, it takes the name from the code, never from a ticket.
 
 ## 0. How to use this document
@@ -574,3 +574,318 @@ applied anywhere (the name is frozen only from its first apply). The order insid
 - **Whether `prisma migrate deploy` runs a registry file inside one transaction.** The docs do not say, and it is not
   assumed here. The file is idempotent either way (§3.2), so a re-run after `prisma migrate resolve --rolled-back`
   is safe. Story 3 reads Prisma 5's behaviour in `node_modules` and records it in database.md.
+
+---
+
+## 4. The platform auth realm [P1, P2, P14]
+
+> **D3-208, 2026-12-04, drafted on §33's interim choices.** Names are proposals for Story 5 (D3-194). Facts are
+> read on `develop@0659e90f`, with the file named.
+
+### 4.1 What the staff realm does today
+
+- **One secret, one issuer, one audience for staff and citizens.** `JwtModule` is registered once with `JWT_SECRET`
+  (`application.module.ts`). `identity/session-token.ts` pins HS256, issuer `mechanization-api` and audience
+  `mechanization-session`, and runs a two-phase rollout: `SESSION_TOKEN_CLAIMS_REQUIRED` is `false`, so a token
+  with **no** issuer and audience is still accepted.
+- **Three global guards, in order:** `ThrottlerGuard`, `JwtAuthGuard`, `RolesGuard` (`presentation.module.ts`).
+  Both auth guards return early on `@Public()`. `JwtAuthGuard` requires `claims.tenantSlug === request.tenant.slug`,
+  a current `tokenVersion`, and a live refresh family (`sid`). `RolesGuard` fails closed: no `@Roles` and no
+  `@SelfService` means 403 `ROUTE_ACCESS_UNDECLARED`.
+- **The staff refresh cookie** (`presentation/http/staff-refresh-cookie.ts`) is `HttpOnly; Secure; SameSite=Strict`
+  with **no `Path`**, so the browser sends it only under `/api/v1/t/<slug>/auth/staff`.
+- **Throttles** (`presentation/http/throttlers.ts`): `default` per address, and `staffAccount` per municipality and
+  email on routes marked `@CountPerStaffAccount()`. A new named throttler needs the same `skipIf`, or it counts on
+  every route ([gotchas.md](gotchas.md)).
+- **`TrustedOriginGuard`** refuses a request whose `Origin` is not in `CORS_ORIGINS`. It is put on three
+  `AuthController` routes with `@UseGuards`.
+
+### 4.2 The operator's token: why it can never be swapped with a staff or citizen token
+
+| Layer | Staff and citizen | Operator (proposed) |
+|---|---|---|
+| Secret | `JWT_SECRET` | **`PLATFORM_JWT_SECRET`**, at least 32 characters; `envSchema` refuses it equal to `JWT_SECRET` |
+| Algorithm | HS256 | HS256 |
+| Issuer / audience | `mechanization-api` / `mechanization-session`, optional until phase 2 | `mechanization-platform` / `mechanization-platform-console`, **required from the first token**: there is no old session to keep |
+| Claims | `sub`, `kind`, `role`, `tenantSlug`, `tokenVersion`, `sid` | `sub` (operator id), `typ: 'platform-operator'`, `tokenVersion`, `sid`; **no `tenantSlug`, no `kind`, no `role`** |
+| Signed and read by | the module's `JwtService` | a `JwtService` built for the platform secret alone, inside the platform module, never the global one |
+| Checked on each request | `tokenVersion` cached 30 s per process | the operator's row read from the registry **every request, uncached** (one operator, few requests), so a disabled operator or a bumped `tokenVersion` stops the next request on every process |
+
+Each wrong pairing fails twice:
+- **An operator token on a tenant route:** the signature fails under `JWT_SECRET` (401 `SESSION_INVALID`). If the
+  secrets were ever the same, the audience would still be wrong, and the missing `tenantSlug` throws
+  `TenantMismatchError`.
+- **A staff or citizen token on a platform route:** the signature fails under `PLATFORM_JWT_SECRET`. Behind that,
+  the issuer, the audience and `typ` are each required.
+
+### 4.3 Guard order and the middleware
+
+Platform routes live under `/api/v1/platform/…`. `TenantMiddleware` is bound to `t/:tenantSlug/*` only, so it never
+runs for them, and `request.tenant` is undefined there. The global guards become, in this order:
+
+1. **`FeatureGuard`** (§5): tenant routes only; a platform route has no `request.tenant` and is passed.
+2. **`ThrottlerGuard`**: unchanged.
+3. **`JwtAuthGuard`**: returns early for `@Public()` (as today) and for a route marked **`@PlatformRoute()`**, but
+   only when `request.tenant` is undefined. A platform marker on a tenant route is therefore still authenticated as
+   staff, which fails closed.
+4. **`PlatformAuthGuard`** (new): passes every route not marked `@PlatformRoute()`. On a marked route, it passes
+   `@Public()` (the login) and otherwise verifies the operator token. It refuses outright if `request.tenant` is set.
+5. **`RolesGuard`**: passes a `@PlatformRoute()` route. The operator realm has no staff roles, and P1 has one
+   operator, so there is nothing to check.
+
+**What makes a hole here impossible rather than unlikely:** new rules in `route-inventory.spec.ts`, over every
+controller `discoverRoutes()` finds. Platform controllers live in `presentation/controllers/` like every other,
+because the discovery reads that folder alone.
+- A controller whose path starts with `platform/` carries `@PlatformRoute()` on the class, and no other controller
+  carries it anywhere.
+- A platform route carries no `@Roles`, `@SelfService`, `@Feature` or `@CoreFeature`.
+- Every `@Public()` platform route carries `@Throttle` (already the rule for every public route, SEC-07).
+- A new `cross-realm-routes.spec.ts`, built like `cross-tenant-routes.spec.ts` over HTTP:
+  - a staff token, a citizen token and no token get 401 on every non-public platform route;
+  - an operator token gets 401 on every non-public tenant route.
+
+### 4.4 Sign-in, second factor, sessions [P1]
+
+- **Sign-in is one step:** email, password and the current TOTP code together (`POST platform/auth/login`). The
+  refusal is the same for every wrong part, so it never says which part was wrong. bcrypt is through
+  `PASSWORD_HASHER`; the code check reuses `TOTP_SERVICE` with the staff replay guard (`lastTotpStep`) and lockout
+  (`totpFailedAttempts`, `totpLockedUntil`).
+- **Enrolment is by the CLI only (recommended).** `platform:create-operator` asks for the password without echo,
+  makes the TOTP secret, prints the `otpauth://` address once, and writes the row only after a correct code. Re-enrolment is
+  the same CLI. So the web has no enrolment route and an operator never exists without a confirmed factor. If this
+  is chosen, §3.4's `totpPendingSecret` is not needed and comes out before the migration is written.
+- **The TOTP secret is encrypted at rest (recommended).** AES-256-GCM under `PLATFORM_TOTP_KEY` (32 bytes, validated
+  config, kept in the server's env beside `JWT_SECRET`), stored as `v1:<iv>:<tag>:<ciphertext>`. The `v1` leaves room
+  for a key change. **The threat it answers:** a registry dump or the production backup (`backup.mjs` dumps
+  `public`). With the factor encrypted, such a copy plus a cracked bcrypt hash still does not sign in. It does not
+  help against someone on the box, who holds the key too. Staff keep theirs in plaintext. That is outside this epic,
+  and security.md already records it.
+- **Sessions are short, and there is no «تذكّرني».** The access token lives 10 minutes (`PLATFORM_JWT_TTL`). The
+  refresh family follows the staff rotation (`platform_refresh_tokens`, §3.5), with an idle limit of 15 minutes and a
+  cap of 8 hours (`PLATFORM_SESSION_IDLE_TTL`, `PLATFORM_SESSION_TTL`). All are `envSchema` defaults, read with
+  `getOrThrow`.
+- **The refresh cookie** is `platform_refresh` with the staff cookie's attributes and no `Path`, so the browser sends
+  it only under `/api/v1/platform/auth`. The two cookies never reach each other's routes.
+  `TrustedOriginGuard` goes on login, refresh and logout.
+- **Throttle:** login, refresh and logout carry `@Throttle` per address (`APP_CONFIG.throttle.platformLogin`, proposed
+  5 a minute). No new named throttler: with one operator, the per-address count and the TOTP lockout cover it, and a
+  named one would have to skip every other route (§4.1).
+- **Audit** [P14]: sign-in, failure, lockout, refresh-family revocation and every console write each get a
+  `platform_audit_log` row (§3.10). A failure stores nothing the person typed.
+- **The console's own session in the browser:** the access token is held in memory, never in `localStorage`. It is
+  a store of its own, not `use-staff-session`, so a staff session and an operator session in two tabs of the
+  same browser never read each other's.
+
+### 4.5 Threat model of the new realm
+
+**What it protects:** the power to switch off a municipality or any of its features, to start DDL on the database
+(provisioning), and the subscription ledger; and the operator's credentials, which reach every municipality.
+**Who it is protected against:**
+- an outside attacker on the login;
+- a municipality's staff member, or a stolen staff or citizen token, trying to reach the console;
+- script injected into the portal origin;
+- someone holding a registry dump or a backup;
+- a mistake by the operator.
+
+**What answers each:**
+- **The login:** a per-address throttle, a TOTP lockout, the same refusal for every wrong part, and an audit row
+  per failure.
+- **Staff or citizen tokens:** a separate secret, audience and guard, held by the route-inventory rules and the
+  cross-realm spec (§4.2, §4.3). No staff role, however high, leads to the console.
+- **Injected script:** a short-lived in-memory token and an `HttpOnly`, `SameSite=Strict`, path-scoped refresh
+  cookie. **The residual risk is P2's to weigh:** on a path of the portal (P2 option a), the console shares an origin
+  with the citizen portal, so script injected anywhere on that origin runs beside the console. A subdomain (P2
+  option b) separates them, at the cost of Vercel and DNS work. That is a security argument for option b, which
+  §33 did not list.
+- **A dump or backup:** encrypted TOTP and bcrypt hashes. `claude_ro` cannot read `public` (§3.4).
+- **Mistakes:** nothing is ever deleted, deactivation and disabling show a preview and need a typed confirmation
+  (P8), every write is audited, and every change can be undone (re-enable, reactivate, reversal).
+
+**What the operator never gets:** a read of a municipality's rows. The console reads the registry. The only
+tenant-schema reads are P8's disable preview (counts of open work, in a read-only snapshot through
+`TenantRunner.runAsTenant`, never a row returned) and provisioning's DDL (§7).
+
+---
+
+## 5. Feature gating: API, jobs, UI [P6, P8, P9]
+
+### 5.1 What a disabled feature must look like
+
+P9's recommendation is that the API answers **exactly as for a route that does not exist**. That is concrete
+here. For an unmatched route, Nest throws ``new NotFoundException(`Cannot ${method} ${url}`)``, with `url` as
+`request.originalUrl` (`@nestjs/core` 10.4.22, `router/routes-resolver.js`, `registerNotFoundHandler`; the express
+adapter's `getRequestUrl`). `DomainExceptionFilter` turns it into 404 `{ code: 'HTTP_ERROR', kind: 'HTTP_ERROR',
+message: 'Cannot GET /api/v1/t/…', correlationId }`. **And no guard runs for an unmatched route**, so even a request
+without a token gets that 404, while an unknown municipality still gets `TENANT_NOT_FOUND` from the middleware,
+which runs by path. Three consequences:
+
+1. **`FeatureGuard` runs first, before the throttle and the auth guards.** If it ran after `JwtAuthGuard`, a request
+   with no token would get 401 on a disabled route and 404 on a missing one, and that difference reveals the
+   feature.
+2. **It throws the same exception, built the same way:** ``new NotFoundException(`Cannot ${req.method} ${req.originalUrl}`)``, not a `DomainError`, so the filter gives the identical body.
+3. **It runs before the body is parsed into anything.** Pipes and validation come after guards, so no 400 can
+   leak either.
+
+A spec holds it: for every route of a disabled feature, the status and body equal those of an unknown route with
+the same method and URL shape (minus the correlation id), with no token, with a staff token, and with a citizen
+token.
+
+### 5.2 Declaring a route's feature
+
+- **`@Feature(FEATURE.X)`** (one key, or several when a route needs all of them) and **`@CoreFeature()`**, on the class or
+  the handler; the handler's replaces the class's, as `@Roles` does. The keys are the catalogue in shared-schemas
+  [P6].
+- **`FeatureGuard`:** a route not under `/t/` (`request.tenant` undefined) is passed. Otherwise the route's keys must
+  all be in `request.tenant.features`, and a tenant route with no declaration is **refused as disabled**: it fails
+  closed, as `RolesGuard` does (SEC-10). `TenantMiddleware` puts the enabled set on `req.tenant` from the cached
+  `TenantProps` (§6), so the guard reads no database.
+- **The enabled set is closed under `requires`** [P6]. A write that enables a feature also checks that what it requires is
+  on, and disabling one checks that nothing on still requires it. This is a pure `featureSetProblems(set)` in
+  shared-schemas, run by the console and by the service. So the guard checks only the route's own keys.
+- **The rule in `route-inventory.spec.ts`:** every route under `t/:tenantSlug` declares exactly one of
+  `@Feature(...)` and `@CoreFeature()`; every key it names is in the catalogue; no route outside `/t/` declares
+  either. The test must fail for the right reason ([code-quality.md](code-quality.md#rules), rule 12): it is shown
+  failing on a copy of a controller with its decorator removed.
+- **Public and self-service routes are gated like any other.** The citizen portal's routes under `fees` and
+  `requests` disappear with their feature. **Open for P8:** the Whish callback (`POST fees/whish/callback`, public)
+  of a municipality whose fees were switched off while a payment was on its way. Today online payment is paused
+  ([§21](open-decisions.md#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13)), so this waits
+  until it reopens, but the answer must be written down before it does.
+
+### 5.3 Jobs
+
+- **`Tenant.hasFeature(key)`**, read from the same props. `listActive()` gains the enabled set in the same query.
+- **`RecurringBillingJob`** checks the fees feature inside its per-municipality callback and records the period
+  as skipped, with the reason, the way it already records a period before the old-debts cutoff, so the books say
+  why nothing was raised. **Open for P8:** whether periods missed while fees were off are billed when fees come
+  back. Today a period the biller never covered is not retried (the job's own comment).
+- **`OtpCleanupJob` and `StaffRefreshTokenCleanupJob`** serve core features and are not gated.
+- **A new job cannot forget:** a `JOB_FEATURES` map lists every class in `application/background-jobs` that holds a
+  `@Cron`, each with its feature or `core`. A spec fails on a class missing from it.
+
+### 5.4 Reads that cross features, and work that must never stop
+
+From the imports between the feature folders (§1.7, §33 P6) and the services that hold them:
+
+| Reader | What it reads from another feature | When that feature is off |
+|---|---|---|
+| `CitizenProfileService.getCitizenProfile` (the citizen file, and «ملفّي» through `CitizenController.mySummary`) | bills (`billsOwedBy`), old debts (`arrearsView`), write-offs | the section is **left out of the answer** (the field absent, not `null` with a reason) |
+| `CitizensService.list` (the register) | what each person owes (`billsOwedBy`, the SQL `owes`) | the figures are not computed and not sent |
+| `ReportingService` (the dashboard) | fee totals, census counts | the widget's section is left out |
+| `DataQualityService` | findings about billing (`OWNER_BILLING_BLOCKED`, `FEE_EXEMPTION_ENDED`, …) | findings of a disabled feature are not listed |
+
+- **Mask after the cache, never bake into it.** The profile and the dashboard are cached per municipality
+  (`dashboardCacheKey`). Each removes a disabled feature's sections from the answer **after** reading the cache, so a
+  switch needs no eviction of those caches and cannot leave a stale copy on another process (§6).
+- **Integrity work is never gated.** «دمج ملفين» moving bills and old-debt lines (`citizen-merge.service.ts`),
+  ownership and tenancy writing occupancy and cases (`ownership.service.ts`, `tenancy.service.ts`), and the census
+  sync all run whatever is switched off. Hiding a feature must never leave its data inconsistent, because
+  re-enabling it shows that data "exactly as it was" [P8].
+- **The listeners** (`@OnAppEvent`) follow the same rule: audit and integrity listeners always run. A listener that
+  only refreshes a disabled feature's view may skip.
+
+### 5.5 The UI
+
+- **How the frontend learns the set** (the route and its shape are D3-209's to fix):
+  - **Staff shell:** an authenticated read every staff session already makes carries `features`.
+    `GET tenant/admin-config` is the candidate: it has no frontend caller today (§1.2), and its roles widen from
+    `WORKING_STAFF_ROLES` to every staff role.
+  - **Citizen portal:** the public `GET tenant/config` carries **only the keys that change what the portal shows**,
+    not the whole set. That answer is unauthenticated, and the full list would tell anyone what a municipality
+    has switched off.
+- **`nav.ts`:** a `NavItem` gains `feature`, required (a key or `'core'`), like `roles`. `visibleGroups` and
+  `paletteOnlyItems` filter on the enabled set, and `canAccessPath` refuses a path whose row is off, so the page
+  answers with the admin 404 rather than a redirect. A frontend test fails on a row or off-sidebar page without
+  `feature`. The two path-prefix switches that exist (`newsEnabled`, `complaintsEnabled`, from Day3ati, §1.6) stay
+  and are combined with the platform's (AND): News shows only if the platform enables it **and** Day3ati has it.
+- **Pages, tabs and links inside other pages** (the citizen file's fees tab, the building's fees) read the same
+  set. Story 12 lists each one; the API leaves the data out anyway (§5.4), so a missed tab renders empty, never
+  another feature's data.
+- **The UI may lag; the API may not.** `lib/tenant-config.server.ts` fetches with `next: { revalidate: 300 }`, so a
+  portal page can show a link for up to five minutes after a switch. Following it reaches the API's 404. Shortening
+  that, or revalidating by tag, is Story 12's choice.
+
+---
+
+## 6. Cache invalidation: how a switch reaches every process [P5, P9]
+
+### 6.1 Why a Redis eviction alone is not enough
+
+The ticket asks for a proof that "a TTL-bound Redis evict is enough". **Read against the code, it is not:**
+
+- **`RedisCacheService` has a per-process layer** (`infrastructure/cache/redis-cache.service.ts`, "L1: in-memory Map
+  cache … always active"). **`set()` writes it with the full TTL**: `TenantService.fetchAndCache` caches for
+  `TENANT_CACHE_TTL_SECONDS`, 300 by default (`env.schema.ts`), so the process that fetched a municipality keeps its
+  own copy for five minutes. A `get()` served from Redis refills that layer for at most 30 s (`L1_REFILL_MAX_MS`).
+- **`invalidatePrefix()` clears the calling process's layer and Redis, not any other process's layer.**
+  `SessionRevocationService` says so in its own comment: "the L1 tier is not invalidated across replicas … the
+  pub/sub work tracked as F-14".
+- **Without `REDIS_URL`, there is no path between processes at all.** Each one keeps its own copy for 300 s.
+- **Whether production sets `REDIS_URL`, and how many pm2 processes run, are both unverified**
+  ([security.md](security.md), the throttle gap row and the list of things outside the repo). The pm2 ecosystem file
+  lives on the box.
+- **`lastKnownGood`** is a per-process `Map` with no expiry, written only when a process reads the registry itself.
+
+So after an eviction, another process can serve the old state for **up to 300 s** if it fetched the row itself, or
+30 s if it read Redis. Without Redis it is 300 s everywhere. P5's "at once" does not hold.
+
+### 6.2 The design
+
+1. **A tenant entry lives at most 5 s in a process's own layer**, whatever its Redis TTL. `RedisCacheService.set`
+   gains an option, `localMaxSeconds`, and the tenant read passes `APP_CONFIG.cache.tenantLocalMaxSeconds` (proposed 5).
+   Redis keeps the 300 s. With Redis up, every process re-reads Redis within 5 s of an eviction. Without Redis,
+   every process re-reads the registry within 5 s. The cost of the second case is one registry read per
+   municipality per process every 5 s: with, say, four processes and twenty municipalities, sixteen small reads a
+   second, which is nothing beside one page load.
+2. **Every console write that changes what `resolve` returns** (deactivate, reactivate, features, tier, an edited
+   name or branding) **deletes `tenant:resolve:<slug>`** after its commit. That is an exact-key `delete` on
+   `RedisCacheService`, which has only `invalidatePrefix` today, and a prefix `abc` would also clear `abc-def`.
+3. **`lastKnownGood` is refreshed on every successful resolution**, from Redis as well as from the registry. Each
+   process's copy is then as fresh as its last request for that municipality. It still never expires, so today's
+   protection against a registry blip (the incident its comment describes) is unchanged.
+4. **"At once" is therefore defined as within 5 seconds on every process**, with or without Redis. This is the
+   number to put to P5. If it must be zero, the answer is F-14's pub/sub (each process drops a key when told),
+   which needs Redis and is not required for a 5-second bound.
+
+**The residual case, stated so it is accepted on purpose:** a process with **no request** for a municipality since
+it was deactivated, while the registry is **down** and the Redis entry has expired, serves its remembered copy from
+before the deactivation. That takes three coincidences. What it reveals is the municipality's own portal to its own
+staff and citizens: nothing crosses municipalities.
+
+### 6.3 What else caches the municipality
+
+- **The dashboard and the citizen profile:** masked after the cache read (§5.4), so they need no eviction.
+- **The frontend's public config:** 300 s (§5.5). The API is the gate.
+- **`SessionRevocationService`** (30 s, per process): not touched by this plan. A deactivated municipality's staff
+  are refused by `assertServable()` within the 5 s above, before their token is even read.
+- **The operator's own checks** read the registry uncached (§4.2).
+
+### 6.4 How it is proven
+
+- **Unit:** two `TenantService` instances over two `RedisCacheService` instances that share one fake Redis client:
+  - a write's eviction in A is seen by B within `tenantLocalMaxSeconds` (fake timers);
+  - the same with no Redis, B reading a fake registry;
+  - `lastKnownGood` is refreshed by a Redis read;
+  - deleting `abc` leaves `abc-def`.
+- **On staging, by hand, recorded in the PR:** with the pm2 cluster's real instance count, switch a feature off and
+  request its route in a loop through nginx. Every answer is 404 within 5 s of the commit. Then the reverse.
+
+---
+
+## 7. Carried over from §3: the provisioning job's claim [P3]
+
+- **Who runs it:** the process that owns the schedule (`isSchedulerEnabled()`) runs a `ProvisioningJob` every
+  minute. The console's create, and its retry, only set `provisioningStatus = 'PENDING'` and answer at once (202).
+  No request runs DDL, and a pm2 restart loses nothing.
+- **The claim** is one conditional update:
+  `UPDATE tenants SET "provisioningStatus" = 'PROVISIONING', "provisioningAttemptedAt" = now() WHERE id = $1 AND ("provisioningStatus" = 'PENDING' OR ("provisioningStatus" = 'PROVISIONING' AND "provisioningAttemptedAt" < now() - $timeout)) RETURNING id`.
+  `FAILED` is not picked up by itself: the operator's retry sets it back to `PENDING`.
+- **The timeout** is `APP_CONFIG.platform.provisioningClaimTimeoutMinutes`, proposed 30. **To be measured before it is
+  set:** a full provision of a new schema on staging (every tenant migration, each statement bounded by
+  `MIGRATION_STATEMENT_TIMEOUT`, 300 s by default, `migrate-all-tenants.ts`). The timeout is set to at least three times the measured run.
+- **A misjudged timeout cannot run two provisions at once:** the run also holds
+  `pg_try_advisory_lock(hashtext('platform:provision:' || slug))` on its own connection for its whole length. A
+  second claimant that cannot take it gives the row back untouched. `provisionTenant` is idempotent anyway, so the
+  lock prevents wasted work and interleaved logs, not damage.
+- **Still unverified (P3):** whether the API's database role may `CREATE SCHEMA` in staging and production. If it may
+  not, the job runs with a role that can, from validated config, and the plan names it before Story 6.
