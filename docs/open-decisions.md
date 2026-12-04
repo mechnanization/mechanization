@@ -1480,12 +1480,11 @@ still has to allow `complaints_officer` for our client (D3-446).
 
 ## 33. System Admin console: what the product owner must decide (2026-12-04)
 
-**Nothing here is decided.** This is the brief for Jira D3-190 (questions P1–P14, with the epic D3-189's
+**Decided on 2026-12-04, in the session of D3-204, apart from what is listed under «Still open» at the end.** The decisions were taken by Abedallatif Srour in the place of Hashem Nasrallah, to whom D3-204 belongs, and Hashem is asked to confirm them in the review of this change. Each question was answered with the option recommended in its entry; where the entry gave none (P10's currencies and cycles, P7's tier names, P2's path), the **Decided** line gives the answer. Each line also names what it leaves open. This was the brief for Jira D3-190 (questions P1–P14, with the epic D3-189's
 Stories 3–13 in mind). It is written so the decision session (D3-204) can answer each question in one sitting.
 Each entry has the options, the **recommendation**, the **interim choice** (what the plan, D3-191, may draft
 against, and nothing more: it stays **Undecided** and no code is written on it), the stories it blocks, and a
-**Decided** line that stays empty until a person answers. When one does, fill that line in with who and the date,
-and change the heading's "(2026-12-04)" to "(decided …)".
+**Decided** line. The heading keeps its text, so the links to it stay valid.
 
 **Why it cannot wait for the code.** The registry is tracked by Prisma checksum and holds one migration today
 (`0001_init`, [database.md](database.md)). A registry migration, once applied anywhere, is frozen
@@ -1538,7 +1537,7 @@ Checked against `develop@0659e90f` on 2026-12-04; every name was found with a gr
   (a new vendor and a new secret to hold). *Recommendation:* (a). One row, created by a CLI script and never
   through an API. A platform token is refused on every `/t/:slug` route and a staff or citizen token on every
   platform route. TOTP reuses `TOTP_SERVICE`. *Interim:* (a). *Needs a person:* who the first operator is, and
-  where their TOTP secret and recovery codes are kept. *Blocks:* Stories 3, 5, 9. **Decided:** — (by, date).
+  where their TOTP secret and recovery codes are kept. *Blocks:* Stories 3, 5, 9. **Decided (Abedallatif Srour, 2026-12-04):** a separate identity in the registry (`platform_operators`), mandatory TOTP, its own secret, audience and sessions, created by a CLI and never through an API. **Open:** who the first operator is, and where their TOTP secret and recovery codes are kept (a person).
 - **P2: where the console lives.** Only `baladyia.com` (the portal) and `api.baladyia.com` exist
   ([deploy-vercel.md](deploy-vercel.md)). *Options:* (a) a reserved top-level path on the portal outside
   `app/[tenant]`; (b) a separate subdomain, which needs Vercel and DNS work outside this repo; (c) a path
@@ -1546,7 +1545,7 @@ Checked against `develop@0659e90f` on 2026-12-04; every name was found with a gr
   name is added as a reserved word in `TenantSlug` **and** in `tenant-schema-name.mjs` (the parity spec covers
   both) and in `middleware.ts`. *Interim:* (a), with the name left blank. *Needs a person:* the path itself, and a
   check on staging and production that no municipality already holds that slug. *Blocks:* Stories 6, 9, 10.
-  **Decided:** —.
+  **Decided (Abedallatif Srour, 2026-12-04):** a reserved path on the portal, outside `app/[tenant]`, named **`platform`**. **Open:** a check on staging and production that no municipality already holds the slug `platform` (a person with access).
 - **P3: what «create a municipality» does.** *Options:* (a) only the registry row, provisioning stays a CLI;
   (b) row plus provisioning inside the web request; (c) the row plus a **tracked job**
   (`PENDING → PROVISIONING → READY / FAILED`, with the error kept) that runs the `provisionTenant` logic and is
@@ -1555,12 +1554,12 @@ Checked against `develop@0659e90f` on 2026-12-04; every name was found with a gr
   role in staging and production may `CREATE SCHEMA` at all (the script uses `DIRECT_URL`, which the API
   process may not hold). *Second question:* does the console also create the municipality's first `SUPER_ADMIN`
   (today `create-staff.ts`)? *Recommendation:* no in v1; that is a credential hand-over that deserves its own
-  decision. *Interim:* (c), first admin by CLI. *Blocks:* Stories 3, 6, 10. **Decided:** —.
+  decision. *Interim:* (c), first admin by CLI. *Blocks:* Stories 3, 6, 10. **Decided (Abedallatif Srour, 2026-12-04):** the row plus a tracked, retryable provisioning job (`PENDING → PROVISIONING → READY / FAILED`); the console does not create the first `SUPER_ADMIN` in v1 (`create-staff.ts`). **Open:** whether the API's database role may `CREATE SCHEMA` (a fact to read from the environment).
 - **P4: what is editable after creation.** *Recommendation:* `slug` and `schemaName` never change (the schema
   name derives from the slug, and a rename orphans every row; `assertSchemaNameConsistent` refuses a mismatch).
   `referencePrefix` is frozen once any reference was issued. `name`, `nameAr`, branding and `supportPhone` are
   editable. `adminPathSegment` is not rotated in v1 (its schema comment calls it scan-deterrence only, and a
-  rotation breaks every staff bookmark). *Interim:* as recommended. *Blocks:* Stories 6, 10. **Decided:** —.
+  rotation breaks every staff bookmark). *Interim:* as recommended. *Blocks:* Stories 6, 10. **Decided (Abedallatif Srour, 2026-12-04):** `slug` and `schemaName` never change; `referencePrefix` is frozen once any reference was issued; `name`, `nameAr`, branding and `supportPhone` are editable; `adminPathSegment` is not rotated in v1.
 - **P5: what «deactivate» means.** *Recommendation:* `isActive = false`. `assertServable()` already refuses every
   staff, citizen and public request and `listActive()` already stops the three jobs. Add a reason,
   `deactivatedAt`, `deactivatedBy` and an audit row. It takes effect **at once**: every write to a tenant evicts
@@ -1569,7 +1568,7 @@ Checked against `develop@0659e90f` on 2026-12-04; every name was found with a gr
   from the console. *Needs a person:* what a citizen sees. Today it is a 403 `TENANT_NOT_ACCEPTING` (how the portal
   draws it is not verified here). Options: a plain «الخدمة موقوفة» page with no reason, or a generic 404.
   *Recommendation:* the plain page, so a citizen does not think the site is broken. *Interim:* as recommended.
-  *Blocks:* Stories 3, 6, 10. **Decided:** —.
+  *Blocks:* Stories 3, 6, 10. **Decided (Abedallatif Srour, 2026-12-04):** `isActive = false` with a reason, `deactivatedAt` and `deactivatedBy`, an audit row, applied within 5 seconds on every process; citizens see a plain «الخدمة موقوفة» page with no reason; a municipality is never deleted from the console.
 - **P6: the feature catalogue.** *Options:* (a) module-level, a fixed list in shared-schemas; (b) finer, inside a
   module (for example fees without the area brackets); (c) per route. *Recommendation:* (a), each feature
   declaring what it `requires`. Candidates, with the imports observed between the folders (not the same thing as
@@ -1594,17 +1593,17 @@ Checked against `develop@0659e90f` on 2026-12-04; every name was found with a gr
   «core» does not mean «independent»: each such read needs a feature check (P9). And Jira's list also names
   the citizen portal's online payment, which [§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13)
   has paused; whether it is a feature now or later is open. *Interim:* the table above as the working list, no
-  keys fixed. *Blocks:* Stories 3, 4, 7, 11, 12. **Decided:** —.
+  keys fixed. *Blocks:* Stories 3, 4, 7, 11, 12. **Decided (Abedallatif Srour, 2026-12-04):** module-level, the working list of eleven in the table above, each declaring what it `requires`, with the core folders never switchable. The citizen portal's online payment is not on the list ([§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13) pauses it); it is added when it reopens. **Open:** the exact key strings and each `requires`, which the shared-schemas change (Story 4) writes and the review of it confirms.
 - **P7: tiers.** *Options:* (a) fixed named plans, no overrides; (b) a tier is a **named preset**, the stored truth
   is the municipality's enabled set, and a manual override shows as «مخصّص»; (c) free toggles only.
   *Recommendation:* (b). *Needs a person:* the tier names and what each contains. *Interim:* (b) with no names and
-  no contents written anywhere. *Blocks:* Stories 3, 4, 11. **Decided:** —.
+  no contents written anywhere. *Blocks:* Stories 3, 4, 11. **Decided (Abedallatif Srour, 2026-12-04):** a tier is a named preset over the stored set, and a hand change shows as «مخصّص». The tiers are named **Basic, Standard and Full**. **Open: what each tier contains**, which is for the municipalities and the product owner; nothing is written into code or the backfill until it is known.
 - **P8: disabling a feature that has data or work in progress** (open bills, an open treasury day, pending
   requests, a scheduled billing run). *Recommendation:* data is **never deleted or changed**; it is hidden, and
   turning the feature on again shows it exactly as it was. Before a disable the console shows a **preview with
   counts** of the open work, and background jobs skip a disabled feature. *Options for the open work:* it
   blocks the disable; it only warns (recommended, with a written reason); it warns and requires the operator to
-  type the municipality's slug. *Interim:* warn. *Blocks:* Stories 7, 11. **Decided:** —.
+  type the municipality's slug. *Interim:* warn. *Blocks:* Stories 7, 11. **Decided (Abedallatif Srour, 2026-12-04):** data is never deleted or changed, only hidden, and re-enabling shows it as it was; before a disable the console shows a preview with the counts of open work, which only warns, and the operator confirms the counts shown; background jobs skip a disabled feature. **Open:** the Whish callback of a municipality whose fees were switched off, and whether periods missed while fees were off are billed on return (both wait for online payment to reopen).
 - **P9: what «completely hidden» means.** *Recommendation:* the API answers **404, as for a route that does not
   exist** (a 403 would reveal that the feature exists). Sidebar rows, the command palette, dashboard widgets,
   portal entries, tabs inside other pages (a citizen's fees tab, the building's fees) and links all go. Every
@@ -1612,7 +1611,7 @@ Checked against `develop@0659e90f` on 2026-12-04; every name was found with a gr
   does neither. The cross-feature reads that P6 found (the citizen file, reporting, the dashboard) check the
   feature too. *Needs a person:* audit-log entries that belong to a disabled feature: hidden with the feature
   (recommended), shown under a generic label, or always visible to the auditor. *Interim:* as recommended.
-  *Blocks:* Stories 7, 12. **Decided:** —.
+  *Blocks:* Stories 7, 12. **Decided (Abedallatif Srour, 2026-12-04):** the API answers 404, exactly as for a route that does not exist, and the portal hides the sidebar rows, the palette, the dashboard widgets, the portal entries, tabs and links; the audit-log entries of a disabled feature are hidden with it.
 - **P10: the billing model.** *Options:* payment models (one-time and recurring, recurring only, one-time only),
   cycles (monthly, quarterly, annual), currency (USD, LBP, or either per plan). *Recommendation:* a **versioned
   plan** (an `effectiveFrom` date, so a price change never rewrites history) holding model, cycle, currency, setup
@@ -1620,24 +1619,30 @@ Checked against `develop@0659e90f` on 2026-12-04; every name was found with a gr
   nothing is converted between currencies. The statement is **derived**, not produced by a job: the periods due
   since the start date, less the recharges in the ledger, give the balance and the «مدفوع حتى» date. *Needs a
   person:* the models offered, the cycles, the currency, the prices and the setup fee. *Interim:* the shape above
-  with no values. *Blocks:* Stories 3, 4, 8, 11. **Decided:** —.
+  with no values. *Blocks:* Stories 3, 4, 8, 11. **Decided (Abedallatif Srour, 2026-12-04):** a versioned plan with an `effectiveFrom` date and a derived statement; payment models **setup fee and recurring, recurring only, and setup fee only**; cycles **monthly, quarterly and annual**; currencies **USD and LBP** (the code also knows EUR, which is not offered); money `NUMERIC(14,2)` with a currency, never converted; a monthly period keeps the plan's start day, **clamped to the last day of a shorter month**. **Open: the prices and the setup fee**, which are entered per municipality in the console and are not decided here.
 - **P11: what a «recharge» is.** *Options:* a payment against what is due, or a prepaid wallet that buys time.
   *Recommendation:* a **payment entry** in an append-only ledger (amount, currency, date received, method,
   reference, note), corrected by a reversing entry and never edited or deleted. Balance and «paid through»
-  come from the ledger. *Interim:* as recommended. *Blocks:* Stories 3, 8, 11. **Decided:** —.
+  come from the ledger. *Interim:* as recommended. *Blocks:* Stories 3, 8, 11. **Decided (Abedallatif Srour, 2026-12-04):** a payment entry in an append-only ledger (amount, currency, date received, method, reference, note), corrected by a reversing entry and never edited or deleted; balance and «paid through» are derived from it. **Open:** the list of payment methods.
 - **P12: does an overdue balance change anything by itself?** *Recommendation:* no in v1. The console shows
   «متأخر» and the days overdue and the operator acts by hand; automatic suspension is a later decision.
-  *Interim:* no. *Blocks:* Stories 8, 11. **Decided:** —.
+  *Interim:* no. *Blocks:* Stories 8, 11. **Decided (Abedallatif Srour, 2026-12-04):** no: v1 only shows «متأخر» and the days overdue, and the operator acts by hand; automatic suspension is a later decision.
 - **P13: does the municipality see its own plan or balance?** *Recommendation:* no in v1. *Interim:* no.
-  *Blocks:* Stories 8, 12. **Decided:** —.
+  *Blocks:* Stories 8, 12. **Decided (Abedallatif Srour, 2026-12-04):** no: a municipality does not see its own plan or balance in v1.
 - **P14: audit and languages.** *Recommendation:* every console write gets a registry-level audit row (who, what,
   before and after, when), kept without expiry; sign-ins, failures and TOTP events are audit rows too. A row holds
   registry fields only, never a citizen's data (non-negotiable 7); free-text notes on a recharge are the one place
   a name could slip in, so the screen says so. The console is Arabic and English, both complete (non-negotiable 9).
-  *Interim:* as recommended. *Blocks:* Stories 3, 4, 9, 10, 11. **Decided:** —.
+  *Interim:* as recommended. *Blocks:* Stories 3, 4, 9, 10, 11. **Decided (Abedallatif Srour, 2026-12-04):** every console write and every sign-in event is a registry audit row kept without expiry, holding registry fields only; the console is Arabic and English, both complete.
 
-### What only a person can supply
+### Still open after the session
 
-The tier names and what each holds (P7), the prices, setup fee, cycles and currency (P10), the console's reserved
-path (P2), what a citizen of a deactivated municipality sees (P5), who the first operator is and where their
-second factor is kept (P1), and whether the console may create a municipality's first administrator (P3).
+Each is an input or a fact only a person can supply, and none is settled in code. The plan carries each as open.
+
+- **What each tier contains** (P7), and the **prices and the setup fee** (P10).
+- **Who the first operator is, and where their TOTP secret and recovery codes are kept** (P1).
+- **That no municipality holds the slug `platform`**, on staging and on production (P2).
+- **Whether the API's database role may `CREATE SCHEMA`** in staging and production (P3), and **whether a staging API process exists** ([security.md](security.md)).
+- **The Whish callback and the missed periods** of a municipality whose fees were switched off (P8), until online payment reopens.
+- **The payment methods** (P11) and the **exact feature keys** (P6).
+- **The twelve design choices** of [platform-admin-plan.md](platform-admin-plan.md) §2.3, which the review of the plan settles and which need no product owner.
