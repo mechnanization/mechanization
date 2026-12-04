@@ -20,6 +20,7 @@ import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * الإيرادات العامة — «سند قبض إيرادات» (docs/finance.md §4).
@@ -28,6 +29,7 @@ import { UuidPipe } from '../pipes/uuid.pipe';
  * everyone with finance sight reads, the accountant and the manager record,
  * and only the manager cancels and manages the categories (§4.3, §9).
  */
+@Feature('treasury')
 @Controller('t/:tenantSlug/treasury/income')
 export class IncomeController {
   constructor(private readonly income: IncomeService) {}

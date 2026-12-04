@@ -8,7 +8,9 @@ import { Public } from '../decorators/public.decorator';
 import { Roles } from '../decorators/roles.decorator';
 import { CurrentTenant } from '../decorators/current-user.decorator';
 import { DEFAULT_THROTTLE } from '../http/throttlers';
+import { CoreFeature } from '../decorators/feature.decorator';
 
+@CoreFeature()
 @Controller('t/:tenantSlug/tenant')
 export class TenantController {
   constructor(private readonly tenants: TenantService) {}

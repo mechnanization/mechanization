@@ -25,6 +25,7 @@ import { CurrentUser } from '../decorators/current-user.decorator';
 import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * جرد الصندوق وإقفال اليومية — the day's count, closing the day, reopening it,
@@ -34,6 +35,7 @@ import { Roles } from '../decorators/roles.decorator';
  * reads the sheet, the history and the report; the accountant and the manager
  * count and close; only the manager reopens a closed day.
  */
+@Feature('treasury')
 @Controller('t/:tenantSlug/treasury')
 export class TreasuryClosingController {
   constructor(

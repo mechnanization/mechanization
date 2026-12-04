@@ -12,6 +12,7 @@ import { CurrentUser } from '../decorators/current-user.decorator';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import type { SessionClaims } from '../../application/features/identity/identity.service';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «قائمة الإعفاء من الرسوم» — the whitelist of units exempt from fees, a
@@ -26,6 +27,7 @@ import type { SessionClaims } from '../../application/features/identity/identity
  *
  * Static paths are declared before the ones with an id.
  */
+@Feature('fees')
 @Controller('t/:tenantSlug/fee-exemptions')
 export class FeeExemptionsController {
   constructor(private readonly exemptions: FeeExemptionService) {}

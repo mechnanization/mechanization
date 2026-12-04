@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { FeatureDeclaration, featureOf } from '../decorators/feature.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { PLATFORM_ROUTE_KEY } from '../decorators/platform-route.decorator';
 import { ROLES_KEY } from '../decorators/roles.decorator';
@@ -33,6 +34,8 @@ export type DiscoveredRoute = {
   roles: readonly string[] | undefined;
   /** The reason given to `@SelfService(...)`, when the route carries it. */
   selfService: string | undefined;
+  /** The feature the route says it belongs to: the handler's declaration, else the class's (`@Feature`, `@CoreFeature`). */
+  feature: FeatureDeclaration;
   /** The handler function, for any further metadata a spec reads. */
   handler: (...args: unknown[]) => unknown;
 };
@@ -68,6 +71,7 @@ export function discoverRoutes(): DiscoveredRoute[] {
           isPlatform: Boolean((Reflect.getMetadata(PLATFORM_ROUTE_KEY, handler) as boolean | undefined) ?? classPlatform),
           roles: (Reflect.getMetadata(ROLES_KEY, handler) as string[] | undefined) ?? classRoles,
           selfService: (Reflect.getMetadata(SELF_SERVICE_KEY, handler) as string | undefined) ?? classSelfService,
+          feature: featureOf(handler, exported),
           handler: handler as (...args: unknown[]) => unknown,
         });
       }
