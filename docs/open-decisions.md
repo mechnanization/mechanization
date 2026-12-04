@@ -1593,7 +1593,7 @@ Checked against `develop@0659e90f` on 2026-12-04; every name was found with a gr
   «core» does not mean «independent»: each such read needs a feature check (P9). And Jira's list also names
   the citizen portal's online payment, which [§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13)
   has paused; whether it is a feature now or later is open. *Interim:* the table above as the working list, no
-  keys fixed. *Blocks:* Stories 3, 4, 7, 11, 12. **Decided (Abedallatif Srour, 2026-12-04):** module-level, the working list of eleven in the table above, each declaring what it `requires`, with the core folders never switchable. The citizen portal's online payment is not on the list ([§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13) pauses it); it is added when it reopens. **Open:** the exact key strings and each `requires`, which the shared-schemas change (Story 4) writes and the review of it confirms.
+  keys fixed. *Blocks:* Stories 3, 4, 7, 11, 12. **Decided (Abedallatif Srour, 2026-12-04):** module-level, the working list of eleven in the table above, each declaring what it `requires`, with the core folders never switchable. The citizen portal's online payment is not on the list ([§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13) pauses it); it is added when it reopens. **Keys decided the same day** ([platform-admin-plan.md](platform-admin-plan.md) §10.1): `buildings`, `cadastre`, `cases`, `fees`, `arrears`, `treasury`, `requests`, `quality`, `reporting`, `news_complaints`. **Request forms is folded into `requests`**, because since F1 every request is filed on a form and two keys would require each other, so there are ten keys, not eleven. `cadastre`, `cases` and `fees` require `buildings`; `arrears` and `requests` require `fees`; `treasury` requires nothing, and the settings route it shares with fees (`GET`/`PATCH fees/settings`) is core.
 - **P7: tiers.** *Options:* (a) fixed named plans, no overrides; (b) a tier is a **named preset**, the stored truth
   is the municipality's enabled set, and a manual override shows as «مخصّص»; (c) free toggles only.
   *Recommendation:* (b). *Needs a person:* the tier names and what each contains. *Interim:* (b) with no names and
@@ -1644,5 +1644,5 @@ Each is an input or a fact only a person can supply, and none is settled in code
 - **That no municipality holds the slug `platform`**, on staging and on production (P2).
 - **Whether the API's database role may `CREATE SCHEMA`** in staging and production (P3), and **whether a staging API process exists** ([security.md](security.md)).
 - **The Whish callback and the missed periods** of a municipality whose fees were switched off (P8), until online payment reopens.
-- **The payment methods** (P11) and the **exact feature keys** (P6).
+- **The payment methods** (P11).
 - **The twelve design choices** of [platform-admin-plan.md](platform-admin-plan.md) §2.3, which the review of the plan settles and which need no product owner.
