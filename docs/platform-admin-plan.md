@@ -8,8 +8,9 @@
 > every one is still Undecided. This file is written in pieces, one Jira sub-task each:
 > §1 (D3-206) is what exists today, §3 (D3-207) the registry data model, §4–§7 (D3-208) the operator's auth
 > realm, feature gating, cache invalidation and the provisioning claim, §8–§10 (D3-209) the
-> API contract, the file plan and the shared exports, and **§11–§13 (D3-210, this change)** the PR order and
-> releases, the test plan and the break-down of the stories; §2, the decisions summary, is D3-191's. Where a
+> API contract, the file plan and the shared exports, and §11–§13 (D3-210) the PR order and
+> releases, the test plan and the break-down of the stories, and **§2 (D3-191, this change)** what each decision
+> assumes and what an answer changes. Where a
 > later section names a table, a route or a file, it takes the name from the code, never from a ticket.
 
 ## 0. How to use this document
@@ -208,6 +209,126 @@ These are findings, not decisions; each is picked up by the section that owns it
    readiness is only `provisionedAt` (§1.1), and `migrate-all-tenants` must keep migrating a deactivated row
    (§1.4). Owner: D3-207.
 
+---
+
+## 2. Decisions: what the plan assumes, and what an answer changes
+
+> **D3-191, 2026-12-04.** The questions and their options are in
+> [open-decisions.md §33](open-decisions.md#33-system-admin-console-what-the-product-owner-must-decide-2026-12-04),
+> each with a **Decided** line that is still empty. This section is the other half: for each question, **what §3–§13
+> assumed** (the interim choice), **where** the plan relies on it, **what is rewritten if the answer differs**, and
+> **which stories it blocks**. When D3-204 answers one, change its **Decided** line in §33, then change the sections
+> named here, in the same PR.
+
+### 2.1 The fourteen questions
+
+- **P1: the operator and their sign-in.** *Assumed:* a separate registry identity with mandatory TOTP, its own secret,
+  audience and sessions, created by a CLI. *Relied on in:* §3.4, §3.5, §4, §8.2, §9. *If it is a flagged municipal
+  `SUPER_ADMIN` or an external identity provider:* §3.4–§3.5 and §4 are replaced, not edited, and PRs D and H change
+  with them; this is the largest rewrite of any answer. *Blocks:* Stories 3, 5, 9.
+- **P2: where the console lives.** *Assumed:* a reserved path on the portal, outside `app/[tenant]`, its name not yet
+  chosen. *Relied on in:* §1.6, §4.5, §9.1, §9.5, §10. *If a subdomain:* the frontend tree of §9.5 moves to its own
+  host (Vercel and DNS work outside this repo, [deploy-vercel.md](deploy-vercel.md)), the reserved-slug list shrinks to
+  `api`, and the residual risk of §4.5 goes. *If a path:* its name goes into the three copies of the reserved list
+  (§9.1) and `middleware.ts`. *Blocks:* Stories 6, 9, 10.
+- **P3: what «create a municipality» does.** *Assumed:* the row plus a tracked, retryable job; first administrator by
+  CLI. *Relied on in:* §3.6, §7, §8.3, §9.2, §9.3. *If only the row:* the four provisioning columns, §7, the job and
+  `TENANT_PROVISIONER` go, and Story 6 shrinks. *If inside the request:* §7 is replaced, and the request holds an HTTP
+  connection through every tenant migration. *Blocks:* Stories 3, 6, 10.
+- **P4: what is editable.** *Assumed:* `slug` and `schemaName` never, `referencePrefix` until a reference is issued,
+  `adminPathSegment` not rotated in v1. *Relied on in:* §8.3, §9.2. *If the prefix is always editable:*
+  `referencePrefixFrozen` and its cross-schema count go. *If the path segment may be rotated:* one more route, one more
+  audit action. *Blocks:* Stories 6, 10.
+- **P5: what «deactivate» means.** *Assumed:* `isActive = false` with a reason, applied within 5 seconds on every
+  process, citizens shown a plain «الخدمة موقوفة» page. *Relied on in:* §3.6, §6, §8.3. *If it need not be immediate:* §6
+  and PR C shrink to nothing and today's 300 s lag stays. *If citizens see a generic 404:* only PR K changes.
+  *Blocks:* Stories 3, 6, 10.
+- **P6: the feature catalogue.** *Assumed:* the working list of §33 (eleven candidates and a core), module-level, each
+  with `requires`. *Relied on in:* §1.7, §3.7, §3.12, §5, §10, §13. *If the list changes:* the keys in the backfill's
+  `VALUES` (§3.12), `FEATURE_KEYS`, each controller's annotation (§1.7) and each nav row change. *If the catalogue is
+  finer than a module:* the annotation work in G1 multiplies. *The migration cannot be written without it.*
+  *Blocks:* Stories 3, 4, 7, 11, 12.
+- **P7: tiers.** *Assumed:* a named preset over the stored set, with «مخصّص» when edited by hand; no names yet.
+  *Relied on in:* §3.6 (`tenants.tier`), §8.4, §10. *If free toggles only:* `tier` and `TIER_PRESETS` go. *If fixed
+  tiers with no override:* the «مخصّص» state and half of the `PUT` body go. *Blocks:* Stories 3, 4, 11.
+- **P8: disabling with work in progress.** *Assumed:* data is never changed, a preview with counts, open work warns
+  (the operator confirms the counts). *Relied on in:* §5.2, §5.3, §8.4, §9.2 (`open-work.ts`). *If open work blocks:* the
+  `confirmedOpenWork` field goes and the same code refuses outright. *If there is no preview:* `open-work.ts` and the
+  counts go. *Also open here:* the Whish callback of a municipality whose fees are off, and whether periods missed while
+  fees were off are billed on return (§13.4). *Blocks:* Stories 7, 11.
+- **P9: «completely hidden».** *Assumed:* 404, identical to a missing route; everything listed in §5.5 hides.
+  *Relied on in:* §5.1 (the guard runs first), §5.2, §5.4, §12.2. *If 403:* the ordering constraint of §5.1 relaxes and
+  the equivalence spec goes, at the cost of revealing which features exist. *The audit-log question* (entries of a
+  disabled feature) is still open and is answered in PR G2. *Blocks:* Stories 7, 12.
+- **P10: the billing model.** *Assumed:* a versioned plan, a derived statement, money in `NUMERIC(14,2)` with a currency,
+  no conversion; no values chosen. *Relied on in:* §3.3, §3.8, §8.5, §12.1. *If a model, cycle or currency differs:*
+  the enums of §3.3 and the plan's CHECKs (§3.8) change **before the migration is written**, because they are frozen
+  once applied. *Open inside it:* the anchor day of a monthly period (§13.4). *Blocks:* Stories 3, 4, 8, 11.
+- **P11: what a «recharge» is.** *Assumed:* an append-only payment ledger corrected by reversal. *Relied on in:* §3.9,
+  §8.5. *If it is a prepaid wallet that buys time:* §3.9 and the statement's meaning change completely, and so do
+  Story 8 and PR J. *Blocks:* Stories 3, 8, 11.
+- **P12: an overdue balance.** *Assumed:* shown only; the operator acts by hand. *Relied on in:* §8.5 (`overdueDays`),
+  §8.3. *If it suspends automatically:* a job, an audit actor that is the system, and an interplay with P5 to decide.
+  *Blocks:* Stories 8, 11.
+- **P13: does the municipality see its plan.** *Assumed:* no. *Relied on in:* §8 (no tenant-side route for it).
+  *If yes:* a tenant route, its role set, its feature class and a privacy review are added to PR F. *Blocks:*
+  Stories 8, 12.
+- **P14: audit and languages.** *Assumed:* every console write and every sign-in event is a registry audit row kept
+  without expiry; Arabic and English complete. *Relied on in:* §3.10, §4.4, §8.6, §12.5. *If rows expire:* the
+  append-only trigger of §3.11 conflicts and a retention job and a decision on it are added. *If only one language:*
+  the `platform.*` messages halve. *Blocks:* Stories 3, 4, 9, 10, 11.
+
+### 2.2 Which answers each story waits for
+
+| Story | PR | Needs answers to |
+|---|---|---|
+| 3 · Migration | A | P1, P3, P5, P6, P7, P10, P11, P14 |
+| 4 · Shared schemas | B | P6, P7, P10, P14 |
+| 5 · Operator auth | D | P1 |
+| 6 · Municipalities | E | P2, P3, P4, P5 |
+| 7 · Entitlements | G1, G2 | P6, P8, P9 |
+| 8 · Subscriptions | F | P10, P11, P12, P13 |
+| 9 · Console shell | H | P1, P2, P14 |
+| 10 · Municipalities screens | I | P2, P3, P4, P5, P14 |
+| 11 · Municipality panel | J | P6, P7, P8, P10, P11, P12, P14 |
+| 12 · Hiding features | K | P6, P9, P13 |
+| 13 · Docs, test, release | L | none of its own; it inherits every answer |
+
+**What can start with no answer:** PR C (the cache change of §6.2) touches no product question, only the plan's
+choice of 5 seconds (§2.3, item 3), which the review of this plan settles.
+
+**A good order for the decision session** is the one that frees the most stories: **P6** (five stories), then
+**P10, P14, P7, P11** (the rest of what the migration and the schemas wait for), then **P1, P2, P3, P5, P4**, then
+**P8, P9, P12, P13**.
+
+### 2.3 Choices the plan makes that §33 does not ask
+
+These are design choices, made by the plan and open to the review of this document. None needs the product owner;
+each is cheaper to change now than after Story 3 or 5.
+
+1. **Operator enrolment by CLI only**, so the web has no enrolment route and §3.4's `totpPendingSecret` comes out
+   (§4.4).
+2. **The operator's TOTP secret encrypted at rest** with AES-256-GCM, unlike staff (§4.4).
+3. **"At once" means within 5 seconds on every process**, by a 5 s cap on a tenant entry in each process's own
+   layer, because a Redis eviction alone does not reach it (§6.1, §6.2).
+4. **The operator's row read uncached on every request** (§4.2).
+5. **`FeatureGuard` first among the global guards**, answering exactly as for a missing route (§5.1).
+6. **`expectedUpdatedAt` on every municipality write**, so two operators never overwrite each other unseen (§8.1).
+7. **Enforcement in its own release (R3)**, after the production backfill is counted (§11.3, §11.4).
+8. **New timestamps include the time zone** while `tenants.createdAt` and `updatedAt` keep their type (§3.2).
+9. **No UNIQUE on `(tenantId, effectiveFrom)`** for plans: a mistyped version is corrected by entering it again (§3.8).
+10. **A response with no `features` field shows the rows**, so an API one deploy behind does not blank the sidebar
+    (§12.5).
+11. **`api` is added to the reserved slugs** (§9.1).
+12. **The security argument for a subdomain** (P2), which §33 did not list (§4.5).
+
+### 2.4 What is verified, and what is not
+
+**Verified** on `develop@0659e90f`: every name §1 cites, the guard order, the unmatched-route 404, the cache layers,
+the deploy and migration pipeline, the existing test layout. **Not verified, and said where it matters:** whether
+production sets `REDIS_URL` and how many pm2 processes run (§6.1), whether the API's database role may
+`CREATE SCHEMA` (§7), whether a staging API process exists (§12.6), and that Prisma 5 leaves hand-written CHECKs and
+triggers alone (§3.14). Each is a fact to read from the environment by a person with access, and none is guessed here.
 ---
 
 ## 3. Data model: the registry (`public`)
