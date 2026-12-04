@@ -152,7 +152,7 @@ controllers hold about 311 routes in all.
 |---|---|---|---|
 | `AuthController` | `auth` | 17 | Core: identity (8 `@Public()` markers: sign-in and reset) |
 | `CitizenController` | `citizens` | 23 | Core: citizen register |
-| `CitizenLandlordLinksController` | `citizens` | 9 | Census and buildings (owner links); to confirm |
+| `CitizenLandlordLinksController` | `citizens` | 9 | Census and buildings (owner links): `buildings`, §10.1 |
 | `RegistrationController` | `registrations` | 1 | Core: registration (public) |
 | `StaffController` | `staff` | 13 | Core: staff |
 | `AuditController` | `audit` | 3 | Core: audit |
@@ -161,7 +161,7 @@ controllers hold about 311 routes in all.
 | `BuildingsController` | `buildings` | 28 | Census and buildings |
 | `BuildingTypesController` | `building-types` | 3 | Census and buildings |
 | `UnitTypesController` | `unit-types` | 3 | Census and buildings |
-| `CorrectionsController` | `corrections` | 4 | Census and buildings; to confirm |
+| `CorrectionsController` | `corrections` | 4 | Census and buildings: `buildings`, §10.1 |
 | `CadastreController` | `cadastre` | 2 | Cadastre map and zones |
 | `ZonesController` | `zones` | 6 | Cadastre map and zones |
 | `FeesController` | `fees` | 32 | Fees (includes the citizen's own `mine`, `declare`, `whishCheckout`) |
@@ -296,7 +296,7 @@ These are findings, not decisions; each is picked up by the section that owns it
 
 **What could start with no answer:** PR C (the cache change of §6.2) touches no product question, only the plan's
 choice of 5 seconds (§2.3, item 3), which the review of this plan settles. Every answer the migration (PR A) waited
-on is now given; it still waits for the exact feature keys (§2.5).
+on is now given, the feature keys included (§10.1).
 
 **The order the decision session took** was the one that frees the most stories: **P6** (five stories), then
 **P10, P14, P7, P11** (the rest of what the migration and the schemas wait for), then **P1, P2, P3, P5, P4**, then
@@ -351,9 +351,8 @@ closing list). **All fourteen were decided as §2.1 assumed.** What the answers 
 
 **Still open**, each needing a person or a fact (the same list as the end of §33):
 
-1. **The exact feature key strings**, and each `requires` (P6). **Story 3 and PR A wait on this**, because the
-   migration's backfill writes the keys (§3.12). **Proposed in §10.1**, to be confirmed: ten keys, request forms
-   folded into `requests`.
+1. ~~The exact feature key strings, and each `requires` (P6).~~ **Decided 2026-12-04 in §10.1:** ten keys, request
+   forms folded into `requests`. Nothing on this list blocks Story 3 any more.
 2. **What each tier contains**, and the prices and setup fee (P7, P10). Nothing waits on them but the screens that
    show them.
 3. **The first operator, and where their TOTP secret and recovery codes are kept** (P1). Needed at R2 (§11.5).
@@ -653,7 +652,7 @@ In the same migration, idempotent, and over the registry only (a few rows; no ci
    **enabled**, so nothing anybody uses disappears on the day this ships:
    `INSERT INTO tenant_features ("tenantId", "featureKey", enabled, "changedAt") SELECT t.id, k.key, true, now() FROM tenants t CROSS JOIN (VALUES …) AS k(key) ON CONFLICT DO NOTHING`.
    The `VALUES` list is P6's decided keys, written out in the file, not read from code.
-   **P6 is decided; what Story 3 still needs is the exact key strings** (§2.5), which this list writes.
+   **The key strings are decided (§10.1)**, and this list is the one written there.
 3. **No plan, payment or operator rows.** Existing agreements are typed in through the console once it exists
    [P10]; the first operator is made by the CLI [P1].
 
@@ -1338,10 +1337,11 @@ Four new files, each exported from `src/index.ts`, plus edits:
 
 ### 10.1 The feature catalogue: keys, `requires`, and where each applies
 
-> **A proposal, 2026-12-04, for confirmation.** P6 decided the working list (§2.5) and left the key strings and each
-> `requires` open. They are fixed here because the migration's backfill writes them (§3.12) and every route and nav
-> row is annotated with them (G1, K). **It departs from P6's list in one place**, request forms (below), which needs
-> the same confirmation. Read against `develop@0659e90f`.
+> **Decided 2026-12-04** (Abedallatif Srour, in Hashem Nasrallah's place, as for §33). P6 decided the working list
+> (§2.5) and left the key strings and each `requires` open; they are fixed here because the migration's backfill
+> writes them (§3.12) and every route and nav row is annotated with them (G1, K). **It changes P6's list in one
+> place:** request forms is folded into `requests` (judgment 1), so there are ten keys. Read against
+> `develop@0659e90f`.
 
 **Format.** Lower case, words joined by `_`, as `tenant_features_key_format` allows (§3.7). Each key names the module the
 way the backend folders do, never a screen or a vendor, so a renamed screen or a new partner leaves it valid.
@@ -1367,7 +1367,7 @@ way the backend folders do, never a screen or a vendor, so a renamed screen or a
 **The backfill's list (§3.12), exactly:**
 `('buildings'), ('cadastre'), ('cases'), ('fees'), ('arrears'), ('treasury'), ('requests'), ('quality'), ('reporting'), ('news_complaints')`.
 
-#### Three judgments to confirm
+#### Three judgments, confirmed on 2026-12-04
 
 1. **Request forms is not a key of its own.** Since F1 (2026-11-22) every request is filed on a form and the built-in
    types are gone ([apps/backend/CLAUDE.md](../apps/backend/CLAUDE.md)), so requests cannot run without forms, and forms exist only
@@ -1460,8 +1460,8 @@ All target `develop`. "After" means merged to `develop` (and, for the backend, d
 
 | PR | Branch | Story | Holds | After | Inert for municipalities? |
 |---|---|---|---|---|---|
-| **A** | `chore/migration-registry-0002` | 3 | the migration of §3, `schema.prisma`, the two `migration-state` cases and the registry integration spec (§3.14) | §33 answered (done), the exact feature keys (§2.5), and the review of this plan | yes: new tables and columns only |
-| **B** | `feat/platform-shared-schemas` | 4 | §10: the four schema files, enums and labels, the 20 codes with `errors.*` in both languages, the reserved-slug list in its three copies | A merged, the feature keys fixed (§2.5) | yes |
+| **A** | `chore/migration-registry-0002` | 3 | the migration of §3, `schema.prisma`, the two `migration-state` cases and the registry integration spec (§3.14) | §33 answered and the feature keys decided (both done, §2.5, §10.1), and the review of this plan | yes: new tables and columns only |
+| **B** | `feat/platform-shared-schemas` | 4 | §10: the four schema files, enums and labels, the 20 codes with `errors.*` in both languages, the reserved-slug list in its three copies | A merged | yes |
 | **C** | `feat/tenant-cache-eviction` | 6, 7 | §6.2: `RedisCacheService.delete` and `localMaxSeconds`, `TenantService.evict`, `lastKnownGood` refreshed on every read | none | yes; it also tightens today's lag |
 | **D** | `feat/platform-operator-auth` | 5 | §4: env vars, ports and repositories, `PlatformAuthService`, `PlatformAuthGuard`, `@PlatformRoute`, the controller, the CLI, `route-inventory` rules and `cross-realm-routes.spec.ts` | A, B | yes: no operator exists until the CLI makes one |
 | **E** | `feat/platform-tenants-api` | 6 | `TenantSlug` refuses reserved slugs, `TENANT_PROVISIONER` and the job (§7), the municipalities controller, the log's reads, `provision-tenant.ts` as a thin CLI | C, D | yes |
