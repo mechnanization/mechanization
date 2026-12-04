@@ -1,3 +1,4 @@
+import type { PlatformOperatorSelf } from '@mechanization/shared-schemas';
 import type { SessionClaims } from '../application/features/identity/identity.service';
 
 /**
@@ -21,6 +22,9 @@ declare global {
 
       /** Set by JwtAuthGuard once the token is verified and its tenant matched. */
       user?: SessionClaims;
+
+      /** Set by PlatformAuthGuard on a platform route, once the operator's token is checked. */
+      platformOperator?: PlatformOperatorSelf;
 
       /** Set by CorrelationIdMiddleware on every request. */
       correlationId?: string;

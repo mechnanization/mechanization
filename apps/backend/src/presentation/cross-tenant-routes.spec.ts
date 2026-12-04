@@ -146,7 +146,8 @@ describe('every route refuses another municipality’s token', () => {
     const token = tokenFor(claims);
     const answered: string[] = [];
 
-    for (const route of mounted.filter((candidate) => !candidate.isPublic)) {
+    // Only the routes that name a municipality: the operator's realm has none, and cross-realm-routes.spec.ts holds it.
+    for (const route of mounted.filter((candidate) => !candidate.isPublic && candidate.controllerPath.startsWith('t/:tenantSlug'))) {
       const url = urlOf(route, TENANT_B);
       const response = await send(route, url, token);
       if (response.status !== 403 || response.body?.code !== 'TENANT_MISMATCH') {
