@@ -43,6 +43,7 @@ import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { complaintsActor, day3atiLanguage } from './complaints-query';
 import { optionalOneOf, queryLimit } from './query-params';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * One photo per request, read into memory: capped here a little above the
@@ -62,6 +63,7 @@ const PHOTO_UPLOAD = FileInterceptor('photo', {
  * here: the report, its words and its photos stay on Day3ati. `?lang=` is the
  * language of Day3ati's messages.
  */
+@Feature('news_complaints')
 @Controller('t/:tenantSlug/complaints')
 @Roles(...COMPLAINTS_OFFICER_ROLES)
 @UseGuards(ComplaintsOfficerGuard)

@@ -48,6 +48,7 @@ import { queryLimit, queryOffset } from './query-params';
 import { CitizenDuplicatesService } from '../../application/features/citizens/citizen-duplicates.service';
 import { CitizenImportService } from '../../application/features/citizens/citizen-import.service';
 import { APP_CONFIG } from '../../application/common/app.config';
+import { CoreFeature } from '../decorators/feature.decorator';
 
 /**
  * Shows only the tail of an identifier — `•••567`.
@@ -84,6 +85,7 @@ function mask(value: string | null | undefined): string | null {
  * and so do COLLECTOR and ACCOUNTANT, who need to find a citizen to bill them
  * but have no business editing who is on the register.
  */
+@CoreFeature()
 @Controller('t/:tenantSlug/citizens')
 export class CitizenController {
   constructor(
