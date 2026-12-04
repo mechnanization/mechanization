@@ -1475,3 +1475,169 @@ never role names. The permissions are stored as Day3ati listed them when the rol
 
 **Still to do.** `users.handlesComplaints` is no longer read; its drop is a later contract release. Day3ati staging
 still has to allow `complaints_officer` for our client (D3-446).
+
+---
+
+## 33. System Admin console: what the product owner must decide (2026-12-04)
+
+**Nothing here is decided.** This is the brief for Jira D3-190 (questions P1–P14, with the epic D3-189's
+Stories 3–13 in mind). It is written so the decision session (D3-204) can answer each question in one sitting.
+Each entry has the options, the **recommendation**, the **interim choice** (what the plan, D3-191, may draft
+against, and nothing more: it stays **Undecided** and no code is written on it), the stories it blocks, and a
+**Decided** line that stays empty until a person answers. When one does, fill that line in with who and the date,
+and change the heading's "(2026-12-04)" to "(decided …)".
+
+**Why it cannot wait for the code.** The registry is tracked by Prisma checksum and holds one migration today
+(`0001_init`, [database.md](database.md)). A registry migration, once applied anywhere, is frozen
+([database.md](database.md#a-registry-migration)), so a wrong column or constraint here is fixed forward, never
+edited. Story numbers below are the epic's titles: 3 migration (D3-192), 4 shared schemas (D3-193), 5 operator
+auth (D3-194), 6 municipalities backend (D3-195), 7 entitlements (D3-196), 8 subscriptions (D3-197), 9 console
+shell (D3-198), 10 municipalities screens (D3-199), 11 municipality panel (D3-200), 12 hiding features
+(D3-201), 13 docs, staging test and release (D3-202).
+
+### What the code does today
+
+Checked against `develop@0659e90f` on 2026-12-04; every name was found with a grep.
+
+- **A municipality is a registry row.** `tenants` in `registry/schema.prisma`: `slug`, `schemaName` and
+  `adminPathSegment` unique, `referencePrefix`, `config` JSON, `isActive`, `provisionedAt`. No tier, no feature
+  flags, no reason for deactivation.
+- **`TenantService.resolve`** reads `tenant:resolve:<slug>` from Redis for `TENANT_CACHE_TTL_SECONDS`, falls back
+  to the registry, and keeps a copy in a per-process `lastKnownGood` map with no expiry that is served only when
+  the registry is unreachable. It then runs `assertServable()` and `assertSchemaNameConsistent()`. Its own comment
+  says a tenant deactivated mid-window stays servable for up to the TTL.
+- **`assertServable()`** answers 403 `TENANT_NOT_ACCEPTING` for an inactive tenant and
+  `TenantNotProvisionedError` for one with no `provisionedAt`. `TenantRepository.listActive()` returns only rows
+  that are active and provisioned; `RecurringBillingJob`, `OtpCleanupJob` and `StaffRefreshTokenCleanupJob` all
+  start from it.
+- **`JwtAuthGuard`** compares `claims.tenantSlug` with the URL's tenant and refuses a mismatch. Staff and citizens
+  live in the tenant schemas, so there is nowhere in them for an identity that spans municipalities.
+- **TOTP** is `OtplibTotpService`, bound to the `TOTP_SERVICE` token. The Jira text calls it `TotpService`; no
+  class has that name.
+- **`TenantSlug`** accepts 2–50 characters of lowercase letters, digits and single hyphens and keeps **no list of
+  reserved names**; `scripts/db/tenant-schema-name.mjs` repeats the rule and `tenant-schema-name.spec.ts` fails
+  if the two drift. `middleware.ts` reads the **first path segment as the municipality** and reserves only
+  `api` and `_next` there, and `dashboard` and `admin` as the second segment. So a municipality could register the
+  slug `platform` today.
+- **`provisionTenant`** in `scripts/provision-tenant.ts` creates the schema and applies every tenant migration over
+  `DIRECT_URL ?? DATABASE_URL`, then sets `provisionedAt`. It is a CLI; no API route calls it.
+- **`tenants.config`** holds `enabledPropertyTypes` (read by `Tenant.allowsPropertyType`). There is no per-feature
+  switch anywhere.
+- **The feature folders import one another heavily.** Counted from the import paths in
+  `application/features/*` (an import is not proof of a runtime read, but it is where a check would have to go):
+  `fees` imports 10 of its siblings, `citizens` (the core register) imports `arrears`, `buildings`, `cases`,
+  `fees` and `quality`, and `staff` imports `buildings`, `cases` and `treasury`. A disabled feature is therefore
+  not a folder that nobody calls; see P6 and P9.
+
+### The questions
+
+- **P1: who the platform operator is and how they sign in.** *Options:* (a) a **separate identity in the
+  registry** (`platform_operators`), its own password, mandatory TOTP, its own JWT secret and audience, refresh
+  tokens and short sessions; (b) a flagged municipal `SUPER_ADMIN` (not possible as the code stands: its token is
+  bound to one municipality and its row lives in that municipality's schema); (c) an external identity provider
+  (a new vendor and a new secret to hold). *Recommendation:* (a). One row, created by a CLI script and never
+  through an API. A platform token is refused on every `/t/:slug` route and a staff or citizen token on every
+  platform route. TOTP reuses `TOTP_SERVICE`. *Interim:* (a). *Needs a person:* who the first operator is, and
+  where their TOTP secret and recovery codes are kept. *Blocks:* Stories 3, 5, 9. **Decided:** — (by, date).
+- **P2: where the console lives.** Only `baladyia.com` (the portal) and `api.baladyia.com` exist
+  ([deploy-vercel.md](deploy-vercel.md)). *Options:* (a) a reserved top-level path on the portal outside
+  `app/[tenant]`; (b) a separate subdomain, which needs Vercel and DNS work outside this repo; (c) a path
+  under an existing municipality (rejected: it would sit inside a tenant's URL space). *Recommendation:* (a). The
+  name is added as a reserved word in `TenantSlug` **and** in `tenant-schema-name.mjs` (the parity spec covers
+  both) and in `middleware.ts`. *Interim:* (a), with the name left blank. *Needs a person:* the path itself, and a
+  check on staging and production that no municipality already holds that slug. *Blocks:* Stories 6, 9, 10.
+  **Decided:** —.
+- **P3: what «create a municipality» does.** *Options:* (a) only the registry row, provisioning stays a CLI;
+  (b) row plus provisioning inside the web request; (c) the row plus a **tracked job**
+  (`PENDING → PROVISIONING → READY / FAILED`, with the error kept) that runs the `provisionTenant` logic and is
+  safe to retry. *Recommendation:* (c); the CLI stays as a thin wrapper over the same service. (b) holds an HTTP
+  request open through every tenant migration. *Unverified, to check before Story 6:* whether the API's database
+  role in staging and production may `CREATE SCHEMA` at all (the script uses `DIRECT_URL`, which the API
+  process may not hold). *Second question:* does the console also create the municipality's first `SUPER_ADMIN`
+  (today `create-staff.ts`)? *Recommendation:* no in v1; that is a credential hand-over that deserves its own
+  decision. *Interim:* (c), first admin by CLI. *Blocks:* Stories 3, 6, 10. **Decided:** —.
+- **P4: what is editable after creation.** *Recommendation:* `slug` and `schemaName` never change (the schema
+  name derives from the slug, and a rename orphans every row; `assertSchemaNameConsistent` refuses a mismatch).
+  `referencePrefix` is frozen once any reference was issued. `name`, `nameAr`, branding and `supportPhone` are
+  editable. `adminPathSegment` is not rotated in v1 (its schema comment calls it scan-deterrence only, and a
+  rotation breaks every staff bookmark). *Interim:* as recommended. *Blocks:* Stories 6, 10. **Decided:** —.
+- **P5: what «deactivate» means.** *Recommendation:* `isActive = false`. `assertServable()` already refuses every
+  staff, citizen and public request and `listActive()` already stops the three jobs. Add a reason,
+  `deactivatedAt`, `deactivatedBy` and an audit row. It takes effect **at once**: every write to a tenant evicts
+  `tenant:resolve:<slug>`; the plan must show that the other pm2 instances then reread the registry (their
+  `lastKnownGood` is used only on a connection error, so an eviction is enough). A municipality is **never deleted**
+  from the console. *Needs a person:* what a citizen sees. Today it is a 403 `TENANT_NOT_ACCEPTING` (how the portal
+  draws it is not verified here). Options: a plain «الخدمة موقوفة» page with no reason, or a generic 404.
+  *Recommendation:* the plain page, so a citizen does not think the site is broken. *Interim:* as recommended.
+  *Blocks:* Stories 3, 6, 10. **Decided:** —.
+- **P6: the feature catalogue.** *Options:* (a) module-level, a fixed list in shared-schemas; (b) finer, inside a
+  module (for example fees without the area brackets); (c) per route. *Recommendation:* (a), each feature
+  declaring what it `requires`. Candidates, with the imports observed between the folders (not the same thing as
+  `requires`, which is a product call):
+
+  | Candidate | Folders | Imports from |
+  |---|---|---|
+  | Census and buildings | `buildings`, `corrections` | `audit`, `cases`, `citizens`, `fees`, `reporting` |
+  | Cadastre map and zones | `cadastre`, `zones` | `buildings` (zones) |
+  | Fees | `fees` | `arrears`, `audit`, `buildings`, `cases`, `citizen-requests`, `citizens`, `quality`, `reporting`, `request-forms`, `treasury` |
+  | Old debts | `arrears` | `audit`, `buildings`, `citizens`, `fees`, `treasury` |
+  | Treasury | `treasury` | `audit`, `fees` |
+  | Municipal requests | `citizen-requests` | `audit`, `citizens`, `fees`, `request-forms` |
+  | Request forms | `request-forms` | `audit` |
+  | Cases | `cases` | `fees` |
+  | Data quality | `quality` | `audit`, `buildings`, `cases`, `citizens`, `fees` |
+  | Reporting and dashboard | `reporting` | `fees` |
+  | News and complaints (Day3ati) | `news`, `complaints`, `day3ati` | `complaints` imports `news` |
+  | Core, never disabled | `citizens`, `registration`, `staff`, `identity`, `audit`, `tenant`, `documents` | |
+
+  *Two things to settle with it.* The core folders import optional ones (`citizens` imports five of them), so
+  «core» does not mean «independent»: each such read needs a feature check (P9). And Jira's list also names
+  the citizen portal's online payment, which [§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13)
+  has paused; whether it is a feature now or later is open. *Interim:* the table above as the working list, no
+  keys fixed. *Blocks:* Stories 3, 4, 7, 11, 12. **Decided:** —.
+- **P7: tiers.** *Options:* (a) fixed named plans, no overrides; (b) a tier is a **named preset**, the stored truth
+  is the municipality's enabled set, and a manual override shows as «مخصّص»; (c) free toggles only.
+  *Recommendation:* (b). *Needs a person:* the tier names and what each contains. *Interim:* (b) with no names and
+  no contents written anywhere. *Blocks:* Stories 3, 4, 11. **Decided:** —.
+- **P8: disabling a feature that has data or work in progress** (open bills, an open treasury day, pending
+  requests, a scheduled billing run). *Recommendation:* data is **never deleted or changed**; it is hidden, and
+  turning the feature on again shows it exactly as it was. Before a disable the console shows a **preview with
+  counts** of the open work, and background jobs skip a disabled feature. *Options for the open work:* it
+  blocks the disable; it only warns (recommended, with a written reason); it warns and requires the operator to
+  type the municipality's slug. *Interim:* warn. *Blocks:* Stories 7, 11. **Decided:** —.
+- **P9: what «completely hidden» means.** *Recommendation:* the API answers **404, as for a route that does not
+  exist** (a 403 would reveal that the feature exists). Sidebar rows, the command palette, dashboard widgets,
+  portal entries, tabs inside other pages (a citizen's fees tab, the building's fees) and links all go. Every
+  `/t/:slug` route declares a feature or is marked core, and a rule in `route-inventory.spec.ts` fails a route that
+  does neither. The cross-feature reads that P6 found (the citizen file, reporting, the dashboard) check the
+  feature too. *Needs a person:* audit-log entries that belong to a disabled feature: hidden with the feature
+  (recommended), shown under a generic label, or always visible to the auditor. *Interim:* as recommended.
+  *Blocks:* Stories 7, 12. **Decided:** —.
+- **P10: the billing model.** *Options:* payment models (one-time and recurring, recurring only, one-time only),
+  cycles (monthly, quarterly, annual), currency (USD, LBP, or either per plan). *Recommendation:* a **versioned
+  plan** (an `effectiveFrom` date, so a price change never rewrites history) holding model, cycle, currency, setup
+  fee, recurring amount and start date. Money is `Decimal(14,2)` with an explicit currency, never a float, and
+  nothing is converted between currencies. The statement is **derived**, not produced by a job: the periods due
+  since the start date, less the recharges in the ledger, give the balance and the «مدفوع حتى» date. *Needs a
+  person:* the models offered, the cycles, the currency, the prices and the setup fee. *Interim:* the shape above
+  with no values. *Blocks:* Stories 3, 4, 8, 11. **Decided:** —.
+- **P11: what a «recharge» is.** *Options:* a payment against what is due, or a prepaid wallet that buys time.
+  *Recommendation:* a **payment entry** in an append-only ledger (amount, currency, date received, method,
+  reference, note), corrected by a reversing entry and never edited or deleted. Balance and «paid through»
+  come from the ledger. *Interim:* as recommended. *Blocks:* Stories 3, 8, 11. **Decided:** —.
+- **P12: does an overdue balance change anything by itself?** *Recommendation:* no in v1. The console shows
+  «متأخر» and the days overdue and the operator acts by hand; automatic suspension is a later decision.
+  *Interim:* no. *Blocks:* Stories 8, 11. **Decided:** —.
+- **P13: does the municipality see its own plan or balance?** *Recommendation:* no in v1. *Interim:* no.
+  *Blocks:* Stories 8, 12. **Decided:** —.
+- **P14: audit and languages.** *Recommendation:* every console write gets a registry-level audit row (who, what,
+  before and after, when), kept without expiry; sign-ins, failures and TOTP events are audit rows too. A row holds
+  registry fields only, never a citizen's data (non-negotiable 7); free-text notes on a recharge are the one place
+  a name could slip in, so the screen says so. The console is Arabic and English, both complete (non-negotiable 9).
+  *Interim:* as recommended. *Blocks:* Stories 3, 4, 9, 10, 11. **Decided:** —.
+
+### What only a person can supply
+
+The tier names and what each holds (P7), the prices, setup fee, cycles and currency (P10), the console's reserved
+path (P2), what a citizen of a deactivated municipality sees (P5), who the first operator is and where their
+second factor is kept (P1), and whether the console may create a municipality's first administrator (P3).
