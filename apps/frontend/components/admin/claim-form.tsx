@@ -16,14 +16,10 @@ import {
   duplicatesConfirmed,
   matrixIssues,
   noticeWarnings,
-  occupancyOf,
-  UNIT_OCCUPANCY,
-  unitStatesFor,
-  unitStatesOf,
   type BracketField,
   type NoticeDraft,
-  type UnitOccupancy,
 } from '@/lib/fee-notice-draft';
+import { feeReadout } from '@/lib/fee-readout';
 import {
   claimIssues,
   claimReady,
@@ -47,7 +43,6 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { ChoiceCard, Field } from '@/components/ui/field';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
@@ -240,8 +235,8 @@ export function ClaimForm({
   };
   const recurring = values.frequency !== 'ONCE';
   const flat = values.basis === 'FLAT';
-  /** «الوحدات المشمولة»: which of the three the notice's statuses are, or null for a mix from the scope step. */
-  const occupancy = occupancyOf(unitStatesOf(values));
+  /** The sentences under «طريقة الاحتساب» and «طبيعة الرسم», by the draft's basis and bearer. */
+  const readout = feeReadout(values);
 
   const issues = claimIssues(draft, chargeWords);
   const stepIssues = (step: CheckedClaimStep): ClaimField[] => claimStepIssues(draft, step, issues);
@@ -352,6 +347,7 @@ export function ClaimForm({
             // Two questions, each a row (`FormSection`): what is charged, then when it falls due and how it is paid.
             <div className="divide-y">
               <FormSection title={t('sections.fee.title')} description={t('sections.fee.hint')}>
+                {/* Free text until «أنواع الرسوم» exists (BF-28): the fee-type picker, its defaults and its legal basis replace this. */}
                 <Field label={t('title')} htmlFor="fee-title" required error={fieldError('title')} errorElsewhere>
                   <BillTypeSelect
                     id="fee-title"
@@ -409,6 +405,15 @@ export function ClaimForm({
                 </div>
 
                 {/*
+                  What one charge is per, as a sentence that follows the choice (`feeReadout`). Not a hint under
+                  the control, which `Field` leaves out by decision: it is derived from the draft and changes with
+                  it, so it is announced when it does.
+                */}
+                <p className="text-sm text-muted-foreground" aria-live="polite" data-readout="count">
+                  {t(`readout.count.${readout.count}`)}
+                </p>
+
+                {/*
                   Hidden under FLAT, where it decides nothing.
 
                   A flat notice charges its amount to everyone it targets and
@@ -420,11 +425,13 @@ export function ClaimForm({
 
                   Two cards rather than a dropdown because this is the sentence
                   that decides who in the town pays: both answers are on screen
-                  at the moment of choosing, not one behind a click. Titles only
-                  (the user's decision, 2026-10-27): the paragraph under each
-                  crowded the step, and what the choice means is said where it
-                  takes effect — each box of «حالة الوحدة» on the next step names
-                  who pays for it under this bearer.
+                  at the moment of choosing, not one behind a click. Titles on
+                  the cards (the user's decision, 2026-10-27: a paragraph under
+                  each crowded the step), and one line under the pair that says
+                  what the chosen one means (`feeReadout`, BF-31). The whole
+                  who-pays table, state by state, is «على من»'s (BF-32), and the
+                  units' statuses are asked once, there: this step no longer
+                  carries a second control for them (R4).
                 */}
                 {flat ? null : (
                   <fieldset className="space-y-2">
@@ -444,33 +451,10 @@ export function ClaimForm({
                         />
                       ))}
                     </div>
-                  </fieldset>
-                )}
-
-                {/*
-                  «الوحدات المشمولة»: occupied, vacant or both — the short answer
-                  to «حالة الوحدة», which the scope step asks box by box. One
-                  value behind both (`unitStatesFor`, `occupancyOf`), so a mix
-                  ticked there selects none of the three here and says so. Under
-                  the bearer, which sets its default, and hidden under FLAT with
-                  it: a flat fee charges a person, not a unit.
-                */}
-                {flat ? null : (
-                  <fieldset className="space-y-2">
-                    <legend className="text-sm font-medium">{t('occupancy.label')}</legend>
-                    <SegmentedControl
-                      aria-label={t('occupancy.label')}
-                      value={occupancy ?? ''}
-                      onChange={(next) =>
-                        set({ unitStates: unitStatesFor(next as UnitOccupancy, values.bearer) })
-                      }
-                      options={UNIT_OCCUPANCY.map((option) => ({
-                        value: option,
-                        label: t(`occupancy.${option}`),
-                      }))}
-                    />
-                    {occupancy === null ? (
-                      <p className="text-xs text-muted-foreground">{t('occupancy.custom')}</p>
+                    {readout.nature ? (
+                      <p className="text-sm text-muted-foreground" aria-live="polite" data-readout="nature">
+                        {t(`readout.nature.${readout.nature}`)}
+                      </p>
                     ) : null}
                   </fieldset>
                 )}

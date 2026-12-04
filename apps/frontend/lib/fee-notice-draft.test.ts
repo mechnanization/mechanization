@@ -14,13 +14,10 @@ import {
   noticeIssues,
   noticePayload,
   noticeWarnings,
-  occupancyOf,
-  occupancyStates,
   presetOf,
   PRICED_UNIT_TYPES,
   standardBrackets,
   toMatrix,
-  unitStatesFor,
   wholeMetres,
   UNIT_TYPE_PRESETS,
   withExtensions,
@@ -404,27 +401,14 @@ describe('«مدّ الفئة»: a bracket priced at more levels', () => {
   });
 });
 
-describe('«الوحدات المشمولة»: occupied, vacant or both', () => {
-  it('splits the six statuses by the unoccupied set of the enum, a seasonal home among the occupied', () => {
-    expect(occupancyStates('OCCUPIED')).toEqual(['OWNER_OCCUPIED', 'RENTED', 'FREE_OCCUPIED', 'SEASONAL']);
-    expect(occupancyStates('VACANT')).toEqual(['VACANT', 'UNDER_CONSTRUCTION']);
-    expect(occupancyStates('ALL')).toHaveLength(6);
+describe('an occupancy fee on an empty unit', () => {
+  it('asks for confirmation before it reaches one', () => {
+    const empty = draft({ basis: 'PER_UNIT', bearer: 'OCCUPANT', unitStates: ['VACANT', 'UNDER_CONSTRUCTION'] });
+    expect(noticeWarnings(empty).length).toBeGreaterThan(0);
   });
 
-  it('reads a list back as one of the three, in any order, or as a mix', () => {
-    expect(occupancyOf(['UNDER_CONSTRUCTION', 'VACANT'])).toBe('VACANT');
-    expect(occupancyOf(['RENTED', 'VACANT'])).toBeNull();
-  });
-
-  it('follows the bearer when the choice is what it charges anyway, and sends the list otherwise', () => {
-    expect(unitStatesFor('OCCUPIED', 'OCCUPANT')).toBeNull();
-    expect(unitStatesFor('ALL', 'OWNER')).toBeNull();
-    expect(unitStatesFor('VACANT', 'OCCUPANT')).toEqual(['VACANT', 'UNDER_CONSTRUCTION']);
-    expect(unitStatesFor('ALL', 'OCCUPANT')).toHaveLength(6);
-  });
-
-  it('asks for confirmation before an occupancy fee reaches an empty unit', () => {
-    expect(noticeWarnings(draft({ basis: 'PER_UNIT', bearer: 'OCCUPANT', unitStates: unitStatesFor('VACANT', 'OCCUPANT') })).length).toBeGreaterThan(0);
+  it('asks for nothing while it charges what the law does', () => {
+    expect(noticeWarnings(draft({ basis: 'PER_UNIT', bearer: 'OCCUPANT', unitStates: null }))).toEqual([]);
   });
 });
 
