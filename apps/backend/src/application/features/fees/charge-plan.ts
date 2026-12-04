@@ -105,14 +105,14 @@ export interface PlannedCharge {
   line: FeeAssessmentLine | null;
 }
 
-export interface PlannedRefusal {
+interface PlannedRefusal {
   citizenId: string;
   code: FeeUnassessableReason;
   unit?: UnassessableUnit;
 }
 
 /** Units left uncharged, each counted once across the run however many people hold it. */
-export interface ChargePlanCounts {
+interface ChargePlanCounts {
   exempt: number;
   uninhabitable: number;
   underReview: number;

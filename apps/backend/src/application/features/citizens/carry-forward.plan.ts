@@ -62,7 +62,7 @@ export interface CarryForwardInput {
 }
 
 /** Why an attach is refused: the first block, with what its message names. */
-export interface CarryForwardRefusal {
+interface CarryForwardRefusal {
   reason: 'ROLE' | 'LINK' | 'TOO_MANY';
   params: ErrorParams;
 }

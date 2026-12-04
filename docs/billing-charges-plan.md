@@ -1,6 +1,9 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-payer-review-rules` (on `feat/billing-foundation`, with
+Last verified against the code: `feat/billing-fee-types-planner` (on `feat/billing-payer-review-rules`, with
+`chore/migration-0127` and `chore/migration-0128` merged in): the fee type catalogue (BF-27, BF-28, §6), the charge
+planner (BF-11, §3.2), a second filing carried forward (BF-62, §3.7), §10's numbers and keys, 2026-12-04;
+`feat/billing-payer-review-rules` (on `feat/billing-foundation`, with
 `chore/migration-0126` merged in): the readers of an unreadable scope (BF-73), the payer table (BF-20), two occupants
 a review conflict (BF-60), vacancy relief by the year and its renewal, worklist and count (BF-2A), the migration
 numbers moved up by one (§10), BF-62's design (§3.7), the production counts for BF-2A and BF-62, 2026-12-03; `feat/billing-foundation` (on `develop@e503633c`),
@@ -17,8 +20,10 @@ billing» to «من يشمل الإشعار» sections of [apps/backend/CLAUDE.m
 (BF-43), an area of 0 and a closed file's notice (BF-61), and the scenario harness (BF-03,
 [apps/backend/src/application/features/fees/scenarios/](../apps/backend/src/application/features/fees/scenarios/README.md))
 — and on top of it the readers that list notices (BF-73, §5.1), the payer table (BF-20, §4), two occupants as a review
-conflict (BF-60, §4) and vacancy relief by the year (BF-2A, §3.4). Every table and route of §2 and §5–§8 is still to
-come, and nothing here describes production.
+conflict (BF-60, §4) and vacancy relief by the year (BF-2A, §3.4); then the fee type catalogue (0127, BF-27, BF-28,
+§6), the unit type on cards (0128, BF-22's columns), the charge planner (BF-11, §3.2, not yet called by the issue or
+the run: BF-12) and a second filing carried forward (BF-62, §3.7). Every other table and route of §2 and §5–§8 is still
+to come, and nothing here describes production.
 
 ---
 
@@ -146,7 +151,20 @@ one to the largest remainders (ties by the owner's id), so the parts add up to t
 | FLAT 50,000 aimed at the type, two owners | 50,000 each (D5: each co-owner once) | 50,000 each | 50,000 each |
 
 Today the three equal owners pay 33,330 each, 99,990 in all (finding 14), and a tiered co-owned unit is one shared
-bill (D5 of 2026-10-23). Both are `it.failing` cases in the harness until BF-11 lands.
+bill (D5 of 2026-10-23). Both are `it.failing` cases in the harness until the planner is wired into the issue and the
+run (BF-12).
+
+**The planner (BF-11, built).** `planCharges` (`fees/charge-plan.ts`, pure) takes the holdings of everyone a notice
+reaches, the notice and the unit keys already charged for its fee type and period (`alreadyCharged`), and gives one
+charge per unit and liable person: `unitKey` (S6: `unit:`, `line:`, `card:`), the part, its amount, the unit's whole
+amount and the line. A unit is priced once and its parts split by largest remainder, ties to the smaller citizen id; a
+unit whose parts in one run come to more than the whole (two people each its full payer), or whose copies disagree on the
+amount, is held and counted (`conflicting`), never charged twice. A refused person (the same five codes as today) gets
+no charge, and the others' parts of a unit they share are not enlarged to cover theirs. Its differences from
+`assessCitizen`, each a decision: parts under TIERED_AREA (D16), the sum to the pound (finding 14), one charge for one
+flat on two cards (finding 7), `alreadyCharged` (D6, D14), and each unit's amount rounded on its own rather than the
+person's total (under a pound per unit). `charge-plan.spec.ts` holds the totals `assessCitizen` gives where its rule is
+kept, and 200 random households.
 
 ### 3.3 A duplex, a house, land, a tent, an unsurveyed building
 
@@ -224,11 +242,20 @@ S8 decided that every open card of every filing of the person is billed. The who
 their newest filing — billing (`holdingsOf`), the citizen file, the edit form, and the census sync, which on the next
 edit ends every spell the newest filing does not claim (`endUnclaimed`) — so billing alone reading the older filings
 would charge cards nobody can see or end, and the next edit would end their spells anyway. **So the cards are carried
-forward** (the user's decision of 2026-12-03): when a filing is attached to an existing file, the earlier filing's open
+forward** (the user's decision of 2026-12-03; **built**, BF-62): when a filing is attached to an existing file, the earlier filing's open
 cards move onto it, as «دمج ملفين» moves a merged file's (`citizen-merge.plan.ts`): a flat restated on both keeps one
 copy and the other ends «سُجِّل خطأً», an owner on one and a tenant on the other refuses, and the «غير مؤكَّد» flags
 follow their cards. Files that already hold two filings get a one-off repair the user runs on production (a guarded
-dry run first). Built in its own PR, after BF-2A.
+dry run first).
+
+How it is built: `PrismaRegistrationRepository.submit` runs the filing's `onAttached` hook inside its own transaction,
+after the cards are written, and `CarryForwardService` plans with `planCarryForward` (`citizens/carry-forward.plan.ts`),
+which is `planMerge` with the earlier filings as the absorbed side. A refusal is `FILING_EARLIER_CARDS_CONFLICT` (409,
+`reason` `ROLE`, `LINK` or `TOO_MANY`, the flat named) and nothing of the filing is written; the person's row and the
+census spells are not touched. One Tier 1 row, `CARDS_CARRIED_FORWARD` on the person, ids and counts only. A restated
+flat keeps the **new** filing's copy, as the merge keeps the newest file's; the earlier copy's officer loses its pay
+credit for that flat (`filedById` of the ended row). Whether the earlier officer should keep it is a question in
+[open-decisions.md §32](open-decisions.md#32-billing-unit-charges-إصدار-مطالبة-and-غرامة-decided-2026-12-01-and-2026-12-03).
 
 **On production** (counted 2026-12-03 through `prod_ro`, `tenant_albazourieh`): of 1,693 files with a filing, 4 have
 two or more, and only **2 files keep open cards on an older filing — 2 cards in all**. One of the two is restated on the
@@ -302,10 +329,19 @@ It is the same function as the issue's plan (`planNotice`), so the two cannot di
 
 ## 6. The fee-type catalogue (BF-27, BF-28, BF-29)
 
-«أنواع الرسوم» on its own screen, the manager's (`FEE_TYPE_ADMIN_ROLES`, a new set). Seeded with the fees Law 60/1988
-names that a municipality bills by notice («القيمة التأجيرية», «رسم النظافة», «رسم الأرصفة والمجارير»), each with its
-article, frequency and default bearer. A notice picks a type in place of today's free title (R11); the title stays,
-typed, for the paper. A type in use is switched off, never deleted.
+«أنواع الرسوم» on its own screen, the manager's (`FEE_TYPE_ADMIN_ROLES`, a new set). A notice picks a type in place of
+today's free title (R11, BF-29); the title stays, typed, for the paper. A type in use is switched off, never deleted.
+
+**Built (0127, BF-27; BF-28).** Two system types are seeded, each yearly, on the occupant, with its article:
+«القيمة التأجيرية» (Law 60/1988, arts. 3 and 4) and «رسم صيانة الأرصفة والمجارير» (art. 79). «رسم النظافة» is **not**
+seeded: no article for it is on record, so it is the manager's to add with its basis (a question to the user). Art. 78
+(building sidewalks and sewers, on the owner, once) is a candidate seed the user has not decided. `FeeTypesService` and
+`FeeTypesController` (`t/:tenantSlug/fee-types`: `GET` for every staff role, `?includeInactive=true`; `POST` and
+`PATCH :id` for the manager; Tier 1 `FEE_TYPE_CREATED` / `FEE_TYPE_UPDATED` under `FeeType`; no delete) follow
+«أنواع الوحدات». One frequency per type (S5): once a notice names a type its frequency is fixed
+(`FEE_TYPE_FREQUENCY_IN_USE`), checked under the type's row lock and refused again by the trigger `fee_types_guard`,
+which also keeps a system type system and a custom one custom. A taken name is `FEE_TYPE_NAME_TAKEN`. The screen is
+`fees/types`, linked from the fees page's «المزيد».
 
 ## 7. Fines (BF-40, BF-41)
 
@@ -347,8 +383,8 @@ number); BF-2A's `0126` took the first number, so the four below each moved up b
 | # | Ticket | What |
 |---|---|---|
 | 0126 | BF-2A | `VacancyEndReason.RENEWED` — **written, `chore/migration-0126`** |
-| 0127 | BF-27 | `fee_types`, `fee_notices.feeTypeId` (nullable), the seed types |
-| 0128 | BF-22 | `property_entries.unitTypeId`, `building_units.unitTypeId` (nullable, FK `unit_type_entries`) |
+| 0127 | BF-27 | `fee_types`, `fee_notices.feeTypeId` (nullable), the two seed types — **written, `chore/migration-0127`** |
+| 0128 | BF-22 | `property_entries.unitTypeId`, `building_units.unitTypeId` (nullable, FK `unit_types`) — **written, `chore/migration-0128`** |
 | 0129 | BF-10 | `fee_charges`, `payment_allocations`, their indexes and the unique keys of §2.1 |
 | 0130 | BF-40 | `violation_types`, `violation_fines`, `fee_charges.penaltyOfChargeId` |
 
