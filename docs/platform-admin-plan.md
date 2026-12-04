@@ -1,11 +1,11 @@
 # System Admin console: implementation plan
 ## لوحة إدارة المنصة
 
-> **Status: planning, 2026-12-04. Nothing is built, and nothing is decided.** The console lets a platform
+> **Status: planning, 2026-12-04. Nothing is built. P1–P14 are decided (2026-12-04); §2.5 says what stays open.** The console lets a platform
 > operator create and deactivate municipalities, switch product features on and off for each one, and record
 > what each municipality pays. The product questions (P1–P14) are in
 > [open-decisions.md §33](open-decisions.md#33-system-admin-console-what-the-product-owner-must-decide-2026-12-04);
-> every one is still Undecided. This file is written in pieces, one Jira sub-task each:
+> every one was decided on 2026-12-04. This file is written in pieces, one Jira sub-task each:
 > §1 (D3-206) is what exists today, §3 (D3-207) the registry data model, §4–§7 (D3-208) the operator's auth
 > realm, feature gating, cache invalidation and the provisioning claim, §8–§10 (D3-209) the
 > API contract, the file plan and the shared exports, and §11–§13 (D3-210) the PR order and
@@ -215,10 +215,10 @@ These are findings, not decisions; each is picked up by the section that owns it
 
 > **D3-191, 2026-12-04.** The questions and their options are in
 > [open-decisions.md §33](open-decisions.md#33-system-admin-console-what-the-product-owner-must-decide-2026-12-04),
-> each with a **Decided** line that is still empty. This section is the other half: for each question, **what §3–§13
+> each with its **Decided** line, filled in on 2026-12-04. This section is the other half: for each question, **what §3–§13
 > assumed** (the interim choice), **where** the plan relies on it, **what is rewritten if the answer differs**, and
-> **which stories it blocks**. When D3-204 answers one, change its **Decided** line in §33, then change the sections
-> named here, in the same PR.
+> **which stories it blocks**. **All fourteen were decided as assumed**, and §2.5 lists what the answers fixed. If an
+> answer is changed later, change its **Decided** line in §33, then the sections named here, in the same PR.
 
 ### 2.1 The fourteen questions
 
@@ -248,7 +248,7 @@ These are findings, not decisions; each is picked up by the section that owns it
   `VALUES` (§3.12), `FEATURE_KEYS`, each controller's annotation (§1.7) and each nav row change. *If the catalogue is
   finer than a module:* the annotation work in G1 multiplies. *The migration cannot be written without it.*
   *Blocks:* Stories 3, 4, 7, 11, 12.
-- **P7: tiers.** *Assumed:* a named preset over the stored set, with «مخصّص» when edited by hand; no names yet.
+- **P7: tiers.** *Assumed:* a named preset over the stored set, with «مخصّص» when edited by hand, named **Basic, Standard and Full** (what each contains is open).
   *Relied on in:* §3.6 (`tenants.tier`), §8.4, §10. *If free toggles only:* `tier` and `TIER_PRESETS` go. *If fixed
   tiers with no override:* the «مخصّص» state and half of the `PUT` body go. *Blocks:* Stories 3, 4, 11.
 - **P8: disabling with work in progress.** *Assumed:* data is never changed, a preview with counts, open work warns
@@ -294,10 +294,11 @@ These are findings, not decisions; each is picked up by the section that owns it
 | 12 · Hiding features | K | P6, P9, P13 |
 | 13 · Docs, test, release | L | none of its own; it inherits every answer |
 
-**What can start with no answer:** PR C (the cache change of §6.2) touches no product question, only the plan's
-choice of 5 seconds (§2.3, item 3), which the review of this plan settles.
+**What could start with no answer:** PR C (the cache change of §6.2) touches no product question, only the plan's
+choice of 5 seconds (§2.3, item 3), which the review of this plan settles. Every answer the migration (PR A) waited
+on is now given; it still waits for the exact feature keys (§2.5).
 
-**A good order for the decision session** is the one that frees the most stories: **P6** (five stories), then
+**The order the decision session took** was the one that frees the most stories: **P6** (five stories), then
 **P10, P14, P7, P11** (the rest of what the migration and the schemas wait for), then **P1, P2, P3, P5, P4**, then
 **P8, P9, P12, P13**.
 
@@ -329,11 +330,46 @@ the deploy and migration pipeline, the existing test layout. **Not verified, and
 production sets `REDIS_URL` and how many pm2 processes run (§6.1), whether the API's database role may
 `CREATE SCHEMA` (§7), whether a staging API process exists (§12.6), and that Prisma 5 leaves hand-written CHECKs and
 triggers alone (§3.14). Each is a fact to read from the environment by a person with access, and none is guessed here.
+
+### 2.5 What the decisions fixed, and what stays open
+
+Decided on **2026-12-04** by Abedallatif Srour, in the place of Hashem Nasrallah, who is asked to confirm them in the
+review ([§33](open-decisions.md#33-system-admin-console-what-the-product-owner-must-decide-2026-12-04)'s
+closing list). **All fourteen were decided as §2.1 assumed.** What the answers fixed beyond that:
+
+- **P2:** the console's path is **`platform`**. It joins the reserved slugs (§9.1), and `app/platform/` is the tree of §9.5.
+- **P6:** the working list of eleven modules, each with `requires`. The citizen portal's online payment is not on it.
+- **P7:** the tiers are named **Basic, Standard and Full**, so `TIER_KEYS` is `basic`, `standard`, `full`.
+  **`TIER_PRESETS` stays empty until what each contains is decided**; the migration does not need it (`tenants.tier`
+  is a free-format key, §3.6).
+- **P10:** all three payment models and all three cycles are offered, so the enums of §3.3 hold exactly those values.
+  The currencies are **USD and LBP**. A monthly period keeps the start day, clamped to the last day of a shorter month.
+  Prices and the setup fee are not decided: they are entered per municipality.
+- **P8:** a preview with counts that warns; the operator confirms the counts shown (`confirmedOpenWork`, §8.4).
+- **P9:** 404, with the audit-log entries of a disabled feature hidden with it (§5.4).
+- **P12, P13, P14:** no automatic action, nothing shown to the municipality, audit without expiry in both languages.
+
+**Still open**, each needing a person or a fact (the same list as the end of §33):
+
+1. **The exact feature key strings**, and each `requires` (P6). **Story 3 and PR A wait on this**, because the
+   migration's backfill writes the keys (§3.12). They are defined with the catalogue in `platform-features.ts`
+   (§10), and the review of that file fixes them.
+2. **What each tier contains**, and the prices and setup fee (P7, P10). Nothing waits on them but the screens that
+   show them.
+3. **The first operator, and where their TOTP secret and recovery codes are kept** (P1). Needed at R2 (§11.5).
+4. **That no municipality holds the slug `platform`** on staging and production (P2). A read-only query, by a person
+   with access, before PR E.
+5. **Whether the API's database role may `CREATE SCHEMA`**, and **whether a staging API process exists** (P3, §12.6).
+6. **The Whish callback and the missed periods** of a municipality whose fees are switched off (P8), until online
+   payment reopens.
+7. **The payment methods** (P11), a list in shared-schemas that Story 4 writes.
+8. **The twelve design choices of §2.3**, settled by the review of this plan.
+
 ---
 
 ## 3. Data model: the registry (`public`)
 
-> **Drafted on the interim choices of [§33](open-decisions.md#33-system-admin-console-what-the-product-owner-must-decide-2026-12-04), D3-207, 2026-12-04.** Every
+> **Drafted on the interim choices of [§33](open-decisions.md#33-system-admin-console-what-the-product-owner-must-decide-2026-12-04), D3-207, 2026-12-04, since decided as assumed (§2.5).** Every
 > item that rests on an open question carries its number, for example **[P10]**. The migration is not written until
 > those answers are in; where an answer changes a column, this section changes first. Names below are proposals
 > for Story 3 (D3-192): none of them exists in the code yet.
@@ -519,7 +555,7 @@ goes live. Story 7 must check, not assume.
 | `effectiveFrom` | `DATE` | no | | The first day this version applies. The earliest version's `effectiveFrom` is the billing start date, so there is no separate `startDate` column |
 | `paymentModel` | `SubscriptionPaymentModel` | no | | |
 | `cycle` | `SubscriptionCycle` | yes | | |
-| `currency` | `TEXT` | no | | CHECK `tenant_subscription_plans_currency_format`: `currency ~ '^[A-Z]{3}$'` (ISO 4217 shape; which currencies are allowed is P10's, in shared-schemas) |
+| `currency` | `TEXT` | no | | CHECK `tenant_subscription_plans_currency_format`: `currency ~ '^[A-Z]{3}$'` (ISO 4217 shape; the allowed set is **USD and LBP**, decided under P10, held in shared-schemas) |
 | `setupFee` | `NUMERIC(14,2)` | no | `0` | CHECK `tenant_subscription_plans_setup_fee_not_negative`: `>= 0` |
 | `recurringAmount` | `NUMERIC(14,2)` | yes | | |
 | `note` | `TEXT` | yes | | CHECK length `<= 500` |
@@ -617,7 +653,7 @@ In the same migration, idempotent, and over the registry only (a few rows; no ci
    **enabled**, so nothing anybody uses disappears on the day this ships:
    `INSERT INTO tenant_features ("tenantId", "featureKey", enabled, "changedAt") SELECT t.id, k.key, true, now() FROM tenants t CROSS JOIN (VALUES …) AS k(key) ON CONFLICT DO NOTHING`.
    The `VALUES` list is P6's decided keys, written out in the file, not read from code.
-   **This is why Story 3 cannot start before P6 is decided.**
+   **P6 is decided; what Story 3 still needs is the exact key strings** (§2.5), which this list writes.
 3. **No plan, payment or operator rows.** Existing agreements are typed in through the console once it exists
    [P10]; the first operator is made by the CLI [P1].
 
@@ -701,7 +737,7 @@ applied anywhere (the name is frozen only from its first apply). The order insid
 
 ## 4. The platform auth realm [P1, P2, P14]
 
-> **D3-208, 2026-12-04, drafted on §33's interim choices.** Names are proposals for Story 5 (D3-194). Facts are
+> **D3-208, 2026-12-04, drafted on §33's interim choices, since decided as assumed (§2.5).** Names are proposals for Story 5 (D3-194). Facts are
 > read on `develop@0659e90f`, with the file named.
 
 ### 4.1 What the staff realm does today
@@ -1016,7 +1052,7 @@ staff and citizens: nothing crosses municipalities.
 
 ## 8. API contract [P1–P14]
 
-> **D3-209, 2026-12-04, drafted on §33's interim choices.** Every name below is a proposal for Stories 4 to 12.
+> **D3-209, 2026-12-04, drafted on §33's interim choices, since decided as assumed (§2.5).** Every name below is a proposal for Stories 4 to 12.
 > Where the code already has a name (a code, a guard, a helper), it is reused and marked *existing*.
 
 ### 8.1 Rules every platform route follows
@@ -1252,14 +1288,15 @@ forbids.
 
 ### 9.5 Frontend (`apps/frontend/`)
 
-The console's tree sits **outside `app/[tenant]`**, beside it. `<console>` stands for P2's path, which is not
-decided. A static segment is matched before the dynamic `[tenant]`.
+The console's tree sits **outside `app/[tenant]`**, beside it, at the path P2 decided: **`platform`**. A static
+segment is matched before the dynamic `[tenant]`, and the reserved-slug list (§9.1) is what stops a municipality
+taking it.
 
 | Path | What |
 |---|---|
-| `app/<console>/[locale]/layout.tsx` | the console's shell: `dir` and `lang` from the locale, next-intl's provider (`i18n/request.ts` reads the `[locale]` segment), the platform session provider |
-| `app/<console>/[locale]/login/page.tsx` | email, password, code |
-| `app/<console>/[locale]/(protected)/layout.tsx` | the session gate and the console's navigation |
+| `app/platform/[locale]/layout.tsx` | the console's shell: `dir` and `lang` from the locale, next-intl's provider (`i18n/request.ts` reads the `[locale]` segment), the platform session provider |
+| `app/platform/[locale]/login/page.tsx` | email, password, code |
+| `app/platform/[locale]/(protected)/layout.tsx` | the session gate and the console's navigation |
 | `…/(protected)/tenants/page.tsx` | the list |
 | `…/(protected)/tenants/new/page.tsx` | create, then the provisioning status |
 | `…/(protected)/tenants/[tenantId]/page.tsx` | the municipality: details, edit, deactivate, retry |
@@ -1294,7 +1331,7 @@ Four new files, each exported from `src/index.ts`, plus edits:
 | `src/error-codes.ts` (*edit*) | the 20 codes of §8.7 | backend throws; frontend `errors.*` |
 
 - **Currencies are not a new list.** A plan's and a payment's `currency` takes `CURRENCY_CODES` (*existing*, in
-  `fee.schema.ts`: `LBP`, `USD`, `EUR`), narrowed to the subset P10 offers by a refine in the schema.
+  `fee.schema.ts`: `LBP`, `USD`, `EUR`), narrowed by a refine in the schema to the two P10 offers, **USD and LBP**; EUR, which the list also knows, is not offered.
 - **The registry's enum values stay in step by hand.** As [packages/shared-schemas/CLAUDE.md](../packages/shared-schemas/CLAUDE.md)
   says of the tenant enums, nothing compares the shared lists with the Prisma ones. A spec in Story 4 compares the four
   enums of §3.3 with the generated registry client's, closing that gap for these four.
@@ -1303,7 +1340,7 @@ Four new files, each exported from `src/index.ts`, plus edits:
 
 ## 11. PR order and releases
 
-> **D3-210, 2026-12-04, drafted on §33's interim choices.** Branch names follow [CLAUDE.md](../CLAUDE.md#git). The
+> **D3-210, 2026-12-04, drafted on §33's interim choices, since decided as assumed (§2.5).** Branch names follow [CLAUDE.md](../CLAUDE.md#git). The
 > Story numbers are the epic's (§33): 3 migration, 4 shared schemas, 5 operator auth, 6 municipalities, 7 entitlements,
 > 8 subscriptions, 9 console shell, 10 municipalities screens, 11 municipality panel, 12 hiding features, 13 docs,
 > staging test and release.
@@ -1326,15 +1363,15 @@ All target `develop`. "After" means merged to `develop` (and, for the backend, d
 
 | PR | Branch | Story | Holds | After | Inert for municipalities? |
 |---|---|---|---|---|---|
-| **A** | `chore/migration-registry-0002` | 3 | the migration of §3, `schema.prisma`, the two `migration-state` cases and the registry integration spec (§3.14) | §33 answered (P1, P3, P5–P7, P10, P11, P14) | yes: new tables and columns only |
-| **B** | `feat/platform-shared-schemas` | 4 | §10: the four schema files, enums and labels, the 20 codes with `errors.*` in both languages, the reserved-slug list in its three copies | A merged, P6 and P7 decided | yes |
+| **A** | `chore/migration-registry-0002` | 3 | the migration of §3, `schema.prisma`, the two `migration-state` cases and the registry integration spec (§3.14) | §33 answered (done), the exact feature keys (§2.5), and the review of this plan | yes: new tables and columns only |
+| **B** | `feat/platform-shared-schemas` | 4 | §10: the four schema files, enums and labels, the 20 codes with `errors.*` in both languages, the reserved-slug list in its three copies | A merged, the feature keys fixed (§2.5) | yes |
 | **C** | `feat/tenant-cache-eviction` | 6, 7 | §6.2: `RedisCacheService.delete` and `localMaxSeconds`, `TenantService.evict`, `lastKnownGood` refreshed on every read | none | yes; it also tightens today's lag |
 | **D** | `feat/platform-operator-auth` | 5 | §4: env vars, ports and repositories, `PlatformAuthService`, `PlatformAuthGuard`, `@PlatformRoute`, the controller, the CLI, `route-inventory` rules and `cross-realm-routes.spec.ts` | A, B | yes: no operator exists until the CLI makes one |
 | **E** | `feat/platform-tenants-api` | 6 | `TenantSlug` refuses reserved slugs, `TENANT_PROVISIONER` and the job (§7), the municipalities controller, the log's reads, `provision-tenant.ts` as a thin CLI | C, D | yes |
 | **F** | `feat/platform-subscriptions-api` | 8 | the plan function, the services, the repository, the controller | D | yes |
 | **G1** | `feat/feature-annotations` | 7 | `@Feature` / `@CoreFeature`, `FEATURE` keys on all 33 controllers (§1.7), the `route-inventory` feature rule, `feature-gate-routes.spec.ts` with the guard **not yet registered** | B | yes: metadata only |
 | **G2** | `feat/feature-enforcement` | 7 | features in `TenantProps` and on `req.tenant`, `FeatureGuard` registered first, the job checks, the masks of §5.4, the features controller, `features` / `portalFeatures` on the two config routes | A in production with its backfill verified, C, E, G1 | **no**: this is the switch |
-| **H** | `feat/platform-console-shell` | 9 | the console's layout, login, session, API client, `middleware.ts`, `platform.*` messages | D, B, P2 decided | yes |
+| **H** | `feat/platform-console-shell` | 9 | the console's layout, login, session, API client, `middleware.ts`, `platform.*` messages | D, B | yes |
 | **I** | `feat/platform-console-tenants` | 10 | list, create with provisioning status, edit, deactivate, reactivate | E, H | yes |
 | **J** | `feat/platform-console-panel` | 11 | the Features tab (tiers, switches, disable preview) and the Subscription tab | G2, F, H | yes |
 | **K** | `feat/hide-disabled-features` | 12 | `NavItem.feature`, the palette, tabs and links, the portal's `portalFeatures` | G2 | no: the municipality's UI changes |
@@ -1398,8 +1435,9 @@ guards before it is trusted.
 | Operator token | `platform-session-token.spec.ts` | issuer, audience and `typ` required; **a staff token and a citizen token refused**, and an operator token refused by the staff `verifySessionToken`; algorithm pinned |
 | The cipher | `totp-secret-cipher.spec.ts` | round trip; a changed byte refused; the `v1:` prefix; a wrong key refused |
 
-**One case needs a product answer first, and is listed in §13.4:** when a monthly plan starts on the 31st, which day
-is the next period due? The plan function cannot be tested against a rule nobody has stated.
+**The anchor day is decided (P10):** a monthly period keeps the plan's start day, clamped to the last day of a
+shorter month. The cases: start 31 January, due 28 or 29 February, 31 March, 30 April; start 29 January in a
+non-leap year, due 28 February, 29 March; quarterly and annual periods clamp the same way from their own start.
 
 ### 12.2 Backend, over HTTP, no database
 
@@ -1507,9 +1545,9 @@ then H to K, then L. The releases are cut as §11.3 says, not per PR.
 
 Each goes to the decision session (D3-204) or is answered in the PR that needs it:
 
-1. **P10:** the anchor of a recurring period. A plan starting on the 31st: is the next due date the 28th, the 1st, or "the last day"? The statement's tests need it.
+1. **P10:** the anchor of a recurring period. **Answered:** the start day, clamped to the last day of a shorter month (§12.1).
 2. **P8:** the Whish callback of a municipality whose fees were switched off, and whether periods missed while fees were off are billed on return (§5.2, §5.3).
-3. **P2:** whether the console's path is on the portal's origin or a subdomain (§4.5 adds the security argument).
+3. **P2:** whether the console's path is on the portal's origin or a subdomain. **Answered:** a path, `platform`. The security argument for a subdomain (§4.5) stands as a residual risk the reviewer accepts.
 4. **P3:** whether the API's database role may `CREATE SCHEMA` (§7), and whether a staging API exists (§12.6). Both are facts to read from the environment, by a person with access.
 5. **P1:** where the operator's TOTP secret and recovery codes are kept by a person (§33).
 6. **Operations:** who owns the two new secrets (§11.5), and how a lost operator is replaced (the CLI, on the box).
