@@ -1,6 +1,6 @@
 # CLAUDE.md — Mechanization (منظومة المكننة البلدية)
 
-Last verified against the code: `develop@8742c5b`, 2026-10-03; the two tiered-fees rows
+Last verified against the code: `develop@8742c5b`, 2026-10-03; the frontend-shell row (the console's session and client), `feat/platform-console-shell`, 2026-12-05; the two tiered-fees rows
 (the routing table and the docs table), `fix/fee-wizard-review`, 2026-10-26; the majors line
 (zod 4) on `fix/dependency-audit`, 2026-10-28; `jsdom` (tests only) on `chore/test-renderer-jsdom`, 2026-11-24; the two old-debts rows, `docs/old-debts-plan`,
 2026-11-21; the `lint:unused` command and definition-of-done lines, `fix/cleanup-sec-10-dead-18-dry-01`,
@@ -202,7 +202,7 @@ Docs, tests, lockfiles and generated files never trigger it.
 | A shared schema, enum or label | `packages/shared-schemas/src/**` | [packages/shared-schemas/CLAUDE.md](packages/shared-schemas/CLAUDE.md) |
 | A UI primitive | `apps/frontend/components/ui/**` | [docs/ui-ux-standards.md](docs/ui-ux-standards.md), [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md) |
 | A design token or the theme | `apps/frontend/app/globals.css`, `apps/frontend/tailwind.config.ts` | [DESIGN.md](DESIGN.md), [docs/ui-ux-standards.md](docs/ui-ux-standards.md) |
-| Frontend shell: middleware, Next config, i18n, session, API client, offline store, service worker, Sentry | `apps/frontend/middleware.ts`, `apps/frontend/next.config.mjs`, `apps/frontend/i18n/**`, `apps/frontend/lib/{api-client,session,use-staff-session,use-staff-query,sentry-options,offline-db,offline-sync}.ts`, `packages/shared-schemas/src/sentry-redaction.ts`, `apps/frontend/public/sw.js`, `apps/frontend/instrumentation*.ts`, `apps/frontend/sentry.*.config.ts` | [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [docs/security.md](docs/security.md) |
+| Frontend shell: middleware, Next config, i18n, session, API client, offline store, service worker, Sentry | `apps/frontend/middleware.ts`, `apps/frontend/next.config.mjs`, `apps/frontend/i18n/**`, `apps/frontend/lib/{api-client,session,use-staff-session,use-staff-query,sentry-options,offline-db,offline-sync,platform-api-client,platform-session}.ts`, `packages/shared-schemas/src/sentry-redaction.ts`, `apps/frontend/public/sw.js`, `apps/frontend/instrumentation*.ts`, `apps/frontend/sentry.*.config.ts` | [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [docs/security.md](docs/security.md) |
 | A backend script: seed, provision, staff, reissue, the tenant migrator loop | `apps/backend/src/scripts/**` | [docs/database.md](docs/database.md), [docs/database-environments.md](docs/database-environments.md), [README.md](README.md) |
 | Vercel project config | `apps/*/vercel.json` | [docs/deploy-vercel.md](docs/deploy-vercel.md) |
 | A package script, workspace or toolchain config | `package.json`, `apps/*/package.json`, `packages/*/package.json`, `pnpm-workspace.yaml`, `.nvmrc`, `eslint.config.mjs`, `tsconfig.base.json`, `docker-compose.yml`, `**/Dockerfile`, `.dockerignore` | [CLAUDE.md](CLAUDE.md), [README.md](README.md), [apps/backend/CLAUDE.md](apps/backend/CLAUDE.md), [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [packages/shared-schemas/CLAUDE.md](packages/shared-schemas/CLAUDE.md) |
