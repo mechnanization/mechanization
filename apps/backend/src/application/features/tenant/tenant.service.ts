@@ -4,8 +4,21 @@ import { Tenant, TenantProps } from '../../../domain/entities/tenant.entity';
 import { NotFoundError } from '../../../domain/errors/domain-error';
 import { TENANT_REPOSITORY } from '../../../domain/interfaces/base-repository.interface';
 import { TenantRepository } from '../../../domain/interfaces/tenant-repository.interface';
-import { RedisCacheService } from '../../../infrastructure/cache/redis-cache.service';
+import { CacheEntryOptions, RedisCacheService } from '../../../infrastructure/cache/redis-cache.service';
 import { isTransientConnectionError } from '../../../infrastructure/prisma/with-connection-retry';
+import { APP_CONFIG } from '../../common/app.config';
+
+/**
+ * A municipality's entry lives at most this long in a process's own memory, on
+ * the way in (`set`) and on a refill from Redis (`get`) alike: see
+ * `CacheEntryOptions.localMaxSeconds` and `APP_CONFIG.cache.tenantLocalMaxSeconds`.
+ */
+const TENANT_ENTRY: CacheEntryOptions = { localMaxSeconds: APP_CONFIG.cache.tenantLocalMaxSeconds };
+
+/** The cache key of one municipality, by its slug as the URL spells it. */
+function resolveKey(slug: string): string {
+  return `tenant:resolve:${slug.toLowerCase()}`;
+}
 
 export interface PublicTenantConfig {
   slug: string;
@@ -45,19 +58,31 @@ export class TenantService {
    * when `REDIS_URL` is unset, so this is additive, same as the dashboard
    * cache. A newly onboarded tenant is never stale — a not-found slug is
    * never cached, so the first request after provisioning is always a live
-   * lookup. A tenant deactivated mid-window stays servable for up to
-   * `TENANT_CACHE_TTL_SECONDS`, which is the accepted trade for taking this
-   * off the hot path; that operation is rare and deliberate, not something
-   * that needs to take effect within milliseconds.
+   * lookup.
+   *
+   * How long a change takes to be seen. Redis keeps an entry for
+   * `TENANT_CACHE_TTL_SECONDS`; a process keeps it in its own memory for at
+   * most `APP_CONFIG.cache.tenantLocalMaxSeconds` (`TENANT_ENTRY`), because
+   * nothing clears that memory in another process. So a change followed by
+   * `evict` is seen by every process within those few seconds, with Redis or
+   * without; a change made behind the API's back (SQL by hand) waits for the
+   * Redis entry to expire, or, with no Redis, for those few seconds.
    */
   async resolve(slug: string): Promise<Tenant> {
     const normalizedSlug = slug.toLowerCase();
-    const key = `tenant:resolve:${normalizedSlug}`;
+    const key = resolveKey(normalizedSlug);
 
-    const cached = await this.cache.get<TenantProps>(key);
+    const cached = await this.cache.get<TenantProps>(key, TENANT_ENTRY);
     let tenant: Tenant;
 
     if (cached) {
+      /*
+       * Remembered from a cache hit too, not only from a registry read. A
+       * process whose requests all hit the cache would otherwise keep, as its
+       * fallback, whatever it last read from the registry itself — possibly a
+       * municipality since deactivated, which an outage would then bring back.
+       */
+      this.lastKnownGood.set(normalizedSlug, cached);
       tenant = this.rehydrate(cached);
     } else {
       try {
@@ -112,12 +137,24 @@ export class TenantService {
     }
 
     const ttl = this.config.getOrThrow<number>('TENANT_CACHE_TTL_SECONDS');
-    await this.cache.set(key, tenant.toProps(), ttl);
+    await this.cache.set(key, tenant.toProps(), ttl, TENANT_ENTRY);
     // Kept without expiry, in this process only. It is the fallback for an
     // unreachable registry, so a TTL on it would remove the safety net at
     // exactly the moment the Redis entry expired too — which is the scenario.
     this.lastKnownGood.set(slug, tenant.toProps());
     return tenant;
+  }
+
+  /**
+   * Drops a municipality's cached entry, here and in Redis, so the next request
+   * on any process reads the registry: call it after committing a change to the
+   * municipality's row. Other processes see the change within
+   * `APP_CONFIG.cache.tenantLocalMaxSeconds`, the most they keep the entry in
+   * their own memory. `lastKnownGood` is left alone: it is replaced by the next
+   * successful read, and emptying it would only remove the outage fallback.
+   */
+  async evict(slug: string): Promise<void> {
+    await this.cache.delete(resolveKey(slug));
   }
 
   /**
