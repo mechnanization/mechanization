@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  WORKING_STAFF_ROLES,
+  EVERY_STAFF_ROLE,
 } from '@mechanization/shared-schemas';
 import { TenantService } from '../../application/features/tenant/tenant.service';
 import { Public } from '../decorators/public.decorator';
@@ -29,7 +29,8 @@ export class TenantController {
     return this.tenants.getPublicConfig(tenantSlug);
   }
 
-  @Roles(...WORKING_STAFF_ROLES)
+  // Every staff role (plan §8.4): «مشاهد فقط» learns which rows to hide as well, the navigation reading this.
+  @Roles(...EVERY_STAFF_ROLE)
   @Get('admin-config')
   async getAdminConfig(@CurrentTenant('slug') tenantSlug: string) {
     return this.tenants.getAdminConfig(tenantSlug);

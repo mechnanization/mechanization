@@ -113,9 +113,19 @@ export class MemoryPlatformTenants implements PlatformTenantRepository {
     const change = decide({ ...current });
     if (!change) return { ...current };
     const { deactivatedById, ...patch } = change.patch;
+    const switched = new Map(current.features.map((feature) => [feature.key, feature]));
+    for (const feature of change.features ?? []) {
+      switched.set(feature.key, {
+        key: feature.key,
+        enabled: feature.enabled,
+        changedAt: this.clock(),
+        changedBy: change.changedById ? { id: change.changedById, displayName: 'Operator' } : null,
+      });
+    }
     const next: PlatformTenantRow = {
       ...current,
       ...patch,
+      features: [...switched.values()],
       ...(deactivatedById !== undefined
         ? { deactivatedBy: deactivatedById ? { id: deactivatedById, displayName: 'Operator' } : null }
         : {}),

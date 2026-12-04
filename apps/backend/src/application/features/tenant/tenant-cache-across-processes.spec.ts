@@ -37,6 +37,7 @@ const ACTIVE: TenantProps = {
   config: null,
   isActive: true,
   provisionedAt: new Date('2024-01-01T00:00:00.000Z'),
+  features: ['buildings', 'fees'],
 };
 const DEACTIVATED: TenantProps = { ...ACTIVE, isActive: false };
 

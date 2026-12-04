@@ -45,6 +45,8 @@ import { PlatformRefreshTokenService } from './features/platform/platform-refres
 import { PlatformTenantsService } from './features/platform/platform-tenants.service';
 import { PlatformAuditService } from './features/platform/platform-audit.service';
 import { TenantProvisioningService } from './features/platform/tenant-provisioning.service';
+import { PlatformFeaturesService } from './features/platform/platform-features.service';
+import { OpenWorkReader } from './features/platform/open-work';
 import { PLATFORM_JWT, createPlatformJwt } from './features/platform/platform-session-token';
 import { RegistrationService } from './features/registration/registration.service';
 import { ReportingService } from './features/reporting/reporting.service';
@@ -126,6 +128,8 @@ import { RecordReviewService } from './features/quality/record-review.service';
     PlatformTenantsService,
     PlatformAuditService,
     TenantProvisioningService,
+    PlatformFeaturesService,
+    OpenWorkReader,
     RegistrationService,
     DocumentService,
     AuditService,
@@ -203,6 +207,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     PlatformTenantsService,
     PlatformAuditService,
     TenantProvisioningService,
+    PlatformFeaturesService,
     TenantService,
     CadastreAssetsService,
     IdentityService,

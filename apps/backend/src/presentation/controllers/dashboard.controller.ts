@@ -7,6 +7,7 @@ import {
 import { BuildingsService } from '../../application/features/buildings/buildings.service';
 import { ReportingService } from '../../application/features/reporting/reporting.service';
 import { CurrentTenant } from '../decorators/current-user.decorator';
+import { maskAnalytics } from '../../application/common/feature-masks';
 import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
@@ -60,8 +61,9 @@ export class DashboardController {
    */
   @Roles(...DASHBOARD_READ_ROLES)
   @Get('analytics')
-  async analytics() {
-    return this.reporting.getAnalytics();
+  async analytics(@CurrentTenant('features') features: readonly string[]) {
+    // Masked after the cache (plan §5.4): the collection widgets go with fees, the census stock with the census.
+    return maskAnalytics(await this.reporting.getAnalytics(), features);
   }
 
   /** Marker coordinates for the MapLibre panel. */
