@@ -864,9 +864,10 @@ const feeNoticeFields = z.object({
   /**
    * Who owes this fee — see `FEE_BEARER`.
    *
-   * Meaningless under FLAT, where the amount does not depend on holdings at
-   * all, and ignored there rather than refused: a notice switched from
-   * PER_UNIT to FLAT and back should not lose the setting in between.
+   * Under FLAT it is read only when the notice is aimed at a category: the
+   * amount falls once on each person who bears a unit of it by the payer table
+   * (BF-21). A FLAT notice to everyone ignores it rather than refusing it: a
+   * notice switched from PER_UNIT to FLAT and back should not lose the setting.
    */
   bearer: feeBearerSchema,
   frequency: feeFrequencySchema,
@@ -884,6 +885,12 @@ const feeNoticeFields = z.object({
   /** The warnings the clerk confirmed (`feeScopeWarnings`); the issue refuses a scope with one unconfirmed. */
   acknowledgedWarnings: feeNoticeScopeSchema.shape.acknowledgedWarnings,
   targetCitizenId: uuid.optional(),
+  /**
+   * «نوع الرسم» (0127, BF-29): a unit is charged once per fee type per period,
+   * whichever notice of the type reaches it first (D6, S5). Absent on every
+   * notice issued before it, which bills once per notice as before.
+   */
+  feeTypeId: uuid.optional(),
   dueDate: z
     .string(typeError({ required: 'تاريخ الاستحقاق مطلوب' }))
     .min(1, 'تاريخ الاستحقاق مطلوب'),
@@ -1140,7 +1147,17 @@ export const feeNoticePreviewResultSchema = z.object({
     residenceLeftOut: z.number().int().nonnegative(),
     /** Under TIERED_AREA, units the table does not price at all (D11). Each unit once. */
     outsideTableUnits: z.number().int().nonnegative(),
+    /**
+     * Already charged for this period: by another notice of the same fee type
+     * («محتسبة في إشعار آخر من النوع نفسه», BF-29), or by this notice earlier in
+     * the period (D14). Each unit once.
+     */
+    alreadyChargedUnits: z.number().int().nonnegative().default(0),
   }),
+  /** The notices of the same fee type that already charged units this one reaches, and how many (BF-29). */
+  chargedElsewhere: z
+    .array(z.object({ noticeId: z.string(), title: z.string(), unitCount: z.number().int().min(1) }))
+    .default([]),
   /**
    * The same units by type — `null` for a card with no unit type (أرض, خيمة) —
    * so a type the clerk forgot to put in the table shows before «إصدار», not

@@ -36,6 +36,8 @@ const GUARDED = [
   'request_form_versions',
   'request_form_fields',
   'citizen_request_answers',
+  // 0129: what a receipt paid of a charge; a reversal is an opposing row.
+  'payment_allocations',
 ];
 
 describeIfDb('0103 — TRUNCATE on the append-only tables', () => {

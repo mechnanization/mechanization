@@ -64,6 +64,7 @@ import { assertNotMergedAway } from '../citizens/merged-away';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { exchangeRuleChangeAllowed } from '../treasury/transfers.plan';
 import { raiseOneOffBill } from './one-off-bill';
+import { flatBearing, type ChargeHolder } from './charge-plan';
 import { billsOwedBy, responsibleDebtorId, SHARED_BILL_INCLUDE, sharedUnitView } from './shared-bill-view';
 import {
   priceTieredUnits,
@@ -793,33 +794,32 @@ export function assessCitizen(
 
 /**
  * A FLAT notice aimed at a category («رسم المحلات», one amount per shop
- * holder), for one holder.
+ * holder), for one holder (BF-21, D5 of 2026-12-01).
  *
- * The notice's own amount, as every FLAT notice charges — per holder, whatever
- * they hold of it — except a holder every one of whose units of that category
- * is charged nothing: «معفاة من الرسوم» (0077), «غير صالحة للسكن», or paid by
- * another co-owner under «مالك مسؤول» (this owner's part is 0). The waqf whose
- * one office is the mosque is not a holder of offices for this notice, a family
- * whose one shop is a ruin is not a shop holder (the user's decisions of
- * 2026-10-07: «not habitable → exempt», and the mosque exempt), and of four
- * brothers whose one shop the eldest pays for, only the eldest is (the user's
- * decision, 2026-10-08). Under «بالتساوي» and «حسب الأسهم» every co-owner is
- * still a holder and pays the amount once: a flat amount is not divided.
+ * The notice's own amount, once, to a person who **bears at least one unit in
+ * scope by the payer table** (`flatBearing`): a unit of the category, not
+ * «معفاة من الرسوم» (0077) nor «غير صالحة للسكن», in a state the notice
+ * charges, whose payer under the bearer is this card's role, and whose part
+ * this owner pays (under «مالك مسؤول» only the responsible owner does; under
+ * «بالتساوي» and «حسب الأسهم» every co-owner owes the amount once, the user's
+ * decision of 2026-10-08). So the owner and the tenant of one shop no longer
+ * each pay «رسم المحلات» (audit finding 3b), and a holder with no unit of the
+ * category at all owes nothing (finding 3c; `resolveTargets` is a superset).
  *
- * Only that. The review hold and the bearer rule stay out of FLAT, as they
- * always have: a flat amount is a person's charge, not a flat's. A notice to
- * every citizen names no category and never reaches here. A holder with no
- * matching unit at all — `resolveTargets` is a superset — is charged, as
- * before: this decides exemption, not targeting.
- *
- * Counted when it lets someone off, so the issue summary says how many units
- * the notice was not charged for; a unit without a register row has no id to
- * count once by, so the assessment carries the counts too.
+ * The rule the charge planner reads (`planCharges`), and «فواتير تأثّرت
+ * بتصحيحات» with it, so today's figure is the run's. Counted when it lets
+ * someone off, so the bill and the summary say how many units were not charged.
  */
 export function flatCategoryCharge(
   entries: readonly BillablePropertyEntry[],
   /** One category, or several (0100): a holder of any of them is a holder. */
-  notice: { amount: number; targetCategory?: string; targetCategories?: readonly string[] },
+  notice: {
+    amount: number;
+    targetCategory?: string;
+    targetCategories?: readonly string[];
+    bearer?: FeeBearer;
+    unitStates?: readonly string[];
+  },
 ): {
   amount: number;
   assessment: FeeAssessment | null;
@@ -827,20 +827,15 @@ export function flatCategoryCharge(
   exemptUnitIds?: string[];
   coOwnerPaidUnitIds?: string[];
 } {
-  const matching = entries
-    .flatMap(billableUnits)
-    .filter((unit) => unitMatches(unit, categoriesOf(notice)));
-  const exempt = matching.filter((unit) => unit.exempt);
-  const unlivable = matching.filter((unit) => !unit.exempt && unit.uninhabitable);
-  // In the order `assessCitizen` reports them: exempt, then uninhabitable, then another owner's to pay.
-  const paidByCoOwner = matching.filter((unit) => !unit.exempt && !unit.uninhabitable && ownerWeight(unit) === 0);
+  const { bearing, letOff } = flatBearing(entries, notice);
+  if (bearing.length > 0) return { amount: notice.amount, assessment: null };
 
-  if (matching.length === 0 || exempt.length + unlivable.length + paidByCoOwner.length < matching.length) {
-    return { amount: notice.amount, assessment: null };
-  }
-
+  const of = (reason: string) => letOff.filter((left) => left.reason === reason).map((left) => left.unit);
   const ids = (units: readonly BillableUnit[]) =>
     units.map((unit) => unit.unitId).filter((id): id is string => Boolean(id));
+  const exempt = of('exempt');
+  const unlivable = of('uninhabitable');
+  const paidByCoOwner = of('coOwnerPaid');
   return {
     amount: 0,
     uninhabitableUnitIds: ids(unlivable),
@@ -851,13 +846,13 @@ export function flatCategoryCharge(
       rate: notice.amount,
       unitCount: 0,
       totalArea: 0,
-      excludedUnitCount: 0,
-      heldUnitCount: 0,
+      excludedUnitCount: of('notBorne').length,
+      heldUnitCount: of('underReview').length,
       uninhabitableUnitCount: unlivable.length,
       sharedUnitCount: 0,
       coOwnerPaidUnitCount: paidByCoOwner.length,
       exemptUnitCount: exempt.length,
-      outOfScopeUnitCount: 0,
+      outOfScopeUnitCount: of('outOfScope').length,
       lines: [],
     },
   };
@@ -1629,6 +1624,32 @@ export class FeesService {
   }
 
   /**
+   * Who a notice reaches, as the charge planner reads them (BF-12): each
+   * target's holdings through `holdingsOf`, the one reading every billing path
+   * makes, and their names for «تعذّر احتساب رسمهم». FLAT with no category reads
+   * nothing: it charges people, not units, everyone the targets name.
+   */
+  async chargeHolders(
+    citizenIds: readonly string[],
+    notice: { basis: FeeBasis; targetCategory?: string; targetCategories?: readonly string[] },
+    /** The first day of the period billed: a unit's exemption is judged on it (0104). */
+    exemptOn: string,
+  ): Promise<{ holders: ChargeHolder[]; names: Map<string, string> }> {
+    if (notice.basis === 'FLAT' && !categoriesOf(notice)) {
+      return { holders: citizenIds.map((citizenId) => ({ citizenId, entries: [] })), names: new Map() };
+    }
+    const holders: ChargeHolder[] = [];
+    const names = new Map<string, string>();
+    for await (const batch of this.holdingsOf(citizenIds, { exemptOn })) {
+      for (const holding of batch) {
+        holders.push({ citizenId: holding.citizenId, entries: holding.entries });
+        names.set(holding.citizenId, holding.name);
+      }
+    }
+    return { holders, names };
+  }
+
+  /**
    * What each targeted citizen owes, and who could not be assessed at all.
    *
    * Under `FLAT` this is the behaviour that has always existed, spelled out:
@@ -1809,6 +1830,8 @@ export class FeesService {
                   */
                   where: { endedAt: null },
                   select: {
+                    // The card and its lines key a unit no census row backs (BF-11, S6).
+                    id: true,
                     propertyType: true,
                     propertyNumber: true,
                     unitType: true,
@@ -1851,6 +1874,7 @@ export class FeesService {
                     units: {
                       where: { endedAt: null },
                       select: {
+                        id: true,
                         unitType: true,
                         unitArea: true,
                         unitStatus: true,
