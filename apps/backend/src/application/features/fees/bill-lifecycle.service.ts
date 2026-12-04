@@ -18,6 +18,21 @@ import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
 
 /**
+ * A cancelled bill's open charges are cancelled with it (BF-12), in the same
+ * transaction: a charge on a bill nobody owes would keep its unit's place for
+ * the fee type and period (`fee_charges`' unique keys skip only CANCELLED), so
+ * a notice issued again after «إلغاء الإشعار» could not charge it. A paid or
+ * written-off charge never sits on a cancellable bill (`billCancelRefusal`).
+ */
+export async function cancelChargesOfBills(tx: Prisma.TransactionClient, billIds: readonly string[]): Promise<void> {
+  if (billIds.length === 0) return;
+  await tx.feeCharge.updateMany({
+    where: { billId: { in: [...billIds] }, status: 'OPEN' },
+    data: { status: 'CANCELLED' },
+  });
+}
+
+/**
  * Why a bill cannot be cancelled now, or null when it can — «إلغاء الفاتورة»'s
  * rule, applied by `cancelBill` to one bill and by `cancelNoticeBatch` to each
  * bill of a notice, so a batch never cancels what one press would refuse: one
@@ -173,6 +188,7 @@ export class BillLifecycleService {
         },
         select: { invoiceNumber: true, title: true, periodKey: true },
       });
+      await cancelChargesOfBills(tx, [paymentId]);
       await this.auditTrail.recordInTransaction({
         actorId: actor.id,
         actorType: 'STAFF',

@@ -391,6 +391,10 @@ export class AuditService {
         ...(payload.scope ? { scope: payload.scope } : {}),
         ...(payload.duplicatesConfirmed?.length ? { duplicatesConfirmed: payload.duplicatesConfirmed } : {}),
         issuedCount: payload.issuedCount,
+        // From the charges (BF-12): absent on a one-off charge, which writes its own row.
+        ...(payload.chargeCount !== undefined ? { chargeCount: payload.chargeCount } : {}),
+        ...(payload.chargedUnitCount !== undefined ? { chargedUnitCount: payload.chargedUnitCount } : {}),
+        ...(payload.feeTypeId ? { feeTypeId: payload.feeTypeId } : {}),
         periodKey: payload.periodKey,
       },
     });

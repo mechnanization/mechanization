@@ -248,6 +248,8 @@ export function PreviewFindings({ result, locale }: { result: FeeNoticePreviewRe
     { key: 'coOwnerPaid', label: t('notCharged.coOwnerPaid'), count: result.notCharged.coOwnerPaidUnits },
     // Under TIERED_AREA, units of a type the table never names: outside the notice (D11).
     { key: 'outsideTable', label: t('notCharged.outsideTable'), count: result.notCharged.outsideTableUnits },
+    // Charged this period already for the notice's fee type, by this notice or another (BF-29, D6): never twice.
+    { key: 'alreadyCharged', label: t('notCharged.alreadyCharged'), count: result.notCharged.alreadyChargedUnits },
   ].filter((entry) => entry.count > 0);
 
   return (
@@ -278,6 +280,21 @@ export function PreviewFindings({ result, locale }: { result: FeeNoticePreviewRe
                       count: row.count,
                     })}
                   </li>
+                ))}
+              </ul>
+            </Alert>
+          ) : null}
+
+          {/*
+            Which notices of the same fee type already charged those units this period (BF-29):
+            the first notice of a type wins the period, so the clerk sees where the charge went.
+          */}
+          {result.chargedElsewhere.length > 0 ? (
+            <Alert variant="info">
+              <p>{t('chargedElsewhere', { count: result.notCharged.alreadyChargedUnits })}</p>
+              <ul className="mt-1 list-disc ps-5">
+                {result.chargedElsewhere.map((row) => (
+                  <li key={row.noticeId}>{t('chargedElsewhereLine', { title: row.title, count: row.unitCount })}</li>
                 ))}
               </ul>
             </Alert>
