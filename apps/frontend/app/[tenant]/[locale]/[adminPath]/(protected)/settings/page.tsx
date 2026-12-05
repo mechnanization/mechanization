@@ -22,6 +22,8 @@ import { CadastreSection } from '@/components/admin/settings/cadastre-section';
 import { SettingsTabs } from '@/components/admin/settings/settings-ui';
 import { Skeleton } from '@/components/ui/skeleton';
 import { navLabel } from '@/components/admin/nav';
+import { useFeatureShown } from '@/lib/tenant-features';
+import type { PageFeature } from '@/lib/feature-gate';
 
 const SECTION_IDS = ['profile', 'finance', 'cadastre'] as const;
 type SectionId = (typeof SECTION_IDS)[number];
@@ -29,6 +31,8 @@ type SectionId = (typeof SECTION_IDS)[number];
 interface SectionDef {
   id: SectionId;
   icon: LucideIcon;
+  /** The feature the section belongs to (D3-201): its tab is drawn only while the platform has it on. */
+  feature: PageFeature;
 }
 
 /**
@@ -40,9 +44,9 @@ interface SectionDef {
  * profile, `URL_STATE`'s default.
  */
 const SECTIONS: SectionDef[] = [
-  { id: 'profile', icon: Building2 },
-  { id: 'finance', icon: Coins },
-  { id: 'cadastre', icon: MapIcon },
+  { id: 'profile', icon: Building2, feature: 'core' },
+  { id: 'finance', icon: Coins, feature: 'core' },
+  { id: 'cadastre', icon: MapIcon, feature: 'cadastre' },
 ];
 
 /**
@@ -74,7 +78,11 @@ export default function SettingsPage({
   // SUPER_ADMIN's alone: anyone else is sent to the dashboard and given no token meanwhile.
   const isAdmin = staff.user === null ? null : hasRole(SETTINGS_ROLES, staff.user.role);
   const token = isAdmin ? staff.token : null;
-  const [{ tab: active }, setUrl] = useUrlState(URL_STATE);
+  const [{ tab: requested }, setUrl] = useUrlState(URL_STATE);
+  // D3-201: no tab of a feature the platform has not enabled, and an old `?tab=cadastre` link opens the profile.
+  const cadastreShown = useFeatureShown('cadastre');
+  const sections = SECTIONS.filter((section) => section.feature !== 'cadastre' || cadastreShown);
+  const active = sections.some((section) => section.id === requested) ? requested : 'profile';
 
   useEffect(() => {
     if (isAdmin === false) router.replace(base);
@@ -118,7 +126,7 @@ export default function SettingsPage({
 
       <div className="space-y-4">
         <SettingsTabs
-          items={SECTIONS.map((section) => ({
+          items={sections.map((section) => ({
             id: section.id,
             icon: section.icon,
             label: t(`nav.${section.id}`),

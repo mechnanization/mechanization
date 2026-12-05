@@ -1055,8 +1055,22 @@ export function featureOffForPath(pathname: string, base: string, features: Enab
  */
 export const FEATURE_PAGES: ReadonlyArray<{ path: string; feature: NavFeature }> = [{ path: '/fees/arrears', feature: 'arrears' }];
 
+/**
+ * Addresses a row's prefix cannot say (D3-201): a page whose address has an id in the middle and belongs to another feature
+ * than the core row it sits under. The counter's cash page, `/citizens/:id/payments/:paymentId`, is Fees's although the
+ * register is core; an inspector's payout pages, `/inspector/profile/:staffId/payouts`, are Treasury's. Tested against
+ * the path under the admin base, and they win over a row: they are the more specific claim.
+ */
+export const FEATURE_PATTERNS: ReadonlyArray<{ pattern: RegExp; feature: NavFeature }> = [
+  { pattern: /^\/citizens\/[^/]+\/payments(\/|$)/, feature: 'fees' },
+  { pattern: /^\/inspector\/profile\/[^/]+\/payouts(\/|$)/, feature: 'treasury' },
+];
+
 /** The feature of the row or off-sidebar page that claims a path (longest match, `also` included), or null when none does. */
 export function featureOfPath(pathname: string, base: string): NavFeature | null {
+  const relative = pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
+  const pattern = FEATURE_PATTERNS.find((entry) => entry.pattern.test(relative));
+  if (pattern) return pattern.feature;
   const claims = [
     ...[...NAV_GROUPS.flatMap((group) => group.items), ...OFF_SIDEBAR_PAGES].map((item) => ({ feature: item.feature, length: matchLength(item, pathname, base) })),
     ...FEATURE_PAGES.map((page) => ({ feature: page.feature, length: matchLength({ path: page.path } as NavItem, pathname, base) })),

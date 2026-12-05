@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Building2, MapPin, MessageCircle, Pencil } from 'lucide-react';
 import type { CitizenProfile } from '@/lib/api-client';
 import { mapHref, type findLocatedProperty } from '@/lib/map-link';
+import { useFeatureShown } from '@/lib/tenant-features';
 import { buttonVariants } from '@/components/ui/button';
 import { MergeWithAnotherButton, type useCitizenMerges } from '@/components/admin/citizen-merges';
 
@@ -39,6 +40,8 @@ export function FileHeaderActions({
   onMerged: React.ComponentProps<typeof MergeWithAnotherButton>['onMerged'];
 }): React.JSX.Element {
   const t = useTranslations('citizenFile');
+  // D3-201: the way to the map is Cadastre's.
+  const cadastreShown = useFeatureShown('cadastre');
   return (
     <div className="flex flex-wrap items-center gap-2">
       {/* A file folded into another is edited on the file that stays. */}
@@ -103,20 +106,22 @@ export function FileHeaderActions({
         />
       ) : null}
 
-      <Link
-        href={locatedProperty ? mapHref(base, locatedProperty) : `${base}/map`}
-        className={buttonVariants({ variant: 'outline', size: 'icon' })}
-        title={
-          locatedProperty
-            ? t('page.viewMap')
-            : t('page.noLocation')
-        }
-      >
-        <MapPin className="size-4" aria-hidden />
-        <span className="sr-only">
-          {t('page.viewMapLabel')}
-        </span>
-      </Link>
+      {cadastreShown ? (
+        <Link
+          href={locatedProperty ? mapHref(base, locatedProperty) : `${base}/map`}
+          className={buttonVariants({ variant: 'outline', size: 'icon' })}
+          title={
+            locatedProperty
+              ? t('page.viewMap')
+              : t('page.noLocation')
+          }
+        >
+          <MapPin className="size-4" aria-hidden />
+          <span className="sr-only">
+            {t('page.viewMapLabel')}
+          </span>
+        </Link>
+      ) : null}
     </div>
   );
 }

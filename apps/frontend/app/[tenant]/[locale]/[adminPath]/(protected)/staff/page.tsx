@@ -22,6 +22,7 @@ import { complaintKeys } from '@/lib/complaints';
 import { day3atiPayload, useDay3atiRoles } from '@/lib/day3ati-roles';
 import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
 import { hasRole, STAFF_READ_ROLES } from '@/lib/staff-roles';
+import { useFeatureShown } from '@/lib/tenant-features';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { readView } from '@/lib/read-view';
 import { Alert } from '@/components/ui/alert';
@@ -347,13 +348,15 @@ export default function StaffPage({
     «صرف راتب / أجر» is a finance act on a staff page: offered to the roles that
     may record an expense, which `ExpensesController` enforces either way.
   */
-  const canPaySalary = hasRole(TREASURY_WORK_ROLES, role);
+  // D3-201: a salary and a commission are paid out of the treasury, so neither is offered without it.
+  const treasuryShown = useFeatureShown('treasury');
+  const canPaySalary = treasuryShown && hasRole(TREASURY_WORK_ROLES, role);
   /*
     «صرف عمولة» reads the inspector's figures by id, which only the manager
     may (`StaffController.getInspectorProfile`); the payout itself is open to
     the treasury's working roles, and an accountant reaches it by the API.
   */
-  const canPayCommission = role === 'SUPER_ADMIN';
+  const canPayCommission = treasuryShown && role === 'SUPER_ADMIN';
   /* «مزامنة مع دعيتي»: `POST staff/:id/day3ati-sync` is the administrator's. */
   const canSyncDay3ati = role === 'SUPER_ADMIN';
 
