@@ -163,6 +163,10 @@ describe('the platform operator realm', () => {
         ['PlatformTenantsController.reactivate', false],
         ['PlatformTenantsController.retryProvisioning', false],
         ['PlatformTenantsController.update', false],
+        ['PlatformSubscriptionsController.createPlan', false],
+        ['PlatformSubscriptionsController.recordPayment', false],
+        ['PlatformSubscriptionsController.reversePayment', false],
+        ['PlatformSubscriptionsController.statement', false],
       ].sort(),
     );
   });
