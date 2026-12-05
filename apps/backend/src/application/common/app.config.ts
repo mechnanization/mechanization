@@ -56,6 +56,8 @@ export const APP_CONFIG = {
     default: { ttlSeconds: 60, limit: 120 },
     /** Staff login — credential stuffing is the threat here. Per address (`trust proxy`, `http.trustProxy`). */
     staffLogin: { ttlSeconds: 60, limit: 5 },
+    /** The platform operator's sign-in, refresh and sign-out, per address. One operator: this and the TOTP lockout suffice. */
+    platformLogin: { ttlSeconds: 60, limit: 5 },
     /**
      * Staff login again, per account: the email typed, whatever address it comes
      * from (the `account` throttler, `presentation/http/throttlers.ts`; decision

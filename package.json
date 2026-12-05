@@ -30,6 +30,7 @@
     "db:backup:status:staging": "node scripts/db/backup.mjs staging --dry-run",
     "db:backup:status:production": "node scripts/db/backup.mjs production --dry-run",
     "staff:create": "pnpm --filter @mechanization/backend staff:create",
+    "platform:create-operator": "pnpm --filter @mechanization/backend platform:create-operator",
     "tenant:provision": "pnpm --filter @mechanization/backend tenant:provision",
     "lint": "eslint .",
     "lint:unused": "node scripts/lint-unused.mjs",

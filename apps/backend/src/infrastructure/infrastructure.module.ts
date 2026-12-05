@@ -14,6 +14,10 @@ import {
   STAFF_REFRESH_TOKEN_REPOSITORY,
   TENANT_REPOSITORY,
   TOTP_SERVICE,
+  PLATFORM_OPERATOR_REPOSITORY,
+  PLATFORM_REFRESH_TOKEN_REPOSITORY,
+  PLATFORM_AUDIT_REPOSITORY,
+  TOTP_SECRET_CIPHER,
   USER_REPOSITORY,
   ZONE_REPOSITORY,
 } from '../domain/interfaces/base-repository.interface';
@@ -51,6 +55,10 @@ import { PrismaUserRepository } from './repositories/user.repository';
 import { PrismaZoneRepository } from './repositories/zone.repository';
 import { BcryptPasswordHasher } from './security/bcrypt-password.hasher';
 import { OtplibTotpService } from './security/totp.service';
+import { AesTotpSecretCipher } from './security/totp-secret-cipher';
+import { PrismaPlatformOperatorRepository } from './repositories/platform-operator.repository';
+import { PrismaPlatformRefreshTokenRepository } from './repositories/platform-refresh-token.repository';
+import { PrismaPlatformAuditRepository } from './repositories/platform-audit.repository';
 import { SmsProviderService } from './sms/sms-provider.service';
 
 /**
@@ -109,6 +117,11 @@ import { SmsProviderService } from './sms/sms-provider.service';
     { provide: DAY3ATI_COMPLAINTS, useClass: Day3atiComplaintsClient },
     { provide: PASSWORD_HASHER, useClass: BcryptPasswordHasher },
     { provide: TOTP_SERVICE, useClass: OtplibTotpService },
+    // The platform operator realm (registry 0002), over the registry client.
+    { provide: PLATFORM_OPERATOR_REPOSITORY, useClass: PrismaPlatformOperatorRepository },
+    { provide: PLATFORM_REFRESH_TOKEN_REPOSITORY, useClass: PrismaPlatformRefreshTokenRepository },
+    { provide: PLATFORM_AUDIT_REPOSITORY, useClass: PrismaPlatformAuditRepository },
+    { provide: TOTP_SECRET_CIPHER, useClass: AesTotpSecretCipher },
   ],
   exports: [
     TenantContextService,
@@ -140,6 +153,10 @@ import { SmsProviderService } from './sms/sms-provider.service';
     DAY3ATI_COMPLAINTS,
     PASSWORD_HASHER,
     TOTP_SERVICE,
+    PLATFORM_OPERATOR_REPOSITORY,
+    PLATFORM_REFRESH_TOKEN_REPOSITORY,
+    PLATFORM_AUDIT_REPOSITORY,
+    TOTP_SECRET_CIPHER,
   ],
 })
 export class InfrastructureModule {}

@@ -39,6 +39,9 @@ import { OtpService } from './features/identity/otp.service';
 import { SessionRevocationService } from './features/identity/session-revocation.service';
 import { StaffPresenceService } from './features/identity/staff-presence.service';
 import { StaffRefreshTokenService } from './features/identity/staff-refresh-token.service';
+import { PlatformAuthService } from './features/platform/platform-auth.service';
+import { PlatformRefreshTokenService } from './features/platform/platform-refresh-token.service';
+import { PLATFORM_JWT, createPlatformJwt } from './features/platform/platform-session-token';
 import { RegistrationService } from './features/registration/registration.service';
 import { ReportingService } from './features/reporting/reporting.service';
 import { CitizenProfileService } from './features/reporting/citizen-profile.service';
@@ -107,6 +110,15 @@ import { RecordReviewService } from './features/quality/record-review.service';
     SessionRevocationService,
     StaffPresenceService,
     StaffRefreshTokenService,
+    // The platform operator realm. Its JwtService is its own, built for PLATFORM_JWT_SECRET and never the
+    // module's: null while the realm is not configured (platform-session-token.ts).
+    {
+      provide: PLATFORM_JWT,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => createPlatformJwt(config.get<string>('PLATFORM_JWT_SECRET')),
+    },
+    PlatformRefreshTokenService,
+    PlatformAuthService,
     RegistrationService,
     DocumentService,
     AuditService,
@@ -179,6 +191,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     StaffRefreshTokenCleanupJob,
   ],
   exports: [
+    PlatformAuthService,
     TenantService,
     CadastreAssetsService,
     IdentityService,

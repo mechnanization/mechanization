@@ -9,6 +9,8 @@ import { UuidPipe } from '../pipes/uuid.pipe';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
 import { NewsEditorGuard } from '../guards/news-editor.guard';
+import { TrustedOriginGuard } from '../guards/trusted-origin.guard';
+import { PLATFORM_ROUTE_KEY } from '../decorators/platform-route.decorator';
 
 /*
   The route inventory: who can reach every route the API serves.
@@ -68,7 +70,10 @@ const routes = (): Route[] => discoverRoutes();
 
 describe('the route inventory', () => {
   const all = routes();
-  const roleLess = all.filter((route) => !route.isPublic && (!route.roles || route.roles.length === 0));
+  // The operator realm has no staff roles: `PlatformAuthGuard` decides who reaches it (below).
+  const roleLess = all.filter(
+    (route) => !route.isPublic && !route.isPlatform && (!route.roles || route.roles.length === 0),
+  );
 
   it('finds every controller on disk', () => {
     expect(all.length).toBeGreaterThan(150);
@@ -110,6 +115,53 @@ describe('the route inventory', () => {
     );
     // Unlinking a landlord ends a link; it touches no citizen row.
     expect(deletes.map((route) => route.path)).toEqual(['landlord-links/:propertyEntryId']);
+  });
+});
+
+/**
+ * The platform operator's realm (docs/platform-admin-plan.md §4.3). `JwtAuthGuard`
+ * and `RolesGuard` step aside for a `@PlatformRoute()`, so the marker must be on
+ * exactly the controllers under `platform/`: put on a tenant route it would hand
+ * that route to the operator's guard (which refuses it behind TenantMiddleware),
+ * and missing from a platform route it would leave the staff guard demanding a
+ * municipality the route does not have.
+ */
+describe('the platform operator realm', () => {
+  const all = routes();
+  const underPlatform = (route: Route) => route.controllerPath === 'platform' || route.controllerPath.startsWith('platform/');
+  const guardsOf = (route: Route) => [
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.controller) as unknown[] | undefined) ?? []),
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.handler) as unknown[] | undefined) ?? []),
+  ];
+
+  it('marks exactly the controllers under platform/, on the class', () => {
+    expect(all.filter((route) => underPlatform(route) !== route.isPlatform).map((route) => route.name)).toEqual([]);
+    for (const route of all.filter(underPlatform)) {
+      expect([route.name, Reflect.getMetadata(PLATFORM_ROUTE_KEY, route.controller)]).toEqual([route.name, true]);
+    }
+  });
+
+  it('gives a platform route no @Roles and no @SelfService: those are the staff realm\'s', () => {
+    const staffMarked = all.filter((route) => route.isPlatform && (route.roles !== undefined || route.selfService !== undefined));
+    expect(staffMarked.map((route) => route.name)).toEqual([]);
+  });
+
+  it('pins the operator\'s routes, and which of them are public', () => {
+    const platform = all.filter((route) => route.isPlatform).map((route) => [route.name, route.isPublic]);
+    expect(platform.sort()).toEqual(
+      [
+        ['PlatformAuthController.login', true],
+        ['PlatformAuthController.logout', true],
+        ['PlatformAuthController.me', false],
+        ['PlatformAuthController.refresh', true],
+      ].sort(),
+    );
+  });
+
+  it('holds the operator\'s cookie routes to the portal\'s origins', () => {
+    for (const route of all.filter((candidate) => candidate.isPlatform && candidate.isPublic)) {
+      expect([route.name, guardsOf(route).includes(TrustedOriginGuard)]).toEqual([route.name, true]);
+    }
   });
 });
 
