@@ -10,6 +10,7 @@ import {
   claimsVacancyRelief,
   feeNoticeScopeSchema,
   feeUnitState,
+  type FeeCitizenUnit,
   payerRoleOfCard,
   unitPayer,
   isFeeExemptOn,
@@ -1769,6 +1770,36 @@ export class FeesService {
       { registrations: { some: { properties: { some: propertyWhere } } } },
       ...(occupancyWhere ? [{ unitOccupancies: occupancyWhere }] : []),
     ];
+  }
+
+  /**
+   * The units a person holds that a notice to them may choose (BF-25, BF-32), one row each, as the step «على من» lists them:
+   * read through `holdingsOf` like every charge, so a unit shown is a unit that can be charged. A citizen whose file takes no
+   * new fees is refused as the notice itself would be (`chargeableCitizen`).
+   */
+  async chargeableUnitsOf(citizenId: string, exemptOn: string): Promise<FeeCitizenUnit[]> {
+    const id = await this.chargeableCitizen(citizenId);
+    const rows = new Map<string, FeeCitizenUnit>();
+    for await (const batch of this.holdingsOf([id], { exemptOn })) {
+      for (const holding of batch) {
+        for (const unit of holding.entries.flatMap(billableUnits)) {
+          const key = unit.unitId ?? unit.buildingUnitId ?? unit.propertyEntryId;
+          if (!key || rows.has(key)) continue;
+          rows.set(key, {
+            id: key,
+            unitCode: unit.unitCode ?? null,
+            propertyNumber: unit.parcelNumber ?? unit.propertyNumber,
+            propertyType: unit.propertyType,
+            unitType: unit.unitType,
+            unitTypeId: unit.unitTypeId ?? null,
+            area: unit.unitArea,
+            capacity: unit.occupancyType,
+            state: feeUnitState(unit),
+          });
+        }
+      }
+    }
+    return [...rows.values()];
   }
 
   /**

@@ -76,6 +76,11 @@ export function emptyNotice(): NoticeDraft {
     */
     audience: 'ALL',
     categories: defaultCategories(),
+    // Every type, no place, and every unit of one person: nothing narrows until the clerk asks (BF-32).
+    unitTypeIds: null,
+    zoneIds: [],
+    parcels: '',
+    unitIds: null,
     unitStates: null,
     residences: [...CITIZEN_RESIDENCE],
     scopeConfirmed: false,
@@ -104,7 +109,18 @@ export const CLAIM_KEY_SCOPE = {
 } as const satisfies Record<ClaimKind, KeyScope>;
 
 /** The fee's fields whose change makes the scope's warnings, and so their confirmation, another question. */
-const SCOPE_INPUTS = ['basis', 'bearer', 'audience', 'categories', 'unitStates', 'residences'] as const;
+const SCOPE_INPUTS = [
+  'basis',
+  'bearer',
+  'audience',
+  'categories',
+  'unitTypeIds',
+  'zoneIds',
+  'parcels',
+  'unitIds',
+  'unitStates',
+  'residences',
+] as const;
 
 export type ClaimAction =
   | { type: 'notice'; patch: Partial<NoticeDraft> }

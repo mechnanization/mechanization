@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CITIZEN_RESIDENCE, createFeeNoticeSchema, FEE_PAYER_PRESET, FEE_TARGET_CATEGORY, matchBracket, payerPresetOf } from '@mechanization/shared-schemas';
+import { CITIZEN_RESIDENCE, createFeeNoticeSchema, FEE_PAYER_PRESET, matchBracket, payerPresetOf } from '@mechanization/shared-schemas';
 import {
   chainedFollowers,
   coverage,
@@ -14,9 +14,11 @@ import {
   noticeIssues,
   noticePayload,
   noticeWarnings,
+  parcelList,
   presetOf,
   presetPatch,
   PRICED_UNIT_TYPES,
+  PROPERTY_KINDS,
   standardBrackets,
   toMatrix,
   wholeMetres,
@@ -40,7 +42,11 @@ const draft = (over: Partial<NoticeDraft> = {}): NoticeDraft => ({
   bearer: 'OCCUPANT',
   frequency: 'ANNUALLY',
   audience: 'ALL',
-  categories: [...FEE_TARGET_CATEGORY],
+  categories: [...PROPERTY_KINDS],
+  unitTypeIds: null,
+  zoneIds: [],
+  parcels: '',
+  unitIds: null,
   unitStates: null,
   residences: [...CITIZEN_RESIDENCE],
   scopeConfirmed: false,
@@ -110,18 +116,82 @@ describe('matrixIssues', () => {
 });
 
 describe('noticePayload', () => {
-  it('sends every category ticked as «جميع المواطنين», one as targetCategory, several as a list', () => {
+  it('sends every kind ticked as «جميع المواطنين», one as targetCategory, several as a list', () => {
     expect(noticePayload(draft())).toMatchObject({ targetType: 'ALL_CITIZENS', targetCategory: undefined, targetCategories: undefined });
-    expect(noticePayload(draft({ categories: ['SHOP'] }))).toMatchObject({
+    expect(noticePayload(draft({ categories: ['LAND'] }))).toMatchObject({
       targetType: 'BUILDING_CATEGORY',
-      targetCategory: 'SHOP',
+      targetCategory: 'LAND',
       targetCategories: undefined,
     });
     // In the list's own order, whatever order they were ticked in.
-    expect(noticePayload(draft({ categories: ['WAREHOUSE', 'SHOP'] }))).toMatchObject({
+    expect(noticePayload(draft({ categories: ['TENT', 'BUILDING'] }))).toMatchObject({
       targetType: 'BUILDING_CATEGORY',
       targetCategory: undefined,
-      targetCategories: ['SHOP', 'WAREHOUSE'],
+      targetCategories: ['BUILDING', 'TENT'],
+    });
+  });
+
+  describe('the unit types, the place and one person’s units (BF-32)', () => {
+    const type = '11111111-1111-4111-8111-111111111111';
+    const other = '22222222-2222-4222-8222-222222222222';
+    const zone = '33333333-3333-4333-8333-333333333333';
+
+    it('sends types as ids, and with them only land and tents as kinds: buildings and houses come in by their type', () => {
+      expect(noticePayload(draft({ unitTypeIds: [type, other], categories: ['BUILDING', 'HOUSE'] }))).toMatchObject({
+        targetType: 'BUILDING_CATEGORY',
+        unitTypeIds: [type, other],
+        targetCategory: undefined,
+        targetCategories: undefined,
+      });
+      expect(noticePayload(draft({ unitTypeIds: [type], categories: ['BUILDING', 'HOUSE', 'LAND'] }))).toMatchObject({
+        unitTypeIds: [type],
+        targetCategory: 'LAND',
+      });
+    });
+
+    it('sends «every type» as nothing, and an empty choice of types as nothing the schema then refuses on the types', () => {
+      expect(noticePayload(draft({ unitTypeIds: null })).unitTypeIds).toBeUndefined();
+      const empty = draft({ unitTypeIds: [], categories: ['BUILDING', 'HOUSE'] });
+      expect(noticePayload(empty).unitTypeIds).toBeUndefined();
+      expect(noticeIssues(empty).unitTypeIds).toBeDefined();
+      expect(noticeIssues(empty).targetCategories).toBeUndefined();
+    });
+
+    it('sends a place for a notice to building categories, beside every kind, and not as «all citizens»', () => {
+      expect(noticePayload(draft({ zoneIds: [zone] }))).toMatchObject({ targetType: 'BUILDING_CATEGORY', zoneIds: [zone], targetCategory: undefined });
+      expect(noticePayload(draft({ parcels: '١٥٥٣، 1554\n1553 ' }))).toMatchObject({ targetType: 'BUILDING_CATEGORY', propertyNumbers: ['1553', '1554'] });
+      expect(noticePayload(draft()).zoneIds).toBeUndefined();
+      expect(noticePayload(draft()).propertyNumbers).toBeUndefined();
+    });
+
+    it('keeps the place for the clerk while he looks at one person, and sends none with it', () => {
+      const individual = draft({ audience: 'INDIVIDUAL', targetCitizenId: '0c5a7a65-58a3-4a54-9b0c-c4f0d81b6a0e', zoneIds: [zone], parcels: '1' });
+      expect(noticePayload(individual)).toMatchObject({ targetType: 'INDIVIDUAL_CITIZEN', zoneIds: undefined, propertyNumbers: undefined });
+    });
+
+    it('sends one person’s chosen units alone, and narrows his units by kind or type when he has chosen none', () => {
+      const person = { audience: 'INDIVIDUAL', targetCitizenId: '0c5a7a65-58a3-4a54-9b0c-c4f0d81b6a0e' } as const;
+      expect(noticePayload(draft({ ...person, unitIds: [type], categories: ['LAND'], unitTypeIds: [other] }))).toMatchObject({
+        targetType: 'INDIVIDUAL_CITIZEN',
+        unitIds: [type],
+        targetCategory: undefined,
+        unitTypeIds: undefined,
+      });
+      expect(noticePayload(draft({ ...person, unitIds: null, unitTypeIds: [other] }))).toMatchObject({ unitIds: undefined, unitTypeIds: [other] });
+      expect(noticePayload(draft({ ...person, unitIds: null, categories: ['HOUSE'] }))).toMatchObject({ targetCategory: 'HOUSE' });
+      // A notice to a person who holds everything: nothing narrows it.
+      expect(noticePayload(draft(person))).toMatchObject({ targetCategory: undefined, targetCategories: undefined, unitIds: undefined });
+    });
+
+    it('is refused on its units when none is chosen, and on the parcels when there are too many', () => {
+      const person = { audience: 'INDIVIDUAL', targetCitizenId: '0c5a7a65-58a3-4a54-9b0c-c4f0d81b6a0e' } as const;
+      expect(noticeIssues(draft({ ...person, unitIds: [] })).unitIds).toBeDefined();
+      expect(noticeIssues(draft({ parcels: Array.from({ length: 1001 }, (_, i) => String(i + 1)).join(' ') })).propertyNumbers).toBeDefined();
+    });
+
+    it('reads a pasted list of parcels: every separator, every digit, none twice', () => {
+      expect(parcelList('')).toEqual([]);
+      expect(parcelList(' 1553,١٥٥٤؛ 1553\n۱۵۵۶\t')).toEqual(['1553', '1554', '1556']);
     });
   });
 
@@ -147,9 +217,10 @@ describe('noticePayload', () => {
   it('sends a citizen only with a notice to one', () => {
     expect(noticePayload(draft({ targetCitizenId: 'abc' })).targetCitizenId).toBeUndefined();
     expect(noticePayload(draft({ audience: 'INDIVIDUAL', targetCitizenId: 'abc' })).targetCitizenId).toBe('abc');
-    expect(noticePayload(draft({ audience: 'INDIVIDUAL', targetCitizenId: 'abc', categories: ['SHOP'] }))).toMatchObject({
+    // A kind narrows that person's units (BF-25); it names nobody else.
+    expect(noticePayload(draft({ audience: 'INDIVIDUAL', targetCitizenId: 'abc', categories: ['LAND'] }))).toMatchObject({
       targetType: 'INDIVIDUAL_CITIZEN',
-      targetCategory: undefined,
+      targetCategory: 'LAND',
     });
   });
 
@@ -330,8 +401,8 @@ describe('the scope’s warnings (0100)', () => {
     expect(createFeeNoticeSchema.safeParse(issue(draft())).success).toBe(true);
   });
 
-  it('refuses a notice to everyone with no category ticked, on the categories', () => {
-    expect(noticeIssues(draft({ categories: [] })).targetCategories).toBe('اختر نوعاً واحداً على الأقل');
+  it('refuses a notice with no kind ticked and no type chosen, on the kinds', () => {
+    expect(noticeIssues(draft({ categories: [] })).targetCategories).toBe('اختر فئة العقارات المستهدفة');
   });
 });
 

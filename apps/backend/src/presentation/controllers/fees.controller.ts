@@ -47,6 +47,8 @@ import {
   type ChargeCitizen,
   type CreateFeeNotice,
   type DeclarePayment,
+  municipalToday,
+  type FeeCitizenUnit,
   type FeeNoticePreviewInput,
   type FeeNoticePreviewResult,
   type FeePreviewChargeRow,
@@ -270,6 +272,16 @@ export class FeesController {
     @Body(new ZodValidationPipe(feePreviewPayerChargesSchema)) body: FeePreviewPayerChargesInput,
   ): Promise<{ items: FeePreviewChargeRow[] }> {
     return { items: await this.notices.previewPayerCharges(body, citizenId) };
+  }
+
+  /**
+   * The units one person holds, for choosing among them on a notice to him (BF-25, BF-32). The notice's own roles: it is his
+   * file as billing reads it, and the same people may issue a fee to him. Read-only; names nobody.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Get('citizens/:citizenId/units')
+  async citizenUnits(@Param('citizenId', new UuidPipe()) citizenId: string): Promise<{ items: FeeCitizenUnit[] }> {
+    return { items: await this.fees.chargeableUnitsOf(citizenId, municipalToday()) };
   }
 
   @Roles(...FEE_READ_ROLES)

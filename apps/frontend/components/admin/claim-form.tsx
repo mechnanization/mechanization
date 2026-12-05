@@ -18,6 +18,8 @@ import { ChargeFields, ChargeReview, CHARGE_FIELD_ID } from '@/components/admin/
 import { FormSection } from '@/components/admin/fees/form-section';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
 import { NoticeScopeFields, SCOPE_FIELD_ID, ScopeWarnings } from '@/components/admin/fees/notice-scope';
+import { PersonUnits } from '@/components/admin/fees/scope-person-units';
+import { ScopeReach } from '@/components/admin/fees/scope-reach';
 import { MATRIX_ADD_ID, TieredMatrixEditor } from '@/components/admin/fees/tiered-matrix-editor';
 import { bracketFieldId } from '@/components/admin/fees/tiered-matrix-cells';
 import {
@@ -169,6 +171,7 @@ export function ClaimForm({
   const labels = getLabels(locale);
   const t = useTranslations('fees.issueForm');
   const tMatrix = useTranslations('fees.matrix');
+  const tScope = useTranslations('fees.scope');
   const tCharge = useTranslations('fees.charge');
   const tCommon = useTranslations('common');
   const toast = useToast();
@@ -573,18 +576,46 @@ export function ClaimForm({
                         value={chosen ?? null}
                         onChange={(citizen) => {
                           setPicked(citizen);
-                          set({ targetCitizenId: citizen?.id ?? '' });
+                          // Another person is another file: the units chosen from the last one are not carried over (BF-25).
+                          set({ targetCitizenId: citizen?.id ?? '', unitIds: null });
                         }}
                       />
                     </Field>
                   ) : null}
+
+                  {values.audience === 'INDIVIDUAL' && values.targetCitizenId ? (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-muted-foreground">{tScope('units.legend')}</p>
+                      <PersonUnits
+                        tenant={tenant}
+                        base={base}
+                        token={token}
+                        citizenId={values.targetCitizenId}
+                        unitIds={values.unitIds}
+                        onChange={(unitIds) => set({ unitIds })}
+                        locale={locale}
+                        error={fieldError('unitIds')}
+                      />
+                    </div>
+                  ) : null}
                 </FormSection>
 
-                <NoticeScopeFields values={values} set={set} locale={locale} fieldError={fieldError} />
+                <NoticeScopeFields
+                  values={values}
+                  set={set}
+                  locale={locale}
+                  fieldError={fieldError}
+                  tenant={tenant}
+                  base={base}
+                  token={token}
+                />
               </div>
 
               {/* What this scope departs from in the law, said as it is ticked; the review asks to confirm it. */}
               <ScopeWarnings values={values} locale={locale} />
+
+              {/* How many people and units the notice reaches now: a light read, debounced, never a gate (BF-32). */}
+              <ScopeReach values={values} tenant={tenant} base={base} token={token} />
             </>
           ) : null}
 

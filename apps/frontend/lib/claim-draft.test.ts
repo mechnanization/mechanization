@@ -70,19 +70,20 @@ describe('a fresh draft', () => {
     expect(notice.residences.length).toBeGreaterThan(1);
   });
 
-  it('ticks built property and the units inside it, and leaves land and tents unticked (audit finding 12)', () => {
-    const { categories } = noticeOf(emptyClaim('fee'));
-    expect(categories).toEqual(expect.arrayContaining(['BUILDING', 'HOUSE', 'APARTMENT']));
-    expect(categories).not.toContain('LAND');
-    expect(categories).not.toContain('TENT');
+  it('ticks built property, every unit type, no place and every unit of one person, and leaves land and tents unticked (audit finding 12)', () => {
+    const notice = noticeOf(emptyClaim('fee'));
+    expect(notice.categories).toEqual(['BUILDING', 'HOUSE']);
+    expect(notice.unitTypeIds).toBeNull();
+    expect(notice.zoneIds).toEqual([]);
+    expect(notice.parcels).toBe('');
+    expect(notice.unitIds).toBeNull();
   });
 
   it('sends that as a notice to the categories ticked, and sends «جميع المواطنين» once land and tents are ticked', () => {
     const fresh = { ...noticeOf(emptyClaim('fee')), title: 'Fee', amount: '1,000' };
     const sent = noticePayload(fresh);
     expect(sent.targetType).toBe('BUILDING_CATEGORY');
-    expect(sent.targetCategories).toEqual(expect.arrayContaining(['BUILDING', 'HOUSE']));
-    expect(sent.targetCategories).not.toContain('LAND');
+    expect(sent.targetCategories).toEqual(['BUILDING', 'HOUSE']);
 
     const all = noticePayload({ ...fresh, categories: [...fresh.categories, 'LAND', 'TENT'] });
     expect(all.targetType).toBe('ALL_CITIZENS');

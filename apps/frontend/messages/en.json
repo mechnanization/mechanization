@@ -3546,6 +3546,14 @@
         "editSection": "Edit: {section}",
         "sections": {
           "confirm": "Before you issue"
+        },
+        "personUnits": "{person} — {count} chosen units",
+        "unitTypes": "Unit type",
+        "place": "Place",
+        "parcels": "{count} parcel numbers",
+        "parcelsWithNothing": {
+          "title": "Parcel numbers with nothing on them",
+          "body": "No building and no card is registered on: {parcels}. Check the numbers; this does not stop the issue."
         }
       },
       "bulk": {
@@ -3687,17 +3695,6 @@
         "legend": "Residence",
         "hint": "Only files of the ticked kinds."
       },
-      "categories": {
-        "legend": "Property or unit type",
-        "all": "All",
-        "property": "Property",
-        "unit": "Unit",
-        "allHint": "Every type is ticked: the notice goes to every citizen for what they hold.",
-        "allFlat": "Every type is ticked: the flat amount is charged to every citizen, even with no property recorded.",
-        "tieredHint": "The bracket table prices: {types}. A unit of any other type leaves its holder among those who cannot be assessed.",
-        "matchTable": "Match the bracket table",
-        "offByDefault": "Land and tents are charged only when ticked. They start unticked: built property is what a notice reaches by default."
-      },
       "warnings": {
         "title": "Warnings on the notice’s scope",
         "UNOCCUPIED_CHARGED": "An occupant-borne fee will be charged on vacant or unfinished units, paid by their owner. Municipal Fees Law 60/1988 levies neither the rental-value fee nor the cleaning fee on an unoccupied unit.",
@@ -3708,6 +3705,66 @@
           "FREE_OCCUPANTS_ONLY": "«Rent-free occupants only»: this fee is charged on units occupied rent-free alone, and {states} are left out on purpose, though the law charges them.",
           "VACANT_UNITS": "«Vacant units»: this fee is charged to owners on their vacant and under-construction units alone, and {states} are left out on purpose."
         }
+      },
+      "kinds": {
+        "legend": "Property kind",
+        "hint": "Tick the kinds of property the notice covers.",
+        "allHint": "Every type is ticked: the notice goes to every citizen for what they hold.",
+        "allFlat": "Every type is ticked: the flat amount is charged to every citizen, even with no property recorded.",
+        "offByDefault": "Land and tents are charged only when ticked. They start unticked: built property is what a notice reaches by default.",
+        "throughTypes": "Its units are chosen by unit type below",
+        "hintPerson": "Tick the kinds of this person’s property that count."
+      },
+      "types": {
+        "legend": "Unit type",
+        "description": "From the municipality's list of unit types; a type added there appears here.",
+        "all": "Every type",
+        "selected": "Chosen types",
+        "hint": "The fee is charged on units of exactly these types: «Mosque» does not include offices. Units in buildings and houses come in by their type alone.",
+        "tieredNote": "The bracket table prices certain types; a unit of a type the table does not price stays outside the notice and is not charged.",
+        "search": "Search types",
+        "count": "{chosen} of {total} ticked",
+        "inactive": "Switched off — {count} units",
+        "noMatch": "No type by that name",
+        "loading": "Loading unit types",
+        "failed": "Could not load unit types",
+        "retry": "Try again",
+        "matchTable": "Match the bracket table",
+        "clear": "Clear"
+      },
+      "place": {
+        "legend": "Place",
+        "hint": "Sectors from the map and/or a list of parcel numbers: only units in them are charged, together with the kinds and types you chose.",
+        "zones": "Sectors",
+        "noZones": "No sectors defined yet.",
+        "parcelCount": "{count} parcels",
+        "parcels": "Parcel numbers",
+        "parcelsPlaceholder": "1553, 1554, 1601",
+        "parcelsHelp": "Paste numbers separated by a space, a comma or a new line.",
+        "parcelsCount": "{count} parcel numbers",
+        "loading": "Loading sectors",
+        "failed": "Could not load sectors",
+        "retry": "Try again"
+      },
+      "units": {
+        "legend": "Their units",
+        "all": "All their units",
+        "count": "{chosen} of {total}",
+        "empty": "No units are registered on this person now.",
+        "loading": "Loading their units",
+        "failed": "Could not load their units",
+        "retry": "Try again",
+        "parcel": "Parcel {number}",
+        "area": "{area} m²",
+        "separator": " · "
+      },
+      "reach": {
+        "line": "Reaches {people} people and {units} units so far",
+        "people": "Reaches {people} people so far",
+        "waiting": "Fill in the fee to see who it reaches",
+        "reading": "Counting who it reaches…",
+        "stale": "Updating…",
+        "failed": "Could not count right now; you can carry on"
       }
     }
   },

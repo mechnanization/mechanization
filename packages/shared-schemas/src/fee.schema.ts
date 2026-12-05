@@ -1379,6 +1379,25 @@ export interface FeePreviewChargeRow {
 }
 
 /**
+ * One of the units a person holds, as the step «على من» lists them for choosing (BF-25, BF-32): what a notice to that person
+ * may name in `unitIds`. `id` is the id the notice carries: the census unit's, else its card line's, else its card's. The
+ * capacity is the card's role (`FEE_PAYER_ROLE`'s own words) and `state` the unit's حالة الوحدة as a notice reads it
+ * (`feeUnitState`). Names nobody: it is one person's own file, read by those who may issue a fee.
+ */
+export const feeCitizenUnitSchema = z.object({
+  id: z.string(),
+  unitCode: z.string().nullable(),
+  propertyNumber: z.string().nullable(),
+  propertyType: z.string(),
+  unitType: z.string().nullable(),
+  unitTypeId: z.string().nullable(),
+  area: z.number().nullable(),
+  capacity: z.string(),
+  state: z.string(),
+});
+export type FeeCitizenUnit = z.infer<typeof feeCitizenUnitSchema>;
+
+/**
  * What the preview answers: what issuing this notice now would bill, read by
  * the same path the issue takes (`FeeNoticesService.planNotice`) and written nowhere.
  *
