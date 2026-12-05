@@ -1,6 +1,6 @@
 import type { AuditEntry } from '../api-client';
 import type { ParcelDues } from '@mechanization/shared-schemas';
-import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput, type FeePreviewChargeRow, type FeePreviewPayersPage } from '@mechanization/shared-schemas';
+import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput, type FeePreviewChargeRow, type FeePreviewPayersPage, type FeePreviewLeftOutPage, type FeeUnitLeftOutReason } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
 
@@ -456,6 +456,24 @@ export function previewFeePayers(
   signal?: AbortSignal,
 ) {
   return apiFetch<FeePreviewPayersPage>(tenant, '/fees/notices/preview/payers', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(query),
+    signal,
+  });
+}
+
+/**
+ * The units the previewed notice leaves out under one reason, a page of them (BF-33): each unit once, searchable by unit
+ * code or رقم العقار. Units, never people.
+ */
+export function previewFeeLeftOut(
+  tenant: string,
+  token: string,
+  query: { notice: FeeNoticePreviewInput; reason: FeeUnitLeftOutReason; search?: string; limit: number; offset: number },
+  signal?: AbortSignal,
+) {
+  return apiFetch<FeePreviewLeftOutPage>(tenant, '/fees/notices/preview/left-out', {
     token,
     method: 'POST',
     body: JSON.stringify(query),

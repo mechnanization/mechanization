@@ -3297,6 +3297,7 @@
         "byUnitType": "By unit type",
         "byPropertyKind": "By kind of property",
         "byState": "By unit state",
+        "byZone": "By zone",
         "key": "Group",
         "units": "Units",
         "amount": "Amount",
@@ -3342,6 +3343,39 @@
           "bracket": "Bracket {code}",
           "area": "{area} m²",
           "whyLine": "{role} · {state}"
+        }
+      },
+      "leftOut": {
+        "hint": "The units this notice leaves out, each once under the reason it is left out. Open a reason to read its units.",
+        "residence": "{count, plural, one {One file is} other {# files are}} left out by the kinds of residence ticked.",
+        "open": "Show the units: {reason}",
+        "close": "Hide the units: {reason}",
+        "units": "{count, plural, one {one unit} other {# units}}",
+        "search": "Search by unit or parcel",
+        "emptySearch": "No unit matches that.",
+        "empty": "No unit is left out for this reason.",
+        "failed": "Could not read these units.",
+        "refreshFailed": "Could not refresh the list; the last one read is still shown.",
+        "column": {
+          "unit": "Unit",
+          "parcel": "Parcel",
+          "type": "Type",
+          "area": "Area",
+          "state": "State",
+          "holders": "Held by"
+        },
+        "areaValue": "{area} m²",
+        "holders": "{count, plural, one {one person} other {# people}}",
+        "reason": {
+          "EXEMPT": "Exempt from fees",
+          "UNINHABITABLE": "Uninhabitable",
+          "UNDER_REVIEW": "Held for review",
+          "OUT_OF_SCOPE": "In a state the notice does not charge",
+          "NOT_BORNE": "Paid by someone else under who-pays",
+          "CO_OWNER_PAID": "A co-owner pays the share",
+          "ALREADY_CHARGED": "Already charged this period for the same fee type",
+          "OUTSIDE_TABLE": "Outside the bracket table",
+          "CONFLICT": "Records disagree on a shared unit"
         }
       },
       "notBilled": {

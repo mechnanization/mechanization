@@ -3,14 +3,13 @@
 import { useEffect, useMemo } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useTranslations } from 'next-intl';
-import { getLabels, UNIT_STATUS, unitLevelsLabel } from '@mechanization/shared-schemas';
+import { unitLevelsLabel } from '@mechanization/shared-schemas';
 import type { FeeMatrixBracket, FeeNoticePreviewInput, FeeNoticePreviewResult } from '@mechanization/shared-schemas';
 import { FormSection } from '@/components/admin/fees/form-section';
 import { typesSummary } from '@/components/admin/fees/tiered-matrix-cells';
 import { useUnassessableWords } from '@/components/admin/fees/unassessable-words';
 import { Alert } from '@/components/ui/alert';
 import { DataTable } from '@/components/ui/data-table';
-import { FactCell, FactRow } from '@/components/ui/facts';
 import { Money } from '@/components/ui/money';
 import { StatItem, StatStrip } from '@/components/ui/stat-strip';
 import { ErrorState, LoadingState } from '@/components/ui/states';
@@ -228,85 +227,16 @@ export function PreviewBrackets({
 }
 
 /**
- * What the notice leaves unbilled, a row each, and only those that have any:
- * the units it does not charge, by reason; the shared units its brackets
- * cannot agree on; the citizens it cannot assess, by name. The two lists grow
- * with the town, so they are searched and paged (`DataTable`, PRIM-3) rather
- * than drawn whole.
+ * What the notice cannot bill, a row each, and only those that have any: the
+ * shared units its brackets cannot agree on, and the citizens it cannot assess,
+ * by name. The two lists grow with the town, so they are searched and paged
+ * (`DataTable`, PRIM-3) rather than drawn whole. The units it leaves out, by
+ * reason, are `ReviewLeftOut`'s (BF-34).
  */
 export function PreviewFindings({ result, locale }: { result: FeeNoticePreviewResult; locale: string }) {
   const t = useTranslations('fees.preview');
-  const labels = getLabels(locale);
-  const unitStatus = labels.unitStatus;
-  const notCharged = [
-    // «من يشمل الإشعار» (0100) first, by state — «شاغرة: 12» — in the order the scope step asks them.
-    ...UNIT_STATUS.map((state) => ({
-      key: `state-${state}`,
-      label: t('notCharged.outOfScope', { state: unitStatus[state] }),
-      count: result.notCharged.outOfScopeByState[state] ?? 0,
-    })),
-    { key: 'residence', label: t('notCharged.residenceLeftOut'), count: result.notCharged.residenceLeftOut },
-    { key: 'excluded', label: t('notCharged.excluded'), count: result.notCharged.excludedUnits },
-    { key: 'held', label: t('notCharged.held'), count: result.notCharged.heldUnits },
-    { key: 'uninhabitable', label: t('notCharged.uninhabitable'), count: result.notCharged.uninhabitableUnits },
-    { key: 'feeExempt', label: t('notCharged.feeExempt'), count: result.notCharged.feeExemptUnits },
-    { key: 'coOwnerPaid', label: t('notCharged.coOwnerPaid'), count: result.notCharged.coOwnerPaidUnits },
-    // Under TIERED_AREA, units of a type the table never names: outside the notice (D11).
-    { key: 'outsideTable', label: t('notCharged.outsideTable'), count: result.notCharged.outsideTableUnits },
-    // Charged this period already for the notice's fee type, by this notice or another (BF-29, D6): never twice.
-    { key: 'alreadyCharged', label: t('notCharged.alreadyCharged'), count: result.notCharged.alreadyChargedUnits },
-  ].filter((entry) => entry.count > 0);
-
   return (
     <>
-      {notCharged.length > 0 ? (
-        <FormSection title={t('notChargedTitle')}>
-          <FactRow>
-            {notCharged.map((entry) => (
-              <FactCell key={entry.key} label={entry.label} value={count(entry.count)} />
-            ))}
-          </FactRow>
-
-          {/*
-            What the table does not price, by type (D11): not charged by this notice.
-            Shown before «إصدار» so a type the clerk meant to charge and forgot to put
-            in the table is caught here, not by the residents it was meant for.
-          */}
-          {result.outsideTable.length > 0 ? (
-            <Alert variant="info">
-              <p>{t('outsideTable', { count: result.notCharged.outsideTableUnits })}</p>
-              <ul className="mt-1 list-disc ps-5">
-                {result.outsideTable.map((row) => (
-                  <li key={row.unitType ?? 'none'}>
-                    {t('outsideTableLine', {
-                      type: row.unitType
-                        ? (labels.unitType[row.unitType as keyof typeof labels.unitType] ?? row.unitType)
-                        : t('outsideTableNoType'),
-                      count: row.count,
-                    })}
-                  </li>
-                ))}
-              </ul>
-            </Alert>
-          ) : null}
-
-          {/*
-            Which notices of the same fee type already charged those units this period (BF-29):
-            the first notice of a type wins the period, so the clerk sees where the charge went.
-          */}
-          {result.chargedElsewhere.length > 0 ? (
-            <Alert variant="info">
-              <p>{t('chargedElsewhere', { count: result.notCharged.alreadyChargedUnits })}</p>
-              <ul className="mt-1 list-disc ps-5">
-                {result.chargedElsewhere.map((row) => (
-                  <li key={row.noticeId}>{t('chargedElsewhereLine', { title: row.title, count: row.unitCount })}</li>
-                ))}
-              </ul>
-            </Alert>
-          ) : null}
-        </FormSection>
-      ) : null}
-
       {result.conflicts.length > 0 ? (
         <FormSection title={t('conflictTable.title', { count: result.conflicts.length })}>
           <Alert variant="warning">{t('conflictTable.why')}</Alert>

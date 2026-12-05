@@ -14,6 +14,8 @@ import type {
   FeeNoticePreviewResult,
   FeeNoticeScope,
   FeePreviewChargeRow,
+  FeePreviewLeftOutPage,
+  FeePreviewLeftOutQuery,
   FeePreviewPayerChargesInput,
   FeePreviewPayersPage,
   FeePreviewPayersQuery,
@@ -29,7 +31,15 @@ import { billingDayOfPeriod } from '../buildings/fee-exemption';
 import { planCharges, type ChargePlan, type PlannedCharge } from './charge-plan';
 import { assessmentOf, billsFromCharges, monthsLeftInPeriod, refusalReason, type PlannedBill } from './charge-bills';
 import { sameMonth, sameTarget, unconfirmed } from './duplicate-notice';
-import { payerCharges, payersPage, summariseBreakdowns, summarisePeople } from './preview-summary';
+import {
+  leftOutPage,
+  payerCharges,
+  payersPage,
+  summariseBreakdowns,
+  summariseLeftOut,
+  summarisePeople,
+  type ZoneRef,
+} from './preview-summary';
 import { PaymentLedgerService } from './payment-ledger.service';
 import { AuditService } from '../audit/audit.service';
 import { billCancelRefusal, cancelChargesOfBills } from './bill-lifecycle.service';
@@ -469,6 +479,18 @@ export class FeeNoticesService {
     return { citizenIds, charged, notice };
   }
 
+  /** Each رقم العقار's zone, read once: a parcel is in at most one zone (the service enforces it). */
+  private async zonesByParcel(): Promise<Map<string, ZoneRef>> {
+    const zones = await this.db.zone.findMany({ select: { code: true, name: true, parcelNumbers: true } });
+    return new Map(zones.flatMap((zone) => zone.parcelNumbers.map((parcel): [string, ZoneRef] => [parcel, { code: zone.code, name: zone.name }])));
+  }
+
+  /** The units the notice leaves out under one reason, a page of them (BF-33): «ما لا يُحتسب», each unit once. */
+  async previewLeftOut(input: FeePreviewLeftOutQuery): Promise<FeePreviewLeftOutPage> {
+    const { notice } = await this.readPreview(input.notice);
+    return leftOutPage(notice.plan, { reason: input.reason, search: input.search, limit: input.limit, offset: input.offset });
+  }
+
   /**
    * The people the notice would bill, a page of them and searchable by name (BF-33): the preview's list of payers.
    * The plan is read again for each page, never kept between calls: nothing about a preview is stored, and the
@@ -567,7 +589,8 @@ export class FeeNoticesService {
       unassessable: notice.unassessable,
       // From the plan the issue writes, so the figures cannot differ from what is raised (BF-33).
       people: summarisePeople(citizenIds, notice.bills, notice.plan),
-      breakdowns: summariseBreakdowns(notice.bills),
+      breakdowns: summariseBreakdowns(notice.bills, await this.zonesByParcel()),
+      leftOut: summariseLeftOut(notice.plan),
       duplicates: await this.duplicateNotices(this.db as Prisma.TransactionClient, input),
       conflicts: notice.conflicts,
     };

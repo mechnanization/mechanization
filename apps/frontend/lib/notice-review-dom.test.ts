@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FeeNoticePreviewResult, FeePreviewChargeRow, FeePreviewPayerRow } from '@mechanization/shared-schemas';
-import { previewFeeNotice, previewFeePayerCharges, previewFeePayers } from '@/lib/api-client';
+import { getLabels } from '@mechanization/shared-schemas';
+import type { FeeNoticePreviewResult, FeePreviewChargeRow, FeePreviewLeftOutRow, FeePreviewPayerRow } from '@mechanization/shared-schemas';
+import { previewFeeLeftOut, previewFeeNotice, previewFeePayerCharges, previewFeePayers } from '@/lib/api-client';
 import { downloadCsv } from '@/lib/csv';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -28,6 +29,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   previewFeeNotice: vi.fn(),
   previewFeePayers: vi.fn(),
   previewFeePayerCharges: vi.fn(),
+  previewFeeLeftOut: vi.fn(),
   logApiError: vi.fn(),
 }));
 vi.mock('@/lib/csv', async (importOriginal) => ({
@@ -93,7 +95,16 @@ const result = (over: Partial<FeeNoticePreviewResult> = {}): FeeNoticePreviewRes
         { key: 'OWNER_OCCUPIED', units: 1_400, amount: 380_000_000 },
         { key: null, units: 212, amount: 32_000_000 },
       ],
+      byZone: [
+        { key: 'SEC-A', label: 'Sector A', units: 1_000, amount: 300_000_000 },
+        { key: null, units: 612, amount: 112_000_000 },
+      ],
     },
+    leftOut: [
+      { reason: 'EXEMPT', units: 4 },
+      { reason: 'OUT_OF_SCOPE', units: 40 },
+      { reason: 'NOT_BORNE', units: 12 },
+    ],
     conflicts: [],
     duplicates: [],
     ...over,
@@ -119,6 +130,17 @@ const chargeRow = (over: Partial<FeePreviewChargeRow> = {}): FeePreviewChargeRow
   amount: 100_000,
   role: 'owner',
   state: 'OWNER_OCCUPIED',
+  ...over,
+});
+
+const leftOutRow = (n: number, over: Partial<FeePreviewLeftOutRow> = {}): FeePreviewLeftOutRow => ({
+  unitCode: String(n).padStart(4, '0'),
+  propertyNumber: String(500 + n),
+  unitType: 'APARTMENT',
+  propertyType: 'BUILDING',
+  area: 80 + n,
+  state: 'VACANT',
+  holders: 1,
   ...over,
 });
 
@@ -190,6 +212,12 @@ beforeEach(() => {
     return { items: matching.slice(query.offset, query.offset + query.limit), total: matching.length };
   });
   vi.mocked(previewFeePayerCharges).mockReset().mockResolvedValue({ items: [chargeRow(), chargeRow({ unitCode: '0102', part: { numerator: 1, denominator: 1 }, role: 'owner', state: 'VACANT', amount: 50_000 })] });
+  vi.mocked(previewFeeLeftOut).mockReset().mockImplementation(async (_t, _k, query) => {
+    const total = query.reason === 'OUT_OF_SCOPE' ? 40 : query.reason === 'NOT_BORNE' ? 12 : 4;
+    const all = Array.from({ length: total }, (_, index) => leftOutRow(index + 1));
+    const matching = query.search ? all.filter((row) => (row.unitCode ?? '').includes(query.search!) || (row.propertyNumber ?? '').includes(query.search!)) : all;
+    return { items: matching.slice(query.offset, query.offset + query.limit), total: matching.length };
+  });
   vi.mocked(downloadCsv).mockReset();
   set.mockClear();
   onEdit.mockReset();
@@ -256,10 +284,13 @@ describe.each(['en', 'ar'] as const)('the review step, in %s', (locale) => {
   it('groups the money four ways under «التوزيع», every number the preview’s', async () => {
     await mount(locale);
     const distribution = q('[data-review="distribution"]')!;
-    expect(distribution.querySelectorAll('table')).toHaveLength(4);
+    expect(distribution.querySelectorAll('table')).toHaveLength(5);
     const words = distribution.textContent ?? '';
     expect(words).toContain(w().roles.ownerOfEmpty);
     expect(words).toContain(w().distribution.unknown);
+    // A zone is named by its label, and a parcel in no zone is «غير محدد».
+    expect(words).toContain('Sector A');
+    expect(words).not.toContain('SEC-A');
     expect(words).toContain('1,500');
     expect(words).toContain('112');
   });
@@ -391,10 +422,103 @@ describe.each(['en', 'ar'] as const)('the review step, in %s', (locale) => {
   });
 });
 
+describe.each(['en', 'ar'] as const)('«ما لا يُحتسب»: the units left out, by reason, in %s', (locale) => {
+  const w = () => messages[locale].fees.preview;
+  const reasonButton = (reason: string) => document.body.querySelector(`[data-left-out-reason="${reason}"] button`) as HTMLButtonElement;
+
+  it('says each reason with its number of units, and reads no unit until one is opened', async () => {
+    await mount(locale);
+    const section = q('[data-review="left-out"]')!;
+    for (const [reason, units] of [['EXEMPT', '4'], ['OUT_OF_SCOPE', '40'], ['NOT_BORNE', '12']] as const) {
+      expect(section.querySelector(`[data-left-out-reason="${reason}"]`)?.textContent).toContain(w().leftOut.reason[reason]);
+      expect(section.querySelector(`[data-left-out-reason="${reason}"]`)?.textContent).toContain(units);
+    }
+    expect(previewFeeLeftOut).not.toHaveBeenCalled();
+  });
+
+  it('opens a reason’s units from the server, with the notice it previewed, and names each unit’s parcel, type, area and state', async () => {
+    await mount(locale);
+    await click(reasonButton('OUT_OF_SCOPE'));
+    const [tenant, token, query] = vi.mocked(previewFeeLeftOut).mock.calls[0]!;
+    expect([tenant, token]).toEqual(['t', 'tok']);
+    expect(query).toMatchObject({ reason: 'OUT_OF_SCOPE', limit: 15, offset: 0, notice: expect.objectContaining({ title: 'Cleaning' }) });
+    const opened = document.body.querySelector('[data-left-out-reason="OUT_OF_SCOPE"]')!.textContent ?? '';
+    expect(opened).toContain('0001');
+    expect(opened).toContain('501');
+    expect(opened).toContain(getLabels(locale).unitType.APARTMENT);
+    expect(opened).toContain(getLabels(locale).unitStatus.VACANT);
+    expect(opened).toContain('81');
+    expect(opened).not.toContain('0016');
+    // Closing it leaves the others alone.
+    await click(reasonButton('OUT_OF_SCOPE'));
+    expect(document.body.querySelector('[data-left-out-reason="OUT_OF_SCOPE"]')!.textContent).not.toContain('0001');
+  });
+
+  it('pages and searches a reason’s units on the server, and goes back to the first page on a search', async () => {
+    await mount(locale);
+    await click(reasonButton('OUT_OF_SCOPE'));
+    const row = document.body.querySelector('[data-left-out-reason="OUT_OF_SCOPE"]')!;
+    await click([...row.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === messages[locale].table.next) ?? null);
+    expect(vi.mocked(previewFeeLeftOut).mock.calls.at(-1)![2]).toMatchObject({ offset: 15, limit: 15 });
+    expect(row.textContent).toContain('0016');
+
+    const input = row.querySelector('input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '0033');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await settled();
+    expect(vi.mocked(previewFeeLeftOut).mock.calls.at(-1)![2]).toMatchObject({ search: '0033', offset: 0 });
+    expect(row.textContent).toContain('0033');
+  });
+
+  it('keeps two reasons open at once, each read for itself', async () => {
+    await mount(locale);
+    await click(reasonButton('EXEMPT'));
+    await click(reasonButton('NOT_BORNE'));
+    const reasons = vi.mocked(previewFeeLeftOut).mock.calls.map(([, , query]) => query.reason);
+    expect(reasons).toEqual(expect.arrayContaining(['EXEMPT', 'NOT_BORNE']));
+    expect(document.body.querySelector('[data-left-out-reason="EXEMPT"]')!.textContent).toContain('0004');
+    expect(document.body.querySelector('[data-left-out-reason="NOT_BORNE"]')!.textContent).toContain('0012');
+  });
+
+  it('keeps the units on screen when a page cannot be refreshed, and says so', async () => {
+    await mount(locale);
+    await click(reasonButton('OUT_OF_SCOPE'));
+    vi.mocked(previewFeeLeftOut).mockRejectedValueOnce(new Error('down'));
+    const row = document.body.querySelector('[data-left-out-reason="OUT_OF_SCOPE"]')!;
+    await click([...row.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === messages[locale].table.next) ?? null);
+    expect(row.textContent).toContain(w().leftOut.refreshFailed);
+    expect(row.textContent).toContain('0001');
+  });
+
+  it('says how many files the residence filter left out, and still names the types the table does not price', async () => {
+    vi.mocked(previewFeeNotice).mockResolvedValue(
+      result({
+        notCharged: { ...result().notCharged, residenceLeftOut: 3, outsideTableUnits: 6 },
+        outsideTable: [{ unitType: 'SHOP', count: 6 }],
+      }),
+    );
+    await mount(locale);
+    const section = q('[data-review="left-out"]')!.textContent ?? '';
+    expect(section).toContain('3');
+    expect(section).toContain(getLabels(locale).unitType.SHOP);
+  });
+
+  it('draws nothing when no unit is left out and no file either', async () => {
+    vi.mocked(previewFeeNotice).mockResolvedValue(result({ leftOut: [], notCharged: { ...result().notCharged, residenceLeftOut: 0 } }));
+    await mount(locale);
+    expect(q('[data-review="left-out"]')).toBeNull();
+  });
+});
+
 describe('the review of a flat notice', () => {
   it('says its sentence without units and draws no distribution, which has no unit to group', async () => {
     vi.mocked(previewFeeNotice).mockResolvedValue(
-      result({ breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [] } }),
+      result({ breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [], byZone: [] } }),
     );
     await mount('en', { ...NOTICE, basis: 'FLAT' });
     expect(q('[data-review="sentence"]')?.textContent).not.toMatch(/unit/);

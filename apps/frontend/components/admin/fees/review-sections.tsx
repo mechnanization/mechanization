@@ -11,7 +11,9 @@ import type {
   FeePayerRoleKind,
   FeePreviewBreakdownRow,
   FeePreviewChargeRow,
+  FeePreviewLeftOutRow,
   FeePreviewPayerRow,
+  FeeUnitLeftOutReason,
 } from '@mechanization/shared-schemas';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { FormSection } from '@/components/admin/fees/form-section';
@@ -20,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/data-table';
 import { Money } from '@/components/ui/money';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { previewFeePayerCharges, previewFeePayers } from '@/lib/api-client';
+import { previewFeeLeftOut, previewFeePayerCharges, previewFeePayers } from '@/lib/api-client';
 import { downloadCsv } from '@/lib/csv';
 import { formatDay } from '@/lib/dates';
 import { reviewSentence, partText, payersCsv } from '@/lib/fee-review';
@@ -96,13 +98,15 @@ export function ReviewDistribution({ breakdowns, locale }: { breakdowns: FeeNoti
     id: string;
     title: string;
     rows: readonly FeePreviewBreakdownRow[];
-    word: (key: string) => string;
+    word: (key: string, label?: string) => string;
   }
   const groups: Group[] = ([
     { id: 'role', title: t('byRole'), rows: breakdowns.byRole, word: (key) => (FEE_PAYER_ROLE_KIND as readonly string[]).includes(key) ? tRoles(key as FeePayerRoleKind) : key },
     { id: 'unitType', title: t('byUnitType'), rows: breakdowns.byUnitType, word: (key) => (labels.unitType as Record<string, string>)[key] ?? key },
     { id: 'propertyKind', title: t('byPropertyKind'), rows: breakdowns.byPropertyKind, word: (key) => (labels.propertyType as Record<string, string>)[key] ?? key },
     { id: 'state', title: t('byState'), rows: breakdowns.byState, word: (key) => (labels.unitStatus as Record<string, string>)[key] ?? key },
+    // A zone is named by its label (its name); the code is only the key.
+    { id: 'zone', title: t('byZone'), rows: breakdowns.byZone, word: (key, label) => label ?? key },
   ] as Group[]).filter((group) => group.rows.length > 0);
   if (groups.length === 0) return null;
 
@@ -125,7 +129,7 @@ export function ReviewDistribution({ breakdowns, locale }: { breakdowns: FeeNoti
                 <TableBody>
                   {group.rows.map((row) => (
                     <TableRow key={row.key ?? 'none'}>
-                      <TableCell>{row.key === null ? t('unknown') : group.word(row.key)}</TableCell>
+                      <TableCell>{row.key === null ? t('unknown') : group.word(row.key, row.label)}</TableCell>
                       <TableCell className="text-end tabular-nums">{count(row.units)}</TableCell>
                       <TableCell className="text-end">
                         <Money amount={row.amount} locale={locale} />
@@ -477,6 +481,241 @@ function PayerCharges({
           </TableBody>
         </Table>
       </div>
+    </div>
+  );
+}
+
+// ───────────────────────────────────────────────────────────── what is left out
+
+const LEFT_OUT_PAGE_SIZES = [15, 25, 50] as const;
+
+/**
+ * «ما لا يُحتسب»: the units the notice leaves out, each once under the reason it is left out. A reason opens its units,
+ * paged and searchable by unit or parcel from the server (`previewFeeLeftOut`): which unit, where, of what type, and in
+ * what state. Units, never people; the people left out are a section of their own (`ReviewNotBilled`). Also here, because
+ * they say why a unit was left out: the files the residence filter dropped, the types the bracket table does not name, and
+ * the notices that already charged the period.
+ */
+export function ReviewLeftOut({
+  tenant,
+  base,
+  token,
+  input,
+  result,
+  locale,
+}: {
+  tenant: string;
+  base: string;
+  token: string | null;
+  input: FeeNoticePreviewInput;
+  result: FeeNoticePreviewResult;
+  locale: string;
+}) {
+  const t = useTranslations('fees.preview.leftOut');
+  const tPreview = useTranslations('fees.preview');
+  const labels = getLabels(locale);
+  const [open, setOpen] = useState<ReadonlySet<FeeUnitLeftOutReason>>(new Set());
+  const toggle = (reason: FeeUnitLeftOutReason) =>
+    setOpen((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(reason)) next.add(reason);
+      return next;
+    });
+  const residence = result.notCharged.residenceLeftOut;
+  if (result.leftOut.length === 0 && residence === 0 && result.chargedElsewhere.length === 0) return null;
+
+  return (
+    <FormSection title={tPreview('notChargedTitle')} description={result.leftOut.length > 0 ? t('hint') : undefined}>
+      <div data-review="left-out" className="space-y-2">
+        {result.leftOut.length > 0 ? (
+          <ul className="divide-y rounded-md border">
+            {result.leftOut.map((row) => {
+              const expanded = open.has(row.reason);
+              const reason = t(`reason.${row.reason}`);
+              return (
+                <li key={row.reason} data-left-out-reason={row.reason}>
+                  <button
+                    type="button"
+                    className="flex min-h-10 w-full items-center justify-between gap-3 px-3 py-2 text-start text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:min-h-touch"
+                    aria-expanded={expanded}
+                    aria-label={t(expanded ? 'close' : 'open', { reason })}
+                    onClick={() => toggle(row.reason)}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ChevronDown className={`size-4 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden />
+                      <span>{reason}</span>
+                    </span>
+                    <span className="shrink-0 font-medium tabular-nums">{count(row.units)}</span>
+                  </button>
+                  {expanded ? (
+                    <div className="border-t bg-muted/20 p-2">
+                      <LeftOutUnits tenant={tenant} base={base} token={token} input={input} reason={row.reason} locale={locale} />
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+
+        {residence > 0 ? <p className="text-sm text-muted-foreground">{t('residence', { count: residence })}</p> : null}
+
+        {/*
+          What the table does not price, by type (D11): not charged by this notice. Shown before «إصدار» so a type the clerk
+          meant to charge and forgot to put in the table is caught here, not by the residents it was meant for.
+        */}
+        {result.outsideTable.length > 0 ? (
+          <Alert variant="info">
+            <p>{tPreview('outsideTable', { count: result.notCharged.outsideTableUnits })}</p>
+            <ul className="mt-1 list-disc ps-5">
+              {result.outsideTable.map((row) => (
+                <li key={row.unitType ?? 'none'}>
+                  {tPreview('outsideTableLine', {
+                    type: row.unitType ? ((labels.unitType as Record<string, string>)[row.unitType] ?? row.unitType) : tPreview('outsideTableNoType'),
+                    count: row.count,
+                  })}
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
+
+        {/* Which notices of the same fee type already charged those units this period (BF-29): the first notice of a type wins. */}
+        {result.chargedElsewhere.length > 0 ? (
+          <Alert variant="info">
+            <p>{tPreview('chargedElsewhere', { count: result.notCharged.alreadyChargedUnits })}</p>
+            <ul className="mt-1 list-disc ps-5">
+              {result.chargedElsewhere.map((row) => (
+                <li key={row.noticeId}>{tPreview('chargedElsewhereLine', { title: row.title, count: row.unitCount })}</li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
+      </div>
+    </FormSection>
+  );
+}
+
+/** One reason's units: a page at a time, from the server, searchable by unit code or رقم العقار. */
+function LeftOutUnits({
+  tenant,
+  base,
+  token,
+  input,
+  reason,
+  locale,
+}: {
+  tenant: string;
+  base: string;
+  token: string | null;
+  input: FeeNoticePreviewInput;
+  reason: FeeUnitLeftOutReason;
+  locale: string;
+}) {
+  const t = useTranslations('fees.preview.leftOut');
+  const labels = getLabels(locale);
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: LEFT_OUT_PAGE_SIZES[0] });
+  const [search, setSearch] = useState('');
+  const body = useMemo(() => JSON.stringify(input), [input]);
+
+  const query = useStaffQuery({
+    queryKey: ['fee-notice-preview-left-out', tenant, body, reason, search, pagination.pageIndex, pagination.pageSize],
+    queryFn: (accessToken, signal) =>
+      previewFeeLeftOut(
+        tenant,
+        accessToken,
+        { notice: input, reason, search: search || undefined, limit: pagination.pageSize, offset: pagination.pageIndex * pagination.pageSize },
+        signal,
+      ),
+    tenant,
+    base,
+    token,
+    errorMessage: t('failed'),
+    fresh: true,
+    keepPrevious: true,
+  });
+  // A page turn is a new query, so a failed one would empty the list: the page last read stays (`readView`).
+  const lastRead = useRef(query.data);
+  if (query.data) lastRead.current = query.data;
+  const view = readView(query.data ?? lastRead.current, query.error);
+
+  const tableLabels = useTableLabels({ searchAriaLabel: t('search'), searchPlaceholder: t('search'), emptySearch: t('emptySearch') });
+  const columns = useMemo<ColumnDef<FeePreviewLeftOutRow>[]>(
+    () => [
+      {
+        id: 'unit',
+        header: t('column.unit'),
+        cell: ({ row }) => (
+          <span dir="ltr" className="font-mono">
+            {row.original.unitCode ?? '—'}
+          </span>
+        ),
+        meta: { mobile: 'primary' },
+      },
+      {
+        id: 'parcel',
+        header: t('column.parcel'),
+        cell: ({ row }) => (
+          <span dir="ltr" className="font-mono">
+            {row.original.propertyNumber ?? '—'}
+          </span>
+        ),
+      },
+      {
+        id: 'type',
+        header: t('column.type'),
+        cell: ({ row }) => {
+          const unit = row.original;
+          return unit.unitType
+            ? ((labels.unitType as Record<string, string>)[unit.unitType] ?? unit.unitType)
+            : unit.propertyType
+              ? ((labels.propertyType as Record<string, string>)[unit.propertyType] ?? unit.propertyType)
+              : '—';
+        },
+      },
+      {
+        id: 'area',
+        header: t('column.area'),
+        cell: ({ row }) => (row.original.area === null ? '—' : <span className="tabular-nums">{t('areaValue', { area: count(row.original.area) })}</span>),
+      },
+      {
+        id: 'state',
+        header: t('column.state'),
+        cell: ({ row }) => (row.original.state ? ((labels.unitStatus as Record<string, string>)[row.original.state] ?? row.original.state) : '—'),
+      },
+      {
+        id: 'holders',
+        header: t('column.holders'),
+        cell: ({ row }) => t('holders', { count: row.original.holders }),
+      },
+    ],
+    [t, labels],
+  );
+
+  return (
+    <div className="space-y-2">
+      {view.state === 'ready' && view.refreshFailed ? <RefreshFailedAlert message={t('refreshFailed')} onRetry={query.refetch} /> : null}
+      <DataTable
+        columns={columns}
+        data={view.state === 'ready' ? view.data.items : []}
+        labels={tableLabels}
+        getRowId={(row, index) => `${row.propertyNumber ?? ''}-${row.unitCode ?? ''}-${index}`}
+        manual
+        sortable={false}
+        loading={view.state === 'loading'}
+        error={view.state === 'failed' ? view.error : null}
+        onRetry={query.refetch}
+        pageCount={view.state === 'ready' ? Math.max(1, Math.ceil(view.data.total / pagination.pageSize)) : 1}
+        totalRowCount={view.state === 'ready' ? view.data.total : 0}
+        pagination={pagination}
+        onPaginationChange={setPagination}
+        pageSizeOptions={LEFT_OUT_PAGE_SIZES}
+        searchValue={search}
+        onSearchChange={(value) => {
+          setSearch(value);
+          setPagination((previous) => ({ ...previous, pageIndex: 0 }));
+        }}
+      />
     </div>
   );
 }

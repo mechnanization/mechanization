@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-preview-v2` (on `feat/billing-charges-issue`, BF-33 partly): §5.2 — what the preview v2 built (the people reached and billed with the reason for the rest, the charges by payer role, unit type, property kind and state, a paged and searchable list of payers, one payer's charges unit by unit) and what it did not, 2026-12-05; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with
+Last verified against the code: `feat/billing-preview-left-out` (on `feat/billing-preview-v2`, BF-33 partly, the rest of §5.2): the units left out by reason as paged lists, the breakdown by zone, and the preview's measured time on 5,000 households, 2026-12-05; `feat/billing-preview-v2` (on `feat/billing-charges-issue`, BF-33 partly): §5.2 — what the preview v2 built (the people reached and billed with the reason for the rest, the charges by payer role, unit type, property kind and state, a paged and searchable list of payers, one payer's charges unit by unit) and what it did not, 2026-12-05; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with
 `chore/migration-0129` and `chore/migration-0130` merged in): the charge tables and fines (0129 BF-10, 0130 BF-40,
 §10), the issue, preview and recurring run writing charges (BF-12, §2.3, §3.2, §3.5), a FLAT notice aimed at a type by
 the payer table (BF-21, §2.2), the fee type on a notice (BF-29, §3.6), §11's findings, 2026-12-04;
@@ -388,8 +388,20 @@ person's charges: code, رقم العقار, type, area or bracket, part, amount
 that applies: unassessable, already charged, a co-owner pays, exempt or uninhabitable, held, out of scope, not borne,
 outside the table, in conflict, else nothing held.
 
-**Not built.** The units left out, each once and by reason, paged (the planner counts them but does not list them); the
-breakdown by zone; the reasons that need BF-24 («نوع لم يُشِر إليه الكاتب», «نوع غير مؤكد») and the place filters of BF-26; the رقم
+**Built since (BF-33, second part).** `POST fees/notices/preview/left-out` pages **the units left out under one reason**, each
+unit once, searchable by unit code or رقم العقار and sorted by parcel then unit; a unit left out for two reasons (a tenant's
+card of the unit its owner pays) is once in each list. It names units, never people (a row counts its holders). The
+preview's `leftOut` is the heading of each list, from the same read, so a count and its list agree. `breakdowns.byZone`
+groups the charges by the zone the parcel is in (`key` the zone's code, `label` its name, null for a parcel in no zone).
+
+**Measured (BF-33).** On a synthetic town of 5,000 households, each an owner of a flat of their own in a counted building
+(`fee-preview-scale.integration.spec.ts`, `PREVIEW_SCALE=5000`, Postgres 17 in Docker on a laptop): the preview 1.6 s, a page
+of payers 1.7 s, a name search 1.9 s, one payer's charges 1.9 s, a page of units left out 2.0 s; 1,000 households took
+0.3–0.4 s each. It is roughly linear (about 0.35 ms a household), and each call re-plans the whole notice, so a town of
+20,000 would take about 7 s a call. **The cost that matters is the export:** the frontend reads the payer list 100 rows a
+time for «تصدير CSV», so 5,000 payers are 50 calls, about 85 s. A one-call export (or a larger page for it) is the fix.
+
+**Not built.** The reasons that need BF-24 («نوع لم يُشِر إليه الكاتب», «نوع غير مؤكد») and the place filters of BF-26; the رقم
 مرجعي on a payer's row (a payer row carries the name only); the total by fee type (a notice has one); and the
 5,000-household timing, which is not measured. A person charged before 0129 (a bill with no charge rows) reads as
 «nothing held» when not billed, not as already charged.
