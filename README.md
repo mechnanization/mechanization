@@ -91,11 +91,13 @@ pnpm --filter @mechanization/backend staff:create \
   --first-name <name> --last-name <name>
 ```
 
-`tenant:provision` runs the same steps as the System Admin console's provisioning
-job: the registry row (with every feature on), the schema, every tenant migration,
-then READY. It refuses a slug the system keeps for itself (`platform`, `api`), and
-running it again is safe. A municipality created in the console instead is built by
-that job within a minute; its first administrator still comes from `staff:create`.
+**On staging and production a municipality is onboarded from the System Admin console**
+(«بلدية جديدة»: its names, its identifier and the features it starts with; the console
+watches the set-up until READY, [docs/platform-admin-runbook.md](docs/platform-admin-runbook.md)). Its
+first administrator is still made on the server with `staff:create`. `tenant:provision` is the
+**fallback**, and what your local database uses: it runs the same steps as the console's
+provisioning job (the registry row with every feature on, the schema, every tenant migration, then
+READY), refuses a slug the system keeps for itself (`platform`, `api`), and running it again is safe.
 
 `staff:create` creates a `SUPER_ADMIN` unless you pass `--role` (any role the
 register knows, `STAFF_ROLE` in the shared schemas: `--role VIEWER` is «مشاهد فقط»,
