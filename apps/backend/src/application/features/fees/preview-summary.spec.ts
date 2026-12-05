@@ -1,7 +1,7 @@
 import type { BillablePropertyEntry } from '../../../domain/entities/billable-unit';
 import { billsFromCharges } from './charge-bills';
 import { planCharges, type ChargeHolder, type ChargePlanNotice } from './charge-plan';
-import { payerCharges, payersPage, roleKindOf, summariseBreakdowns, summarisePeople } from './preview-summary';
+import { leftOutPage, payerCharges, payersPage, roleKindOf, summariseBreakdowns, summariseLeftOut, summarisePeople } from './preview-summary';
 
 /**
  * BF-33's figures, read from the plan the issue writes: who a notice reaches and what becomes of them, the money
@@ -120,7 +120,7 @@ describe('the preview’s breakdowns add up to the bills', () => {
 
   it('is empty under FLAT, whose charge is a person’s and has no unit', () => {
     const { bills } = read([holder('ann', card())], { basis: 'FLAT', amount: 50_000 });
-    expect(summariseBreakdowns(bills)).toEqual({ byRole: [], byUnitType: [], byPropertyKind: [], byState: [] });
+    expect(summariseBreakdowns(bills)).toEqual({ byRole: [], byUnitType: [], byPropertyKind: [], byState: [], byZone: [] });
   });
 });
 
@@ -209,5 +209,90 @@ describe('one payer’s charges', () => {
   it('is empty for a person the notice would not bill', () => {
     const { bills } = read([holder('ann', card())]);
     expect(payerCharges(bills, 'nobody')).toEqual([]);
+  });
+});
+
+describe('the breakdown by zone', () => {
+  const zones = new Map([
+    ['45', { code: 'SEC-A', name: 'القطاع أ' }],
+    ['46', { code: 'SEC-B', name: 'القطاع ب' }],
+  ]);
+
+  it('groups the charges by the zone their رقم العقار belongs to, named, and a parcel in no zone under the null key', () => {
+    const { bills } = read([
+      holder('ann', card({ propertyNumber: '45' }), card({ propertyNumber: '45' })),
+      holder('bob', card({ propertyNumber: '46' })),
+      holder('cara', card({ propertyNumber: '99' })),
+    ]);
+    const byZone = summariseBreakdowns(bills, zones).byZone;
+    expect(byZone).toEqual(
+      expect.arrayContaining([
+        { key: 'SEC-A', label: 'القطاع أ', units: 2, amount: 2 * RATE },
+        { key: 'SEC-B', label: 'القطاع ب', units: 1, amount: RATE },
+        { key: null, units: 1, amount: RATE },
+      ]),
+    );
+    expect(byZone.reduce((sum, row) => sum + row.amount, 0)).toBe(bills.reduce((sum, bill) => sum + bill.amount, 0));
+  });
+
+  it('is all one null group when the municipality has drawn no zones', () => {
+    const { bills } = read([holder('ann', card({ propertyNumber: '45' }))]);
+    expect(summariseBreakdowns(bills).byZone).toEqual([{ key: null, units: 1, amount: RATE }]);
+  });
+});
+
+describe('the units left out, by reason', () => {
+  const half = { mode: 'SHARES', numerator: 1, denominator: 2 };
+  const holders = [
+    holder('ann', card({ unit: 'U-ok', propertyNumber: '45' })),
+    holder('exempt', card({ unit: 'U-ex', propertyNumber: '46', exempt: true })),
+    holder('tenant', card({ unit: 'U-ok', role: 'TENANT', propertyNumber: '45' })),
+    holder('co1', card({ unit: 'U-co', share: half, propertyNumber: '47' })),
+    holder('co2', card({ unit: 'U-co', share: half, propertyNumber: '47' })),
+    holder('vac', card({ unit: 'U-vac', status: 'VACANT', propertyNumber: '48' })),
+  ];
+  const { plan } = read(holders);
+
+  it('counts each unit once under a reason, in the contract’s order, and lists what the counts say', () => {
+    const counts = summariseLeftOut(plan);
+    expect(Object.fromEntries(counts.map((row) => [row.reason, row.units]))).toEqual({ EXEMPT: 1, OUT_OF_SCOPE: 1, CONFLICT: 1 });
+    for (const { reason, units } of counts) {
+      expect(leftOutPage(plan, { reason, limit: 100, offset: 0 }).total).toBe(units);
+    }
+  });
+
+  it('names the unit, its parcel, type, area and state, and how many people hold it', () => {
+    const page = leftOutPage(plan, { reason: 'EXEMPT', limit: 10, offset: 0 });
+    expect(page.items).toEqual([
+      { unitCode: '0U-ex', propertyNumber: '46', unitType: 'APARTMENT', propertyType: 'BUILDING', area: 100, state: 'OWNER_OCCUPIED', holders: 1 },
+    ]);
+  });
+
+  it('lists a unit two people claim as in conflict, once, with both its holders counted', () => {
+    // Ann owns U-ok and lives in it; the tenant's card says it is rented to them: under an occupant-pays notice both
+    // would pay the whole unit, so it is held, never charged twice.
+    const conflict = leftOutPage(plan, { reason: 'CONFLICT', limit: 10, offset: 0 });
+    expect(conflict.items).toMatchObject([{ unitCode: '0U-ok', holders: 2 }]);
+  });
+
+  it('puts a unit under two headings once in each: charged to its owner, and not borne by the tenant’s card', () => {
+    const owned = read([holder('ann', card({ unit: 'U-ok', propertyNumber: '45' })), holder('tenant', card({ unit: 'U-ok', role: 'TENANT', propertyNumber: '45' }))], { bearer: 'OWNER' });
+    expect(owned.plan.charges.map((charge) => charge.unitId)).toEqual(['U-ok']);
+    expect(leftOutPage(owned.plan, { reason: 'NOT_BORNE', limit: 10, offset: 0 }).items.map((row) => row.unitCode)).toEqual(['0U-ok']);
+    expect(summariseLeftOut(owned.plan)).toEqual([{ reason: 'NOT_BORNE', units: 1 }]);
+  });
+
+  it('searches by unit code or parcel, pages, and sorts by parcel then unit', () => {
+    const many = read(Array.from({ length: 5 }, (_, index) => holder(`h${index}`, card({ unit: `U${index}`, propertyNumber: String(10 - index), exempt: true }))));
+    const all = leftOutPage(many.plan, { reason: 'EXEMPT', limit: 100, offset: 0 });
+    expect(all.items.map((row) => row.propertyNumber)).toEqual(['6', '7', '8', '9', '10']);
+    expect(leftOutPage(many.plan, { reason: 'EXEMPT', limit: 2, offset: 2 })).toMatchObject({ total: 5, items: [{ propertyNumber: '8' }, { propertyNumber: '9' }] });
+    expect(leftOutPage(many.plan, { reason: 'EXEMPT', search: '0U3', limit: 10, offset: 0 }).items).toHaveLength(1);
+    expect(leftOutPage(many.plan, { reason: 'EXEMPT', search: '10', limit: 10, offset: 0 }).items).toHaveLength(1);
+  });
+
+  it('names no person: a row carries a count of holders, never an id or a name', () => {
+    const row = leftOutPage(plan, { reason: 'EXEMPT', limit: 1, offset: 0 }).items[0]!;
+    expect(Object.keys(row).sort()).toEqual(['area', 'holders', 'propertyNumber', 'propertyType', 'state', 'unitCode', 'unitType']);
   });
 });

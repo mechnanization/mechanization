@@ -751,6 +751,9 @@ describe('the routes that raise a bill', () => {
     expect(charges).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/payers/:citizenId', isPublic: false });
     expect([...(payers?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
     expect([...(charges?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    const leftOut = all.find((candidate) => candidate.name === 'FeesController.previewLeftOut');
+    expect(leftOut).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/left-out', isPublic: false });
+    expect([...(leftOut?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
     // «مشاهد فقط» reads no preview: a list of names is more than a count.
     expect(payers?.roles).not.toContain('VIEWER');
     expect(charges?.roles).not.toContain('VIEWER');

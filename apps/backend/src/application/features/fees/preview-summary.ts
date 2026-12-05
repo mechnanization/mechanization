@@ -1,8 +1,11 @@
 import {
   FEE_PAYER_ROLE_KIND,
+  FEE_UNIT_LEFT_OUT_REASON,
   UNOCCUPIED_UNIT_STATUS,
   normalizeArabic,
   type FeeNotBilledReason,
+  type FeeUnitLeftOutReason,
+  type FeePreviewLeftOutPage,
   type FeePayerRoleKind,
   type FeePreviewBreakdownRow,
   type FeePreviewChargeRow,
@@ -10,7 +13,7 @@ import {
   type FeePreviewPayersPage,
 } from '@mechanization/shared-schemas';
 import type { PlannedBill } from './charge-bills';
-import type { ChargePlan, PersonNotes, PlannedCharge } from './charge-plan';
+import type { ChargePlan, ChargePlanCounts, PersonNotes, PlannedCharge } from './charge-plan';
 
 /**
  * The preview's second contract (BF-33; docs/billing-charges-plan.md): who a notice reaches, who it bills and why
@@ -85,6 +88,7 @@ export function summarisePeople(
 function groupBy(
   charges: readonly PlannedCharge[],
   keyOf: (charge: PlannedCharge) => string | null,
+  labelOf?: (key: string) => string | undefined,
 ): FeePreviewBreakdownRow[] {
   const groups = new Map<string | null, { units: Set<string>; amount: number }>();
   for (const charge of charges) {
@@ -96,18 +100,35 @@ function groupBy(
     groups.set(key, group);
   }
   return [...groups]
-    .map(([key, group]) => ({ key, units: group.units.size, amount: group.amount }))
+    .map(([key, group]) => {
+      const label = key === null ? undefined : labelOf?.(key);
+      return { key, ...(label ? { label } : {}), units: group.units.size, amount: group.amount };
+    })
     .sort((a, b) => b.amount - a.amount || String(a.key).localeCompare(String(b.key)));
 }
 
-/** Where the money goes, four ways. Empty under FLAT: a person's charge has no unit to group. */
-export function summariseBreakdowns(bills: readonly PlannedBill[]) {
+/** A zone, as the preview groups by it: its code and its name. */
+export interface ZoneRef {
+  code: string;
+  name: string;
+}
+
+/**
+ * Where the money goes, five ways. Empty under FLAT: a person's charge has no unit to group. `zones` is each رقم
+ * العقار's zone (a parcel is in at most one), read once by the caller; a parcel in none is the null key.
+ */
+export function summariseBreakdowns(bills: readonly PlannedBill[], zones: ReadonlyMap<string, ZoneRef> = new Map()) {
   const charges = bills.flatMap((bill) => bill.charges);
   return {
     byRole: groupBy(charges, roleKindOf),
     byUnitType: groupBy(charges, (charge) => charge.line?.unitType ?? null),
     byPropertyKind: groupBy(charges, (charge) => charge.line?.propertyType ?? null),
     byState: groupBy(charges, (charge) => charge.state ?? null),
+    byZone: groupBy(
+      charges,
+      (charge) => (charge.line?.propertyNumber ? (zones.get(charge.line.propertyNumber)?.code ?? null) : null),
+      (code) => [...zones.values()].find((zone) => zone.code === code)?.name,
+    ),
   };
 }
 
@@ -171,4 +192,53 @@ export function payerCharges(bills: readonly PlannedBill[], citizenId: string): 
         (a.propertyNumber ?? '').localeCompare(b.propertyNumber ?? '', 'en', { numeric: true }) ||
         (a.unitCode ?? '').localeCompare(b.unitCode ?? '', 'en', { numeric: true }),
     );
+}
+
+/** The planner's reason for a unit, as the preview's contract names it. */
+const LEFT_OUT_REASON: Record<keyof ChargePlanCounts, FeeUnitLeftOutReason> = {
+  exempt: 'EXEMPT',
+  uninhabitable: 'UNINHABITABLE',
+  underReview: 'UNDER_REVIEW',
+  outOfScope: 'OUT_OF_SCOPE',
+  notBorne: 'NOT_BORNE',
+  coOwnerPaid: 'CO_OWNER_PAID',
+  alreadyCharged: 'ALREADY_CHARGED',
+  outsideTable: 'OUTSIDE_TABLE',
+  conflicting: 'CONFLICT',
+};
+
+/** The units left out under each reason, in the contract's order, those with none left off. */
+export function summariseLeftOut(plan: Pick<ChargePlan, 'leftOut'>): Array<{ reason: FeeUnitLeftOutReason; units: number }> {
+  const counts = new Map<FeeUnitLeftOutReason, number>();
+  for (const unit of plan.leftOut) {
+    const reason = LEFT_OUT_REASON[unit.reason];
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  return FEE_UNIT_LEFT_OUT_REASON.filter((reason) => counts.has(reason)).map((reason) => ({ reason, units: counts.get(reason)! }));
+}
+
+/** A page of the units left out under one reason, searchable by unit code or رقم العقار, in parcel and unit order. */
+export function leftOutPage(
+  plan: Pick<ChargePlan, 'leftOut'>,
+  query: { reason: FeeUnitLeftOutReason; search?: string; limit: number; offset: number },
+): FeePreviewLeftOutPage {
+  const needle = query.search?.trim().toLowerCase() ?? '';
+  const rows = plan.leftOut
+    .filter((unit) => LEFT_OUT_REASON[unit.reason] === query.reason)
+    .filter((unit) => !needle || (unit.unitCode ?? '').toLowerCase().includes(needle) || (unit.propertyNumber ?? '').toLowerCase().includes(needle))
+    .map((unit) => ({
+      unitCode: unit.unitCode,
+      propertyNumber: unit.propertyNumber,
+      unitType: unit.unitType,
+      propertyType: unit.propertyType,
+      area: unit.area,
+      state: unit.state,
+      holders: unit.citizenIds.length,
+    }))
+    .sort(
+      (a, b) =>
+        (a.propertyNumber ?? '').localeCompare(b.propertyNumber ?? '', 'en', { numeric: true }) ||
+        (a.unitCode ?? '').localeCompare(b.unitCode ?? '', 'en', { numeric: true }),
+    );
+  return { items: rows.slice(query.offset, query.offset + query.limit), total: rows.length };
 }
