@@ -1,6 +1,6 @@
 import { Prisma } from '../../../generated/tenant-client';
 import { ConflictError } from '../../common/exceptions';
-import { scopeOf } from './fees.service';
+import { scopeOf, scopeTargets } from './fees.service';
 import { classifyBillingFailure } from './recurring-billing.service';
 
 /**
@@ -38,16 +38,32 @@ describe('scopeOf, the stored notice scope', () => {
     expect(scopeOf({ id: NOTICE, targetCategory: null, scope: stored })).toEqual(stored);
   });
 
+  it('reads the unit types a notice names by id, beside its categories, as one list of targets (BF-24)', () => {
+    const mosque = '11111111-1111-4111-8111-111111111111';
+    const read = scopeOf({ id: NOTICE, targetCategory: null, scope: { categories: ['BUILDING'], unitTypeIds: [mosque] } });
+    expect(read).toMatchObject({ categories: ['BUILDING'], unitTypeIds: [mosque] });
+    expect(scopeTargets(read)).toEqual(['BUILDING', mosque]);
+    // A notice that names none is aimed at everything, as before.
+    expect(scopeTargets(scopeOf({ id: NOTICE, targetCategory: null, scope: null }))).toBeUndefined();
+  });
+
+  it('refuses a unit type that is not an id, and an empty or repeated list', () => {
+    const read = (unitTypeIds: unknown) => () => scopeOf({ id: NOTICE, targetCategory: null, scope: { unitTypeIds } });
+    expect(read(['mosque'])).toThrow(ConflictError);
+    expect(read([])).toThrow(ConflictError);
+    expect(read(['11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111'])).toThrow(ConflictError);
+  });
+
   it('refuses a scope carrying a key from a newer build, coded, naming the notice and the key', () => {
     const read = () =>
-      scopeOf({ id: NOTICE, targetCategory: null, scope: { categories: ['OFFICE'], unitTypeIds: ['mosque'] } });
+      scopeOf({ id: NOTICE, targetCategory: null, scope: { categories: ['OFFICE'], zoneIds: ['sector-a'] } });
     expect(read).toThrow(ConflictError);
     try {
       read();
     } catch (error) {
       expect(error).toMatchObject({
         code: 'FEE_NOTICE_SCOPE_UNREADABLE',
-        params: { noticeId: NOTICE, keys: 'unitTypeIds' },
+        params: { noticeId: NOTICE, keys: 'zoneIds' },
       });
       // The log line names the notice and the key, never a value from the row.
       expect((error as Error).message).toContain(NOTICE);

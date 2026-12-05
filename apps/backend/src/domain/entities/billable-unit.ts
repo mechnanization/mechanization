@@ -40,6 +40,11 @@ interface BillableOwnerShare {
 
 /** The taxonomy values a card may hold; kept loose to avoid importing Prisma enums. */
 export interface BillableUnit {
+  /**
+   * The unit's own «نوع الوحدة» id (BF-24): the census unit's, else its card line's or card's. Null where nobody gave it one,
+   * which targeting reads as the system type of `unitType`, so a card-only shop is a «محل».
+   */
+  unitTypeId?: string | null;
   /** `APARTMENT`, `SHOP`, … or null where the card never recorded one. */
   unitType: string | null;
   /** Square metres, or null when it was never established. */
@@ -155,6 +160,8 @@ interface OwnerShareFields {
  */
 export interface LinkedUnit {
   id?: string;
+  /** See `BillableUnit.unitTypeId`: the census unit's own. */
+  unitTypeId?: string | null;
   unitType: string | null;
   unitArea: { toString(): string } | number | null;
   unitStatus?: string | null;
@@ -184,6 +191,15 @@ export interface BillablePropertyEntry {
   propertyNumber: string | null;
   occupancyType: string;
   unitType: string | null;
+  /** The card's own «نوع الوحدة» (0128, BF-23), for a card that itemises no lines: a منزل, an أرض, a خيمة. */
+  unitTypeId?: string | null;
+  /**
+   * The type, base and area of the one flat a منزل card names, when billing found it (BF-24, audit finding 9): the census
+   * unit is the municipality's own record and wins over the card's, field by field, as a card line's linked unit does.
+   */
+  soleUnitTypeId?: string | null;
+  soleUnitType?: string | null;
+  soleUnitArea?: { toString(): string } | number | null;
   /** Prisma hands Decimal back; a plain number or null is equally acceptable. */
   unitArea: { toString(): string } | number | null;
   unitStatus?: string | null;
@@ -224,6 +240,8 @@ export interface BillablePropertyEntry {
   units: ReadonlyArray<{
     /** The card line's id, when the caller read it (BF-11's unit key). */
     id?: string;
+    /** The line's own «نوع الوحدة» (0128): used where its census unit has none. */
+    unitTypeId?: string | null;
     unitType: string | null;
     unitArea: { toString(): string } | number | null;
     unitStatus?: string | null;
@@ -244,6 +262,8 @@ export interface BillablePropertyEntry {
     /** `OWNER`, `TENANT` or `FREE_OCCUPANT` — this citizen's capacity in this flat. */
     role: string;
     unitId?: string;
+    /** The census unit's own «نوع الوحدة». */
+    unitTypeId?: string | null;
     unitType: string | null;
     unitArea: { toString(): string } | number | null;
     unitStatus?: string | null;
@@ -338,6 +358,7 @@ function heldThroughOccupancy(entry: BillablePropertyEntry): BillableUnit[] | nu
 
   return held.map((occupancy) => ({
     unitType: occupancy.unitType,
+    unitTypeId: occupancy.unitTypeId ?? null,
     unitArea: toNumber(occupancy.unitArea),
     unitStatus: occupancy.unitStatus ?? null,
     occupancyType: occupancy.role,
@@ -417,6 +438,8 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
   if (entry.units.length > 0) {
     return entry.units.map((line) => ({
       ...preferLinked(line),
+      // The census unit's type, else the line's: a card-only unit with neither is its base's system type, in targeting.
+      unitTypeId: line.unit?.unitTypeId ?? line.unitTypeId ?? null,
       // Occupancy is recorded on the card, never on the unit row: a citizen is
       // the owner of a whole building or the tenant of one flat in it, and
       // there is no shape in which one card mixes the two.
@@ -454,8 +477,10 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
 
   return [
     {
-      unitType: entry.unitType,
-      unitArea: toNumber(entry.unitArea),
+      // A منزل's census flat wins over its card, field by field, as a card line's linked unit does (audit finding 9).
+      unitType: entry.soleUnitType ?? entry.unitType,
+      unitTypeId: entry.soleUnitTypeId ?? entry.unitTypeId ?? null,
+      unitArea: toNumber(entry.soleUnitArea ?? null) ?? toNumber(entry.unitArea),
       unitStatus: entry.unitStatus ?? null,
       occupancyType: entry.occupancyType,
       propertyType: entry.propertyType,

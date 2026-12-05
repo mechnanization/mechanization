@@ -32,6 +32,7 @@ import {
   FeesService,
   UnassessableCitizen,
   categoriesOf,
+  scopeTargets,
   issueBillingDay,
   periodBeforeCutoff,
   periodKeyFor,
@@ -39,6 +40,7 @@ import {
   readableScopeOf,
   scopeOf,
 } from './fees.service';
+import { isUnitTypeId } from './unit-type-targets';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
 
@@ -51,12 +53,15 @@ import { EVENTS, publish } from '../../common/events';
 function storedScope(input: {
   basis: FeeBasis;
   targetCategories?: readonly string[];
+  unitTypeIds?: readonly string[];
   unitStates?: readonly string[];
   residences?: readonly string[];
   acknowledgedWarnings?: readonly string[];
 }): FeeNoticeScope | null {
   const scope = {
     ...(input.targetCategories ? { categories: [...input.targetCategories] } : {}),
+    // «نوع الوحدة» by id (BF-24), lower-cased so a retry and a duplicate compare as sets.
+    ...(input.unitTypeIds?.length ? { unitTypeIds: input.unitTypeIds.map((id) => id.toLowerCase()) } : {}),
     ...(input.unitStates && input.basis !== 'FLAT' ? { unitStates: [...input.unitStates] } : {}),
     ...(input.residences ? { residences: [...input.residences] } : {}),
     ...(input.acknowledgedWarnings?.length ? { acknowledgedWarnings: [...input.acknowledgedWarnings] } : {}),
@@ -223,6 +228,8 @@ export class FeeNoticesService {
       targetCategory: row.targetCategory,
       /** «من يشمل الإشعار» (0100): each null when the notice named none — every category, the bearer's statuses, every file. */
       targetCategories: row.targetType === 'BUILDING_CATEGORY' ? scope.categories ?? null : null,
+      /** «نوع الوحدة» by id (BF-24); null when the notice named none. */
+      targetUnitTypeIds: row.targetType === 'BUILDING_CATEGORY' ? scope.unitTypeIds ?? null : null,
       unitStates: scope.unitStates ?? null,
       residences: scope.residences ?? null,
       /** This build cannot read the notice's stored filters (BF-02); the three above say nothing then. */
@@ -257,6 +264,8 @@ export class FeeNoticesService {
       basis: FeeBasis;
       targetCategory?: string;
       targetCategories?: readonly string[];
+      /** «نوع الوحدة» by id (BF-24), beside the categories. */
+      unitTypeIds?: readonly string[];
       bearer?: FeeBearer;
       unitStates?: readonly string[];
       matrixBrackets?: readonly FeeMatrixBracket[];
@@ -269,14 +278,18 @@ export class FeeNoticesService {
   ): Promise<NoticePlan> {
     const { holders, names } = await this.fees.chargeHolders(citizenIds, input, exemptOn);
     const levelFactors = input.basis === 'PER_UNIT' ? await this.fees.levelFactors() : undefined;
+    // A unit type by id is a target like a category; the types are read only when a notice names one (`categoriesOf`).
+    const targets = categoriesOf(input);
+    const unitTypes = targets?.some(isUnitTypeId) ? await this.fees.loadUnitTypeTargets() : undefined;
     const plan = planCharges({
       notice: {
         amount: input.amount,
         basis: input.basis,
         bearer: input.bearer,
         unitStates: input.unitStates,
-        targetCategory: input.targetCategory,
-        targetCategories: input.targetCategories,
+        // The categories and the unit types by id ride in one list: a uuid is never a category value (`categoriesOf`).
+        targetCategories: targets,
+        unitTypes,
         levelFactors,
         matrixBrackets: input.matrixBrackets,
       },
@@ -319,6 +332,20 @@ export class FeeNoticesService {
       },
       outsideTable,
     };
+  }
+
+  /**
+   * The unit types a notice names (BF-24): each must exist, or the notice is refused `UNIT_TYPE_NOT_FOUND` rather than aimed at
+   * nothing. A switched-off type is accepted: it stays targetable while units still hold it, and an old notice on it keeps
+   * running. The ids are compared in lower case, as they are stored.
+   */
+  private async assertUnitTypesExist(client: Prisma.TransactionClient, input: { unitTypeIds?: readonly string[] }): Promise<void> {
+    const ids = [...new Set((input.unitTypeIds ?? []).map((id) => id.toLowerCase()))];
+    if (ids.length === 0) return;
+    const found = await client.unitTypeEntry.findMany({ where: { id: { in: ids } }, select: { id: true } });
+    if (found.length !== ids.length) {
+      throw new NotFoundError({ code: 'UNIT_TYPE_NOT_FOUND', message: 'A unit type the notice names does not exist.' });
+    }
   }
 
   /**
@@ -455,6 +482,7 @@ export class FeeNoticesService {
     // Refused here as the issue refuses it, so the clerk learns at the preview, not at the press.
     await this.assertPeriodNotBeforeCutoff(this.db as Prisma.TransactionClient, input.frequency, dueDate);
     const feeTypeId = await this.feeTypeOf(this.db as Prisma.TransactionClient, input);
+    await this.assertUnitTypesExist(this.db as Prisma.TransactionClient, input);
     const citizenIds = await this.fees.resolveTargets(input);
     const charged =
       feeTypeId && !Number.isNaN(dueDate.getTime())
@@ -574,6 +602,7 @@ export class FeeNoticesService {
 
     // «نوع الرسم» (BF-29): one that exists, is in use and recurs as the notice does.
     const feeTypeId = await this.feeTypeOf(this.db as Prisma.TransactionClient, input);
+    await this.assertUnitTypesExist(this.db as Prisma.TransactionClient, input);
 
     const citizenIds = await this.fees.resolveTargets(input);
 
@@ -1144,6 +1173,8 @@ export class FeeNoticesService {
       targetCitizenId: input.targetCitizenId ?? null,
       categories: categoriesOf(input),
     };
+    // The types are read only when a notice names one: the overlap by base needs each type's base (BF-24).
+    const unitTypes = await this.fees.loadUnitTypeTargets();
     const periodKey = periodKeyFor(input.frequency, dueDate);
     const found: FeeNoticeDuplicate[] = [];
     for (const notice of candidates) {
@@ -1157,11 +1188,11 @@ export class FeeNoticesService {
       const theirs = {
         targetType: input.targetType,
         targetCitizenId: notice.targetCitizenId,
-        categories: scope?.categories,
+        categories: scope ? scopeTargets(scope) : undefined,
       };
       // Only the categories come from the scope; the type and the citizen are columns.
       const categoriesUnknown = scope === null && input.targetType === 'BUILDING_CATEGORY';
-      if (!categoriesUnknown && !sameTarget(target, theirs)) continue;
+      if (!categoriesUnknown && !sameTarget(target, theirs, unitTypes)) continue;
       if (input.frequency === 'ONCE' && !sameMonth(notice.dueDate, dueDate)) continue;
       // Shared unit bills (0099) carry the notice and the period too, so they count.
       const billCount = await client.citizenPayment.count({
@@ -1248,7 +1279,7 @@ export class FeeNoticesService {
       (notice.targetCitizenId ?? null)?.toLowerCase() === (input.targetCitizenId ?? null)?.toLowerCase() &&
       // «نوع الرسم» (BF-29): a key that issued a notice of one type does not answer for another.
       (notice.feeTypeId ?? null)?.toLowerCase() === (input.feeTypeId ?? null)?.toLowerCase() &&
-      sameSet(stored.categories, categoriesOf(input)) &&
+      sameSet(scopeTargets(stored), categoriesOf(input)) &&
       sameSet(stored.unitStates, input.basis === 'FLAT' ? undefined : input.unitStates) &&
       sameSet(stored.residences, input.residences) &&
       notice.dueDate.getTime() === new Date(input.dueDate).getTime();

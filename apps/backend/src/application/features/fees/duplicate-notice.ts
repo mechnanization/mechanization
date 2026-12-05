@@ -12,11 +12,16 @@
  * a lighting fee, both flat, to everyone).
  */
 
+import { basesOfTypeTargets, isUnitTypeId, NO_UNIT_TYPES, type UnitTypeTargets } from './unit-type-targets';
+
 /** Who a notice reaches, as far as telling two notices apart needs. */
 export interface NoticeTarget {
   targetType: string;
   targetCitizenId?: string | null;
-  /** Under BUILDING_CATEGORY, every category it names (`targetCategory` or the scope's list). */
+  /**
+   * Under BUILDING_CATEGORY, every category it names (`targetCategory` or the scope's list), and, since BF-24, the unit
+   * types it names by id, in the same list (a uuid is never a category value).
+   */
   categories?: readonly string[];
 }
 
@@ -27,16 +32,34 @@ export interface NoticeTarget {
  * issued twice. Under BUILDING_CATEGORY one category in common is enough,
  * because its holders are billed by both.
  */
-export function sameTarget(a: NoticeTarget, b: NoticeTarget): boolean {
+export function sameTarget(a: NoticeTarget, b: NoticeTarget, types: UnitTypeTargets = NO_UNIT_TYPES): boolean {
   if (a.targetType !== b.targetType) return false;
   switch (a.targetType) {
     case 'INDIVIDUAL_CITIZEN':
       return Boolean(a.targetCitizenId) && a.targetCitizenId?.toLowerCase() === b.targetCitizenId?.toLowerCase();
     case 'BUILDING_CATEGORY':
-      return (a.categories ?? []).some((category) => (b.categories ?? []).includes(category));
+      return sameCategories(a.categories ?? [], b.categories ?? [], types);
     default:
       return true;
   }
+}
+
+/**
+ * Whether two lists of categories and unit types reach a unit in common (BF-24). The same target in both is one. A unit type
+ * and a **base** category overlap when the base is the type's: an old notice on «مكاتب» reaches every unit whose type is on
+ * the base OFFICE, a mosque among them, so a notice on «مسجد» duplicates it. Two types on one base do not: each means
+ * exactly its own units.
+ */
+function sameCategories(a: readonly string[], b: readonly string[], types: UnitTypeTargets): boolean {
+  const lower = (list: readonly string[]) => list.map((target) => (isUnitTypeId(target) ? target.toLowerCase() : target));
+  const left = lower(a);
+  const right = lower(b);
+  if (left.some((target) => right.includes(target))) return true;
+  const named = (list: readonly string[]) => new Set(list.filter((target) => !isUnitTypeId(target)));
+  const reachedByA = basesOfTypeTargets(left, types);
+  const reachedByB = basesOfTypeTargets(right, types);
+  const bases = (reached: Set<string>, other: Set<string>) => [...reached].some((base) => other.has(base));
+  return bases(reachedByA, named(right)) || bases(reachedByB, named(left));
 }
 
 /**

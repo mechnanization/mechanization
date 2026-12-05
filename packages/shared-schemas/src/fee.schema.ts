@@ -420,6 +420,18 @@ function distinctChoice<T extends readonly [string, ...string[]]>(values: T, req
     .refine((chosen) => new Set(chosen).size === chosen.length, 'قيمة مكرّرة في الاختيار');
 }
 
+/** The most unit types one notice may name: the municipality's list is a handful of rows, and 27 are the default. */
+export const FEE_NOTICE_UNIT_TYPES_MAX = 60;
+
+/** A list of distinct unit type ids (`unit_types`), at least one: «نوع الوحدة» as the manager's list has it (BF-24, D1). */
+function distinctUnitTypeIds(required: string) {
+  return z
+    .array(uuid, typeError({ invalid: required }))
+    .min(1, required)
+    .max(FEE_NOTICE_UNIT_TYPES_MAX, 'أنواع وحدات كثيرة في إشعار واحد')
+    .refine((chosen) => new Set(chosen.map((id) => id.toLowerCase())).size === chosen.length, 'قيمة مكرّرة في الاختيار');
+}
+
 /**
  * The notice's scope as stored (`fee_notices.scope`, 0100), read back by the
  * biller through this schema as the bracket table is through `feeMatrixSchema`.
@@ -435,6 +447,13 @@ function distinctChoice<T extends readonly [string, ...string[]]>(values: T, req
  */
 export const feeNoticeScopeSchema = z.strictObject({
   categories: distinctChoice(FEE_TARGET_CATEGORY, 'اختر نوعاً واحداً على الأقل').optional(),
+  /**
+   * «نوع الوحدة» by id (BF-24, D1): units of exactly these types, beside any `categories`. A unit's type is the census
+   * unit's, else its card line's or card's, else its base's system type, so a system type also reaches the card-only
+   * units of its base. A key the readers of before BF-24 do not know: this schema is strict (BF-02), so they refuse the
+   * notice and bill nobody rather than reading it as «everything».
+   */
+  unitTypeIds: distinctUnitTypeIds('اختر نوع وحدة واحداً على الأقل').optional(),
   unitStates: distinctChoice(UNIT_STATUS, 'اختر حالة واحدة على الأقل').optional(),
   residences: distinctChoice(CITIZEN_RESIDENCE, 'اختر نوع إقامة واحداً على الأقل').optional(),
   acknowledgedWarnings: z.array(z.enum(FEE_SCOPE_WARNING)).optional(),
@@ -878,6 +897,11 @@ const feeNoticeFields = z.object({
    * `targetCategory` («من يشمل الإشعار», 0100). Never both.
    */
   targetCategories: feeNoticeScopeSchema.shape.categories,
+  /**
+   * «نوع الوحدة» by id, under BUILDING_CATEGORY, beside `targetCategory` or `targetCategories` or alone (BF-24): a unit
+   * is charged when any category or any of these types names it.
+   */
+  unitTypeIds: feeNoticeScopeSchema.shape.unitTypeIds,
   /** The حالة الوحدة values it charges; absent is the bearer's own (`defaultUnitStates`). See `FEE_SCOPE_WARNING`. */
   unitStates: feeNoticeScopeSchema.shape.unitStates,
   /** The kinds of file it reaches; absent is every kind. Not read for one named citizen. */
@@ -911,7 +935,7 @@ const feeNoticeFields = z.object({
  * the server, so no caller can do it again.
  */
 function refineFeeNotice(data: z.infer<typeof feeNoticeFields>, ctx: z.RefinementCtx): void {
-  if (data.targetType === 'BUILDING_CATEGORY' && !data.targetCategory && !data.targetCategories) {
+  if (data.targetType === 'BUILDING_CATEGORY' && !data.targetCategory && !data.targetCategories && !data.unitTypeIds) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['targetCategory'],
@@ -930,6 +954,13 @@ function refineFeeNotice(data: z.infer<typeof feeNoticeFields>, ctx: z.Refinemen
       code: z.ZodIssueCode.custom,
       path: ['targetCategories'],
       message: 'قائمة الفئات لإشعار موجّه إلى فئات عقارية وحده',
+    });
+  }
+  if (data.unitTypeIds && data.targetType !== 'BUILDING_CATEGORY') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['unitTypeIds'],
+      message: 'قائمة أنواع الوحدات لإشعار موجّه إلى فئات عقارية وحده',
     });
   }
   if (data.targetType !== 'BUILDING_CATEGORY' && data.targetCategory) {

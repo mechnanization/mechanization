@@ -19,7 +19,7 @@ import type { RecurringBillingService } from './recurring-billing.service';
  * The readers that list notices, after a rollback (BF-73, found in BF-02's sweep).
  *
  * BF-02 made the stored scope's reader strict, so a notice a newer build stored
- * with a key this build does not know (`unitTypeIds` here) is refused rather than
+ * with a key this build does not know (`zoneIds` here) is refused rather than
  * billed unfiltered. The recurring run handles that. But three readers met every
  * notice and failed whole on one: «إشعارات الرسوم» (`listNotices`), the duplicate
  * check of every similar new notice (`duplicateNotices`), and «فواتير تأثّرت
@@ -128,7 +128,7 @@ describeIfDb('a notice whose stored scope this build cannot read, in the readers
       bearer: 'OCCUPANT' as const,
       frequency: 'MONTHLY' as const,
       dueDate: new Date(`${thisMonth}T00:00:00.000Z`),
-      scope: { unitTypeIds: [randomUUID()] },
+      scope: { zoneIds: [randomUUID()] },
     };
     shopNoticeId = (
       await db.feeNotice.create({

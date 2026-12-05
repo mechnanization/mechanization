@@ -20,6 +20,7 @@ import {
   type BillableUnit,
 } from '../../../domain/entities/billable-unit';
 import { unassessableUnit, type UnassessableUnit } from './tiered-area';
+import { isUnitTypeId, NO_UNIT_TYPES, unitHasType, type UnitTypeTargets } from './unit-type-targets';
 
 /**
  * The charge planner (BF-11; docs/billing-charges-plan.md §2–§4, decisions D13,
@@ -69,7 +70,12 @@ export interface ChargePlanNotice {
   /** The حالة الوحدة values charged (0100); absent is the bearer's own. */
   unitStates?: readonly string[];
   targetCategory?: string;
+  /**
+   * The categories and, since BF-24, the unit types by id (a uuid, never a `FEE_TARGET_CATEGORY` value) the notice aims at:
+   * a unit is charged when any one names it. `unitTypes` says what a type id means.
+   */
   targetCategories?: readonly string[];
+  unitTypes?: UnitTypeTargets;
   /** «معامل السقوف» (0095), read under PER_UNIT; absent is an empty table. */
   levelFactors?: LevelFactors;
   /** The bracket table, under TIERED_AREA. */
@@ -174,10 +180,15 @@ function categoriesOf(notice: Pick<ChargePlanNotice, 'targetCategory' | 'targetC
 }
 
 /** `assessCitizen`'s `unitMatches`: a category names a نوع العقار or a نوع الوحدة. */
-function unitMatches(unit: BillableUnit, categories: readonly string[] | undefined): boolean {
+function unitMatches(unit: BillableUnit, categories: readonly string[] | undefined, types: UnitTypeTargets = NO_UNIT_TYPES): boolean {
   if (!categories) return true;
   return categories.some((category) =>
-    PROPERTY_TYPE_CATEGORIES.has(category) ? unit.propertyType === category : unit.unitType === category,
+    isUnitTypeId(category)
+      ? // A «نوع الوحدة» by id (BF-24): units of exactly that type, a unit with none being its base's system type.
+        unitHasType(unit, category, types)
+      : PROPERTY_TYPE_CATEGORIES.has(category)
+        ? unit.propertyType === category
+        : unit.unitType === category,
   );
 }
 
@@ -185,7 +196,8 @@ function unitMatches(unit: BillableUnit, categories: readonly string[] | undefin
 function unsurveyedCanMatter(categories: readonly string[] | undefined): boolean {
   if (!categories) return true;
   return categories.some((category) =>
-    PROPERTY_TYPE_CATEGORIES.has(category) ? category === 'BUILDING' : category !== 'INDEPENDENT_HOUSE',
+    // A type by id could name any unit a building holds, so an unsurveyed one can matter (BF-24).
+    isUnitTypeId(category) ? true : PROPERTY_TYPE_CATEGORIES.has(category) ? category === 'BUILDING' : category !== 'INDEPENDENT_HOUSE',
   );
 }
 
@@ -351,7 +363,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     let index = 0;
     for (const unit of holder.entries.flatMap(billableUnits)) {
       const key = keyOf(unit, holder.citizenId, index++);
-      if (!unitMatches(unit, categories)) continue;
+      if (!unitMatches(unit, categories, notice.unitTypes)) continue;
       if (unit.exempt) {
         note('exempt', key, holder.citizenId);
         continue;
@@ -471,7 +483,13 @@ type FlatLetOff = 'exempt' | 'uninhabitable' | 'underReview' | 'outOfScope' | 'n
  */
 export function flatBearing(
   entries: readonly BillablePropertyEntry[],
-  notice: { targetCategory?: string; targetCategories?: readonly string[]; bearer?: FeeBearer; unitStates?: readonly string[] },
+  notice: {
+    targetCategory?: string;
+    targetCategories?: readonly string[];
+    unitTypes?: UnitTypeTargets;
+    bearer?: FeeBearer;
+    unitStates?: readonly string[];
+  },
   citizenId = '',
 ): { bearing: BillableUnit[]; letOff: Array<{ reason: FlatLetOff; key: string; unit: BillableUnit }> } {
   const categories = categoriesOf(notice);
@@ -483,7 +501,7 @@ export function flatBearing(
   let index = 0;
   for (const unit of entries.flatMap(billableUnits)) {
     const key = keyOf(unit, citizenId, index++);
-    if (!unitMatches(unit, categories) || seenKeys.has(key)) continue;
+    if (!unitMatches(unit, categories, notice.unitTypes) || seenKeys.has(key)) continue;
     seenKeys.add(key);
     const state = feeUnitState(unit);
     const reason: FlatLetOff | null = unit.exempt
