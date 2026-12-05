@@ -309,6 +309,36 @@ describeIfDb('the notice preview', () => {
       expect(await within(() => feeNotices.previewPayerCharges({ notice: tieredNotice }, waqf))).toEqual([]);
     });
 
+    it('lists the units left out, by reason, each once: the mosque is exempt', async () => {
+      const preview = await within(() => feeNotices.previewNotice(tieredNotice));
+      expect(Object.fromEntries(preview.leftOut.map((row) => [row.reason, row.units]))).toEqual({ EXEMPT: 1 });
+      // The heading and the list are one read: the count the preview gives is the total the page gives.
+      expect(preview.leftOut[0]!.units).toBe(preview.notCharged.feeExemptUnits);
+      const page = await within(() => feeNotices.previewLeftOut({ notice: tieredNotice, reason: 'EXEMPT', limit: 10, offset: 0 }));
+      expect(page).toEqual({
+        items: [expect.objectContaining({ unitCode: '0002', propertyNumber: '77', unitType: 'APARTMENT', area: 300, holders: 1 })],
+        total: 1,
+      });
+      const none = await within(() => feeNotices.previewLeftOut({ notice: tieredNotice, reason: 'UNDER_REVIEW', limit: 10, offset: 0 }));
+      expect(none).toEqual({ items: [], total: 0 });
+      const searched = await within(() => feeNotices.previewLeftOut({ notice: tieredNotice, reason: 'EXEMPT', search: '0099', limit: 10, offset: 0 }));
+      expect(searched.total).toBe(0);
+    });
+
+    it('groups the money by the zone the parcel belongs to, named, and under no zone before one is drawn', async () => {
+      const before = await within(() => feeNotices.previewNotice(tieredNotice));
+      expect(before.breakdowns.byZone).toEqual([{ key: null, units: 2, amount: 31_500_000 }]);
+
+      const zone = await db.zone.create({ data: { name: 'قطاع الاختبار', code: 'SEC-77', parcelNumbers: ['77'] } });
+      try {
+        const preview = await within(() => feeNotices.previewNotice(tieredNotice));
+        expect(preview.breakdowns.byZone).toEqual([{ key: 'SEC-77', label: 'قطاع الاختبار', units: 2, amount: 31_500_000 }]);
+        expect(preview.breakdowns.byZone.reduce((sum, row) => sum + row.amount, 0)).toBe(preview.expectedRevenue);
+      } finally {
+        await db.zone.delete({ where: { id: zone.id } });
+      }
+    });
+
     it('writes nothing, as the preview never does', async () => {
       const before = await written();
       await within(() => feeNotices.previewPayers({ notice: tieredNotice, limit: 5, offset: 0 }));

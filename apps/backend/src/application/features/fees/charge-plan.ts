@@ -137,7 +137,7 @@ interface PlannedConflict {
 }
 
 /** Units left uncharged, each counted once across the run however many people hold it. */
-interface ChargePlanCounts {
+export interface ChargePlanCounts {
   exempt: number;
   uninhabitable: number;
   underReview: number;
@@ -153,8 +153,31 @@ interface ChargePlanCounts {
   conflicting: number;
 }
 
+/**
+ * A unit the notice leaves uncharged, for one reason, named once however many people hold it (BF-33): what the preview
+ * lists under «ما لا يُحتسب». The same unit can be left out for two reasons (a tenant's card of a unit its owner pays),
+ * and is then in two lists, once in each. A person-level FLAT charge already made this period has no unit: its fields
+ * are null and its key is the person's.
+ */
+interface PlannedLeftOut {
+  reason: keyof ChargePlanCounts;
+  unitKey: string;
+  unitId: string | null;
+  unitCode: string | null;
+  propertyNumber: string | null;
+  unitType: string | null;
+  propertyType: string | null;
+  area: number | null;
+  /** The unit's state as the payer table reads it (`feeUnitState`). */
+  state: string | null;
+  /** The people who hold it and were left out for this reason. */
+  citizenIds: string[];
+}
+
 export interface ChargePlan {
   charges: PlannedCharge[];
+  /** Every unit left uncharged, by reason, each once: the lists behind `counts` (BF-33). */
+  leftOut: PlannedLeftOut[];
   refusals: PlannedRefusal[];
   counts: ChargePlanCounts;
   /**
@@ -237,8 +260,26 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
   const stateOf = new Map<string, string>();
   const typeOf = new Map<string, string | null>();
   /** One unit left uncharged for one reason: counted once across the run, and on its holder's own notes. */
-  const note = (reason: keyof ChargePlanCounts, key: string, citizenId: string) => {
+  const leftOut = new Map<string, PlannedLeftOut>();
+  const note = (reason: keyof ChargePlanCounts, key: string, citizenId: string, unit?: BillableUnit) => {
     seen[reason].add(key);
+    const listed = leftOut.get(`${reason}|${key}`);
+    if (listed) {
+      if (!listed.citizenIds.includes(citizenId)) listed.citizenIds.push(citizenId);
+    } else {
+      leftOut.set(`${reason}|${key}`, {
+        reason,
+        unitKey: key,
+        unitId: unit?.unitId ?? null,
+        unitCode: unit?.unitCode ?? null,
+        propertyNumber: unit?.propertyNumber ?? null,
+        unitType: unit?.unitType ?? null,
+        propertyType: unit?.propertyType ?? null,
+        area: unit?.unitArea ?? null,
+        state: unit ? feeUnitState(unit) : null,
+        citizenIds: [citizenId],
+      });
+    }
     let mine = people.get(citizenId);
     if (!mine) {
       mine = emptyNotes();
@@ -261,7 +302,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
         const reading = flatBearing(holder.entries, { ...notice, bearer }, holder.citizenId);
         for (const left of reading.letOff) {
           if (left.reason === 'outOfScope') stateOf.set(left.key, feeUnitState(left.unit));
-          note(left.reason, left.key, holder.citizenId);
+          note(left.reason, left.key, holder.citizenId, left.unit);
         }
         if (reading.bearing.length === 0) continue;
         units = reading.bearing.map((unit) => lineOf(unit, notice.basis));
@@ -298,7 +339,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     const amounts = new Set(list.map((claim) => claim.unitAmount));
     const partSum = list.reduce((sum, claim) => sum + claim.part.numerator / claim.part.denominator, 0);
     if (amounts.size > 1 || partSum > 1 + 1e-9) {
-      for (const claim of list) note('conflicting', key, claim.citizenId);
+      for (const claim of list) note('conflicting', key, claim.citizenId, claim.unit);
       const first = list[0]!.unit;
       conflicts.push({
         unitKey: key,
@@ -324,6 +365,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     for (const key of seen.outsideTable) byType.set(typeOf.get(key) ?? null, (byType.get(typeOf.get(key) ?? null) ?? 0) + 1);
     return {
       charges,
+      leftOut: [...leftOut.values()],
       refusals,
       counts: countsOf(seen, borne),
       people: new Map([...people].map(([citizenId, mine]) => [citizenId, countsOf(mine, new Set())])),
@@ -360,25 +402,25 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
       const key = keyOf(unit, holder.citizenId, index++);
       if (!unitMatches(unit, categories)) continue;
       if (unit.exempt) {
-        note('exempt', key, holder.citizenId);
+        note('exempt', key, holder.citizenId, unit);
         continue;
       }
       const reliefHeld = Boolean(unit.reliefUnproven) && !states.includes(feeUnitState(unit));
       if (bearer === 'OCCUPANT' && (unit.underReview || reliefHeld)) {
-        note('underReview', key, holder.citizenId);
+        note('underReview', key, holder.citizenId, unit);
         continue;
       }
       if (unit.uninhabitable) {
-        note('uninhabitable', key, holder.citizenId);
+        note('uninhabitable', key, holder.citizenId, unit);
         continue;
       }
       if (!states.includes(feeUnitState(unit))) {
         stateOf.set(key, feeUnitState(unit));
-        note('outOfScope', key, holder.citizenId);
+        note('outOfScope', key, holder.citizenId, unit);
         continue;
       }
       if (unitPayer(feeUnitState(unit), bearer) !== payerRoleOfCard(unit.occupancyType)) {
-        note('notBorne', key, holder.citizenId);
+        note('notBorne', key, holder.citizenId, unit);
         continue;
       }
       // Finding 7: the same unit on two of this person's cards is one charge.
@@ -386,7 +428,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
       mine.add(key);
       borne.add(key);
       if (alreadyCharged.has(key)) {
-        note('alreadyCharged', key, holder.citizenId);
+        note('alreadyCharged', key, holder.citizenId, unit);
         continue;
       }
       owed.push({ key, unit });
@@ -399,7 +441,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     for (const { key, unit } of owed) {
       const part = partOf(unit);
       if (part.numerator === 0) {
-        note('coOwnerPaid', key, holder.citizenId);
+        note('coOwnerPaid', key, holder.citizenId, unit);
         continue;
       }
       const line = lineOf(unit, notice.basis);
@@ -421,7 +463,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
         if (match.kind === 'miss') {
           if (match.reason === 'NOT_IN_TABLE') {
             typeOf.set(key, unit.unitType);
-            note('outsideTable', key, holder.citizenId);
+            note('outsideTable', key, holder.citizenId, unit);
             continue;
           }
           return refuse(match.reason === 'NO_AREA' ? 'NO_AREA' : 'NO_BRACKET', unit);
