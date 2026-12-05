@@ -1785,6 +1785,25 @@ export const parcelDuesQuerySchema = z.object({
 });
 export type ParcelDuesQuery = z.infer<typeof parcelDuesQuerySchema>;
 
+/**
+ * One open charge (0129) on this parcel, as «براءة ذمة» names it (BF-14). Its liable
+ * person is the bill's citizen.
+ */
+export interface ParcelDuesCharge {
+  chargeId: string;
+  kind: 'PERIODIC' | 'SUPPLEMENTARY' | 'DIRECT' | 'FINE' | 'LATE_PENALTY';
+  periodKey: string;
+  /** The census unit's full code where the charge names one; null on a person-level charge. */
+  unitCode: string | null;
+  /**
+   * A person-level charge (a FLAT fee) whose units include this parcel: counted here in
+   * full, since it is not the parcel's in any smaller part.
+   */
+  personLevel: boolean;
+  /** What is still owed on it: its amount less what payments settled. */
+  owed: number;
+}
+
 /** One open bill, and the part of what remains on it that is this parcel's. */
 export interface ParcelDuesBill {
   paymentId: string;
@@ -1799,12 +1818,18 @@ export interface ParcelDuesBill {
   paymentStatus: 'UNPAID' | 'OVERDUE' | 'PENDING_REVIEW';
   /** What is still unpaid on the whole bill. */
   remaining: number;
-  /** This parcel's part of `remaining`, by the bill's own lines (area or units, and owners' parts). */
+  /**
+   * This parcel's part of `remaining`. On a bill with charges (BF-14) it is exact: what
+   * its open charges on the parcel still owe. On a bill from before charges, by the
+   * bill's own lines (area or units, and owners' parts).
+   */
   onParcel: number;
   /** The census units on this parcel the bill charged for, where it names them. */
   unitCodes: string[];
-  /** Every line on the bill is on this parcel. */
+  /** Every open charge on the bill (or, before charges, every line) is on this parcel. */
   wholeBill: boolean;
+  /** The bill's open charges on this parcel; empty on a bill from before charges. */
+  charges: ParcelDuesCharge[];
 }
 
 export interface ParcelDues {
@@ -1817,6 +1842,6 @@ export interface ParcelDues {
    * or a bill from before itemised billing. Shown apart: they are the holders'
    * debts, not demonstrably the parcel's.
    */
-  unlinked: Array<Omit<ParcelDuesBill, 'onParcel' | 'unitCodes' | 'wholeBill'>>;
+  unlinked: Array<Omit<ParcelDuesBill, 'onParcel' | 'unitCodes' | 'wholeBill' | 'charges'>>;
   unlinkedTotal: number;
 }
