@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { PortalFeaturesProvider } from '@/lib/portal-features';
 import { fetchTenantConfig } from '@/lib/tenant-config.server';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { LanguageSwitcher } from '@/components/language-switcher';
@@ -59,7 +60,10 @@ export default async function CitizenLayout({
         </div>
       </header>
 
-      <main className="container max-w-3xl py-8">{children}</main>
+      {/* The features the platform has enabled that change what the portal shows (D3-201); absent, everything is shown. */}
+      <PortalFeaturesProvider features={config.portalFeatures ?? null}>
+        <main className="container max-w-3xl py-8">{children}</main>
+      </PortalFeaturesProvider>
 
       <footer className="mt-16 border-t py-6 text-center text-sm text-muted-foreground">
         {config.supportPhone ? (

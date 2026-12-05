@@ -16,6 +16,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useFeatureShown } from '@/lib/tenant-features';
 
 type Scope = 'ZONE' | 'BUILDING';
 
@@ -48,7 +49,10 @@ export function ExportTemplateDialog({
   onExported: (batchId: string) => void;
 }) {
   const t = useTranslations('arrears.export');
-  const [scope, setScope] = useState<Scope>('ZONE');
+  const [chosenScope, setScope] = useState<Scope>('ZONE');
+  // D3-201: a zone is Cadastre's; without it the template is cut by a building alone and no zone is asked for.
+  const cadastreShown = useFeatureShown('cadastre');
+  const scope: Scope = cadastreShown ? chosenScope : 'BUILDING';
   const [zoneId, setZoneId] = useState('');
   const [parcel, setParcel] = useState('');
   const [buildingId, setBuildingId] = useState('');
@@ -65,6 +69,7 @@ export function ExportTemplateDialog({
     token: open ? token : null,
     errorMessage: t('zonesFailed'),
     reference: true,
+    enabled: cadastreShown,
   });
   const trimmedParcel = parcel.trim();
   const buildings = useStaffQuery({
@@ -123,15 +128,17 @@ export function ExportTemplateDialog({
             </Alert>
           ) : null}
 
-          <SegmentedControl
-            aria-label={t('scope')}
-            value={scope}
-            onChange={(value) => setScope(value as Scope)}
-            options={[
-              { value: 'ZONE', label: t('byZone') },
-              { value: 'BUILDING', label: t('byBuilding') },
-            ]}
-          />
+          {cadastreShown ? (
+            <SegmentedControl
+              aria-label={t('scope')}
+              value={scope}
+              onChange={(value) => setScope(value as Scope)}
+              options={[
+                { value: 'ZONE', label: t('byZone') },
+                { value: 'BUILDING', label: t('byBuilding') },
+              ]}
+            />
+          ) : null}
 
           {scope === 'ZONE' ? (
             <Field label={t('zone')} htmlFor="arrears-export-zone" required error={zones.error ?? undefined}>
