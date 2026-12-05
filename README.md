@@ -1,6 +1,6 @@
 # Mechanization (منظومة المكننة البلدية)
 
-Last verified against the code: `feat/day3ati-staff-roles` (on `chore/migration-0124`, `develop@c453c379`): `staff:create --day3ati-role`, the Day3ati role chosen in the staff form, 2026-12-02; `fix/day3ati-staff-create-sync` (on `develop@a0bfcec9`): `staff:create` sends the new account to Day3ati, 2026-12-01; `feat/complaints-integration` (on `develop@a0bfcec9`): the Day3ati staff backfill covers complaints officers, 2026-12-01; `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): `@supabase/supabase-js` out of the backend's dependencies (DEAD-08), the backend's Vercel files deleted (DEAD-09); no command, setup step or onboarding step here changed, 2026-11-29; `chore/cleanup-dead-01-05-15-17` (on `refactor/cleanup-arch-15-16-21-22-24`, #259): the backend's `test:e2e` script gone (DEAD-03); no command here changed, 2026-11-29; `refactor/cleanup-arch-15-16-21-22-24` (on `refactor/cleanup-arch-10-14-err-03`, #258): Node 24 from `.nvmrc`, the shared-schemas tests in `pnpm test`, `pnpm check:parity` (ARCH-21, ARCH-22, ARCH-24), 2026-11-28; `refactor/cleanup-god-06-10` (on `refactor/cleanup-god-01-05-arch-03`, #253, with #198 merged in): `pnpm db:seed:census` unchanged in use (its services rewired, GOD-06), 2026-11-27; `fix/cleanup-sec-10-dead-18-dry-01` (on `develop@5bf5856`): `pnpm lint:unused` under Test (DEAD-18), 2026-11-24; `fix/review-follow-ups` (on `develop@e8bb71f`): `--reset-totp` clears the TOTP lockout, 2026-11-20; `feat/day3ati-staff-sync` (on `feat/day3ati-token-service@c10c166`): the `day3ati:backfill-staff` script and the News accounts it creates, 2026-11-20; `fix/pr88-review` (on `develop@be4f053`), 2026-10-06; the frontend dev server on Turbopack, `develop@4634bdb`, 2026-10-15.
+Last verified against the code: `feat/platform-tenants-api` (on `feat/platform-operator-auth` with `feat/tenant-cache-eviction` merged in): `tenant:provision` over the provisioning service shared with the System Admin console, a reserved slug refused, 2026-12-04; `feat/platform-operator-auth` (on `feat/platform-shared-schemas`): `platform:create-operator`, the System Admin console's operators, 2026-12-04; `feat/day3ati-staff-roles` (on `chore/migration-0124`, `develop@c453c379`): `staff:create --day3ati-role`, the Day3ati role chosen in the staff form, 2026-12-02; `fix/day3ati-staff-create-sync` (on `develop@a0bfcec9`): `staff:create` sends the new account to Day3ati, 2026-12-01; `feat/complaints-integration` (on `develop@a0bfcec9`): the Day3ati staff backfill covers complaints officers, 2026-12-01; `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): `@supabase/supabase-js` out of the backend's dependencies (DEAD-08), the backend's Vercel files deleted (DEAD-09); no command, setup step or onboarding step here changed, 2026-11-29; `chore/cleanup-dead-01-05-15-17` (on `refactor/cleanup-arch-15-16-21-22-24`, #259): the backend's `test:e2e` script gone (DEAD-03); no command here changed, 2026-11-29; `refactor/cleanup-arch-15-16-21-22-24` (on `refactor/cleanup-arch-10-14-err-03`, #258): Node 24 from `.nvmrc`, the shared-schemas tests in `pnpm test`, `pnpm check:parity` (ARCH-21, ARCH-22, ARCH-24), 2026-11-28; `refactor/cleanup-god-06-10` (on `refactor/cleanup-god-01-05-arch-03`, #253, with #198 merged in): `pnpm db:seed:census` unchanged in use (its services rewired, GOD-06), 2026-11-27; `fix/cleanup-sec-10-dead-18-dry-01` (on `develop@5bf5856`): `pnpm lint:unused` under Test (DEAD-18), 2026-11-24; `fix/review-follow-ups` (on `develop@e8bb71f`): `--reset-totp` clears the TOTP lockout, 2026-11-20; `feat/day3ati-staff-sync` (on `feat/day3ati-token-service@c10c166`): the `day3ati:backfill-staff` script and the News accounts it creates, 2026-11-20; `fix/pr88-review` (on `develop@be4f053`), 2026-10-06; the frontend dev server on Turbopack, `develop@4634bdb`, 2026-10-15.
 
 A registration system for Lebanese municipalities: the citizen register, the
 building and unit census, the cadastre map, fees and payments. Each
@@ -91,6 +91,12 @@ pnpm --filter @mechanization/backend staff:create \
   --first-name <name> --last-name <name>
 ```
 
+`tenant:provision` runs the same steps as the System Admin console's provisioning
+job: the registry row (with every feature on), the schema, every tenant migration,
+then READY. It refuses a slug the system keeps for itself (`platform`, `api`), and
+running it again is safe. A municipality created in the console instead is built by
+that job within a minute; its first administrator still comes from `staff:create`.
+
 `staff:create` creates a `SUPER_ADMIN` unless you pass `--role` (any role the
 register knows, `STAFF_ROLE` in the shared schemas: `--role VIEWER` is «مشاهد فقط»,
 the municipality head's read-only account). For a
@@ -125,6 +131,27 @@ There is no supported way to onboard a municipality onto staging or production
 from a laptop: production credentials never sit on a developer machine, and no
 workflow provisions one yet. `scripts/db/provision.mjs` (not a package script)
 is the guarded wrapper for a named target. Ask before you use it.
+
+## The System Admin console's operators
+
+The console's operator signs in at `/api/v1/platform/auth` with a password and an
+authenticator code, and is made only from the server's terminal:
+
+```bash
+pnpm platform:create-operator --email <email> --name '<display name>'
+pnpm platform:create-operator --email <email> --reset-totp      # a new authenticator
+pnpm platform:create-operator --email <email> --reset-password
+pnpm platform:create-operator --email <email> --disable          # or --enable
+```
+
+It asks for the password twice without echo, prints the `otpauth://` address once,
+and writes the operator only after a correct code. It needs `PLATFORM_TOTP_KEY`
+(the secret is stored encrypted with it) and writes to the registry `DATABASE_URL`
+names. A new factor, a new password and a disable end every session. Without
+`PLATFORM_JWT_SECRET` and `PLATFORM_TOTP_KEY` the console is off (its routes answer
+404), which is the default on a developer machine; production requires both. On
+the production box it runs from the live release's `dist/`, as the Day3ati backfill
+does ([docs/database-environments.md](docs/database-environments.md) §0.6).
 
 ## Reissuing citizen references
 

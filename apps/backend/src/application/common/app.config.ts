@@ -56,6 +56,8 @@ export const APP_CONFIG = {
     default: { ttlSeconds: 60, limit: 120 },
     /** Staff login — credential stuffing is the threat here. Per address (`trust proxy`, `http.trustProxy`). */
     staffLogin: { ttlSeconds: 60, limit: 5 },
+    /** The platform operator's sign-in, refresh and sign-out, per address. One operator: this and the TOTP lockout suffice. */
+    platformLogin: { ttlSeconds: 60, limit: 5 },
     /**
      * Staff login again, per account: the email typed, whatever address it comes
      * from (the `account` throttler, `presentation/http/throttlers.ts`; decision
@@ -160,6 +162,15 @@ export const APP_CONFIG = {
      * «a few minutes per tenant»; a role Day3ati allows or withdraws reaches the staff form within this.
      */
     day3atiRolesTtlSeconds: 300,
+    /**
+     * `TenantService.resolve`: the most a process keeps a municipality in its own memory, whatever
+     * `TENANT_CACHE_TTL_SECONDS` keeps it in Redis. `RedisCacheService`'s memory tier is per process
+     * and nothing clears it in another one, so this is how long a change (a deactivation, a feature
+     * switched off) can go unseen by a process after `TenantService.evict` — with Redis or without.
+     * Without Redis it is also how often each process reads the registry for each municipality it
+     * serves.
+     */
+    tenantLocalMaxSeconds: 5,
   },
 
   /**
@@ -218,5 +229,21 @@ export const APP_CONFIG = {
 
   cadastre: {
     maxFileSizeBytes: 15 * 1024 * 1024,
+  },
+
+  /** The System Admin console (docs/platform-admin-plan.md §7). */
+  platform: {
+    /**
+     * A PROVISIONING row claimed longer ago than this is taken to be a crashed run and claimed again.
+     * Proposed in plan §7, **not measured yet**: set it to at least three times a full provisioning on
+     * staging (every tenant migration) once that has been timed. Two runs never overlap whatever it says:
+     * each holds the slug's advisory lock for its whole length.
+     */
+    provisioningClaimTimeoutMinutes: 30,
+    /**
+     * The DDL connection's bounds, as `migrate-all-tenants.ts` sets them by default: a lock it cannot get
+     * fails the run rather than stalling it, and one statement may run five minutes.
+     */
+    provisioningBounds: { lockTimeout: '5s', statementTimeout: '300s' },
   },
 } as const;

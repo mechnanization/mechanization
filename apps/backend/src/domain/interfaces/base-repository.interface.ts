@@ -22,3 +22,10 @@ export const EMAIL_SENDER = Symbol('EMAIL_SENDER');
 export const SMS_SENDER = Symbol('SMS_SENDER');
 export const PASSWORD_HASHER = Symbol('PASSWORD_HASHER');
 export const TOTP_SERVICE = Symbol('TOTP_SERVICE');
+// The platform operator realm (registry 0002): `platform-auth.interface.ts`.
+export const PLATFORM_OPERATOR_REPOSITORY = Symbol('PLATFORM_OPERATOR_REPOSITORY');
+export const PLATFORM_REFRESH_TOKEN_REPOSITORY = Symbol('PLATFORM_REFRESH_TOKEN_REPOSITORY');
+export const PLATFORM_AUDIT_REPOSITORY = Symbol('PLATFORM_AUDIT_REPOSITORY');
+export const TOTP_SECRET_CIPHER = Symbol('TOTP_SECRET_CIPHER');
+export const PLATFORM_TENANT_REPOSITORY = Symbol('PLATFORM_TENANT_REPOSITORY');
+export const TENANT_PROVISIONER = Symbol('TENANT_PROVISIONER');
