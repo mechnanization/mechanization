@@ -996,12 +996,111 @@
     "receiptError": "Failed to open the receipt — it can be issued from the citizen file."
   },
   "platform": {
+    "audit": {
+      "system": "System",
+      "by": "by {who}",
+      "actions": {
+        "tenant_create": "Municipality created",
+        "tenant_update": "Details changed",
+        "tenant_deactivate": "Municipality deactivated",
+        "tenant_reactivate": "Municipality reactivated",
+        "tenant_features_change": "Features changed",
+        "tenant_provisioned": "Set-up completed",
+        "tenant_provisioning_failed": "Set-up failed",
+        "tenant_provisioning_retry": "Set-up retried",
+        "subscription_plan_create": "Subscription plan added",
+        "subscription_payment_record": "Payment recorded",
+        "subscription_payment_reverse": "Payment reversed",
+        "auth_forbidden": "Request refused (not permitted)",
+        "auth_unauthorized": "Request refused (not signed in)"
+      }
+    },
     "nav": {
       "label": "Console sections",
       "tenants": "Municipalities",
       "account": "My account"
     },
     "tenants": {
+      "featuresTab": {
+        "loading": "Loading the features…",
+        "loadError": "Could not load the features.",
+        "groups": {
+          "census": "Register and map",
+          "money": "Money",
+          "services": "Services",
+          "oversight": "Oversight"
+        },
+        "descriptions": {
+          "buildings": "Buildings, units and the register census.",
+          "cadastre": "The parcel map and the sectors.",
+          "cases": "Follow-up cases on buildings and units.",
+          "fees": "Fee notices, bills and collection.",
+          "arrears": "Importing and approving old debts.",
+          "treasury": "Accounts, vouchers, transfers and the daily count.",
+          "requests": "Citizen requests, certificates and their forms.",
+          "quality": "Review queues, findings and field checks.",
+          "reporting": "The dashboard and the reports.",
+          "news_complaints": "News and complaints on Day3ati."
+        },
+        "tier": {
+          "label": "Tier",
+          "custom": "Custom",
+          "current": "Current tier: {tier}",
+          "undecided": "What each tier includes has not been decided yet, so a tier cannot be applied. Turn features on and off by hand.",
+          "notDefined": "not defined yet"
+        },
+        "on": "On",
+        "off": "Off",
+        "needs": "Turn on first: {names}.",
+        "neededBy": "Needed by {names}. Turn those off first.",
+        "changedMeta": "Last changed {when} by {who}",
+        "changedMetaNoWho": "Last changed {when}",
+        "unsaved": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
+        "tierPending": "Will apply: the {tier} tier.",
+        "discard": "Discard changes",
+        "review": "Review changes",
+        "stale": "This municipality’s features changed since you opened the tab. Your unsaved selections were cleared; review the new state.",
+        "core": {
+          "title": "Always included",
+          "reason": "These are the municipality’s register itself and it cannot run without them, so they have no switch.",
+          "items": {
+            "citizens": "The citizen register and registration",
+            "staff": "Staff and sign-in",
+            "settings": "Municipality settings",
+            "audit": "The audit log",
+            "documents": "Documents"
+          }
+        }
+      },
+      "featureChange": {
+        "title": "Review the change",
+        "description": "Nothing is saved until you confirm.",
+        "loading": "Checking what the change affects…",
+        "readFailed": "Could not check the change.",
+        "retry": "Try again",
+        "cancel": "Cancel",
+        "close": "Close",
+        "turnOn": "Will be turned on",
+        "turnOff": "Will be turned off",
+        "tierApplied": "Applies the {tier} tier.",
+        "openWorkTitle": "Open work that will be hidden",
+        "openWork": {
+          "OPEN_BILLS": "{count, plural, one {# open bill} other {# open bills}}",
+          "BATCHES_IN_PROGRESS": "{count, plural, one {# old-debt batch in progress} other {# old-debt batches in progress}}",
+          "OPEN_REQUESTS": "{count, plural, one {# open request} other {# open requests}}",
+          "OPEN_CASES": "{count, plural, one {# open case} other {# open cases}}",
+          "PAYMENT_ORDERS_PENDING": "{count, plural, one {# payment order waiting} other {# payment orders waiting}}",
+          "other": "{count} open items"
+        },
+        "kept": "Turning a feature off does not delete its data. It is kept and hidden from staff and citizens, and comes back as it was if you turn the feature on again.",
+        "acknowledge": "I have seen the open work above and want it hidden.",
+        "problem": "That set is not valid: {feature} needs {requires}.",
+        "confirmOn": "Save changes",
+        "confirmOff": "Turn off and save",
+        "saving": "Saving…",
+        "saved": "Features updated",
+        "failed": "Could not save the change."
+      },
       "title": "Municipalities",
       "loadError": "Could not load the municipalities.",
       "empty": "No municipalities match.",
@@ -1119,6 +1218,16 @@
         "failed": "Could not reactivate the municipality."
       },
       "detail": {
+        "tabs": {
+          "label": "Municipality sections",
+          "overview": "Overview",
+          "features": "Features"
+        },
+        "latest": {
+          "title": "Latest changes",
+          "empty": "No changes recorded yet.",
+          "loadError": "Could not load the log."
+        },
         "back": "Municipalities",
         "loading": "Loading the municipality…",
         "loadError": "Could not load the municipality.",
