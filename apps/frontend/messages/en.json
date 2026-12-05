@@ -3288,7 +3288,7 @@
         "units": "«{title}» will be issued to {people, plural, one {one person} other {{peopleText} people}} for {units, plural, one {one unit} other {{unitsText} units}}, {total} LBP in all, due {dueDate}.",
         "flat": "«{title}» will be issued to {people, plural, one {one person} other {{peopleText} people}}, {total} LBP in all, due {dueDate}.",
         "none": "Nothing will be issued: nobody this notice reaches would owe anything.",
-        "repeats": "It repeats {frequency}."
+        "repeats": "Frequency: {frequency}."
       },
       "distribution": {
         "title": "Where the money goes",
@@ -3642,8 +3642,8 @@
       "separator": ", ",
       "states": {
         "legend": "Unit status",
-        "hint": "Only units in the ticked statuses are charged. The default is what the law levies on the chosen bearer.",
-        "reset": "Default for the bearer",
+        "hint": "Only units in the ticked statuses are charged. The default is what the law levies on whoever pays under the choice above.",
+        "reset": "Default for the choice above",
         "ownerOccupied": "Owner-occupied (or status not recorded)",
         "payer": "Paid by {payer, select, tenant {the tenant, on their lease} freeOccupant {the rent-free occupant} other {the owner}}",
         "notOwed": "Paid by the owner — no occupancy fee is owed on an unoccupied unit"
