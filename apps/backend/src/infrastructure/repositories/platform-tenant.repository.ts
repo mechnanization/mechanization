@@ -220,9 +220,18 @@ export class PrismaPlatformTenantRepository implements PlatformTenantRepository 
       if (!change) return current;
       const { patch, audit } = change;
       const { config, ...columns } = patch;
+      // The switches first, so the row read back below carries them.
+      for (const feature of change.features ?? []) {
+        await tx.tenantFeature.upsert({
+          where: { tenantId_featureKey: { tenantId: id, featureKey: feature.key } },
+          create: { tenantId: id, featureKey: feature.key, enabled: feature.enabled, changedById: change.changedById ?? null },
+          update: { enabled: feature.enabled, changedAt: new Date(), changedById: change.changedById ?? null },
+        });
+      }
       const updated = await tx.tenant.update({
         where: { id },
-        data: { ...columns, ...(config !== undefined ? { config: config as Prisma.InputJsonValue } : {}) },
+        // `updatedAt` always: a change of switches alone writes no tenants column, and `expectedUpdatedAt` must see it.
+        data: { ...columns, ...(config !== undefined ? { config: config as Prisma.InputJsonValue } : {}), updatedAt: new Date() },
         select: ROW_SELECT,
       });
       await tx.platformAuditEntry.create({

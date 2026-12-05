@@ -77,6 +77,8 @@ export interface TenantPatch {
   nameAr?: string;
   config?: TenantConfig;
   referencePrefix?: string;
+  /** The tier preset last applied; null when none was, or the set was changed by hand (plan §3.6). */
+  tier?: string | null;
   isActive?: boolean;
   deactivatedAt?: Date | null;
   deactivatedById?: string | null;
@@ -92,6 +94,13 @@ export type PlatformTenantAudit = Pick<PlatformAuditInput, 'operatorId' | 'actio
 export interface PlatformTenantChange {
   patch: TenantPatch;
   audit: PlatformTenantAudit;
+  /**
+   * Feature switches to write with the row, each an upsert of its own `tenant_features` row stamped with
+   * who and when. Only the keys that change: a key with no row already reads as off (plan §3.7).
+   */
+  features?: { key: string; enabled: boolean }[];
+  /** Who the switches are stamped with; null for a script. */
+  changedById?: string | null;
 }
 
 export type PlatformTenantCreateResult = { created: true; row: PlatformTenantRow } | { created: false; existing: PlatformTenantRow };

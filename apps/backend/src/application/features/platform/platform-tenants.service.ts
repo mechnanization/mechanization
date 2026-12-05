@@ -170,7 +170,7 @@ function listItem(row: PlatformTenantListRow): PlatformTenantListItem {
 }
 
 /** Every catalogue key, in the catalogue's order; a key with no row is off, with no change recorded. */
-function featureViews(row: PlatformTenantRow): PlatformFeatureSwitchView[] {
+export function featureViews(row: PlatformTenantRow): PlatformFeatureSwitchView[] {
   const byKey = new Map(row.features.map((feature) => [feature.key, feature]));
   return FEATURE_KEYS.map((key: FeatureKey) => {
     const feature = byKey.get(key);

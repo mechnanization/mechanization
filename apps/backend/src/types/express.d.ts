@@ -18,6 +18,8 @@ declare global {
         slug: string;
         schemaName: string;
         adminPathSegment: string;
+        /** The features switched on for the municipality, from the cached `TenantProps`: what `FeatureGuard` reads. */
+        features: readonly string[];
       };
 
       /** Set by JwtAuthGuard once the token is verified and its tenant matched. */

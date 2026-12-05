@@ -38,6 +38,7 @@ import { ZodValidationPipe } from '../../application/common/pipes/zod-validation
 import { NotFoundError } from '../../application/common/exceptions';
 import { citizenArrears } from '../../application/features/fees/bill-arrears';
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
+import { maskCitizenProfile, maskCitizenRegister } from '../../application/common/feature-masks';
 import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { SelfService } from '../decorators/self-service.decorator';
@@ -124,6 +125,7 @@ export class CitizenController {
   @Get()
   async list(
     @CurrentActor() actor: StaffActor,
+    @CurrentTenant('features') features: readonly string[],
     @Query('search') search?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
@@ -136,7 +138,7 @@ export class CitizenController {
      */
     @Query('status') status?: string,
   ) {
-    return this.citizens.list(
+    const page = await this.citizens.list(
       {
         search,
         status,
@@ -146,6 +148,8 @@ export class CitizenController {
       // «يتطلب مراجعة» is the viewer's own queue unless they are an admin.
       actor,
     );
+    // What each person owes goes with fees (plan §5.4).
+    return maskCitizenRegister(page, features);
   }
 
   /**
@@ -182,9 +186,11 @@ export class CitizenController {
    */
   @SelfService("a citizen's own summary; refuses staff")
   @Get('me/summary')
-  async mySummary(@CurrentUser() user: SessionClaims) {
-    const citizen = await this.profiles.getCitizenProfile(user.sub);
-    if (!citizen) throw new NotFoundError({ code: 'CITIZEN_NOT_FOUND', message: 'This citizen could not be found.' });
+  async mySummary(@CurrentUser() user: SessionClaims, @CurrentTenant('features') features: readonly string[]) {
+    const profile = await this.profiles.getCitizenProfile(user.sub);
+    if (!profile) throw new NotFoundError({ code: 'CITIZEN_NOT_FOUND', message: 'This citizen could not be found.' });
+    // After the cache, never into it (plan §5.4): the bills and old debts go with their features.
+    const citizen = maskCitizenProfile(profile, features);
 
     /*
       How a co-owned flat is divided, and this person's part — never another
@@ -304,7 +310,7 @@ export class CitizenController {
         })),
       // Each bill's `request` (0092) is the citizen's own: its number, type and status, as «طلباتي» shows them.
       // An old debt's line goes with the old books' reference cleared: it is the municipality's own bookkeeping (task 10).
-      payments: citizen.payments.map((payment) => ({ ...payment, arrears: citizenArrears(payment.arrears) })),
+      payments: citizen.payments?.map((payment) => ({ ...payment, arrears: citizenArrears(payment.arrears) })),
       fees: citizen.fees,
     };
   }
@@ -406,10 +412,10 @@ export class CitizenController {
    */
   @Roles(...EVERY_STAFF_ROLE)
   @Get(':id')
-  async getById(@Param('id', new UuidPipe()) id: string) {
+  async getById(@Param('id', new UuidPipe()) id: string, @CurrentTenant('features') features: readonly string[]) {
     const citizen = await this.profiles.getCitizenProfile(id);
     if (!citizen) throw new NotFoundError({ code: 'CITIZEN_NOT_FOUND', message: 'This citizen could not be found.' });
-    return citizen;
+    return maskCitizenProfile(citizen, features);
   }
 
   /**

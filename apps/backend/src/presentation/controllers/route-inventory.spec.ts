@@ -9,9 +9,9 @@ import { UuidPipe } from '../pipes/uuid.pipe';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
 import { NewsEditorGuard } from '../guards/news-editor.guard';
-import { FEATURE_KEYS } from '@mechanization/shared-schemas';
 import { TrustedOriginGuard } from '../guards/trusted-origin.guard';
 import { PLATFORM_ROUTE_KEY } from '../decorators/platform-route.decorator';
+import { FEATURE_KEYS } from '@mechanization/shared-schemas';
 
 /*
   The route inventory: who can reach every route the API serves.
@@ -156,6 +156,9 @@ describe('the platform operator realm', () => {
         ['PlatformAuthController.me', false],
         ['PlatformAuthController.refresh', true],
         ['PlatformAuditController.list', false],
+        ['PlatformFeaturesController.apply', false],
+        ['PlatformFeaturesController.get', false],
+        ['PlatformFeaturesController.preview', false],
         ['PlatformTenantsController.create', false],
         ['PlatformTenantsController.deactivate', false],
         ['PlatformTenantsController.get', false],
@@ -225,7 +228,10 @@ describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’
         route.name,
       ),
     );
-    expect(forbidden.map((route) => route.name)).toEqual([]);
+    // The one deliberate exception: `GET tenant/admin-config` gives the municipality's own name and branding, the
+    // admin path and which features are on, which the navigation hides its rows by, so every staff role reads it
+    // (docs/platform-admin-plan.md §8.4). It edits nothing: «settings» above means changing them.
+    expect(forbidden.map((route) => route.name)).toEqual(['TenantController.getAdminConfig']);
   });
 });
 

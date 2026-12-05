@@ -2,6 +2,7 @@ import { INestApplication, RequestMethod } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModuleBuilder } from '@nestjs/testing';
 import request from 'supertest';
+import { FEATURE_KEYS } from '@mechanization/shared-schemas';
 import { NotFoundError } from '../application/common/exceptions';
 import { APP_CONFIG } from '../application/common/app.config';
 import { SessionRevocationService } from '../application/features/identity/session-revocation.service';
@@ -97,7 +98,7 @@ function stubbed(builder: TestingModuleBuilder): TestingModuleBuilder {
     .useValue({
       resolve: async (slug: string) => {
         if (slug !== TENANT) throw new NotFoundError('Municipality', slug);
-        return { id: 'tenant-alpha', slug: TENANT, schemaName: 'tenant_alpha', adminPathSegment: 'admin' };
+        return { id: 'tenant-alpha', slug: TENANT, schemaName: 'tenant_alpha', adminPathSegment: 'admin', features: FEATURE_KEYS };
       },
     })
     .overrideProvider(RegistryPrismaService)

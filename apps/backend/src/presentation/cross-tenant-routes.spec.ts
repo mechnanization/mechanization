@@ -3,6 +3,7 @@ import { ModulesContainer } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { FEATURE_KEYS } from '@mechanization/shared-schemas';
 import { NotFoundError } from '../application/common/exceptions';
 import { SessionRevocationService } from '../application/features/identity/session-revocation.service';
 import { StaffPresenceService } from '../application/features/identity/staff-presence.service';
@@ -47,9 +48,10 @@ function configureEnvironment(): void {
   process.env.SCHEDULER_ENABLED = 'false';
 }
 
-const tenants: Record<string, { id: string; slug: string; schemaName: string; adminPathSegment: string }> = {
-  [TENANT_A]: { id: 'tenant-alpha', slug: TENANT_A, schemaName: 'tenant_alpha', adminPathSegment: 'admin' },
-  [TENANT_B]: { id: 'tenant-beta', slug: TENANT_B, schemaName: 'tenant_beta', adminPathSegment: 'admin' },
+// Every feature on: this spec is about the token's municipality, so no route may be answered by the feature gate first.
+const tenants: Record<string, { id: string; slug: string; schemaName: string; adminPathSegment: string; features: readonly string[] }> = {
+  [TENANT_A]: { id: 'tenant-alpha', slug: TENANT_A, schemaName: 'tenant_alpha', adminPathSegment: 'admin', features: FEATURE_KEYS },
+  [TENANT_B]: { id: 'tenant-beta', slug: TENANT_B, schemaName: 'tenant_beta', adminPathSegment: 'admin', features: FEATURE_KEYS },
 };
 
 /** The route as a URL a client could send: every `:param` filled, the prefix applied. */
