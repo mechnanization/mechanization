@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with
+Last verified against the code: `feat/billing-one-person-scope` (on `feat/billing-unit-type-targets`, BF-25): §5.1's `unitIds` built, one person's units and kinds, 2026-12-05; `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with
 `chore/migration-0129` and `chore/migration-0130` merged in): the charge tables and fines (0129 BF-10, 0130 BF-40,
 §10), the issue, preview and recurring run writing charges (BF-12, §2.3, §3.2, §3.5), a FLAT notice aimed at a type by
 the payer table (BF-21, §2.2), the fee type on a notice (BF-29, §3.6), §11's findings, 2026-12-04;
@@ -357,13 +357,24 @@ occupancy**: a flat has one occupant-fee bearer, and the rule does not choose wh
 | `unitTypeIds` | uuid[] | real unit types (D1), **built (BF-24)**; beside `categories`, which an old notice keeps in its wide meaning |
 | `zoneIds` | uuid[] | sectors (D12) |
 | `propertyNumbers` | string[] | أرقام عقارات, saved in Latin digits (`normalizeDigits`) |
-| `unitIds` | uuid[] | one person's chosen units (D4); only with `INDIVIDUAL_CITIZEN` |
+| `unitIds` | uuid[] | one person's chosen units (D4); only with `INDIVIDUAL_CITIZEN`; **built (BF-25)** |
 
 **What a unit's type is (BF-24, built).** The census unit's `unitTypeId`, else its card line's or its card's (0128), else the
 system type of its base. Ticking a type charges units of **exactly that type**: «مسجد» charges mosques and no office, «مكتب»
 charges the offices and the offices nobody typed, a card-only shop is a «محل». A switched-off type stays targetable while units
 hold it; an unknown id is refused `UNIT_TYPE_NOT_FOUND`. The duplicate guard sees a type and its base as the same people and
 two types of one base as apart. A منزل's census flat is read with its type and area and wins over its card's (finding 9).
+
+**One person's units (BF-25, built).** A notice to one named person may charge only some of what he holds: `targetCategory` /
+`targetCategories` (his shops) and `unitTypeIds` narrow his units by kind, `unitIds` picks them one by one, and a unit is
+charged when it passes every filter the notice names. A unit is chosen by the census unit's id, its card line's, or, for a card
+with neither, the card's. The kind of file (`residences`) is not read for one person. `resolveTargets` still answers that one
+person; the planner (`planCharges`, `flatBearing`) narrows his units, so the preview, the issue and the nightly run agree, and
+a FLAT notice charges him once if he bears at least one chosen unit (BF-21). The preview and the issue refuse a unit he holds no
+current claim on (`UNIT_NOT_HELD_BY_CITIZEN`, read through `holdingsOf`, so «holds» means «would be charged»); the nightly run
+does not refuse, it charges what he holds that night, so a unit he sold is simply not charged in the next period (D14). The
+duplicate guard sees two notices to one person as the same thing only when a unit and a kind are common to both. Suites:
+`fee-one-person-scope.integration.spec.ts`, `one-person-plan.spec.ts`. The screens that choose the units are BF-32's.
 
 **The rollback rule** (BF-02, built): the stored scope's reader is strict, so a build that meets one of these keys
 refuses the notice (`FEE_NOTICE_SCOPE_UNREADABLE`) and the run records it FAILED, billing nobody. The strict reader is

@@ -54,6 +54,7 @@ function storedScope(input: {
   basis: FeeBasis;
   targetCategories?: readonly string[];
   unitTypeIds?: readonly string[];
+  unitIds?: readonly string[];
   unitStates?: readonly string[];
   residences?: readonly string[];
   acknowledgedWarnings?: readonly string[];
@@ -62,6 +63,8 @@ function storedScope(input: {
     ...(input.targetCategories ? { categories: [...input.targetCategories] } : {}),
     // «نوع الوحدة» by id (BF-24), lower-cased so a retry and a duplicate compare as sets.
     ...(input.unitTypeIds?.length ? { unitTypeIds: input.unitTypeIds.map((id) => id.toLowerCase()) } : {}),
+    // The units one person is charged for (BF-25), lower-cased for the same reason.
+    ...(input.unitIds?.length ? { unitIds: input.unitIds.map((id) => id.toLowerCase()) } : {}),
     ...(input.unitStates && input.basis !== 'FLAT' ? { unitStates: [...input.unitStates] } : {}),
     ...(input.residences ? { residences: [...input.residences] } : {}),
     ...(input.acknowledgedWarnings?.length ? { acknowledgedWarnings: [...input.acknowledgedWarnings] } : {}),
@@ -227,9 +230,11 @@ export class FeeNoticesService {
       targetType: row.targetType,
       targetCategory: row.targetCategory,
       /** «من يشمل الإشعار» (0100): each null when the notice named none — every category, the bearer's statuses, every file. */
-      targetCategories: row.targetType === 'BUILDING_CATEGORY' ? scope.categories ?? null : null,
+      targetCategories: row.targetType === 'ALL_CITIZENS' ? null : scope.categories ?? null,
       /** «نوع الوحدة» by id (BF-24); null when the notice named none. */
-      targetUnitTypeIds: row.targetType === 'BUILDING_CATEGORY' ? scope.unitTypeIds ?? null : null,
+      targetUnitTypeIds: row.targetType === 'ALL_CITIZENS' ? null : scope.unitTypeIds ?? null,
+      /** The units one person is charged for (BF-25); null when the notice chose none. */
+      targetUnitIds: row.targetType === 'INDIVIDUAL_CITIZEN' ? scope.unitIds ?? null : null,
       unitStates: scope.unitStates ?? null,
       residences: scope.residences ?? null,
       /** This build cannot read the notice's stored filters (BF-02); the three above say nothing then. */
@@ -266,6 +271,8 @@ export class FeeNoticesService {
       targetCategories?: readonly string[];
       /** «نوع الوحدة» by id (BF-24), beside the categories. */
       unitTypeIds?: readonly string[];
+      /** The units one person is charged for (BF-25), under a notice to one citizen. */
+      unitIds?: readonly string[];
       bearer?: FeeBearer;
       unitStates?: readonly string[];
       matrixBrackets?: readonly FeeMatrixBracket[];
@@ -290,6 +297,7 @@ export class FeeNoticesService {
         // The categories and the unit types by id ride in one list: a uuid is never a category value (`categoriesOf`).
         targetCategories: targets,
         unitTypes,
+        unitIds: input.unitIds,
         levelFactors,
         matrixBrackets: input.matrixBrackets,
       },
@@ -339,6 +347,26 @@ export class FeeNoticesService {
    * nothing. A switched-off type is accepted: it stays targetable while units still hold it, and an old notice on it keeps
    * running. The ids are compared in lower case, as they are stored.
    */
+  /**
+   * The units a notice to one person names (BF-25): each must be one he holds a current claim on today, or the notice is
+   * refused `UNIT_NOT_HELD_BY_CITIZEN` rather than aimed at nothing (or, worse, at a neighbour's flat). Read through
+   * `holdingsOf`, the reading the charges are planned from, so «he holds it» means what «he is charged for it» means. Only at
+   * the preview and the issue: the nightly run charges what he holds that night, and a unit he sold is simply not charged (D14).
+   */
+  private async assertUnitsHeld(input: { targetType: string; targetCitizenId?: string; unitIds?: readonly string[] }, exemptOn: string): Promise<void> {
+    if (input.targetType !== 'INDIVIDUAL_CITIZEN' || !input.targetCitizenId || !input.unitIds?.length) return;
+    const held = await this.fees.unitIdsHeldBy(input.targetCitizenId, exemptOn);
+    const missing = input.unitIds.filter((id) => !held.has(id.toLowerCase()));
+    if (missing.length > 0) {
+      throw new ValidationError({
+        code: 'UNIT_NOT_HELD_BY_CITIZEN',
+        message: 'A unit the notice names is not held by the citizen it is aimed at.',
+        params: { count: missing.length },
+        details: { unitIds: missing },
+      });
+    }
+  }
+
   private async assertUnitTypesExist(client: Prisma.TransactionClient, input: { unitTypeIds?: readonly string[] }): Promise<void> {
     const ids = [...new Set((input.unitTypeIds ?? []).map((id) => id.toLowerCase()))];
     if (ids.length === 0) return;
@@ -483,6 +511,7 @@ export class FeeNoticesService {
     await this.assertPeriodNotBeforeCutoff(this.db as Prisma.TransactionClient, input.frequency, dueDate);
     const feeTypeId = await this.feeTypeOf(this.db as Prisma.TransactionClient, input);
     await this.assertUnitTypesExist(this.db as Prisma.TransactionClient, input);
+    await this.assertUnitsHeld(input, issueBillingDay(input.frequency, input.dueDate));
     const citizenIds = await this.fees.resolveTargets(input);
     const charged =
       feeTypeId && !Number.isNaN(dueDate.getTime())
@@ -580,7 +609,9 @@ export class FeeNoticesService {
       it — the assessment filters every unit by it.
     */
     const input: CreateFeeNotice =
-      request.targetType === 'BUILDING_CATEGORY' ? request : { ...request, targetCategory: undefined };
+      request.targetType === 'BUILDING_CATEGORY' || request.targetType === 'INDIVIDUAL_CITIZEN'
+        ? request
+        : { ...request, targetCategory: undefined };
 
     /*
       A notice is issued once per press of «إصدار» (finance audit B3). A retry
@@ -603,6 +634,7 @@ export class FeeNoticesService {
     // «نوع الرسم» (BF-29): one that exists, is in use and recurs as the notice does.
     const feeTypeId = await this.feeTypeOf(this.db as Prisma.TransactionClient, input);
     await this.assertUnitTypesExist(this.db as Prisma.TransactionClient, input);
+    await this.assertUnitsHeld(input, issueBillingDay(input.frequency, input.dueDate));
 
     const citizenIds = await this.fees.resolveTargets(input);
 
@@ -1125,6 +1157,8 @@ export class FeeNoticesService {
       targetType: string;
       targetCategory?: string;
       targetCategories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      unitIds?: readonly string[];
       targetCitizenId?: string;
       feeTypeId?: string | null;
       dueDate: string;
@@ -1172,6 +1206,7 @@ export class FeeNoticesService {
       targetType: input.targetType,
       targetCitizenId: input.targetCitizenId ?? null,
       categories: categoriesOf(input),
+      unitIds: input.unitIds,
     };
     // The types are read only when a notice names one: the overlap by base needs each type's base (BF-24).
     const unitTypes = await this.fees.loadUnitTypeTargets();
@@ -1189,10 +1224,18 @@ export class FeeNoticesService {
         targetType: input.targetType,
         targetCitizenId: notice.targetCitizenId,
         categories: scope ? scopeTargets(scope) : undefined,
+        unitIds: scope?.unitIds,
       };
-      // Only the categories come from the scope; the type and the citizen are columns.
-      const categoriesUnknown = scope === null && input.targetType === 'BUILDING_CATEGORY';
-      if (!categoriesUnknown && !sameTarget(target, theirs, unitTypes)) continue;
+      // Only the categories and units come from the scope; the type and the citizen are columns.
+      const sameCitizen = (notice.targetCitizenId ?? null)?.toLowerCase() === (input.targetCitizenId ?? null)?.toLowerCase();
+      const scopeUnknown = scope === null;
+      const reaches =
+        scopeUnknown && input.targetType === 'BUILDING_CATEGORY'
+          ? true
+          : scopeUnknown && input.targetType === 'INDIVIDUAL_CITIZEN'
+            ? sameCitizen
+            : sameTarget(target, theirs, unitTypes);
+      if (!reaches) continue;
       if (input.frequency === 'ONCE' && !sameMonth(notice.dueDate, dueDate)) continue;
       // Shared unit bills (0099) carry the notice and the period too, so they count.
       const billCount = await client.citizenPayment.count({
@@ -1280,6 +1323,8 @@ export class FeeNoticesService {
       // «نوع الرسم» (BF-29): a key that issued a notice of one type does not answer for another.
       (notice.feeTypeId ?? null)?.toLowerCase() === (input.feeTypeId ?? null)?.toLowerCase() &&
       sameSet(scopeTargets(stored), categoriesOf(input)) &&
+      // The units one person is charged for (BF-25): a key that issued a notice on two flats does not answer for three.
+      sameSet(stored.unitIds, input.unitIds?.length ? input.unitIds.map((id) => id.toLowerCase()) : undefined) &&
       sameSet(stored.unitStates, input.basis === 'FLAT' ? undefined : input.unitStates) &&
       sameSet(stored.residences, input.residences) &&
       notice.dueDate.getTime() === new Date(input.dueDate).getTime();

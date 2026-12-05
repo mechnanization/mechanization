@@ -23,6 +23,8 @@ export interface NoticeTarget {
    * types it names by id, in the same list (a uuid is never a category value).
    */
   categories?: readonly string[];
+  /** Under INDIVIDUAL_CITIZEN, the units that person is charged for (BF-25); absent is everything they hold. */
+  unitIds?: readonly string[];
 }
 
 /**
@@ -36,12 +38,28 @@ export function sameTarget(a: NoticeTarget, b: NoticeTarget, types: UnitTypeTarg
   if (a.targetType !== b.targetType) return false;
   switch (a.targetType) {
     case 'INDIVIDUAL_CITIZEN':
-      return Boolean(a.targetCitizenId) && a.targetCitizenId?.toLowerCase() === b.targetCitizenId?.toLowerCase();
+      /*
+        The same person, and (BF-25) units and kinds in common: a notice on his shops and one on his two chosen flats charge
+        different units, so they are not the same thing issued twice. A notice that narrows nothing reaches all he holds.
+      */
+      return (
+        Boolean(a.targetCitizenId) &&
+        a.targetCitizenId?.toLowerCase() === b.targetCitizenId?.toLowerCase() &&
+        shareUnits(a.unitIds, b.unitIds) &&
+        (!a.categories?.length || !b.categories?.length || sameCategories(a.categories, b.categories, types))
+      );
     case 'BUILDING_CATEGORY':
       return sameCategories(a.categories ?? [], b.categories ?? [], types);
     default:
       return true;
   }
+}
+
+/** Whether two notices to one person choose a unit in common; one that chose none reaches every unit he holds (BF-25). */
+function shareUnits(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (!a?.length || !b?.length) return true;
+  const left = new Set(a.map((id) => id.toLowerCase()));
+  return b.some((id) => left.has(id.toLowerCase()));
 }
 
 /**
