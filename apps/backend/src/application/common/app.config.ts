@@ -160,6 +160,15 @@ export const APP_CONFIG = {
      * «a few minutes per tenant»; a role Day3ati allows or withdraws reaches the staff form within this.
      */
     day3atiRolesTtlSeconds: 300,
+    /**
+     * `TenantService.resolve`: the most a process keeps a municipality in its own memory, whatever
+     * `TENANT_CACHE_TTL_SECONDS` keeps it in Redis. `RedisCacheService`'s memory tier is per process
+     * and nothing clears it in another one, so this is how long a change (a deactivation, a feature
+     * switched off) can go unseen by a process after `TenantService.evict` — with Redis or without.
+     * Without Redis it is also how often each process reads the registry for each municipality it
+     * serves.
+     */
+    tenantLocalMaxSeconds: 5,
   },
 
   /**
