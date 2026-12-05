@@ -2,15 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyPlatformFeatureChange,
   auditListPath,
+  createPlatformPlan,
   createPlatformTenant,
   deactivatePlatformTenant,
   getPlatformFeatures,
+  getPlatformSubscription,
   getPlatformTenant,
   listPlatformAudit,
   listPlatformTenants,
   previewPlatformFeatureChange,
   reactivatePlatformTenant,
+  recordPlatformPayment,
   retryPlatformProvisioning,
+  reversePlatformPayment,
   tenantListPath,
   updatePlatformTenant,
 } from './platform-api';
@@ -75,6 +79,39 @@ describe('the features and log calls', () => {
     ]);
     expect(JSON.parse(calls[1]!.init.body as string)).toEqual({ disable: ['fees'] });
     expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ disable: ['fees'], expectedUpdatedAt: 'v1', confirmedOpenWork: [] });
+  });
+});
+
+describe('the subscription calls', () => {
+  it('read the statement, with the day only when one is asked for', async () => {
+    await getPlatformSubscription(ID);
+    await getPlatformSubscription(ID, '2026-12-05');
+    expect(calls[0]!.url).toBe(`${API_URL}/platform/tenants/${ID}/subscription`);
+    expect(calls[1]!.url).toBe(`${API_URL}/platform/tenants/${ID}/subscription?asOf=2026-12-05`);
+  });
+
+  it('write a plan, a payment and a reversal by the routes the controller has, and send the body untouched', async () => {
+    const KEY = '5f0b8d1e-0000-4000-8000-0000000000aa';
+    const plan = { effectiveFrom: '2026-12-05', paymentModel: 'RECURRING_ONLY', cycle: 'MONTHLY', currency: 'USD', setupFee: 0, recurringAmount: 99.99, clientRequestId: KEY } as const;
+    const payment = { amount: 1234.56, currency: 'USD', receivedOn: '2026-12-05', method: 'CASH', clientRequestId: KEY } as const;
+    await createPlatformPlan(ID, plan);
+    await recordPlatformPayment(ID, payment);
+    await reversePlatformPayment(ID, 'entry-1', { reason: 'Wrong municipality', clientRequestId: KEY });
+    const seen = calls.map((call) => `${call.init.method} ${call.url.replace(`${API_URL}/platform`, '')}`);
+    expect(seen).toEqual([
+      `POST /tenants/${ID}/subscription/plans`,
+      `POST /tenants/${ID}/subscription/payments`,
+      `POST /tenants/${ID}/subscription/payments/entry-1/reverse`,
+    ]);
+    // An amount is sent as the number it is: nothing in the client rounds it.
+    expect(JSON.parse(calls[0]!.init.body as string)).toEqual(plan);
+    expect(JSON.parse(calls[1]!.init.body as string).amount).toBe(1234.56);
+    expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ reason: 'Wrong municipality', clientRequestId: KEY });
+  });
+
+  it('put an entry id into one path segment', async () => {
+    await reversePlatformPayment(ID, 'a/../b', { reason: 'x', clientRequestId: '5f0b8d1e-0000-4000-8000-0000000000aa' });
+    expect(calls[0]!.url).toBe(`${API_URL}/platform/tenants/${ID}/subscription/payments/${encodeURIComponent('a/../b')}/reverse`);
   });
 });
 

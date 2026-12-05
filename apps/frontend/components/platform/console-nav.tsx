@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Building2, UserRound, type LucideIcon } from 'lucide-react';
+import { Building2, ScrollText, UserRound, type LucideIcon } from 'lucide-react';
 import { consoleHref } from '@/lib/platform-paths';
 import { cn } from '@/lib/utils';
 import type { Locale } from '@/i18n/routing';
@@ -12,8 +12,9 @@ import type { Locale } from '@/i18n/routing';
  * The console's sections, one row each. A section is added here with its page and its `platform.nav` word,
  * and nowhere else; a page with no row is reached from another page (a municipality's, from the list).
  */
-const SECTIONS: ReadonlyArray<{ key: 'tenants' | 'account'; href: string; icon: LucideIcon }> = [
+const SECTIONS: ReadonlyArray<{ key: 'tenants' | 'audit' | 'account'; href: string; icon: LucideIcon }> = [
   { key: 'tenants', href: '/tenants', icon: Building2 },
+  { key: 'audit', href: '/audit', icon: ScrollText },
   { key: 'account', href: '/account', icon: UserRound },
 ];
 

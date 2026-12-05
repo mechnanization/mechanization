@@ -16,6 +16,9 @@ export const CONSOLE_SEGMENT = 'platform';
 /** The name the console's remembered list searches are kept under (`lib/tab-search.ts` keys them by a tenant; the console has none). */
 export const CONSOLE_TAB_STORE = 'platform';
 
+/** The name the console's held retry keys are kept under (`lib/request-id.ts` keys them by a tenant; the console has none). */
+export const CONSOLE_KEY_STORE = 'platform';
+
 /** Whether a URL path belongs to the console, by its first segment. */
 export function isConsolePath(pathname: string): boolean {
   return pathname.split('/').filter(Boolean)[0] === CONSOLE_SEGMENT;
