@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NextIntlClientProvider } from 'next-intl';
 import {
   ARREARS_PREPARE_ROLES,
@@ -34,7 +34,7 @@ const has = (roles: readonly string[], role: string) => roles.includes(role);
 let container: HTMLDivElement;
 let root: Root;
 
-async function render(role: string, locale: 'ar' | 'en', onDirectCharge = vi.fn()): Promise<void> {
+async function render(role: string, locale: 'ar' | 'en'): Promise<void> {
   const messages = locale === 'en' ? en : ar;
   await act(async () => {
     root.render(
@@ -45,7 +45,6 @@ async function render(role: string, locale: 'ar' | 'en', onDirectCharge = vi.fn(
           base: '/t/ar/a',
           locale,
           canIssue: has(FEE_ISSUE_ROLES, role),
-          onDirectCharge,
           canReadCorrections: has(PAYMENT_REVIEW_READ_ROLES, role),
           canReadExemptions: has(FEE_EXEMPTION_READ_ROLES, role),
           canPrepareArrears: has(ARREARS_PREPARE_ROLES, role),
@@ -88,17 +87,15 @@ describe('the header’s order: the primary action first, then the secondary, th
     await render(issuer, locale);
     const messages = (locale === 'en' ? en : ar).fees.header;
     expect(controls()).toEqual([messages.issue, messages.directCharge, messages.more]);
-    // «إصدار رسم جديد» is the one link-shaped primary; «تكليف مباشر» a button.
+    // «إصدار رسم جديد» is the primary link; «تكليف مباشر» a link to the same flow's other kind (BF-30).
     expect(container.querySelector('a')?.getAttribute('href')).toBe('/t/ar/a/fees/new');
   });
 
-  it('presses «تكليف مباشر» through to the page', async () => {
+  it('opens «تكليف مباشر» as the charge kind of the one flow, not a dialog of its own', async () => {
     const issuer = STAFF_ROLE.find((role) => has(FEE_ISSUE_ROLES, role))!;
-    const onDirectCharge = vi.fn();
-    await render(issuer, 'en', onDirectCharge);
-    const button = [...container.querySelectorAll('button')].find((node) => node.textContent?.includes(en.fees.header.directCharge));
-    await act(async () => button?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    expect(onDirectCharge).toHaveBeenCalledTimes(1);
+    await render(issuer, 'en');
+    const link = [...container.querySelectorAll('a')].find((node) => node.textContent?.includes(en.fees.header.directCharge));
+    expect(link?.getAttribute('href')).toBe('/t/ar/a/fees/new?kind=charge');
   });
 
   it.each(STAFF_ROLE)('offers %s no «تحديث» or "Refresh"', async (role) => {
@@ -148,8 +145,8 @@ describe('the page draws it, and no longer draws its own', () => {
 
   it('hands the header to FeesHeaderActions, with the role checks it already computed', () => {
     expect(page).toMatch(/<FeesHeaderActions[\s\S]*?canIssue=\{canIssue\}[\s\S]*?canReadCorrections=\{canReadCorrections\}[\s\S]*?canReadExemptions=\{canReadExemptions\}[\s\S]*?canPrepareArrears=\{canPrepareArrears\}[\s\S]*?canReadArrearsReport=\{canReadArrearsReport\}/);
-    // The charge dialog's state is `useDirectCharge`'s since PAGE-11 (2026-12-01).
-    expect(page).toMatch(/onDirectCharge=\{\(\) => charge\.setOpen\(true\)\}/);
+    // The charge is a kind of `fees/new` since BF-30: the page keeps no dialog and no hook for it.
+    expect(page).not.toMatch(/ChargeCitizenDialog|useDirectCharge|onDirectCharge/);
   });
 
   it('has no refresh button, no RefreshCw and no `refreshing` flag left', () => {

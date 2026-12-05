@@ -421,6 +421,12 @@ export function matrixIssues(drafts: readonly BracketDraft[]): {
 
 /** The wizard's fields, as typed. */
 export interface NoticeDraft {
+  /**
+   * «نوع الرسم» (BF-28, BF-31): the catalogue entry the clerk picked, or '' for none. It fills the fields below
+   * (`feeTypeDefaults`) and fixes the frequency. Not sent yet: a notice names its type in BF-29, with the server's
+   * schema, and `noticePayload` leaves it out until then.
+   */
+  feeTypeId: string;
   title: string;
   amount: string;
   /** What `amount` is per — see `FEE_BASIS`. */

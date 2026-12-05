@@ -1,35 +1,25 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
-  ClipboardList,
   DoorOpen,
   FileText,
   HeartHandshake,
   KeyRound,
   Loader2,
-  Receipt,
   Table2,
-  Target,
   UserRound,
   Users,
   UserSearch,
 } from 'lucide-react';
-import {
-  CITIZEN_RESIDENCE,
-  getLabels,
-  FEE_FREQUENCY,
-  FEE_BASIS,
-  FEE_PAYER_PRESET,
-  FEE_TARGET_CATEGORY,
-  payerPresetOf,
-} from '@mechanization/shared-schemas';
-import type { FeeBasis, FeeFrequency, FeeNoticePreviewResult, FeePayerPreset } from '@mechanization/shared-schemas';
+import { getLabels, feeTypeName, FEE_FREQUENCY, FEE_BASIS, FEE_PAYER_PRESET, payerPresetOf } from '@mechanization/shared-schemas';
+import type { FeeBasis, FeeFrequency, FeeNoticePreviewResult, FeePayerPreset, FeeTypeView } from '@mechanization/shared-schemas';
+import { ChargeFields, ChargeReview, CHARGE_FIELD_ID } from '@/components/admin/fees/charge-claim';
 import { FormSection } from '@/components/admin/fees/form-section';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
 import { NoticeScopeFields, SCOPE_FIELD_ID, ScopeWarnings } from '@/components/admin/fees/notice-scope';
@@ -38,16 +28,31 @@ import { bracketFieldId } from '@/components/admin/fees/tiered-matrix-cells';
 import {
   duplicatesConfirmed,
   matrixIssues,
-  noticeIssues,
   noticeWarnings,
-  STEP_FIELDS,
-  stepOf,
   presetPatch,
   type BracketField,
-  type CheckedStep,
   type NoticeDraft,
-  type NoticeField,
 } from '@/lib/fee-notice-draft';
+import { feeReadout } from '@/lib/fee-readout';
+import { changeFeeType, feeTypeLines, type FeeTypeField } from '@/lib/fee-type-defaults';
+import { useFeeTypes } from '@/lib/fee-types';
+import {
+  claimIssues,
+  claimReady,
+  claimReducer,
+  claimStepIssues,
+  claimStepOf,
+  claimSteps,
+  emptyClaim,
+  emptyNotice,
+  type CheckedClaimStep,
+  type ChargeDraft,
+  type ChargeField,
+  type ClaimDraft,
+  type ClaimField,
+  type ClaimKind,
+  type ClaimStep,
+} from '@/lib/claim-draft';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -63,45 +68,6 @@ import { CitizenPicker, type PickedCitizen } from '@/components/admin/citizen-pi
 import { formatTypedAmount } from '@/lib/currency';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
 import { cn } from '@/lib/utils';
-
-/** The wizard's fields, as typed — see `NoticeDraft`, and `noticePayload` for what is sent. */
-export type IssueFeeValues = NoticeDraft;
-
-const EMPTY: IssueFeeValues = {
-  title: '',
-  amount: '',
-  // Flat by default, deliberately. Moving a fee onto a per-unit basis changes
-  // what residents owe, so it is a thing a clerk chooses on purpose.
-  basis: 'FLAT',
-  /*
-    And the occupant bears it by default — the commoner case, and the one that
-    changes nothing.
-
-    On a register where حالة الوحدة has not been recorded, an unmarked unit
-    reads as occupied by its owner, so this bills the owner for everything they
-    hold and each tenant for their own card: exactly the arithmetic that came
-    before any of this existed. Choosing المالك instead is a real change to
-    what residents owe, which is why it is a visible choice next to the basis
-    rather than a default anyone can arrive at without meaning to.
-  */
-  bearer: 'OCCUPANT',
-  frequency: 'MONTHLY',
-  /*
-    «من يشمل الإشعار» (0100) starts where a notice to everyone always started:
-    every category, the statuses the bearer charges, every kind of file — the
-    notice from before, sent with no scope at all (`noticePayload`).
-  */
-  audience: 'ALL',
-  categories: [...FEE_TARGET_CATEGORY],
-  unitStates: null,
-  residences: [...CITIZEN_RESIDENCE],
-  scopeConfirmed: false,
-  duplicatesConfirmed: [],
-  targetCitizenId: '',
-  dueDate: '',
-  instructions: '',
-  matrixBrackets: [],
-};
 
 /** One glyph per preset of «من يدفع», so they are told apart before they are read. */
 const PAYER_PRESET_ICON = {
@@ -120,28 +86,22 @@ const AUDIENCE_ICON = {
 /** How long a refused «التالي» stays said at the foot of the screen: the toast's warning default. */
 const REFUSAL_TOAST_MS = 7000;
 
-/** The fields whose change makes the scope's warnings, and so their confirmation, another question. */
-const SCOPE_INPUTS = ['basis', 'bearer', 'audience', 'categories', 'unitStates', 'residences'] as const;
-
-type StepId = 'details' | 'brackets' | 'target' | 'review';
-
-/** «جدول الفئات» is a step only under TIERED_AREA, where the table is the notice's money. */
-const ALL_STEPS: Array<{ id: StepId; icon: typeof Receipt }> = [
-  { id: 'details', icon: Receipt },
-  { id: 'brackets', icon: Table2 },
-  { id: 'target', icon: Target },
-  { id: 'review', icon: ClipboardList },
-];
-
 /** Where each refused field takes the focus; the bracket table's is its first bad field (`firstBracketFieldId`). */
-const FIELD_ID: Record<Exclude<NoticeField, 'matrixBrackets'>, string> = {
+const FIELD_ID: Record<Exclude<ClaimField, 'matrixBrackets'>, string> = {
   title: 'fee-title',
   amount: 'fee-amount',
   dueDate: 'fee-due',
   instructions: 'fee-instructions',
   ...SCOPE_FIELD_ID,
   targetCitizenId: 'fee-citizen',
+  'charge.citizenId': CHARGE_FIELD_ID.citizenId,
+  'charge.title': CHARGE_FIELD_ID.title,
+  'charge.amount': CHARGE_FIELD_ID.amount,
+  'charge.dueDate': CHARGE_FIELD_ID.dueDate,
 };
+
+/** What the fee's fields read while the flow is a charge, whose draft has none of them; they are never drawn then. */
+const NO_NOTICE = emptyNotice();
 
 const BRACKET_FIELD_ORDER: BracketField[] = ['code', 'labelAr', 'minArea', 'maxArea', 'levels', 'amount', 'unitTypes'];
 
@@ -149,7 +109,7 @@ const BRACKET_FIELD_ORDER: BracketField[] = ['code', 'labelAr', 'minArea', 'maxA
  * The first field to fix in the bracket table, its first bracket when the
  * problem is across it (a gap), or «أضف فئة» when it has none.
  */
-function firstBracketFieldId(values: IssueFeeValues): string {
+function firstBracketFieldId(values: NoticeDraft): string {
   const { rows } = matrixIssues(values.matrixBrackets);
   for (const [index, row] of rows.entries()) {
     const field = BRACKET_FIELD_ORDER.find((name) => row[name]);
@@ -163,17 +123,22 @@ function firstBracketFieldId(values: IssueFeeValues): string {
 }
 
 /**
- * «إصدار رسم جديد» — the three steps, on their own page.
+ * «إصدار مطالبة» — one flow for what a clerk raises on citizens, on its own page.
+ *
+ * Its kinds are a fee (`fees/new?kind=fee`, the notice that fans out over the
+ * register) and a direct charge (`?kind=charge`, one citizen, one amount), each
+ * with the steps its kind and basis need (`claimSteps`) and one draft
+ * (`claimReducer`) in place of the state each used to keep for itself.
  *
  * It was a dialog, which BAN-10 refuses for a task that needs neither
- * interruption nor protected focus: issuing a fee is a three-step wizard that
- * decides what every household in the town owes, and it is read and re-read
- * before the last button. A route gives it an address, a back button that means
- * what it says, and no overlay for a half-filled wizard to be lost to; leaving
- * it by a link or a reload once anything is typed asks first (`useLeaveGuard`).
+ * interruption nor protected focus: issuing a fee is a wizard that decides what
+ * every household in the town owes, and it is read and re-read before the last
+ * button. A route gives it an address, a back button that means what it says,
+ * and no overlay for a half-filled wizard to be lost to; leaving it by a link or
+ * a reload once anything is typed asks first (`useLeaveGuard`).
  *
- * Each step is checked against the schema the server checks the notice by
- * (`noticeIssues`), when «التالي» is pressed: the step's refusals show under
+ * Each step is checked against the schema the server checks the act by
+ * (`claimIssues`), when «التالي» is pressed: the step's refusals show under
  * their fields and the focus goes to the first (FRM-2), rather than a disabled
  * button that never says why.
  *
@@ -184,10 +149,11 @@ function firstBracketFieldId(values: IssueFeeValues): string {
  * «إصدار» is in reach under a town-wide preview's tables. A change of step moves
  * the focus to the new step's heading, which says where the clerk is.
  *
- * The page owns the submit and what follows it (the counts of what went
- * unbilled); this owns the steps and the fields.
+ * The flow owns the submit and what follows it (`useClaimSubmit`: the retry
+ * key, the counts of what went unbilled); this owns the steps and the fields.
  */
-export function IssueFeeForm({
+export function ClaimForm({
+  kind,
   tenant,
   base,
   token,
@@ -199,6 +165,7 @@ export function IssueFeeForm({
   locale = 'ar',
   existingTitles = [],
 }: {
+  kind: ClaimKind;
   tenant: string;
   /** `/{tenant}/{locale}/{adminPath}`, for the preview's read. */
   base: string;
@@ -206,7 +173,7 @@ export function IssueFeeForm({
   token: string | null;
   submitting: boolean;
   error: string | null;
-  onSubmit: (values: IssueFeeValues) => Promise<void>;
+  onSubmit: (draft: ClaimDraft) => Promise<void>;
   /** Any field changed: a failed issue's message no longer describes the notice on screen (N3). */
   onEdit?: () => void;
   /** Where «إلغاء» goes from the first step. */
@@ -217,15 +184,22 @@ export function IssueFeeForm({
   const labels = getLabels(locale);
   const t = useTranslations('fees.issueForm');
   const tMatrix = useTranslations('fees.matrix');
+  const tCharge = useTranslations('fees.charge');
+  const tCommon = useTranslations('common');
   const toast = useToast();
   /** The refusal the last toast said, and when: a second press of the same one is not stacked. */
   const lastRefusal = useRef<{ said: string; at: number } | null>(null);
-  const [values, setValues] = useState<IssueFeeValues>(EMPTY);
+  const [initial] = useState(() => emptyClaim(kind));
+  const [draft, dispatch] = useReducer(claimReducer, initial);
+  /** The fee's fields; a charge has none, and the fee's steps are not drawn then. */
+  const values = draft.kind === 'fee' ? draft.notice : NO_NOTICE;
   /** The preview's answer for the notice on screen; «إصدار» waits for it. */
   const [preview, setPreview] = useState<FeeNoticePreviewResult | null>(null);
   const onPreview = useCallback((result: FeeNoticePreviewResult | null) => setPreview(result), []);
-  /** The file chosen in the picker (`CitizenPicker`), whose id `values.targetCitizenId` carries. */
+  /** The file chosen in the picker (`CitizenPicker`), whose id the draft's citizen carries. */
   const [picked, setPicked] = useState<PickedCitizen | null>(null);
+  /** A type the clerk chose over fields they had edited, held until they say whether it replaces them. */
+  const [pendingType, setPendingType] = useState<{ type: FeeTypeView; patch: Partial<NoticeDraft>; overwrites: FeeTypeField[] } | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   /** The new step's heading takes the focus after a move the clerk made, never on the first paint or a failed issue's return. */
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -236,20 +210,21 @@ export function IssueFeeForm({
     setStepIndex(next);
   };
   /** The steps whose «التالي» has been pressed: their refusals show from then on, and clear as they are fixed. */
-  const [checked, setChecked] = useState<Record<CheckedStep, boolean>>({
+  const [checked, setChecked] = useState<Record<CheckedClaimStep, boolean>>({
     details: false,
     brackets: false,
     target: false,
+    charge: false,
   });
   /** «لا يطال هذا الرسم أحداً»: issuing it anyway is asked once more (S7). */
   const [confirmZero, setConfirmZero] = useState(false);
 
-  // Anything typed is something to lose; `set` is the only writer, and it always makes a new object.
-  const guard = useLeaveGuard(values !== EMPTY && !submitting);
+  // Anything typed is something to lose; the reducer makes a new draft for every edit.
+  const guard = useLeaveGuard(draft !== initial && !submitting);
 
   // «حسب فئة المساحة» (0098): the brackets carry the money, on a step of their own; there is no amount to type.
   const tiered = values.basis === 'TIERED_AREA';
-  const steps = tiered ? ALL_STEPS : ALL_STEPS.filter((step) => step.id !== 'brackets');
+  const steps: ClaimStep[] = claimSteps(draft);
   const lastStep = steps.length - 1;
   /**
    * A failed submit sends the clerk back to المراجعة.
@@ -262,60 +237,77 @@ export function IssueFeeForm({
     if (error) setStepIndex(lastStep);
   }, [error, lastStep]);
 
-  const set = (patch: Partial<IssueFeeValues>) => {
-    setValues((previous) => {
-      const next = { ...previous, ...patch };
-      // The statuses follow the bearer until the clerk ticks one under it: a new bearer starts from its own,
-      // unless the same change names them (a preset of «من يدفع» sets both).
-      if (patch.bearer && patch.bearer !== previous.bearer && !('unitStates' in patch)) next.unitStates = null;
-      // A confirmation answers the warnings it was given, not the ones a changed scope raises.
-      if (SCOPE_INPUTS.some((field) => field in patch)) next.scopeConfirmed = false;
-      return next;
-    });
+  const set = (patch: Partial<NoticeDraft>) => {
+    dispatch({ type: 'notice', patch });
+    onEdit?.();
+  };
+  const setCharge = (patch: Partial<ChargeDraft>) => {
+    dispatch({ type: 'charge', patch });
     onEdit?.();
   };
 
-  const chosen = picked && picked.id === values.targetCitizenId ? picked : undefined;
+  /** The picked file, while it is the one the draft names. */
+  const citizenId = draft.kind === 'fee' ? values.targetCitizenId : draft.charge.citizenId;
+  const chosen = picked && picked.id === citizenId ? picked : undefined;
+  const chargeWords: Record<ChargeField, string> = {
+    citizenId: tCharge('errors.citizenId'),
+    title: tCharge('errors.title'),
+    amount: tCharge('errors.amount'),
+    dueDate: tCharge('errors.dueDate'),
+  };
   const recurring = values.frequency !== 'ONCE';
   const flat = values.basis === 'FLAT';
   /** «من يدفع»: the preset the bearer and its statuses are, or null for a mix ticked on the scope step. */
   const payerPreset = payerPresetOf(values.bearer, values.unitStates);
+  /** The sentences under «طريقة الاحتساب» and «من يدفع», by the draft's basis and bearer. */
+  const readout = feeReadout(values);
+  // «أنواع الرسوم» (BF-28): the active ones, read for a fee only (a charge has no type).
+  const feeTypes = useFeeTypes(tenant, base, draft.kind === 'fee' ? token : null, { errorMessage: t('feeType.loadFailed') });
+  const activeTypes = feeTypes.data ?? [];
+  const pickedType = activeTypes.find((type) => type.id === values.feeTypeId) ?? null;
+  const typeLines = feeTypeLines(pickedType);
+  /** Picking a type fills the fields it knows; over fields the clerk edited, it asks first (BF-31). */
+  const pickType = (id: string) => {
+    const next = activeTypes.find((type) => type.id === id);
+    if (!next || next.id === values.feeTypeId) return;
+    const change = changeFeeType(values, pickedType, next);
+    if (change.overwrites.length > 0) setPendingType({ type: next, ...change });
+    else set(change.patch);
+  };
 
-  const issues = noticeIssues(values);
-  const stepIssues = (step: CheckedStep): NoticeField[] =>
-    (STEP_FIELDS[step] as readonly NoticeField[]).filter((field) => issues[field]);
+  const issues = claimIssues(draft, chargeWords);
+  const stepIssues = (step: CheckedClaimStep): ClaimField[] => claimStepIssues(draft, step, issues);
   /** A field's refusal, once its step has been checked. */
-  const fieldError = (field: NoticeField): string | undefined => (checked[stepOf(field)] ? issues[field] : undefined);
+  const fieldError = (field: ClaimField): string | undefined => (checked[claimStepOf(field)] ? issues[field] : undefined);
+  const fieldErrorOfCharge = (field: ChargeField): string | undefined => fieldError(`charge.${field}`);
 
   const current = steps[Math.min(stepIndex, lastStep)]!;
   const isLast = stepIndex === lastStep;
   // A preview answers for the notice it was read for: leaving the review step drops it.
   useEffect(() => {
-    if (current.id !== 'review') setPreview(null);
-  }, [current.id]);
+    if (current !== 'review') setPreview(null);
+  }, [current]);
   // The button pressed may be gone with the step it was on; the heading says which step this is (A11Y-5).
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
     stepHeading.current?.focus();
-  }, [current.id]);
-  const detailsOk = stepIssues('details').length === 0;
-  // Nothing to refuse outside TIERED_AREA, where no table is sent.
-  const bracketsOk = stepIssues('brackets').length === 0;
-  const targetOk = stepIssues('target').length === 0;
+  }, [current]);
+  // Every checked step passes: nothing to refuse outside TIERED_AREA's table, where none is sent.
+  const stepsOk = claimReady(draft, issues);
   // «من يشمل الإشعار»: a scope that departs from the law is issued only once the clerk confirms it.
-  const warnings = noticeWarnings(values);
+  const warnings = draft.kind === 'fee' ? noticeWarnings(values) : [];
   const scopeOk = warnings.length === 0 || values.scopeConfirmed;
   // An active notice that bills the same people for the same period (F11) is issued beside only once confirmed.
-  const duplicatesOk = preview !== null && duplicatesConfirmed(values, preview.duplicates);
-  // Issued only once the preview has answered for this notice: the clerk has seen what it raises.
-  const canSubmit = detailsOk && bracketsOk && targetOk && scopeOk && duplicatesOk;
-  const billsNobody = preview !== null && preview.billedCitizens === 0 && preview.sharedBills === 0;
+  const duplicatesOk = draft.kind === 'charge' || (preview !== null && duplicatesConfirmed(values, preview.duplicates));
+  // A fee is issued only once the preview has answered for it: the clerk has seen what it raises.
+  const canSubmit = stepsOk && scopeOk && duplicatesOk;
+  const billsNobody = draft.kind === 'fee' && preview !== null && preview.billedCitizens === 0 && preview.sharedBills === 0;
 
   /** «التالي»: on to the next step, or the step's refusals shown and the focus on the first. */
   const advance = () => {
-    if (current.id === 'review') return;
-    const step = current.id;
+    if (current === 'review') return;
+    const step = current;
     const refused = stepIssues(step);
     if (refused.length === 0) {
       goTo(stepIndex + 1);
@@ -323,12 +315,7 @@ export function IssueFeeForm({
     }
     setChecked((previous) => ({ ...previous, [step]: true }));
     // Every bracket shows its problems now, not only the ones the focus has left.
-    if (refused.includes('matrixBrackets')) {
-      setValues((previous) => ({
-        ...previous,
-        matrixBrackets: previous.matrixBrackets.map((draft) => ({ ...draft, touched: true })),
-      }));
-    }
+    if (refused.includes('matrixBrackets')) dispatch({ type: 'touchBrackets' });
     const first = refused[0]!;
     /*
       Said at the foot of the screen, as a toast that never takes the focus
@@ -357,7 +344,7 @@ export function IssueFeeForm({
       setConfirmZero(true);
       return;
     }
-    void onSubmit(values);
+    void onSubmit(draft);
   };
 
   return (
@@ -369,7 +356,7 @@ export function IssueFeeForm({
         <Stepper
           label={t('stepsLabel')}
           index={stepIndex}
-          steps={steps.map((step) => ({ id: step.id, title: t(`steps.${step.id}`) }))}
+          steps={steps.map((step) => ({ id: step, title: t(`steps.${step}`) }))}
           onSelect={(next) => goTo(Math.min(next, stepIndex))}
         />
       </div>
@@ -377,7 +364,7 @@ export function IssueFeeForm({
       <div className="space-y-5 p-4 sm:p-6">
         {/* Read when the focus lands on it; the stepper above already shows the same to the eye. */}
         <h2 ref={stepHeading} tabIndex={-1} className="sr-only">
-          {t('stepHeading', { step: stepIndex + 1, total: steps.length, title: t(`steps.${current.id}`) })}
+          {t('stepHeading', { step: stepIndex + 1, total: steps.length, title: t(`steps.${current}`) })}
         </h2>
 
         {/* The primitive CTL-12 asked for, in place of this file's hand-rolled banner. */}
@@ -392,12 +379,51 @@ export function IssueFeeForm({
           opacity only, 150ms, cut to nothing under reduced motion (MOT-6). A
           slide would say the steps are places side by side; they are a sequence.
         */}
-        <div key={current.id} className="space-y-5 duration-150 ease-out animate-in fade-in-0">
-          {current.id === 'details' ? (
+        <div key={current} className="space-y-5 duration-150 ease-out animate-in fade-in-0">
+          {current === 'details' ? (
             // Two questions, each a row (`FormSection`): what is charged, then when it falls due and how it is paid.
             <div className="divide-y">
               <FormSection title={t('sections.fee.title')} description={t('sections.fee.hint')}>
-                <Field label={t('title')} htmlFor="fee-title" required error={fieldError('title')} errorElsewhere>
+                {/*
+                  «نوع الرسم» (BF-28, BF-31): the catalogue's entry, which fills the title, the basis, who pays and the
+                  frequency, all but the last still the clerk's to change. Optional here: the notice names its type on the
+                  wire in BF-29, and a notice for a type nobody has added yet must still be issued. Its legal basis is a
+                  line under it, derived from the type (`feeTypeLines`), not a hint `Field` would leave out.
+                */}
+                <Field label={t('feeType.label')} htmlFor="fee-type">
+                  {feeTypes.loading ? (
+                    <Skeleton className="h-10 w-full" />
+                  ) : (
+                    <Select value={values.feeTypeId} onValueChange={pickType} disabled={activeTypes.length === 0}>
+                      <SelectTrigger id="fee-type">
+                        <SelectValue placeholder={t('feeType.placeholder')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {activeTypes.map((type) => (
+                          <SelectItem key={type.id} value={type.id}>
+                            {feeTypeName(type, locale)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </Field>
+                {feeTypes.error ? (
+                  <p className="text-sm text-muted-foreground" data-readout="feeTypeFailed">
+                    {feeTypes.error}
+                  </p>
+                ) : !feeTypes.loading && activeTypes.length === 0 ? (
+                  <p className="text-sm text-muted-foreground" data-readout="feeTypeNone">
+                    {t('feeType.none')}
+                  </p>
+                ) : null}
+                {typeLines.legalBasis ? (
+                  <p className="text-sm text-muted-foreground" data-readout="legalBasis">
+                    {t('feeType.legalBasis', { basis: typeLines.legalBasis })}
+                  </p>
+                ) : null}
+
+                <Field label={t('billTitle')} htmlFor="fee-title" required error={fieldError('title')} errorElsewhere>
                   <BillTypeSelect
                     id="fee-title"
                     locale={locale}
@@ -454,6 +480,15 @@ export function IssueFeeForm({
                 </div>
 
                 {/*
+                  What one charge is per, as a sentence that follows the choice (`feeReadout`). Not a hint under
+                  the control, which `Field` leaves out by decision: it is derived from the draft and changes with
+                  it, so it is announced when it does.
+                */}
+                <p className="text-sm text-muted-foreground" aria-live="polite" data-readout="count">
+                  {t(`readout.count.${readout.count}`)}
+                </p>
+
+                {/*
                   «من يدفع» (BF-20, decision D3): the payer table's presets, one
                   choice that sets the bearer and the statuses together — what
                   the bearer cards and «الوحدات المشمولة» each set half of. The
@@ -469,8 +504,11 @@ export function IssueFeeForm({
 
                   Cards rather than a dropdown because this is the sentence that
                   decides who in the town pays: every answer is on screen at the
-                  moment of choosing. Each box of «حالة الوحدة» on the next step
-                  names who pays for it under the choice.
+                  moment of choosing. One line under them says what the choice
+                  means (`feeReadout`, BF-31), and each box of «حالة الوحدة» on
+                  the next step names who pays for it under the choice. The
+                  units' statuses are asked once, here, until BF-32 puts the
+                  whole payer table on «على من» (R4).
                 */}
                 {flat ? null : (
                   <fieldset className="space-y-2">
@@ -492,6 +530,10 @@ export function IssueFeeForm({
                     </div>
                     {payerPreset === null ? (
                       <p className="text-xs text-muted-foreground">{t('payer.custom')}</p>
+                    ) : readout.nature && (payerPreset === 'ACTUAL_OCCUPANT' || payerPreset === 'OWNER') ? (
+                      <p className="text-sm text-muted-foreground" aria-live="polite" data-readout="nature">
+                        {t(`readout.nature.${readout.nature}`)}
+                      </p>
                     ) : null}
                   </fieldset>
                 )}
@@ -512,6 +554,8 @@ export function IssueFeeForm({
                     <Select
                       value={values.frequency}
                       onValueChange={(next) => set({ frequency: next as FeeFrequency })}
+                      // A type fixes it (S5): «once per fee type per period» has one meaning only if a type has one frequency.
+                      disabled={typeLines.frequencyFixed}
                     >
                       <SelectTrigger id="fee-frequency">
                         <SelectValue />
@@ -526,6 +570,11 @@ export function IssueFeeForm({
                     </Select>
                   </Field>
                 </div>
+                {typeLines.frequencyFixed ? (
+                  <p className="text-sm text-muted-foreground" data-readout="frequency">
+                    {t('feeType.frequencyFixed')}
+                  </p>
+                ) : null}
 
                 {/* Kept with the notice: part of it, so asked with it rather than with who it reaches. */}
                 <Field label={t('instructions')} htmlFor="fee-instructions" error={fieldError('instructions')} errorElsewhere>
@@ -540,7 +589,7 @@ export function IssueFeeForm({
             </div>
           ) : null}
 
-          {current.id === 'brackets' ? (
+          {current === 'brackets' ? (
             <section aria-labelledby="fee-brackets-title" className="space-y-3">
               <h3 id="fee-brackets-title" className="text-base font-semibold">
                 {tMatrix('field')} <span className="text-destructive" aria-hidden>*</span>
@@ -554,7 +603,7 @@ export function IssueFeeForm({
             </section>
           ) : null}
 
-          {current.id === 'target' ? (
+          {current === 'target' ? (
             <>
               {/* Who first, then «من يشمل الإشعار» (0100): حالة الوحدة، نوع الإقامة، نوع العقار — in that order. */}
               <div className="divide-y">
@@ -566,7 +615,7 @@ export function IssueFeeForm({
                         name="fee-target"
                         value={option}
                         checked={values.audience === option}
-                        onChange={(next) => set({ audience: next as IssueFeeValues['audience'], targetCitizenId: '' })}
+                        onChange={(next) => set({ audience: next as NoticeDraft['audience'], targetCitizenId: '' })}
                         title={t(`audience.${option}.title`)}
                         description={t(`audience.${option}.hint`)}
                         icon={AUDIENCE_ICON[option]}
@@ -606,7 +655,21 @@ export function IssueFeeForm({
             </>
           ) : null}
 
-          {current.id === 'review' ? (
+          {current === 'charge' && draft.kind === 'charge' ? (
+            <ChargeFields
+              charge={draft.charge}
+              set={setCharge}
+              tenant={tenant}
+              token={token}
+              locale={locale}
+              chosen={chosen ?? null}
+              onPick={setPicked}
+              existingTitles={existingTitles}
+              fieldError={fieldErrorOfCharge}
+            />
+          ) : null}
+
+          {current === 'review' && draft.kind === 'fee' ? (
             // Read back as rows, with what it raises pinned over them and the confirmation last (`NoticeReview`).
             <NoticeReview
               values={values}
@@ -616,10 +679,14 @@ export function IssueFeeForm({
               base={base}
               token={token}
               chosen={chosen}
-              ready={detailsOk && bracketsOk && targetOk}
+              ready={stepsOk}
               onPreview={onPreview}
-              onEdit={(step) => goTo(steps.findIndex((candidate) => candidate.id === step))}
+              onEdit={(step) => goTo(steps.indexOf(step))}
             />
+          ) : null}
+
+          {current === 'review' && draft.kind === 'charge' ? (
+            <ChargeReview charge={draft.charge} chosen={chosen ?? null} onEdit={() => goTo(steps.indexOf('charge'))} />
           ) : null}
         </div>
       </div>
@@ -663,7 +730,30 @@ export function IssueFeeForm({
         confirmLabel={t('zero.confirm')}
         cancelLabel={t('zero.cancel')}
         destructive={false}
-        onConfirm={() => onSubmit(values)}
+        onConfirm={() => onSubmit(draft)}
+      />
+
+      <ConfirmDialog
+        open={pendingType !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingType(null);
+        }}
+        title={t('feeType.switch.title')}
+        description={
+          pendingType
+            ? t('feeType.switch.description', {
+                type: feeTypeName(pendingType.type, locale),
+                fields: pendingType.overwrites.map((field) => t(`feeType.switch.fields.${field}`)).join(tCommon('listSeparator')),
+              })
+            : ''
+        }
+        confirmLabel={t('feeType.switch.confirm')}
+        cancelLabel={t('feeType.switch.cancel')}
+        destructive={false}
+        onConfirm={() => {
+          if (pendingType) set(pendingType.patch);
+          setPendingType(null);
+        }}
       />
 
       <ConfirmDialog
@@ -695,7 +785,7 @@ function Stepper({
 }: {
   label: string;
   index: number;
-  steps: Array<{ id: StepId; title: string }>;
+  steps: Array<{ id: ClaimStep; title: string }>;
   onSelect: (index: number) => void;
 }) {
   return (
@@ -764,7 +854,7 @@ function Stepper({
  * stepper, the details step's rows and the actions, where they will be, so
  * nothing moves when the form arrives.
  */
-export function IssueFeeFormSkeleton({ label }: { label: string }) {
+export function ClaimFormSkeleton({ label }: { label: string }) {
   return (
     <div role="status" className="w-full rounded-lg border bg-card">
       <span className="sr-only">{label}</span>

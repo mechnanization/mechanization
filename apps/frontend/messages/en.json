@@ -3311,7 +3311,7 @@
     },
     "issuePage": {
       "back": "Back to fees and payments",
-      "title": "Issue a new fee",
+      "title": "Issue a charge",
       "loadError": "Could not load the fee data.",
       "issued": "The fee was issued and charged to {count, number} citizens.",
       "alreadyIssuedTitle": "This fee was already issued — «{title}»",
@@ -3337,6 +3337,7 @@
         "details": "Details",
         "brackets": "Brackets",
         "target": "Scope",
+        "charge": "Citizen and amount",
         "review": "Review and issue"
       },
       "stepHeading": "Step {step} of {total}: {title}",
@@ -3355,9 +3356,43 @@
       },
       "title": "Fee / bill type",
       "titlePlaceholder": "Select from previous bills or type a new title…",
-      "basis": "How it is charged",
+      "billTitle": "Bill title",
+      "feeType": {
+        "label": "Fee type",
+        "placeholder": "Pick a fee type…",
+        "loadFailed": "The fee types could not be loaded. You can still type the bill’s title and go on.",
+        "none": "No fee type is active yet. A manager adds them under «Fee types».",
+        "legalBasis": "Legal basis: {basis}",
+        "frequencyFixed": "Set by the fee type; it does not change here.",
+        "switch": {
+          "title": "Change the fee type?",
+          "description": "Picking «{type}» replaces what you changed: {fields}.",
+          "confirm": "Replace",
+          "cancel": "Keep what I wrote",
+          "fields": {
+            "title": "the bill’s title",
+            "basis": "how it is counted",
+            "payer": "who pays",
+            "frequency": "the frequency"
+          }
+        }
+      },
+      "basis": "How it is counted",
       "amount": "{basis, select, PER_AREA {Rate per m²} PER_UNIT {Rate per unit} other {Amount}}",
       "lbp": "LBP",
+      "bearer": "Who bears the fee",
+      "readout": {
+        "count": {
+          "flat": "One amount for each person charged.",
+          "perUnit": "Counted on the unit: the rate for each unit.",
+          "perArea": "Counted on the unit: the rate × its area (m²).",
+          "tiered": "Counted on the unit by the bracket its area falls in, from the bracket table."
+        },
+        "nature": {
+          "occupant": "Paid by whoever occupies the unit.",
+          "owner": "Paid by the unit’s owner."
+        }
+      },
       "dueDate": "Due date",
       "frequency": "Frequency",
       "instructions": "Payment instructions / notes",
@@ -3497,14 +3532,21 @@
       }
     },
     "charge": {
-      "title": "Direct Charge Citizen",
-      "description": "One-off individual charge without periodic billing recurrence.",
+      "section": {
+        "title": "Citizen and amount",
+        "hint": "One charge on one citizen, with nothing behind it: a penalty, a certificate fee, a correction. It does not recur."
+      },
       "citizen": "Citizen",
       "billType": "Fee / Bill Type",
       "billTypePlaceholder": "Select from previous bills or type a new title…",
-      "amount": "Amount (LBP)",
+      "amount": "Amount",
       "dueDate": "Due Date",
-      "submit": "Add Charge",
+      "errors": {
+        "citizenId": "Choose the citizen to charge.",
+        "title": "Say what the charge is for (at least 3 letters).",
+        "amount": "Enter an amount above zero, in whole pounds.",
+        "dueDate": "Choose the due date."
+      },
       "done": "The charge was recorded on the citizen.",
       "replayed": "This charge was already recorded ({number}), so it was not recorded again.",
       "failed": "The charge could not be recorded."

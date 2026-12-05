@@ -48,6 +48,7 @@ const draft = (over: Partial<NoticeDraft> = {}): NoticeDraft => ({
   dueDate: '2026-12-31',
   instructions: '',
   matrixBrackets: [],
+  feeTypeId: '',
   ...over,
 });
 
@@ -435,6 +436,17 @@ describe('«من يدفع»: a preset of the payer table (BF-20)', () => {
 
   it('reads a mix ticked box by box as a custom choice', () => {
     expect(payerPresetOf('OCCUPANT', ['RENTED', 'VACANT'])).toBeNull();
+  });
+});
+
+describe('an occupancy fee on an empty unit', () => {
+  it('asks for confirmation before it reaches one', () => {
+    const empty = draft({ basis: 'PER_UNIT', bearer: 'OCCUPANT', unitStates: ['VACANT', 'UNDER_CONSTRUCTION'] });
+    expect(noticeWarnings(empty).length).toBeGreaterThan(0);
+  });
+
+  it('asks for nothing while it charges what the law does', () => {
+    expect(noticeWarnings(draft({ basis: 'PER_UNIT', bearer: 'OCCUPANT', unitStates: null }))).toEqual([]);
   });
 });
 
