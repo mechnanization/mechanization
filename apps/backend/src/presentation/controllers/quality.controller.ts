@@ -33,6 +33,7 @@ import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { APP_CONFIG } from '../../application/common/app.config';
+import { Feature } from '../decorators/feature.decorator';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -60,6 +61,7 @@ function optionalUuid(value: string | undefined, name: string): string | undefin
  * formality. An officer does see their own returned records, the checks they
  * can do, and their own figures.
  */
+@Feature('quality')
 @Controller('t/:tenantSlug/quality')
 export class QualityController {
   constructor(

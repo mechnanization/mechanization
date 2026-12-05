@@ -14,12 +14,14 @@ import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * Sits under `t/:tenantSlug` like every other tenant-scoped controller — that
  * prefix is what `TenantMiddleware` binds to, so a zone route outside it would
  * run with no tenant-scoped Prisma client at all.
  */
+@Feature('cadastre')
 @Controller('t/:tenantSlug/zones')
 export class ZonesController {
   constructor(private readonly zones: ZonesService) {}
