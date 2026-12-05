@@ -89,5 +89,15 @@ describe('tenant schema names', () => {
       expect(isTenantSlug(slug)).toBe(true);
       expect(TenantSlug.parse(slug).schemaName).toBe(`tenant_${slug}`);
     });
+
+    // Creation is where they are refused: the console's create and the provisioning CLI both go through parseNew.
+    it.each(['platform', ' API '])('refuses %s for a new municipality', (slug) => {
+      expect(() => TenantSlug.parseNew(slug)).toThrow(expect.objectContaining({ code: 'TENANT_SLUG_RESERVED' }));
+    });
+
+    it("checks a new slug's shape first, and lets an ordinary one through", () => {
+      expect(() => TenantSlug.parseNew('a')).toThrow(expect.objectContaining({ code: 'TENANT_SLUG_LENGTH' }));
+      expect(TenantSlug.parseNew(' My-Api ').value).toBe('my-api');
+    });
   });
 });

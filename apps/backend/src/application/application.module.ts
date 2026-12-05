@@ -5,6 +5,7 @@ import { SESSION_TOKEN_ALGORITHM } from './features/identity/session-token';
 import { OtpCleanupJob } from './background-jobs/otp-cleanup.job';
 import { RecurringBillingJob } from './background-jobs/recurring-billing.job';
 import { StaffRefreshTokenCleanupJob } from './background-jobs/staff-refresh-token-cleanup.job';
+import { ProvisioningJob } from './background-jobs/provisioning.job';
 import { AuditService } from './features/audit/audit.service';
 import { CadastreAssetsService } from './features/cadastre/cadastre-assets.service';
 import { CadastreImportService } from './features/cadastre/cadastre-import.service';
@@ -41,6 +42,9 @@ import { StaffPresenceService } from './features/identity/staff-presence.service
 import { StaffRefreshTokenService } from './features/identity/staff-refresh-token.service';
 import { PlatformAuthService } from './features/platform/platform-auth.service';
 import { PlatformRefreshTokenService } from './features/platform/platform-refresh-token.service';
+import { PlatformTenantsService } from './features/platform/platform-tenants.service';
+import { PlatformAuditService } from './features/platform/platform-audit.service';
+import { TenantProvisioningService } from './features/platform/tenant-provisioning.service';
 import { PLATFORM_JWT, createPlatformJwt } from './features/platform/platform-session-token';
 import { RegistrationService } from './features/registration/registration.service';
 import { ReportingService } from './features/reporting/reporting.service';
@@ -119,6 +123,9 @@ import { RecordReviewService } from './features/quality/record-review.service';
     },
     PlatformRefreshTokenService,
     PlatformAuthService,
+    PlatformTenantsService,
+    PlatformAuditService,
+    TenantProvisioningService,
     RegistrationService,
     DocumentService,
     AuditService,
@@ -189,9 +196,13 @@ import { RecordReviewService } from './features/quality/record-review.service';
     OtpCleanupJob,
     RecurringBillingJob,
     StaffRefreshTokenCleanupJob,
+    ProvisioningJob,
   ],
   exports: [
     PlatformAuthService,
+    PlatformTenantsService,
+    PlatformAuditService,
+    TenantProvisioningService,
     TenantService,
     CadastreAssetsService,
     IdentityService,
@@ -268,6 +279,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     OtpCleanupJob,
     RecurringBillingJob,
     StaffRefreshTokenCleanupJob,
+    ProvisioningJob,
     JwtModule,
   ],
 })
