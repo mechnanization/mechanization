@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { typeError } from './type-error';
 import { normalizeDigits, uuid } from './primitives';
+import { propertyNumberField } from './property.schema';
 import {
   CITIZEN_RESIDENCE,
   OWNER_BILLING_MODE,
@@ -435,6 +436,28 @@ function distinctUnitTypeIds(required: string) {
 /** The most units one notice to one person may name (BF-25). */
 export const FEE_NOTICE_UNITS_MAX = 100;
 
+/** The most sectors, and the most pasted أرقام عقارات, one notice may name (BF-26). */
+export const FEE_NOTICE_ZONES_MAX = 100;
+export const FEE_NOTICE_PARCELS_MAX = 1000;
+
+/** A list of distinct sector ids (`zones`), at least one (BF-26, D12). */
+function distinctZoneIds(required: string) {
+  return z
+    .array(uuid, typeError({ invalid: required }))
+    .min(1, required)
+    .max(FEE_NOTICE_ZONES_MAX, 'قطاعات كثيرة في إشعار واحد')
+    .refine((chosen) => new Set(chosen.map((id) => id.toLowerCase())).size === chosen.length, 'قيمة مكرّرة في الاختيار');
+}
+
+/** A pasted list of أرقام عقارات, each saved trimmed and in Latin digits, none repeated (BF-26). */
+function distinctPropertyNumbers(required: string) {
+  return z
+    .array(propertyNumberField, typeError({ invalid: required }))
+    .min(1, required)
+    .max(FEE_NOTICE_PARCELS_MAX, 'أرقام عقارات كثيرة في إشعار واحد')
+    .refine((chosen) => new Set(chosen).size === chosen.length, 'قيمة مكرّرة في الاختيار');
+}
+
 /** A list of distinct unit ids: the units one person is charged for, chosen one by one (BF-25). */
 function distinctUnitIds(required: string) {
   return z
@@ -472,6 +495,15 @@ export const feeNoticeScopeSchema = z.strictObject({
    * the readers of before BF-25 do not know: this schema is strict (BF-02), so they refuse the notice and bill nobody.
    */
   unitIds: distinctUnitIds('اختر وحدة واحدة على الأقل').optional(),
+  /**
+   * The place a notice is aimed at (BF-26, D12): sectors (`zones`) and/or a pasted list of أرقام عقارات. Together they are
+   * one place, the parcels the sectors list plus those typed; a unit is in it when its building's parcel (a card-only unit's:
+   * its card's رقم العقار) is. Unlike the categories and types, which are a union, the place **intersects** them and the
+   * states: «محل» in this sector. A sector is read as it stands each period, so one that gains a parcel is billed for it
+   * from the next. Keys the readers of before BF-26 do not know: this schema is strict (BF-02).
+   */
+  zoneIds: distinctZoneIds('اختر قطاعاً واحداً على الأقل').optional(),
+  propertyNumbers: distinctPropertyNumbers('أدخل رقم عقار واحداً على الأقل').optional(),
   unitStates: distinctChoice(UNIT_STATUS, 'اختر حالة واحدة على الأقل').optional(),
   residences: distinctChoice(CITIZEN_RESIDENCE, 'اختر نوع إقامة واحداً على الأقل').optional(),
   acknowledgedWarnings: z.array(z.enum(FEE_SCOPE_WARNING)).optional(),
@@ -926,6 +958,9 @@ const feeNoticeFields = z.object({
    * is among these and of those kinds.
    */
   unitIds: feeNoticeScopeSchema.shape.unitIds,
+  /** The place (BF-26): sectors and/or a pasted list of أرقام عقارات, under BUILDING_CATEGORY. It intersects the rest. */
+  zoneIds: feeNoticeScopeSchema.shape.zoneIds,
+  propertyNumbers: feeNoticeScopeSchema.shape.propertyNumbers,
   /** The حالة الوحدة values it charges; absent is the bearer's own (`defaultUnitStates`). See `FEE_SCOPE_WARNING`. */
   unitStates: feeNoticeScopeSchema.shape.unitStates,
   /** The kinds of file it reaches; absent is every kind. Not read for one named citizen. */
@@ -959,7 +994,14 @@ const feeNoticeFields = z.object({
  * the server, so no caller can do it again.
  */
 function refineFeeNotice(data: z.infer<typeof feeNoticeFields>, ctx: z.RefinementCtx): void {
-  if (data.targetType === 'BUILDING_CATEGORY' && !data.targetCategory && !data.targetCategories && !data.unitTypeIds) {
+  if (
+    data.targetType === 'BUILDING_CATEGORY' &&
+    !data.targetCategory &&
+    !data.targetCategories &&
+    !data.unitTypeIds &&
+    !data.zoneIds &&
+    !data.propertyNumbers
+  ) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['targetCategory'],
@@ -998,6 +1040,15 @@ function refineFeeNotice(data: z.infer<typeof feeNoticeFields>, ctx: z.Refinemen
       path: ['targetCategory'],
       message: 'الفئة للرسم الموجّه إلى فئة عقارات أو إلى مواطن بعينه وحده',
     });
+  }
+  for (const key of ['zoneIds', 'propertyNumbers'] as const) {
+    if (data[key] && data.targetType !== 'BUILDING_CATEGORY') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [key],
+        message: 'تحديد المكان لإشعار موجّه إلى فئات عقارية وحده',
+      });
+    }
   }
   if (data.unitIds && data.targetType !== 'INDIVIDUAL_CITIZEN') {
     ctx.addIssue({
@@ -1212,6 +1263,11 @@ export const feeNoticePreviewResultSchema = z.object({
     outOfScopeByState: z.partialRecord(z.enum(UNIT_STATUS), z.number().int().positive()),
     /** Files the residence filter left out that the notice would otherwise reach (0100). */
     residenceLeftOut: z.number().int().nonnegative(),
+    /**
+     * أرقام عقارات the clerk pasted that no building and no card has (BF-26): reported, never refused, since a typo and a
+     * parcel not yet surveyed look alike. Empty for a notice that pasted none.
+     */
+    parcelsWithNothing: z.array(z.string()).default([]),
     /** Under TIERED_AREA, units the table does not price at all (D11). Each unit once. */
     outsideTableUnits: z.number().int().nonnegative(),
     /**

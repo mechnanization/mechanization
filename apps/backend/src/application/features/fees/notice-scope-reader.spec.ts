@@ -56,14 +56,14 @@ describe('scopeOf, the stored notice scope', () => {
 
   it('refuses a scope carrying a key from a newer build, coded, naming the notice and the key', () => {
     const read = () =>
-      scopeOf({ id: NOTICE, targetCategory: null, scope: { categories: ['OFFICE'], zoneIds: ['sector-a'] } });
+      scopeOf({ id: NOTICE, targetCategory: null, scope: { categories: ['OFFICE'], streetIds: ['street-a'] } });
     expect(read).toThrow(ConflictError);
     try {
       read();
     } catch (error) {
       expect(error).toMatchObject({
         code: 'FEE_NOTICE_SCOPE_UNREADABLE',
-        params: { noticeId: NOTICE, keys: 'zoneIds' },
+        params: { noticeId: NOTICE, keys: 'streetIds' },
       });
       // The log line names the notice and the key, never a value from the row.
       expect((error as Error).message).toContain(NOTICE);

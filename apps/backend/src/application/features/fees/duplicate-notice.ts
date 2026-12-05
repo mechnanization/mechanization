@@ -12,6 +12,7 @@
  * a lighting fee, both flat, to everyone).
  */
 
+import { placesOverlap, type Place } from './place-targets';
 import { basesOfTypeTargets, isUnitTypeId, NO_UNIT_TYPES, type UnitTypeTargets } from './unit-type-targets';
 
 /** Who a notice reaches, as far as telling two notices apart needs. */
@@ -25,6 +26,11 @@ export interface NoticeTarget {
   categories?: readonly string[];
   /** Under INDIVIDUAL_CITIZEN, the units that person is charged for (BF-25); absent is everything they hold. */
   unitIds?: readonly string[];
+  /**
+   * Under BUILDING_CATEGORY, the parcels of its sectors and pasted list (BF-26); absent is everywhere. Two notices on
+   * different streets charge different units, so they are not the same thing issued twice.
+   */
+  places?: Place;
 }
 
 /**
@@ -49,7 +55,11 @@ export function sameTarget(a: NoticeTarget, b: NoticeTarget, types: UnitTypeTarg
         (!a.categories?.length || !b.categories?.length || sameCategories(a.categories, b.categories, types))
       );
     case 'BUILDING_CATEGORY':
-      return sameCategories(a.categories ?? [], b.categories ?? [], types);
+      // A place alone names no category: it reaches every kind of unit, so it overlaps any category list (BF-26).
+      return (
+        (!a.categories?.length || !b.categories?.length || sameCategories(a.categories, b.categories, types)) &&
+        placesOverlap(a.places, b.places)
+      );
     default:
       return true;
   }

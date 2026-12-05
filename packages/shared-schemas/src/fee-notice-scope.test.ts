@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createFeeNoticeSchema, FEE_NOTICE_UNIT_TYPES_MAX, FEE_NOTICE_UNITS_MAX, feeNoticeScopeSchema } from './fee.schema';
+import {
+  createFeeNoticeSchema,
+  FEE_NOTICE_PARCELS_MAX,
+  FEE_NOTICE_UNIT_TYPES_MAX,
+  FEE_NOTICE_UNITS_MAX,
+  FEE_NOTICE_ZONES_MAX,
+  feeNoticeScopeSchema,
+} from './fee.schema';
 
 /**
  * The stored scope's reader is strict (BF-02, review R19): a build that meets a
@@ -27,15 +34,15 @@ describe('feeNoticeScopeSchema, the stored scope reader', () => {
   });
 
   it('refuses a key it does not know, and names it, instead of dropping it', () => {
-    const parsed = feeNoticeScopeSchema.safeParse({ categories: ['OFFICE'], zoneIds: ['a-sector'] });
+    const parsed = feeNoticeScopeSchema.safeParse({ categories: ['OFFICE'], streetIds: ['a-street'] });
     expect(parsed.success).toBe(false);
     expect(parsed.error!.issues).toEqual([
-      expect.objectContaining({ code: 'unrecognized_keys', keys: ['zoneIds'] }),
+      expect.objectContaining({ code: 'unrecognized_keys', keys: ['streetIds'] }),
     ]);
   });
 
-  it('refuses each key this sprint plans to store, so a rollback can never bill them unfiltered', () => {
-    for (const key of ['zoneIds', 'propertyNumbers', 'feeTypeId']) {
+  it('refuses a key it has never heard of, so a rollback can never bill a newer notice unfiltered', () => {
+    for (const key of ['streetIds', 'feeTypeId']) {
       expect(feeNoticeScopeSchema.safeParse({ [key]: ['x'] }).success).toBe(false);
     }
   });
@@ -111,5 +118,55 @@ describe('feeNoticeScopeSchema, the units one person is charged for (BF-25)', ()
     expect(feeNoticeScopeSchema.safeParse({ unitIds: ['x'] }).success).toBe(false);
     const many = Array.from({ length: FEE_NOTICE_UNITS_MAX + 1 }, (_, i) => `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`);
     expect(feeNoticeScopeSchema.safeParse({ unitIds: many }).success).toBe(false);
+  });
+});
+
+describe('feeNoticeScopeSchema, the place a notice is aimed at (BF-26)', () => {
+  const zoneA = '11111111-1111-4111-8111-111111111111';
+  const zoneB = '22222222-2222-4222-8222-222222222222';
+
+  it('reads sectors and a list of أرقام عقارات beside the categories they intersect', () => {
+    const scope = { categories: ['SHOP'], zoneIds: [zoneA, zoneB], propertyNumbers: ['1553', '90/2'] };
+    expect(feeNoticeScopeSchema.safeParse(scope)).toMatchObject({ success: true, data: scope });
+    expect(feeNoticeScopeSchema.safeParse({ zoneIds: [zoneA] }).success).toBe(true);
+    expect(feeNoticeScopeSchema.safeParse({ propertyNumbers: ['7'] }).success).toBe(true);
+  });
+
+  it('saves a pasted رقم العقار trimmed and in Latin digits, as everywhere else', () => {
+    const parsed = feeNoticeScopeSchema.parse({ propertyNumbers: [' ١٥٥٣ ', '۹۰'] });
+    expect(parsed.propertyNumbers).toEqual(['1553', '90']);
+  });
+
+  it('refuses a list that repeats a parcel once the digits are folded, an empty list and a value that is no sector', () => {
+    expect(feeNoticeScopeSchema.safeParse({ propertyNumbers: ['1553', '١٥٥٣'] }).success).toBe(false);
+    expect(feeNoticeScopeSchema.safeParse({ propertyNumbers: [] }).success).toBe(false);
+    expect(feeNoticeScopeSchema.safeParse({ zoneIds: [] }).success).toBe(false);
+    expect(feeNoticeScopeSchema.safeParse({ zoneIds: ['x'] }).success).toBe(false);
+    expect(feeNoticeScopeSchema.safeParse({ zoneIds: [zoneA, zoneA.toUpperCase()] }).success).toBe(false);
+  });
+
+  it('bounds how many a notice may name', () => {
+    const zones = Array.from({ length: FEE_NOTICE_ZONES_MAX + 1 }, (_, i) => `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`);
+    expect(feeNoticeScopeSchema.safeParse({ zoneIds: zones }).success).toBe(false);
+    const parcels = Array.from({ length: FEE_NOTICE_PARCELS_MAX + 1 }, (_, i) => String(i + 1));
+    expect(feeNoticeScopeSchema.safeParse({ propertyNumbers: parcels }).success).toBe(false);
+  });
+
+  it('lets a notice be aimed at a place alone, and only on a notice to building categories', () => {
+    const base = {
+      title: 'رصيف',
+      amount: 100_000,
+      basis: 'PER_UNIT',
+      frequency: 'ONCE',
+      dueDate: '2026-12-31',
+      clientRequestId: '6f1c1f0e-8d4b-4a8e-9a43-1f0f7c9d2a11',
+    } as const;
+    expect(createFeeNoticeSchema.safeParse({ ...base, targetType: 'BUILDING_CATEGORY', zoneIds: [zoneA] }).success).toBe(true);
+    expect(createFeeNoticeSchema.safeParse({ ...base, targetType: 'BUILDING_CATEGORY', propertyNumbers: ['1'] }).success).toBe(true);
+    expect(createFeeNoticeSchema.safeParse({ ...base, targetType: 'BUILDING_CATEGORY' }).success).toBe(false);
+    for (const targetType of ['ALL_CITIZENS', 'INDIVIDUAL_CITIZEN']) {
+      const result = createFeeNoticeSchema.safeParse({ ...base, targetType, targetCitizenId: zoneB, zoneIds: [zoneA] });
+      expect(result.success).toBe(false);
+    }
   });
 });
