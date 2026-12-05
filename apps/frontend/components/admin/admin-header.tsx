@@ -35,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { getLabels } from '@mechanization/shared-schemas';
+import { enabledFeaturesOf, useTenantFeatures } from '@/lib/tenant-features';
 import { logoutStaff, type Session } from '@/lib/api-client';
 import { clearSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -81,7 +82,8 @@ export function AdminHeader({
   const { theme, setTheme } = useTheme();
   const base = `/${tenant}/${locale}/${adminPath}`;
   const role = session?.user.role;
-  const active = pageNavItem(pathname, base, role);
+  const features = enabledFeaturesOf(useTenantFeatures());
+  const active = pageNavItem(pathname, base, role, features);
 
   // Nothing theme-dependent renders until after hydration: the server cannot
   // know the stored choice, so marking the current radio item on the first
@@ -194,7 +196,9 @@ export function AdminHeader({
           «التفاصيل» with nothing between them. */}
       <nav aria-label={locale === 'en' ? 'Breadcrumb' : 'مسار التنقل'} className="flex min-w-0 items-center gap-1.5 text-sm">
         <Link
-          href={`${base}/dashboard`}
+          // The admin index, which sends each role to its own landing page: `/dashboard` is the Reporting feature's, and a
+          // municipality without it must not be linked to a page that is not there (D3-201).
+          href={base}
           className="hidden shrink-0 truncate text-muted-foreground transition-colors hover:text-foreground sm:inline"
         >
           {tenantName ?? (locale === 'en' ? 'Municipality' : 'البلدية')}

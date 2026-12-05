@@ -77,7 +77,7 @@ export default function SettingsPage({
   const [{ tab: active }, setUrl] = useUrlState(URL_STATE);
 
   useEffect(() => {
-    if (isAdmin === false) router.replace(`${base}/dashboard`);
+    if (isAdmin === false) router.replace(base);
   }, [isAdmin, base, router]);
 
   if (!token) {

@@ -116,7 +116,7 @@ export default function StaffPage({
   const toast = useToast();
 
   useEffect(() => {
-    if (isAdmin === false) router.replace(`${base}/dashboard`);
+    if (isAdmin === false) router.replace(base);
   }, [isAdmin, base, router]);
 
   /*

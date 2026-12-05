@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { canAccessPath, defaultPathFor } from '@/components/admin/nav';
+import { AdminNotFoundView } from '@/components/admin/admin-not-found';
+import { canAccessPath, defaultPathFor, featureOfPath, featureOffForPath } from '@/components/admin/nav';
+import { enabledFeaturesOf, useTenantFeatures } from '@/lib/tenant-features';
 import { loadSession } from '@/lib/session';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -18,6 +20,7 @@ export function StaffRouteGuard({
 }): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
+  const features = useTenantFeatures();
   const [state, setState] = useState<'checking' | 'allowed'>('checking');
 
   useEffect(() => {
@@ -34,14 +37,26 @@ export function StaffRouteGuard({
        * in history behind the one they landed on, or Back walks straight into
        * the same redirect again.
        */
-      router.replace(`${base}${defaultPathFor(session.user.role)}`);
+      router.replace(`${base}${defaultPathFor(session.user.role, enabledFeaturesOf(features))}`);
       return;
     }
 
     setState('allowed');
+    // The set is read for a role's landing only; a change of it does not re-run the check of who may be here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenant, base, pathname, router]);
 
-  if (state === 'checking') {
+  /*
+    A page of a feature the platform has not enabled (D3-201): while the shell does not yet know the set, the
+    page waits behind the same skeleton rather than draw and fire its reads at an API that will answer 404; once
+    it knows, a disabled feature's page is the admin's own not-found, the one an address nobody claimed gets, never
+    a redirect. A set the shell could not learn hides nothing: the API's 404 stays the authority.
+  */
+  const here = pathname ?? base;
+  const gated = featureOfPath(here, base);
+  const waitingForFeatures = features.state === 'loading' && gated !== null && gated !== 'core';
+
+  if (state === 'checking' || waitingForFeatures) {
     return (
       <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
@@ -57,6 +72,10 @@ export function StaffRouteGuard({
         </div>
       </div>
     );
+  }
+
+  if (featureOffForPath(here, base, enabledFeaturesOf(features))) {
+    return <AdminNotFoundView base={base} locale={base.split('/')[2] ?? 'ar'} />;
   }
 
   return <>{children}</>;
