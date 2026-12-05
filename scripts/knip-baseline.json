@@ -245,8 +245,7 @@
     },
     "apps/frontend/components/ui/cell-tag.tsx": {
       "types": [
-        "CellTagProps",
-        "CellTone"
+        "CellTagProps"
       ]
     },
     "apps/frontend/components/ui/dialog.tsx": {

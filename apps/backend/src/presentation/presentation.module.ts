@@ -44,6 +44,7 @@ import { PlatformAuthController } from './controllers/platform-auth.controller';
 import { PlatformTenantsController } from './controllers/platform-tenants.controller';
 import { PlatformAuditController } from './controllers/platform-audit.controller';
 import { PlatformFeaturesController } from './controllers/platform-features.controller';
+import { PlatformSubscriptionsController } from './controllers/platform-subscriptions.controller';
 import { RolesGuard } from './guards/roles.guard';
 import { ViewerCredentialMaskInterceptor } from './interceptors/viewer-credential-mask.interceptor';
 import { CorrelationIdMiddleware } from './middleware/correlation-id.middleware';
@@ -94,6 +95,7 @@ import { SingleQueryValuePipe } from './pipes/single-query-value.pipe';
     PlatformTenantsController,
     PlatformAuditController,
     PlatformFeaturesController,
+    PlatformSubscriptionsController,
   ],
   providers: [
     { provide: APP_FILTER, useClass: DomainExceptionFilter },

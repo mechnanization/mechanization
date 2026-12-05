@@ -1,4 +1,4 @@
-import { PROPERTY_TYPE } from '@mechanization/shared-schemas';
+import { PROPERTY_TYPE, type FeatureKey } from '@mechanization/shared-schemas';
 import {
   cachedRequest,
 } from './request-cache';
@@ -286,6 +286,26 @@ export interface PublicTenantConfig {
   requiredDocuments: string[];
   branding: { logoUrl?: string; primaryColor?: string; accentColor?: string };
   supportPhone?: string;
+  /**
+   * The features the citizen portal shows, only the keys that change what it shows (`PORTAL_FEATURE_KEYS`: fees and
+   * requests) and only the enabled ones (D3-201). **Absent** when the API predates the field: the portal then shows
+   * everything, and the API's own 404 stays the authority.
+   */
+  portalFeatures?: FeatureKey[];
+}
+
+/**
+ * What `GET tenant/admin-config` answers a signed-in staff account: the public config, the admin path and the
+ * municipality's enabled features (D3-201). `features` is absent when the API predates it.
+ */
+export interface AdminTenantConfig extends PublicTenantConfig {
+  adminPathSegment: string;
+  features?: FeatureKey[];
+}
+
+/** The municipality's own config for the staff shell: authenticated, every staff role. */
+export function getAdminConfig(tenant: string, token: string, signal?: AbortSignal): Promise<AdminTenantConfig> {
+  return apiFetch<AdminTenantConfig>(tenant, '/tenant/admin-config', { token, signal });
 }
 
 /**

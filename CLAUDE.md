@@ -1,6 +1,6 @@
 # CLAUDE.md — Mechanization (منظومة المكننة البلدية)
 
-Last verified against the code: `develop@8742c5b`, 2026-10-03; the routing row and the docs-table row for the System Admin console's runbook, `docs/platform-admin-release`, 2026-12-05; the two tiered-fees rows
+Last verified against the code: `develop@8742c5b`, 2026-10-03; the frontend-shell row (the console's session and client), `feat/platform-console-shell`, 2026-12-05; the routing row and the docs-table row for the System Admin console's runbook, `docs/platform-admin-release`, 2026-12-05; the two tiered-fees rows
 (the routing table and the docs table), `fix/fee-wizard-review`, 2026-10-26; the majors line
 (zod 4) on `fix/dependency-audit`, 2026-10-28; `jsdom` (tests only) on `chore/test-renderer-jsdom`, 2026-11-24; the two old-debts rows, `docs/old-debts-plan`,
 2026-11-21; the `lint:unused` command and definition-of-done lines, `fix/cleanup-sec-10-dead-18-dry-01`,
@@ -11,6 +11,7 @@ Last verified against the code: `develop@8742c5b`, 2026-10-03; the routing row a
 `chore/cleanup-dead-01-05-15-17`, 2026-11-29; the package-script row rechecked again (DEAD-08: `@supabase/supabase-js` out of the backend; no command here changed),
 `chore/cleanup-dead-08-12`, 2026-11-29; the package-script row rechecked again (`platform:create-operator`, a server-side CLI like `staff:create`; no command here changed),
 `feat/platform-operator-auth`, 2026-12-04; the two request-forms rows, `docs/request-forms-plan`, 2026-11-21. Code wins: where a
+`chore/cleanup-dead-08-12`, 2026-11-29; the two request-forms rows, `docs/request-forms-plan`, 2026-11-21; the two platform-admin rows, `docs/platform-admin-plan-section-1`, and the docs-table row's code paths, `docs/platform-admin-plan-pr-order`, 2026-12-04. Code wins: where a
 doc and the code disagree, the code is the fact and the doc is the bug.
 
 A multi-tenant registration system for Lebanese municipalities: the citizen
@@ -123,6 +124,7 @@ Every command below is a `package.json` script. Run them from the repo root.
 | Request forms: a form the manager defines instead of a code change (the builder, versions, answers, linked fields) | [docs/request-forms-plan.md](docs/request-forms-plan.md); its open questions in [docs/open-decisions.md](docs/open-decisions.md) §29 |
 | Fees by area bracket (`TIERED_AREA`), the shared unit bill, the notice preview, stopping and cancelling a notice | [docs/fees-system-rearchitecture-specification.md](docs/fees-system-rearchitecture-specification.md) |
 | Old debts «متأخرات سنوات سابقة»: the template, the import, approval, «للمطابقة», «شطب» | [docs/old-debts-plan.md](docs/old-debts-plan.md) |
+| System Admin console: municipalities, feature tiers and subscriptions (لوحة إدارة المنصة), the operator login | [docs/platform-admin-plan.md](docs/platform-admin-plan.md); its open questions in [docs/open-decisions.md](docs/open-decisions.md) §33 |
 | The System Admin console: operating it, the staging pass, the release (R1–R4) and rollback | [docs/platform-admin-runbook.md](docs/platform-admin-runbook.md) |
 | Open product and legal decisions | [docs/open-decisions.md](docs/open-decisions.md) |
 | Who the users are, the staff roles, what the product does | [PRODUCT.md](PRODUCT.md) |
@@ -203,7 +205,7 @@ Docs, tests, lockfiles and generated files never trigger it.
 | A shared schema, enum or label | `packages/shared-schemas/src/**` | [packages/shared-schemas/CLAUDE.md](packages/shared-schemas/CLAUDE.md) |
 | A UI primitive | `apps/frontend/components/ui/**` | [docs/ui-ux-standards.md](docs/ui-ux-standards.md), [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md) |
 | A design token or the theme | `apps/frontend/app/globals.css`, `apps/frontend/tailwind.config.ts` | [DESIGN.md](DESIGN.md), [docs/ui-ux-standards.md](docs/ui-ux-standards.md) |
-| Frontend shell: middleware, Next config, i18n, session, API client, offline store, service worker, Sentry | `apps/frontend/middleware.ts`, `apps/frontend/next.config.mjs`, `apps/frontend/i18n/**`, `apps/frontend/lib/{api-client,session,use-staff-session,use-staff-query,sentry-options,offline-db,offline-sync}.ts`, `packages/shared-schemas/src/sentry-redaction.ts`, `apps/frontend/public/sw.js`, `apps/frontend/instrumentation*.ts`, `apps/frontend/sentry.*.config.ts` | [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [docs/security.md](docs/security.md) |
+| Frontend shell: middleware, Next config, i18n, session, API client, offline store, service worker, Sentry | `apps/frontend/middleware.ts`, `apps/frontend/next.config.mjs`, `apps/frontend/i18n/**`, `apps/frontend/lib/{api-client,session,use-staff-session,use-staff-query,sentry-options,offline-db,offline-sync,platform-api-client,platform-session}.ts`, `packages/shared-schemas/src/sentry-redaction.ts`, `apps/frontend/public/sw.js`, `apps/frontend/instrumentation*.ts`, `apps/frontend/sentry.*.config.ts` | [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [docs/security.md](docs/security.md) |
 | A backend script: seed, provision, staff, reissue, the tenant migrator loop | `apps/backend/src/scripts/**` | [docs/database.md](docs/database.md), [docs/database-environments.md](docs/database-environments.md), [README.md](README.md) |
 | Vercel project config | `apps/*/vercel.json` | [docs/deploy-vercel.md](docs/deploy-vercel.md) |
 | A package script, workspace or toolchain config | `package.json`, `apps/*/package.json`, `packages/*/package.json`, `pnpm-workspace.yaml`, `.nvmrc`, `eslint.config.mjs`, `tsconfig.base.json`, `docker-compose.yml`, `**/Dockerfile`, `.dockerignore` | [CLAUDE.md](CLAUDE.md), [README.md](README.md), [apps/backend/CLAUDE.md](apps/backend/CLAUDE.md), [apps/frontend/CLAUDE.md](apps/frontend/CLAUDE.md), [packages/shared-schemas/CLAUDE.md](packages/shared-schemas/CLAUDE.md) |
@@ -217,6 +219,7 @@ Docs, tests, lockfiles and generated files never trigger it.
 | Request forms (admin-defined forms for requests) | `apps/backend/src/application/features/request-forms/**` | [docs/request-forms-plan.md](docs/request-forms-plan.md) |
 | Fees by area bracket and the shared unit bill | `apps/backend/src/application/features/fees/tiered-area.ts`, `apps/backend/src/application/features/fees/shared-bill-view.ts` | [docs/fees-system-rearchitecture-specification.md](docs/fees-system-rearchitecture-specification.md) |
 | Old debts (arrears) | `apps/backend/src/application/features/arrears/**` | [docs/old-debts-plan.md](docs/old-debts-plan.md) |
+| The System Admin console: the operator realm, municipalities, features, subscriptions (a decision or the design changing counts too) | `apps/backend/src/application/features/platform/**`, `apps/backend/src/presentation/controllers/platform-*.controller.ts`, `apps/backend/src/presentation/guards/{feature,platform-auth}.guard.ts`, `packages/shared-schemas/src/platform-*.ts`, `apps/frontend/lib/platform-*.ts`, `apps/frontend/components/platform/**` | [docs/platform-admin-plan.md](docs/platform-admin-plan.md), [docs/open-decisions.md](docs/open-decisions.md) |
 | A staff role, a user kind, or a user-facing capability added or removed | — | [PRODUCT.md](PRODUCT.md) |
 | A canonical doc or heading renamed or moved | — | the section map in [AGENTS.md](AGENTS.md), and every link to it |
 | A rule broken in a way that cost something | — | [docs/incidents.md](docs/incidents.md) |

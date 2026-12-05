@@ -41,6 +41,7 @@ import {
   type UnitWithOccupants,
 } from '@/lib/api-client';
 import { CENSUS_KEY_SCOPES, replayWords, sendWithRetryKey, type WriteOutcome } from '@/lib/census-retry-keys';
+import { useFeatureShown } from '@/lib/tenant-features';
 import {
   formatDate,
 } from '@/lib/dates';
@@ -741,7 +742,9 @@ export function VisitForm({
   const [notes, setNotes] = useState('');
   const [revisitAt, setRevisitAt] = useState('');
   const [repeatConfirmed, setRepeatConfirmed] = useState(false);
-  const followUp = FOLLOW_UP_CASE[outcome];
+  // D3-201: a follow-up is a case, so with Cases off the form asks for no date and sends none (no case is opened).
+  const casesShown = useFeatureShown('cases');
+  const followUp = casesShown ? FOLLOW_UP_CASE[outcome] : undefined;
 
   /*
     This officer's own visit to this door within the server's window.

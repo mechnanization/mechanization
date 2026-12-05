@@ -27,6 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatItem, StatStrip } from '@/components/ui/stat-strip';
 import { ErrorState } from '@/components/ui/states';
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useFeatureShown } from '@/lib/tenant-features';
 import { navLabel } from '@/components/admin/nav';
 
 const TABS = ['registrations', 'payouts'] as const;
@@ -73,7 +74,10 @@ export function InspectorProfileDetail({
   const queryClient = useQueryClient();
 
   const [payoutOpen, setPayoutOpen] = useState(false);
-  const [{ tab: activeTab }, setUrl] = useUrlState(URL_STATE);
+  const [{ tab: requestedTab }, setUrl] = useUrlState(URL_STATE);
+  // D3-201: what was paid is the treasury's: with it off, no payment, no history, no payouts tab and no paid or owed figure, only the work and what it earned.
+  const treasuryShown = useFeatureShown('treasury');
+  const activeTab = treasuryShown || requestedTab !== 'payouts' ? requestedTab : 'registrations';
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
   const targetId = staffId ?? currentUser?.id;
@@ -168,25 +172,27 @@ export function InspectorProfileDetail({
             The one primary action first in reading order, then the way to the history (contract item 2).
             No «تحديث»: the read is TanStack's, which re-reads on its own and after a payout.
           */
-          <div className="flex items-center gap-2">
-            {isSuperAdmin ? (
-              <Button
-                size="sm"
-                className="gap-1.5 bg-success text-success-foreground hover:bg-success/90"
-                onClick={() => setPayoutOpen(true)}
-              >
-                <HandCoins className="size-4" aria-hidden />
-                {t('pay')}
-              </Button>
-            ) : null}
+          treasuryShown ? (
+            <div className="flex items-center gap-2">
+              {isSuperAdmin ? (
+                <Button
+                  size="sm"
+                  className="gap-1.5 bg-success text-success-foreground hover:bg-success/90"
+                  onClick={() => setPayoutOpen(true)}
+                >
+                  <HandCoins className="size-4" aria-hidden />
+                  {t('pay')}
+                </Button>
+              ) : null}
 
-            <Button asChild variant="outline" size="sm" className="gap-1.5">
-              <Link href={`${base}/inspector/profile/${data.inspector.id}/payouts`}>
-                <Receipt className="size-4" aria-hidden />
-                {t('history')}
-              </Link>
-            </Button>
-          </div>
+              <Button asChild variant="outline" size="sm" className="gap-1.5">
+                <Link href={`${base}/inspector/profile/${data.inspector.id}/payouts`}>
+                  <Receipt className="size-4" aria-hidden />
+                  {t('history')}
+                </Link>
+              </Button>
+            </div>
+          ) : null
         }
       />
 
@@ -254,11 +260,13 @@ export function InspectorProfileDetail({
         <StatItem label={t('citizens')} value={count(data.totalCitizens)} />
         <StatItem label={t('units')} value={count(data.totalProperties)} />
         <StatItem label={t('earned')} value={`$${money(data.totalEarnings)}`} />
-        <StatItem
-          label={t('paid')}
-          value={`$${money(data.paidBalance)}`}
-          hint={t('payoutCount', { count: data.payouts.length })}
-        />
+        {treasuryShown ? (
+          <StatItem
+            label={t('paid')}
+            value={`$${money(data.paidBalance)}`}
+            hint={t('payoutCount', { count: data.payouts.length })}
+          />
+        ) : null}
         {/*
           Two balances, never both: `pendingBalance` clamps at zero, so an
           inspector paid more than he earned read as settled here. That can
@@ -266,11 +274,11 @@ export function InspectorProfileDetail({
           payout lowers the total underneath money already handed over — and it
           is the one figure on this row that asks for something back.
         */}
-        {(data.overpaidBalance ?? 0) > 0 ? (
+        {treasuryShown && (data.overpaidBalance ?? 0) > 0 ? (
           <StatItem label={t('overpaid')} value={`$${money(data.overpaidBalance ?? 0)}`} className="text-warning" />
-        ) : (
+        ) : treasuryShown ? (
           <StatItem label={t('pending')} value={`$${money(data.pendingBalance)}`} className="text-warning" />
-        )}
+        ) : null}
       </StatStrip>
 
       {/*
@@ -317,11 +325,13 @@ export function InspectorProfileDetail({
             {tEarnings('tabs.registrations')}
             <TabsCount>{data.recentRegistrations.length}</TabsCount>
           </TabsTrigger>
-          <TabsTrigger value="payouts">
-            <Receipt className="size-4" aria-hidden />
-            {tEarnings('tabs.payouts')}
-            <TabsCount>{data.payouts.length}</TabsCount>
-          </TabsTrigger>
+          {treasuryShown ? (
+            <TabsTrigger value="payouts">
+              <Receipt className="size-4" aria-hidden />
+              {tEarnings('tabs.payouts')}
+              <TabsCount>{data.payouts.length}</TabsCount>
+            </TabsTrigger>
+          ) : null}
         </TabsList>
 
         <TabsContent value={activeTab}>
@@ -357,6 +367,7 @@ export function InspectorProfileDetail({
         </TabsContent>
       </Tabs>
 
+      {treasuryShown ? (
       <InspectorPayoutDialog
         open={payoutOpen}
         onOpenChange={setPayoutOpen}
@@ -373,6 +384,7 @@ export function InspectorProfileDetail({
           ]);
         }}
       />
+      ) : null}
     </div>
   );
 }
