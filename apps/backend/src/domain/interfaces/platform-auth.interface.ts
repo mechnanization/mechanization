@@ -107,8 +107,35 @@ export interface PlatformAuditInput {
   userAgent?: string | null;
 }
 
+/** What the log may be narrowed to; `from` and `to` are instants (the day's bounds, already in Beirut). */
+export interface PlatformAuditFilter {
+  tenantId?: string;
+  operatorId?: string;
+  action?: string;
+  from?: Date;
+  /** Exclusive. */
+  to?: Date;
+  limit: number;
+  offset: number;
+}
+
+/** One row of the log as the console reads it. The address and user agent are stored, not read (plan §8.6). */
+export interface PlatformAuditRow {
+  id: string;
+  createdAt: Date;
+  action: string;
+  operator: { id: string; displayName: string } | null;
+  tenant: { id: string; slug: string } | null;
+  entityType: string;
+  entityId: string | null;
+  before: unknown;
+  after: unknown;
+}
+
 export interface PlatformAuditRepository {
   record(entry: PlatformAuditInput): Promise<void>;
+  /** Newest first, ties by id. */
+  page(filter: PlatformAuditFilter): Promise<{ items: PlatformAuditRow[]; total: number }>;
 }
 
 /**

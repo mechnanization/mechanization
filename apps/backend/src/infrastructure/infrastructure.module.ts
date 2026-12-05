@@ -18,6 +18,9 @@ import {
   PLATFORM_REFRESH_TOKEN_REPOSITORY,
   PLATFORM_AUDIT_REPOSITORY,
   TOTP_SECRET_CIPHER,
+  PLATFORM_TENANT_REPOSITORY,
+  TENANT_PROVISIONER,
+  PLATFORM_SUBSCRIPTION_REPOSITORY,
   USER_REPOSITORY,
   ZONE_REPOSITORY,
 } from '../domain/interfaces/base-repository.interface';
@@ -59,6 +62,9 @@ import { AesTotpSecretCipher } from './security/totp-secret-cipher';
 import { PrismaPlatformOperatorRepository } from './repositories/platform-operator.repository';
 import { PrismaPlatformRefreshTokenRepository } from './repositories/platform-refresh-token.repository';
 import { PrismaPlatformAuditRepository } from './repositories/platform-audit.repository';
+import { PrismaPlatformTenantRepository } from './repositories/platform-tenant.repository';
+import { PrismaPlatformSubscriptionRepository } from './repositories/platform-subscription.repository';
+import { PgTenantProvisioner } from './provisioning/tenant-provisioner';
 import { SmsProviderService } from './sms/sms-provider.service';
 
 /**
@@ -122,6 +128,9 @@ import { SmsProviderService } from './sms/sms-provider.service';
     { provide: PLATFORM_REFRESH_TOKEN_REPOSITORY, useClass: PrismaPlatformRefreshTokenRepository },
     { provide: PLATFORM_AUDIT_REPOSITORY, useClass: PrismaPlatformAuditRepository },
     { provide: TOTP_SECRET_CIPHER, useClass: AesTotpSecretCipher },
+    { provide: PLATFORM_TENANT_REPOSITORY, useClass: PrismaPlatformTenantRepository },
+    { provide: TENANT_PROVISIONER, useClass: PgTenantProvisioner },
+    { provide: PLATFORM_SUBSCRIPTION_REPOSITORY, useClass: PrismaPlatformSubscriptionRepository },
   ],
   exports: [
     TenantContextService,
@@ -157,6 +166,9 @@ import { SmsProviderService } from './sms/sms-provider.service';
     PLATFORM_REFRESH_TOKEN_REPOSITORY,
     PLATFORM_AUDIT_REPOSITORY,
     TOTP_SECRET_CIPHER,
+    PLATFORM_TENANT_REPOSITORY,
+    TENANT_PROVISIONER,
+    PLATFORM_SUBSCRIPTION_REPOSITORY,
   ],
 })
 export class InfrastructureModule {}

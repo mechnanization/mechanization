@@ -1457,6 +1457,7 @@
     "PLATFORM_CONFIRMATION_MISMATCH": "The identifier you typed does not match the municipality’s. Nothing was done.",
     "PLATFORM_PROVISIONING_NOT_FAILED": "Only a municipality whose set-up failed can be retried.",
     "PLATFORM_FEATURE_SET_INVALID": "That set of features is not valid: a feature that is on needs one that is off.",
+    "PLATFORM_TIER_NOT_DEFINED": "The features of the «{tier}» tier are not decided yet. Choose the features yourself.",
     "PLATFORM_FEATURE_OPEN_WORK_UNCONFIRMED": "This feature has open work you have not confirmed. Review the counts shown, then confirm.",
     "PLATFORM_REQUEST_KEY_REUSED": "An earlier attempt from this form was already recorded with different details. Check the record before anything else.",
     "TENANT_SLUG_RESERVED": "That identifier is reserved by the system. Choose another.",

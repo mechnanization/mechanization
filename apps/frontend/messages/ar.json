@@ -1457,6 +1457,7 @@
     "PLATFORM_CONFIRMATION_MISMATCH": "المعرّف المكتوب لا يطابق معرّف البلدية. لم يُنفَّذ شيء.",
     "PLATFORM_PROVISIONING_NOT_FAILED": "لا تُعاد المحاولة إلا لبلدية فشل تجهيزها.",
     "PLATFORM_FEATURE_SET_INVALID": "مجموعة الميزات غير صالحة: ميزة مفعّلة تتطلب ميزة غير مفعّلة.",
+    "PLATFORM_TIER_NOT_DEFINED": "لم تُحدَّد ميزات الباقة «{tier}» بعد. اختر الميزات بنفسك.",
     "PLATFORM_FEATURE_OPEN_WORK_UNCONFIRMED": "في هذه الميزة عمل مفتوح لم تؤكّده. راجع الأعداد المعروضة ثم أكّد.",
     "PLATFORM_REQUEST_KEY_REUSED": "سُجّلت محاولة سابقة من هذا النموذج بتفاصيل مختلفة. راجع السجل قبل أي شيء آخر.",
     "TENANT_SLUG_RESERVED": "هذا المعرّف محجوز للنظام. اختر معرّفاً آخر.",

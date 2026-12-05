@@ -168,7 +168,7 @@ function realm() {
   const cipher = new AesTotpSecretCipher(config);
   const service = new PlatformAuthService(
     operators,
-    { record: async (entry) => void audit.push(entry) },
+    { record: async (entry) => void audit.push(entry), page: async () => ({ items: [], total: 0 }) },
     hasher,
     new OtplibTotpService(),
     cipher,
