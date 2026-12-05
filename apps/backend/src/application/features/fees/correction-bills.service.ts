@@ -19,7 +19,7 @@ import {
   type BillFigure,
   type ChangeKind,
 } from './bill-corrections';
-import { assessCitizen, FeesService, flatCategoryCharge, readableScopeOf, type CitizenHoldings } from './fees.service';
+import { assessCitizen, FeesService, flatCategoryCharge, readableScopeOf, scopeTargets, type CitizenHoldings } from './fees.service';
 import { billingDayOfPeriod } from '../buildings/fee-exemption';
 import { StaffActor } from '../../common/actor';
 
@@ -382,7 +382,7 @@ export class CorrectionBillsService {
       pay, or none held at all (BF-21) — owes nothing for it
       (`flatCategoryCharge`, the rule the run reads).
     */
-    const flatByCategory = flat.filter((bill) => scopes.get(bill.id)!.categories);
+    const flatByCategory = flat.filter((bill) => scopeTargets(scopes.get(bill.id)!));
     /*
       Read once per billing day: a unit's exemption is judged on the first day
       of the bill's own period (0104, `billingDayOfPeriod`), as the run that
@@ -405,6 +405,8 @@ export class CorrectionBillsService {
     }
     // What a duplex weighs *now* — the figure a correction is judged against (0095).
     const levelFactors = rated.length > 0 ? await this.fees.levelFactors() : undefined;
+    // What a unit type id in a scope means (BF-24); a handful of rows, read once.
+    const unitTypes = await this.fees.loadUnitTypeTargets();
     for (const bill of rated) {
       const holding = holdingOf(bill);
       if (!holding) continue;
@@ -413,7 +415,8 @@ export class CorrectionBillsService {
       const outcome = assessCitizen(holding.entries, {
         amount: Number(notice.amount),
         basis: notice.basis as FeeBasis,
-        targetCategories: scope.categories,
+        targetCategories: scopeTargets(scope),
+        unitTypes,
         bearer: notice.bearer as FeeBearer,
         unitStates: scope.unitStates,
         levelFactors,
@@ -428,17 +431,17 @@ export class CorrectionBillsService {
 
     // Who each FLAT notice's categories and kinds of file reach today, read once per distinct pair.
     const holders = new Map<string, Set<string>>();
-    const keyOf = (scope: { categories?: readonly string[]; residences?: readonly string[] }) =>
-      JSON.stringify([scope.categories, scope.residences]);
+    const keyOf = (scope: { categories?: readonly string[]; unitTypeIds?: readonly string[]; residences?: readonly string[] }) =>
+      JSON.stringify([scopeTargets(scope), scope.residences]);
     for (const bill of flatByCategory) {
       const scope = scopes.get(bill.id)!;
       const key = keyOf(scope);
-      if (!holders.has(key)) holders.set(key, await this.fees.categoryHolders(scope.categories!, scope.residences));
+      if (!holders.has(key)) holders.set(key, await this.fees.categoryHolders(scopeTargets(scope)!, scope.residences));
     }
     for (const bill of flat) {
       const notice = bill.feeNotice!;
       const scope = scopes.get(bill.id)!;
-      if (!scope.categories) continue;
+      if (!scopeTargets(scope)) continue;
       if (!holders.get(keyOf(scope))?.has(bill.citizenId)) {
         figures.set(bill.id, { kind: 'NOT_TARGETED' });
         continue;
@@ -447,7 +450,8 @@ export class CorrectionBillsService {
       const charge = holding
         ? flatCategoryCharge(holding.entries, {
             amount: Math.round(Number(notice.amount)),
-            targetCategories: scope.categories,
+            targetCategories: scopeTargets(scope),
+            unitTypes,
             // Who bears it (BF-21): the payer table under the notice's bearer, as the run reads it.
             bearer: notice.bearer as FeeBearer,
             unitStates: scope.unitStates,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFeeNoticeSchema, feeNoticeScopeSchema } from './fee.schema';
+import { createFeeNoticeSchema, FEE_NOTICE_UNIT_TYPES_MAX, feeNoticeScopeSchema } from './fee.schema';
 
 /**
  * The stored scope's reader is strict (BF-02, review R19): a build that meets a
@@ -27,17 +27,50 @@ describe('feeNoticeScopeSchema, the stored scope reader', () => {
   });
 
   it('refuses a key it does not know, and names it, instead of dropping it', () => {
-    const parsed = feeNoticeScopeSchema.safeParse({ categories: ['OFFICE'], unitTypeIds: ['a-mosque'] });
+    const parsed = feeNoticeScopeSchema.safeParse({ categories: ['OFFICE'], zoneIds: ['a-sector'] });
     expect(parsed.success).toBe(false);
     expect(parsed.error!.issues).toEqual([
-      expect.objectContaining({ code: 'unrecognized_keys', keys: ['unitTypeIds'] }),
+      expect.objectContaining({ code: 'unrecognized_keys', keys: ['zoneIds'] }),
     ]);
   });
 
   it('refuses each key this sprint plans to store, so a rollback can never bill them unfiltered', () => {
-    for (const key of ['unitTypeIds', 'zoneIds', 'propertyNumbers', 'unitIds', 'feeTypeId']) {
+    for (const key of ['zoneIds', 'propertyNumbers', 'unitIds', 'feeTypeId']) {
       expect(feeNoticeScopeSchema.safeParse({ [key]: ['x'] }).success).toBe(false);
     }
+  });
+
+  it('reads the unit types a notice names by id, beside its categories (BF-24)', () => {
+    const mosque = '11111111-1111-4111-8111-111111111111';
+    const school = '22222222-2222-4222-8222-222222222222';
+    const scope = { categories: ['BUILDING'], unitTypeIds: [mosque, school] };
+    expect(feeNoticeScopeSchema.safeParse(scope)).toMatchObject({ success: true, data: scope });
+    expect(feeNoticeScopeSchema.safeParse({ unitTypeIds: [mosque] }).success).toBe(true);
+  });
+
+  it('refuses unit types that are not ids, an empty list, a repeat, and more than a municipality has', () => {
+    const mosque = '11111111-1111-4111-8111-111111111111';
+    expect(feeNoticeScopeSchema.safeParse({ unitTypeIds: ['a-mosque'] }).success).toBe(false);
+    expect(feeNoticeScopeSchema.safeParse({ unitTypeIds: [] }).success).toBe(false);
+    expect(feeNoticeScopeSchema.safeParse({ unitTypeIds: [mosque, mosque.toUpperCase()] }).success).toBe(false);
+    const many = Array.from({ length: FEE_NOTICE_UNIT_TYPES_MAX + 1 }, (_, i) => `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`);
+    expect(feeNoticeScopeSchema.safeParse({ unitTypeIds: many }).success).toBe(false);
+  });
+
+  it('lets a notice to a building category name only types, and refuses types on any other target (BF-24)', () => {
+    const mosque = '11111111-1111-4111-8111-111111111111';
+    const base = {
+      clientRequestId: '6f1c2a40-1b2c-4d3e-8f90-0a1b2c3d4e5f',
+      title: 'رسم',
+      amount: 100_000,
+      basis: 'PER_UNIT',
+      bearer: 'OCCUPANT',
+      frequency: 'ANNUALLY',
+      dueDate: '2026-12-31',
+    };
+    expect(createFeeNoticeSchema.safeParse({ ...base, targetType: 'BUILDING_CATEGORY', unitTypeIds: [mosque] }).success).toBe(true);
+    expect(createFeeNoticeSchema.safeParse({ ...base, targetType: 'BUILDING_CATEGORY' }).success).toBe(false);
+    expect(createFeeNoticeSchema.safeParse({ ...base, targetType: 'ALL_CITIZENS', unitTypeIds: [mosque] }).success).toBe(false);
   });
 
   it('still refuses a value out of shape', () => {
