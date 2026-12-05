@@ -143,7 +143,12 @@ describe('the screens ask before they draw another feature’s part', () => {
     expect(exportDialog).toMatch(/\{cadastreShown \? \(\s*<SegmentedControl/);
   });
 
-  it('the building editor’s own reads are pinned by lib/building-editor-dom.test.ts, which mounts it with Cadastre off', () => {
+  it('the unit drawer’s subtitle names the sector only with Cadastre', () => {
+    expect(drawer).toMatch(/const cadastreShown = useFeatureShown\('cadastre'\)/);
+    expect(drawer).toMatch(/cadastreShown \? building\.zoneName : null,/);
+  });
+
+  it('the building’s own reads are pinned by lib/building-editor-dom.test.ts, which mounts it with Cadastre off', () => {
     expect(read('components/admin/building-editor/use-building-load.ts')).toMatch(/if \(!cadastreShown\) return;/);
     expect(read('components/admin/building-editor/use-parcel-lookup.ts')).toMatch(/cadastreShown \? loadParcelOutlines\(tenant, token\) : Promise\.resolve\(null\)/);
   });

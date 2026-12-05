@@ -196,6 +196,7 @@ export function BuildingUnitMatrixDrawer({
   // D3-201: a follow-up case is Cases', the exemption and the owners' split of a bill are Fees'.
   const casesShown = useFeatureShown('cases');
   const feesShown = useFeatureShown('fees');
+  const cadastreShown = useFeatureShown('cadastre');
   const { adminPath = '' } = useParams<{ adminPath?: string }>();
   const base = `/${tenant}/${locale}/${adminPath}`;
   const tOwnerBilling = useTranslations('ownerBilling');
@@ -747,7 +748,8 @@ export function BuildingUnitMatrixDrawer({
           ? [
               building.name,
               en ? `Parcel ${building.parcelNumber}` : `عقار ${building.parcelNumber}`,
-              building.zoneName,
+              // A sector is Cadastre's (D3-201).
+              cadastreShown ? building.zoneName : null,
             ]
               .filter(Boolean)
               .join(' — ')
