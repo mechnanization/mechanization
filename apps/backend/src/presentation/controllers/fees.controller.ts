@@ -27,6 +27,7 @@ import {
   createFeeNoticeSchema,
   declarePaymentSchema,
   feeNoticePreviewSchema,
+  feePreviewLeftOutQuerySchema,
   feePreviewPayerChargesSchema,
   feePreviewPayersQuerySchema,
   noticeActiveSchema,
@@ -49,6 +50,8 @@ import {
   type FeeNoticePreviewInput,
   type FeeNoticePreviewResult,
   type FeePreviewChargeRow,
+  type FeePreviewLeftOutPage,
+  type FeePreviewLeftOutQuery,
   type FeePreviewPayerChargesInput,
   type FeePreviewPayersPage,
   type FeePreviewPayersQuery,
@@ -243,6 +246,19 @@ export class FeesController {
     @Body(new ZodValidationPipe(feePreviewPayersQuerySchema)) body: FeePreviewPayersQuery,
   ): Promise<FeePreviewPayersPage> {
     return this.notices.previewPayers(body);
+  }
+
+  /**
+   * The units the previewed notice leaves out under one reason, a page of them and searchable by unit code or رقم العقار
+   * (BF-33). Units, not people: it names no citizen. The same roles as the preview it belongs to.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Post('notices/preview/left-out')
+  @HttpCode(200)
+  async previewLeftOut(
+    @Body(new ZodValidationPipe(feePreviewLeftOutQuerySchema)) body: FeePreviewLeftOutQuery,
+  ): Promise<FeePreviewLeftOutPage> {
+    return this.notices.previewLeftOut(body);
   }
 
   /** One of those people's charges, unit by unit (BF-33): who pays what for which unit, and why. */
