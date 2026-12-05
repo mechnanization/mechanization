@@ -6,9 +6,10 @@
 > what each municipality pays. The product questions (P1–P14) are in
 > [open-decisions.md §33](open-decisions.md#33-system-admin-console-what-the-product-owner-must-decide-2026-12-04);
 > every one is still Undecided. This file is written in pieces, one Jira sub-task each:
-> §1 (D3-206) is what exists today, §3 (D3-207) the registry data model, and **§4–§7 (D3-208, this change)** the
-> operator's auth realm, feature gating, cache invalidation and the provisioning claim; §2 decisions, the API
-> contract, the file plan, the PR order and the test plan follow from D3-209, D3-210 and D3-191. Where a
+> §1 (D3-206) is what exists today, §3 (D3-207) the registry data model, §4–§7 (D3-208) the operator's auth
+> realm, feature gating, cache invalidation and the provisioning claim, and **§8–§10 (D3-209, this change)** the
+> API contract, the file plan and the shared exports; §2 decisions, the PR order and the test plan follow from
+> D3-210 and D3-191. Where a
 > later section names a table, a route or a file, it takes the name from the code, never from a ticket.
 
 ## 0. How to use this document
@@ -608,7 +609,7 @@ applied anywhere (the name is frozen only from its first apply). The order insid
 | Algorithm | HS256 | HS256 |
 | Issuer / audience | `mechanization-api` / `mechanization-session`, optional until phase 2 | `mechanization-platform` / `mechanization-platform-console`, **required from the first token**: there is no old session to keep |
 | Claims | `sub`, `kind`, `role`, `tenantSlug`, `tokenVersion`, `sid` | `sub` (operator id), `typ: 'platform-operator'`, `tokenVersion`, `sid`; **no `tenantSlug`, no `kind`, no `role`** |
-| Signed and read by | the module's `JwtService` | a `JwtService` built for the platform secret alone, inside the platform module, never the global one |
+| Signed and read by | the module's `JwtService` | a `JwtService` built for the platform secret alone (the `PLATFORM_JWT` provider in `ApplicationModule`, §9.2), never the module's |
 | Checked on each request | `tokenVersion` cached 30 s per process | the operator's row read from the registry **every request, uncached** (one operator, few requests), so a disabled operator or a bumped `tokenVersion` stops the next request on every process |
 
 Each wrong pairing fails twice:
@@ -889,3 +890,290 @@ staff and citizens: nothing crosses municipalities.
   lock prevents wasted work and interleaved logs, not damage.
 - **Still unverified (P3):** whether the API's database role may `CREATE SCHEMA` in staging and production. If it may
   not, the job runs with a role that can, from validated config, and the plan names it before Story 6.
+
+---
+
+## 8. API contract [P1–P14]
+
+> **D3-209, 2026-12-04, drafted on §33's interim choices.** Every name below is a proposal for Stories 4 to 12.
+> Where the code already has a name (a code, a guard, a helper), it is reused and marked *existing*.
+
+### 8.1 Rules every platform route follows
+
+- **The prefix** is `/api/v1/platform/…`. Every controller is `@Controller('platform/<area>')` with `@PlatformRoute()`
+  on the class, in `presentation/controllers/` (§4.3). No route takes a tenant slug: a municipality is addressed by its
+  registry `id`, through `new UuidPipe()` (*existing*).
+- **Authentication:** every route needs the operator token (`PlatformAuthGuard`) except login, refresh and logout,
+  which are `@Public()` with `@Throttle` (*existing* SEC-07 rule) and `TrustedOriginGuard` (*existing*).
+- **Bodies** go through `@Body(new ZodValidationPipe(<schema>))` with a schema from shared-schemas; query values
+  through `queryLimit` / `queryOffset` / `optionalOneOf` (*existing*, `query-params.ts`). Lists answer
+  `{ items, total }`, with the default and maximum in `APP_CONFIG.pagination.platform*` (PAG-07).
+- **Concurrent edits:** every write to a municipality carries `expectedUpdatedAt`, the `tenants.updatedAt` the screen
+  loaded. Every write touches that row, features included, in the same transaction. A mismatch is
+  `PLATFORM_TENANT_CHANGED_SINCE_LOADED`, so two operators never overwrite each other unseen.
+- **Retries:** a write that creates a row carries `clientRequestId`. A repeat is answered from the first row with
+  `replayed: true`; the same key with another body is `PLATFORM_REQUEST_KEY_REUSED`. Creating a municipality needs no
+  key: its slug is unique, so a repeat with the same body is answered from the existing row, and anything else is
+  `TENANT_SLUG_TAKEN`.
+- **Audit:** every write writes its `platform_audit_log` row in the same registry transaction (§9.3), the registry's
+  equivalent of a Tier 1 row.
+- **Errors** are `DomainError`s with a code from `ERROR_CODES`. The kind decides the status in `DomainExceptionFilter`
+  (*existing*). No new `DomainError` subclass is needed: `NotFoundError`, `ConflictError`, `ValidationError`,
+  `UnauthorizedError` and `ForbiddenError` cover every case below.
+
+### 8.2 Sign-in (Story 5) — `PlatformAuthController`, `platform/auth`
+
+| Route | Guard | Body | Answer | Refusals |
+|---|---|---|---|---|
+| `POST login` | `@Public`, `@Throttle(platformLogin)`, `TrustedOriginGuard` | `platformLoginSchema`: `email`, `password`, `totpCode` | `PlatformSession`: `accessToken`, `expiresAt`, `operator: PlatformOperatorSelf`; sets the `platform_refresh` cookie | `PLATFORM_LOGIN_INVALID` (any wrong part, or a disabled operator), `TOTP_LOCKED` *existing*, `ORIGIN_NOT_ALLOWED` *existing* |
+| `POST refresh` | `@Public`, `@Throttle`, `TrustedOriginGuard`; the cookie | none | `PlatformSession`; rotates the cookie | `SESSION_INVALID` *existing* |
+| `POST logout` | `@Public`, `@Throttle`, `TrustedOriginGuard`; the cookie | none | 204; revokes the family, clears the cookie | none (a missing cookie is already signed out) |
+| `GET me` | operator token | none | `PlatformOperatorSelf`: `id`, `email`, `displayName` | `AUTHENTICATION_REQUIRED`, `SESSION_INVALID` *existing* |
+
+No enrolment, password-change or operator-management route: those are the CLI's (§4.4) [P1].
+
+### 8.3 Municipalities (Story 6) — `PlatformTenantsController`, `platform/tenants`
+
+| Route | Body or query | Answer | Refusals |
+|---|---|---|---|
+| `GET` | `platformTenantListQuerySchema`: `search`, `status` (`ACTIVE`, `INACTIVE`, `PROVISIONING`, `FAILED`), `limit`, `offset` | `{ items: PlatformTenantListItem[], total }` | `INVALID_QUERY_VALUE` *existing* |
+| `POST` | `createPlatformTenantSchema`: `slug`, `name`, `nameAr`, `referencePrefix?`, `tier?`, `features?` | 202, `PlatformTenantView` with `provisioning.status: 'PENDING'` | `TENANT_SLUG_LENGTH`, `TENANT_SLUG_CHARACTERS` *existing*, `TENANT_SLUG_RESERVED`, `TENANT_SLUG_TAKEN`, `PLATFORM_FEATURE_SET_INVALID` |
+| `GET :tenantId` | none | `PlatformTenantView` | `PLATFORM_TENANT_NOT_FOUND` |
+| `PATCH :tenantId` | `updatePlatformTenantSchema`: `expectedUpdatedAt` and any of `name`, `nameAr`, `branding`, `supportPhone`, `referencePrefix` [P4] | `PlatformTenantView` | `PLATFORM_TENANT_NOT_FOUND`, `PLATFORM_TENANT_CHANGED_SINCE_LOADED`, `TENANT_REFERENCE_PREFIX_FROZEN` |
+| `POST :tenantId/deactivate` | `deactivatePlatformTenantSchema`: `expectedUpdatedAt`, `reason`, `confirmSlug` [P5] | `PlatformTenantView` | `…_NOT_FOUND`, `…_CHANGED_SINCE_LOADED`, `TENANT_ALREADY_INACTIVE`, `PLATFORM_CONFIRMATION_MISMATCH` |
+| `POST :tenantId/reactivate` | `reactivatePlatformTenantSchema`: `expectedUpdatedAt`, `confirmSlug` | `PlatformTenantView` | `…_NOT_FOUND`, `…_CHANGED_SINCE_LOADED`, `TENANT_ALREADY_ACTIVE`, `PLATFORM_CONFIRMATION_MISMATCH` |
+| `POST :tenantId/provisioning/retry` | `expectedUpdatedAt` | 202, `PlatformTenantView` | `…_NOT_FOUND`, `…_CHANGED_SINCE_LOADED`, `PLATFORM_PROVISIONING_NOT_FAILED` |
+
+- `PlatformTenantListItem`: `id`, `slug`, `name`, `nameAr`, `isActive`, `provisioningStatus`, `tier`, `updatedAt`.
+  Once Story 8 ships it also carries `overdueDays` (null when nothing is due).
+- `PlatformTenantView`: the item's fields plus:
+  - `referencePrefix`, `referencePrefixFrozen`, `branding`, `supportPhone`;
+  - `deactivation: { at, by, reason } | null`;
+  - `provisioning: { status, error, attemptedAt, provisionedAt }`;
+  - `features: PlatformFeatureSwitchView[]`.
+
+  It **never** carries `adminPathSegment` or `schemaName`. The operator does not need them, and `adminPathSegment`
+  is kept off every answer that does not need it (`TenantService.getPublicConfig`'s comment).
+- `referencePrefixFrozen` is true once the municipality has issued any رقم مرجعي. That is a count read in its own
+  schema through `TenantRunner.runAsTenant`, a number and never a row (§4.5).
+- The first `SUPER_ADMIN` of a new municipality stays `create-staff.ts` in v1 [P3].
+
+### 8.4 Features (Story 7) — `PlatformFeaturesController`, `platform/tenants/:tenantId/features`
+
+| Route | Body | Answer | Refusals |
+|---|---|---|---|
+| `GET` | none | `PlatformFeaturesView`: `tier`, `updatedAt`, `features: PlatformFeatureSwitchView[]` (`key`, `enabled`, `changedAt`, `changedBy`) for every key in the catalogue, a missing row shown as off | `PLATFORM_TENANT_NOT_FOUND` |
+| `POST preview` | `featureChangeSchema`: `tier` **or** `enable[]` / `disable[]` | `FeatureChangePreview`: `resulting` (the set after), `problems` (`featureSetProblems`), `openWork: [{ feature, kind, count }]` [P8]; writes nothing | `…_NOT_FOUND`, validation |
+| `PUT` | `applyFeatureChangeSchema`: the same, plus `expectedUpdatedAt` and `confirmedOpenWork` | `PlatformFeaturesView` | `…_NOT_FOUND`, `…_CHANGED_SINCE_LOADED`, `PLATFORM_FEATURE_SET_INVALID` (`details.problems`), `PLATFORM_FEATURE_OPEN_WORK_UNCONFIRMED` (`details.openWork`) |
+
+- A tier writes its preset and sets `tenants.tier`. A change by hand sets `tier` to NULL, shown as «مخصّص» [P7].
+- **`confirmedOpenWork`** carries the counts the operator was shown. If the open work has changed since, the write
+  is refused, as the treasury's close refuses a recount. **If P8 decides that open work blocks**, the same code
+  refuses whatever is confirmed, and the body field goes.
+- After the commit the service deletes `tenant:resolve:<slug>` (§6.2).
+
+**Tenant-side changes, same story:**
+
+| Route (*existing*) | Change |
+|---|---|
+| `GET t/:tenantSlug/tenant/admin-config` | gains `features: FeatureKey[]`; its roles widen from `WORKING_STAFF_ROLES` to `EVERY_STAFF_ROLE`, so «مشاهد فقط» learns which rows to hide |
+| `GET t/:tenantSlug/tenant/config` (`@Public`) | gains `portalFeatures: FeatureKey[]`, only the keys in `PORTAL_FEATURE_KEYS` (§5.5) |
+
+Both read the cached `TenantProps`, so they cost nothing new.
+
+### 8.5 Subscriptions (Story 8) — `PlatformSubscriptionsController`, `platform/tenants/:tenantId/subscription`
+
+| Route | Body or query | Answer | Refusals |
+|---|---|---|---|
+| `GET` | `asOf?` (a date, default today in Beirut) | `SubscriptionStatementView`: `plans` (every version, newest first), `entries` (the ledger), `balances: [{ currency, due, paid, balance }]`, `paidThrough`, `overdueDays` | `PLATFORM_TENANT_NOT_FOUND`, `INVALID_QUERY_VALUE` |
+| `POST plans` | `createSubscriptionPlanSchema`: `effectiveFrom`, `paymentModel`, `cycle?`, `currency`, `setupFee`, `recurringAmount?`, `note?`, `clientRequestId` | 201, `SubscriptionPlanVersionView` | `…_NOT_FOUND`, `SUBSCRIPTION_CURRENCY_NOT_OFFERED`, `PLATFORM_REQUEST_KEY_REUSED`, validation (the shape rules of §3.8, also in the schema) |
+| `POST payments` | `recordSubscriptionPaymentSchema`: `amount`, `currency`, `receivedOn`, `method`, `reference?`, `note?`, `clientRequestId` | 201, `SubscriptionLedgerEntryView` | `…_NOT_FOUND`, `SUBSCRIPTION_NO_PLAN_ON_DATE`, `SUBSCRIPTION_PAYMENT_CURRENCY_MISMATCH`, `SUBSCRIPTION_RECEIVED_IN_FUTURE`, `PLATFORM_REQUEST_KEY_REUSED` |
+| `POST payments/:entryId/reverse` | `reverseSubscriptionPaymentSchema`: `reason`, `clientRequestId` | 201, the reversal's `SubscriptionLedgerEntryView` | `SUBSCRIPTION_ENTRY_NOT_FOUND`, `SUBSCRIPTION_ENTRY_NOT_A_PAYMENT`, `SUBSCRIPTION_PAYMENT_ALREADY_REVERSED`, `PLATFORM_REQUEST_KEY_REUSED` |
+
+- **The statement is computed on every read** by `subscription-statement.plan.ts` (§9.2) and is never stored (§3.9).
+- **The payment's currency must be the currency of the plan in force on `receivedOn`** [P10]. A plan that changes
+  currency starts a second balance and does not convert the first.
+- Nothing here is shown to the municipality [P13].
+
+### 8.6 The log (Story 11) — `PlatformAuditController`, `platform/audit`
+
+| Route | Query | Answer | Refusals |
+|---|---|---|---|
+| `GET` | `platformAuditQuerySchema`: `tenantId?`, `operatorId?`, `action?`, `from?`, `to?`, `limit`, `offset` | `{ items: PlatformAuditEntryView[], total }` | `INVALID_QUERY_VALUE` |
+
+`PlatformAuditEntryView`: `id`, `createdAt`, `action`, `operator: { id, displayName } | null`, `tenant: { id, slug } | null`,
+`entityType`, `entityId`, `before`, `after`. The IP address and user agent are stored but not shown in v1.
+
+### 8.7 New error codes
+
+Twenty, in a new **Platform console** group of `ERROR_CODES`, each with `errors.<CODE>` in both message files
+(`api-errors.test.ts` fails otherwise):
+
+| Code | Kind | `params` / `details` |
+|---|---|---|
+| `PLATFORM_LOGIN_INVALID` | Unauthorized | none, on purpose |
+| `PLATFORM_TENANT_NOT_FOUND` | NotFound | |
+| `PLATFORM_TENANT_CHANGED_SINCE_LOADED` | Conflict | `params.updatedAt` (the current one) |
+| `PLATFORM_CONFIRMATION_MISMATCH` | Validation | |
+| `PLATFORM_PROVISIONING_NOT_FAILED` | Conflict | `params.status` |
+| `PLATFORM_FEATURE_SET_INVALID` | Validation | `details.problems: [{ feature, requires }]` |
+| `PLATFORM_FEATURE_OPEN_WORK_UNCONFIRMED` | Conflict | `details.openWork` |
+| `PLATFORM_REQUEST_KEY_REUSED` | Conflict | `params.entity` |
+| `TENANT_SLUG_RESERVED` | Validation | |
+| `TENANT_SLUG_TAKEN` | Conflict | |
+| `TENANT_REFERENCE_PREFIX_FROZEN` | Conflict | |
+| `TENANT_ALREADY_INACTIVE` | Conflict | |
+| `TENANT_ALREADY_ACTIVE` | Conflict | |
+| `SUBSCRIPTION_CURRENCY_NOT_OFFERED` | Validation | `params.currency` |
+| `SUBSCRIPTION_NO_PLAN_ON_DATE` | Conflict | `params.date` |
+| `SUBSCRIPTION_PAYMENT_CURRENCY_MISMATCH` | Validation | `params.expected`, `params.sent` |
+| `SUBSCRIPTION_RECEIVED_IN_FUTURE` | Validation | |
+| `SUBSCRIPTION_ENTRY_NOT_FOUND` | NotFound | |
+| `SUBSCRIPTION_ENTRY_NOT_A_PAYMENT` | Conflict | |
+| `SUBSCRIPTION_PAYMENT_ALREADY_REVERSED` | Conflict | `params.reversalId` |
+
+`TENANT_SLUG_RESERVED` is thrown by `TenantSlug.parse` itself, so the CLI refuses a reserved slug too.
+`PLATFORM_FEATURE_OPEN_WORK_UNCONFIRMED` covers both a missing confirmation and one the counts have moved past, so there
+is no second code for the latter.
+
+---
+
+## 9. File plan, by layer
+
+Following the code, not the ticket's wording, in two places:
+
+- **No feature module.** The backend has four layer modules (`DomainModule`, `InfrastructureModule`,
+  `ApplicationModule`, `PresentationModule`), and [apps/backend/CLAUDE.md](../apps/backend/CLAUDE.md) says "a fifth
+  import means something escaped its layer". New services are registered in `ApplicationModule`, adapters in
+  `InfrastructureModule`, controllers and guards in `PresentationModule`, each in `providers` and `exports`.
+- **New ports, on purpose.** "A new feature does not add a port" is the rule for tenant data, which goes through
+  `TenantContextService`. The registry has no such context, and application code MUST NOT import
+  `RegistryPrismaService`, so registry access goes through `Symbol` ports bound in `InfrastructureModule`. That is how
+  `TENANT_REPOSITORY` → `PrismaTenantRepository` already works.
+
+Paths are under `apps/backend/src/` unless said otherwise.
+
+### 9.1 Domain
+
+| File | What |
+|---|---|
+| `domain/value-objects/tenant-schema-name.ts` (*edit*) | `RESERVED_TENANT_SLUGS` (the P2 path, and `api`, which `middleware.ts` already turns away as a first segment although `TenantSlug` accepts it; `_next` needs no entry, since an underscore never passes the slug pattern) and `isReservedTenantSlug` |
+| `scripts/db/tenant-schema-name.mjs` (*edit*, repo root) | the same list; `tenant-schema-name.spec.ts` already fails if the two drift, and is extended to the list |
+| `domain/value-objects/tenant-slug.vo.ts` (*edit*) | `parse` refuses a reserved slug (`TENANT_SLUG_RESERVED`) |
+| `domain/entities/tenant.entity.ts` (*edit*) | `TenantProps` gains `tier`, `features`, the deactivation record and the provisioning state; `hasFeature(key)` |
+| `domain/entities/platform-operator.entity.ts` | the operator: `canSignIn()` (not disabled, factor confirmed), never exposing the hash or secret |
+| `domain/interfaces/platform-*.interface.ts` | the ports below |
+| `domain/interfaces/base-repository.interface.ts` (*edit*) | the symbols: `PLATFORM_OPERATOR_REPOSITORY`, `PLATFORM_REFRESH_TOKEN_REPOSITORY`, `PLATFORM_TENANT_REPOSITORY`, `PLATFORM_SUBSCRIPTION_REPOSITORY`, `PLATFORM_AUDIT_REPOSITORY`, `TENANT_PROVISIONER`, `TOTP_SECRET_CIPHER` |
+| `domain/interfaces/tenant-repository.interface.ts` (*edit*) | `findBySlug` and `listActive` return the features too (one query, §5.3) |
+
+### 9.2 Application
+
+| File | What |
+|---|---|
+| `application/features/platform/platform-session-token.ts` | the issuer, audience and claims of §4.2, `PLATFORM_JWT` (the provider token of a `JwtService` built for `PLATFORM_JWT_SECRET`, registered in `ApplicationModule`), sign and verify |
+| `application/features/platform/platform-auth.service.ts` | login (password, TOTP through `TOTP_SERVICE` and `TOTP_SECRET_CIPHER`), refresh, logout, `me` |
+| `application/features/platform/platform-refresh-token.service.ts` | the family rotation, modelled on `StaffRefreshTokenService` |
+| `application/features/platform/platform-tenants.service.ts` | list, create, read, edit, deactivate, reactivate, retry |
+| `application/features/platform/platform-tenant.plan.ts` (+ `.spec.ts`) | pure: which fields a write may change [P4], the confirmation, the status a retry may leave |
+| `application/features/platform/tenant-provisioning.service.ts` | the one provisioning path, over `TENANT_PROVISIONER`; the job and the CLI both call it |
+| `application/features/platform/platform-features.service.ts` | read, preview, apply; evicts the tenant cache after commit |
+| `application/features/platform/feature-change.plan.ts` (+ `.spec.ts`) | pure: the resulting set of a tier or a change, through the shared `featureSetProblems` |
+| `application/features/platform/open-work.ts` | P8's counts, per feature, read in the municipality's schema in a read-only snapshot (`TenantRunner.runAsTenant`, `readInTenantSnapshot`); numbers only |
+| `application/features/platform/platform-subscriptions.service.ts` | the statement, plans, payments, reversals |
+| `application/features/platform/subscription-statement.plan.ts` (+ `.spec.ts`) | pure: the version in force on a day (§3.8), the periods due, balances per currency, paid-through, days overdue |
+| `application/features/platform/platform-audit.service.ts` | the log's reads |
+| `application/background-jobs/provisioning.job.ts` | §7's claim and run |
+| `application/background-jobs/platform-refresh-token-cleanup.job.ts` | drops expired operator families |
+| `application/background-jobs/job-features.ts` (+ spec) | `JOB_FEATURES` (§5.3) |
+| `application/features/tenant/tenant.service.ts` (*edit*) | features in the props, `evict(slug)`, `lastKnownGood` refreshed on every read, the 5 s local cap (§6.2), `getAdminConfig` / `getPublicConfig` gain the feature lists |
+| `application/background-jobs/recurring-billing.job.ts` (*edit*) | skips a municipality without fees, recorded with the reason (§5.3) |
+| `application/features/reporting/citizen-profile.service.ts`, `citizens/citizens.service.ts`, `reporting/reporting.service.ts`, `quality/data-quality.service.ts` (*edit*) | the masks of §5.4 |
+| `application/common/app.config.ts` (*edit*) | `cache.tenantLocalMaxSeconds`, `throttle.platformLogin`, `platform.provisioningClaimTimeoutMinutes`, `pagination.platformTenants`, `pagination.platformAudit` |
+
+### 9.3 Infrastructure
+
+| File | What |
+|---|---|
+| `infrastructure/prisma/registry/schema.prisma` (*edit*), `registry/migrations/0002_platform_admin/migration.sql` | §3; Story 3, its own PR |
+| `infrastructure/repositories/platform-operator.repository.ts` | `PLATFORM_OPERATOR_REPOSITORY` over `RegistryPrismaService` |
+| `infrastructure/repositories/platform-refresh-token.repository.ts` | the rotation's compare-and-set writes |
+| `infrastructure/repositories/platform-tenant.repository.ts` | every registry write to a municipality **and its audit row in one `$transaction`**, the `expectedUpdatedAt` check inside it, the provisioning claim (§7) |
+| `infrastructure/repositories/platform-subscription.repository.ts` | plans and ledger, each write with its audit row; the retry-key lookups |
+| `infrastructure/repositories/platform-audit.repository.ts` | the log's page and count |
+| `infrastructure/provisioning/tenant-provisioner.ts` | `TENANT_PROVISIONER`: `provisionTenant`'s steps, moved out of the script, with the advisory lock of §7 |
+| `infrastructure/security/totp-secret-cipher.ts` (+ spec) | `TOTP_SECRET_CIPHER`: AES-256-GCM, `v1:` format (§4.4) |
+| `infrastructure/cache/redis-cache.service.ts` (*edit*) | `delete(key)`; `set(…, { localMaxSeconds })` (§6.2) |
+| `infrastructure/repositories/tenant.repository.ts` (*edit*) | the features joined into `findBySlug` / `listActive` |
+| `infrastructure/infrastructure.module.ts` (*edit*) | the bindings |
+
+**Why each registry write and its audit row share one `$transaction` inside the repository:** there is no
+`runInTenantTransaction` for the registry, and splitting them would let a write commit without its row, which P14
+forbids.
+
+### 9.4 Presentation
+
+| File | What |
+|---|---|
+| `presentation/controllers/platform-auth.controller.ts`, `platform-tenants.controller.ts`, `platform-features.controller.ts`, `platform-subscriptions.controller.ts`, `platform-audit.controller.ts` | §8 |
+| `presentation/decorators/platform-route.decorator.ts` | `@PlatformRoute()` |
+| `presentation/decorators/feature.decorator.ts` | `@Feature(...)`, `@CoreFeature()` |
+| `presentation/guards/feature.guard.ts`, `platform-auth.guard.ts` | §5.2, §4.3 |
+| `presentation/guards/jwt-auth.guard.ts`, `roles.guard.ts` (*edit*) | pass a platform route (§4.3) |
+| `presentation/http/platform-refresh-cookie.ts` | the `platform_refresh` cookie (§4.4) |
+| `presentation/middleware/tenant.middleware.ts` (*edit*) | `req.tenant.features` |
+| `types/express.d.ts` (*edit*) | `tenant.features`, `platformOperator` |
+| `presentation/config/env.schema.ts` (*edit*) | `PLATFORM_JWT_SECRET` (≠ `JWT_SECRET`), `PLATFORM_TOTP_KEY`, `PLATFORM_JWT_TTL`, `PLATFORM_SESSION_IDLE_TTL`, `PLATFORM_SESSION_TTL` |
+| `presentation/presentation.module.ts` (*edit*) | the controllers; `APP_GUARD` order `FeatureGuard`, `ThrottlerGuard`, `JwtAuthGuard`, `PlatformAuthGuard`, `RolesGuard` |
+| all 33 tenant controllers (*edit*) | `@Feature` or `@CoreFeature` (§1.7) |
+| `presentation/controllers/route-inventory.spec.ts` (*edit*), `cross-realm-routes.spec.ts`, `feature-gate-routes.spec.ts` | §4.3, §5.1, §5.2 |
+| `src/scripts/create-platform-operator.ts`, package script `platform:create-operator` | the CLI of §4.4 |
+| `src/scripts/provision-tenant.ts` (*edit*) | a thin CLI over `TenantProvisioningService` (P3) |
+
+### 9.5 Frontend (`apps/frontend/`)
+
+The console's tree sits **outside `app/[tenant]`**, beside it. `<console>` stands for P2's path, which is not
+decided. A static segment is matched before the dynamic `[tenant]`.
+
+| Path | What |
+|---|---|
+| `app/<console>/[locale]/layout.tsx` | the console's shell: `dir` and `lang` from the locale, next-intl's provider (`i18n/request.ts` reads the `[locale]` segment), the platform session provider |
+| `app/<console>/[locale]/login/page.tsx` | email, password, code |
+| `app/<console>/[locale]/(protected)/layout.tsx` | the session gate and the console's navigation |
+| `…/(protected)/tenants/page.tsx` | the list |
+| `…/(protected)/tenants/new/page.tsx` | create, then the provisioning status |
+| `…/(protected)/tenants/[tenantId]/page.tsx` | the municipality: details, edit, deactivate, retry |
+| `…/(protected)/tenants/[tenantId]/features/page.tsx` | the Features tab: tiers, switches, the disable preview |
+| `…/(protected)/tenants/[tenantId]/subscription/page.tsx` | the Subscription tab: plans, payments, statement |
+| `…/(protected)/audit/page.tsx` | the log |
+| `lib/platform-api-client.ts` | calls `/platform/…`, never through the tenant-bound `apiFetch(tenant, …)` |
+| `lib/platform-session.ts` (+ test) | the in-memory access token and the refresh; not `use-staff-session` (§4.4) |
+| `components/platform/` | the console's own components, built from the kit's primitives and tokens (non-negotiable 9; grep each one before use) |
+| `middleware.ts` (*edit*) | the console's path handled before the municipality logic; the reserved list read from shared-schemas |
+| `messages/ar.json`, `messages/en.json` (*edit*) | a `platform.*` namespace, both complete [P14], and the 20 `errors.*` |
+| `components/admin/nav.ts`, `admin-shell.tsx` (*edit*) | `NavItem.feature`, filtering on `admin-config`'s `features` (§5.5) |
+| the citizen portal's pages and `lib/tenant-config.server.ts` (*edit*) | `portalFeatures` |
+
+These paths sit in rows of root CLAUDE.md's "Keeping the docs true" table (the frontend shell, a UI primitive if
+one is added, a package script). Each story updates the docs those rows name.
+
+---
+
+## 10. What shared-schemas exports for both apps
+
+Four new files, each exported from `src/index.ts`, plus edits:
+
+| File | Exports | Read by |
+|---|---|---|
+| `src/platform-features.ts` | `FEATURE_KEYS` (the P6 list), `featureKeySchema`, `FeatureKey`, `FEATURE_CATALOGUE` (`key`, `requires`, `core`), `TIER_KEYS`, `TIER_PRESETS` [P7], `PORTAL_FEATURE_KEYS`, `featureSetProblems`, `RESERVED_TENANT_SLUGS` (a third copy beside the domain and `.mjs` ones; a backend spec compares it with the domain list, as `domain-enum-drift.spec.ts` does for enums) | backend guards, services and plans; frontend nav, console, portal, `middleware.ts` |
+| `src/platform-auth.schema.ts` | `platformLoginSchema`, `PlatformLoginInput`, `PlatformSession`, `PlatformOperatorSelf` | auth controller and service; `platform-api-client.ts`, login page |
+| `src/platform-tenants.schema.ts` | `platformTenantListQuerySchema`, `createPlatformTenantSchema`, `updatePlatformTenantSchema`, `deactivatePlatformTenantSchema`, `reactivatePlatformTenantSchema`, `featureChangeSchema`, `applyFeatureChangeSchema`, their `…Input` types, and the views `PlatformTenantListItem`, `PlatformTenantView`, `PlatformFeatureSwitchView`, `PlatformFeaturesView`, `FeatureChangePreview` | controllers; console pages |
+| `src/platform-subscriptions.schema.ts` | `createSubscriptionPlanSchema`, `recordSubscriptionPaymentSchema`, `reverseSubscriptionPaymentSchema`, `platformAuditQuerySchema`, their types, and `SubscriptionPlanVersionView`, `SubscriptionLedgerEntryView`, `SubscriptionStatementView`, `PlatformAuditEntryView` | controllers; Subscription tab, log page |
+| `src/enums.ts` and `src/labels.ts` (*edit*) | `TENANT_PROVISIONING_STATUS`, `SUBSCRIPTION_PAYMENT_MODEL`, `SUBSCRIPTION_CYCLE`, `SUBSCRIPTION_ENTRY_KIND`, `SUBSCRIPTION_PAYMENT_METHOD` [P11], each with `arabicEnum` and both labels | the schemas above; every console screen that shows a value |
+| `src/tenant.schema.ts` (*edit*) | `publicTenantConfigSchema` gains `portalFeatures`; the admin config's type gains `features` | `TenantService`; the portal and the staff shell |
+| `src/error-codes.ts` (*edit*) | the 20 codes of §8.7 | backend throws; frontend `errors.*` |
+
+- **Currencies are not a new list.** A plan's and a payment's `currency` takes `CURRENCY_CODES` (*existing*, in
+  `fee.schema.ts`: `LBP`, `USD`, `EUR`), narrowed to the subset P10 offers by a refine in the schema.
+- **The registry's enum values stay in step by hand.** As [packages/shared-schemas/CLAUDE.md](../packages/shared-schemas/CLAUDE.md)
+  says of the tenant enums, nothing compares the shared lists with the Prisma ones. A spec in Story 4 compares the four
+  enums of §3.3 with the generated registry client's, closing that gap for these four.
