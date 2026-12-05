@@ -1,5 +1,5 @@
 import type { AuditEntry } from '../api-client';
-import type { ParcelDues } from '@mechanization/shared-schemas';
+import type { BillChargeLine, ParcelDues } from '@mechanization/shared-schemas';
 import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
@@ -650,6 +650,8 @@ export interface CitizenPaymentItem {
    * portal offers neither Whish nor a declaration for it.
    */
   sharedUnit?: SharedUnitBillView | null;
+  /** The bill's lines (0129, BF-14); empty on a bill from before charges. Optional for an older API. */
+  charges?: BillChargeLine[];
 }
 
 /** The signed-in citizen's own bills. */
@@ -858,6 +860,8 @@ export function getPaymentById(tenant: string, token: string, id: string) {
        * payer (`defaultPayer`); absent from older answers.
        */
       sharedDebtors?: Array<{ citizenId: string; name: string; role: string; responsible?: boolean }>;
+      /** The bill's lines (0129, BF-14); empty on a bill from before charges. Absent from older answers. */
+      charges?: BillChargeLine[];
     }
   >(tenant, `/fees/payments/${encodeURIComponent(id)}`, {
     token,
