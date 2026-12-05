@@ -1,6 +1,6 @@
 import type { AuditEntry } from '../api-client';
 import type { ParcelDues } from '@mechanization/shared-schemas';
-import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput, type FeePreviewChargeRow, type FeePreviewPayersPage, type FeePreviewLeftOutPage, type FeeUnitLeftOutReason } from '@mechanization/shared-schemas';
+import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput, type FeePreviewChargeRow, type FeePreviewPayersPage, type FeePreviewLeftOutPage, type FeeUnitLeftOutReason, type FeeCitizenUnit } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
 
@@ -443,6 +443,14 @@ export function previewFeeNotice(tenant: string, token: string, input: FeeNotice
     body: JSON.stringify(input),
     signal,
   });
+}
+
+/**
+ * The units one person holds, for choosing among them on a notice to him (BF-25, BF-32): each by the id the notice names it
+ * by. His file as billing reads it; a file that takes no new fees is refused as the notice would be.
+ */
+export function getCitizenFeeUnits(tenant: string, token: string, citizenId: string, signal?: AbortSignal) {
+  return apiFetch<{ items: FeeCitizenUnit[] }>(tenant, `/fees/citizens/${encodeURIComponent(citizenId)}/units`, { token, signal });
 }
 
 /**

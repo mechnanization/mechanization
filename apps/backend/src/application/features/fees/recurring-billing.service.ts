@@ -181,6 +181,10 @@ export class RecurringBillingService {
         citizenIds = await this.fees.resolveTargets({
           targetType: notice.targetType as never,
           targetCategories: scope.categories,
+          unitTypeIds: scope.unitTypeIds,
+          // The place is read as the sectors stand tonight (BF-26): one that gained a parcel is billed for it from this period.
+          zoneIds: scope.zoneIds,
+          propertyNumbers: scope.propertyNumbers,
           targetCitizenId: notice.targetCitizenId ?? undefined,
           residences: scope.residences,
           basis: notice.basis,
@@ -245,6 +249,11 @@ export class RecurringBillingService {
           amount: Number(notice.amount),
           basis: notice.basis as FeeBasis,
           targetCategories: scope.categories,
+          unitTypeIds: scope.unitTypeIds,
+          // The units one person is charged for (BF-25): re-read like the rest, so a unit he sold is simply not charged (D14).
+          unitIds: scope.unitIds,
+          zoneIds: scope.zoneIds,
+          propertyNumbers: scope.propertyNumbers,
           // Re-read from the notice every period, like the basis and the targets
           // above it: a council that changes who bears a fee in March expects
           // April's run to honour it without the notice being reissued.

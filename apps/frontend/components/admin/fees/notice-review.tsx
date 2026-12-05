@@ -2,7 +2,7 @@
 
 import { Pencil } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { CITIZEN_RESIDENCE, FEE_TARGET_CATEGORY, getLabels, payerPresetOf } from '@mechanization/shared-schemas';
+import { CITIZEN_RESIDENCE, getLabels, payerPresetOf, unitTypeName } from '@mechanization/shared-schemas';
 import type { FeeNoticePreviewResult } from '@mechanization/shared-schemas';
 import type { PickedCitizen } from '@/components/admin/citizen-picker';
 import { FormSection } from '@/components/admin/fees/form-section';
@@ -27,10 +27,15 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Money } from '@/components/ui/money';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { formatDate, formatDay } from '@/lib/dates';
+import { getZones } from '@/lib/api-client';
+import { useStaffQuery } from '@/lib/use-staff-query';
+import { useUnitTypes } from '@/lib/unit-types';
 import {
   duplicatesConfirmed,
   noticePayload,
   noticeWarnings,
+  parcelList,
+  PROPERTY_KINDS,
   toMatrix,
   typedAmount,
   unitStatesOf,
@@ -114,15 +119,41 @@ function ReviewBody({
   const duplicates = preview?.result?.duplicates ?? [];
   const duplicatesOk = duplicatesConfirmed(values, duplicates);
 
+  // The names the ids of the scope stand for (BF-32): the same cached reads the step drew them from.
+  const unitTypes = useUnitTypes(tenant, base, token, { includeInactive: true, errorMessage: tScope('types.failed') });
+  const zones = useStaffQuery({
+    queryKey: ['zones', tenant],
+    queryFn: (accessToken) => getZones(tenant, accessToken),
+    tenant,
+    base,
+    token: values.zoneIds.length > 0 ? token : null,
+    errorMessage: tScope('place.failed'),
+    reference: true,
+  });
+  const typed = values.unitTypeIds !== null;
+  const chosenUnits = !bulk && values.unitIds !== null;
+  const parcels = bulk ? parcelList(values.parcels) : [];
+  const everyKind = PROPERTY_KINDS.every((kind) => values.categories.includes(kind));
+  const kindsSentence = everyKind
+    ? t('review.allCitizens')
+    : t('review.categories', { categories: values.categories.map((kind) => labels.feeTargetCategory[kind]).join(separator) });
+  const person = chosen ? `${chosen.fullName} — ${chosen.referenceNumber ?? '—'}` : '—';
   const appliesTo = !bulk
-    ? chosen
-      ? `${chosen.fullName} — ${chosen.referenceNumber ?? '—'}`
-      : '—'
-    : FEE_TARGET_CATEGORY.every((category) => values.categories.includes(category))
-      ? t('review.allCitizens')
-      : t('review.categories', {
-          categories: values.categories.map((category) => labels.feeTargetCategory[category]).join(separator),
-        });
+    ? chosenUnits
+      ? t('review.personUnits', { person, count: values.unitIds!.length.toLocaleString('en-US') })
+      : person
+    : kindsSentence;
+  const typeNames = typed
+    ? (values.unitTypeIds ?? []).map((id) => {
+        const type = (unitTypes.data ?? []).find((candidate) => candidate.id === id);
+        return type ? unitTypeName(type, locale) : id;
+      })
+    : [];
+  const placeNames = [
+    ...values.zoneIds.map((id) => (zones.data?.zones ?? []).find((zone) => zone.id === id)?.name ?? id),
+    ...(parcels.length > 0 ? [t('review.parcels', { count: parcels.length.toLocaleString('en-US') })] : []),
+  ];
+  const parcelsWithNothing = preview?.result?.notCharged.parcelsWithNothing ?? [];
   /** «من يدفع» in words: the preset the choice is, else the statuses ticked box by box. */
   const payerPreset = payerPresetOf(values.bearer, values.unitStates);
   const payer = payerPreset
@@ -201,10 +232,21 @@ function ReviewBody({
         <FormSection title={scopeTitle} action={edit('target', scopeTitle)}>
           <SummaryList>
             <SummaryRow label={t('review.appliesTo')}>{appliesTo}</SummaryRow>
+            {typed && !chosenUnits ? (
+              <SummaryRow label={t('review.unitTypes')}>
+                {typeNames.length > 0 ? typeNames.join(separator) : '—'}
+              </SummaryRow>
+            ) : null}
+            {placeNames.length > 0 ? <SummaryRow label={t('review.place')}>{placeNames.join(separator)}</SummaryRow> : null}
             {/* «من يشمل الإشعار» read back: the statuses it charges, and for a notice to everyone the kinds of file. */}
             {flat ? null : <SummaryRow label={t('payer.label')}>{payer}</SummaryRow>}
             {bulk ? <SummaryRow label={t('review.residences')}>{residences}</SummaryRow> : null}
           </SummaryList>
+          {parcelsWithNothing.length > 0 ? (
+            <Alert variant="warning" title={t('review.parcelsWithNothing.title')}>
+              {t('review.parcelsWithNothing.body', { parcels: parcelsWithNothing.join(separator) })}
+            </Alert>
+          ) : null}
         </FormSection>
 
         {preview?.result ? (

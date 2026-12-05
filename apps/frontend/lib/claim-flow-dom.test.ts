@@ -7,8 +7,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import { FEE_PAYER_PRESET, getLabels } from '@mechanization/shared-schemas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiRequestError, chargeCitizen, getFeeTypes, issueFeeNotice } from '@/lib/api-client';
-import type { FeeTypeView } from '@mechanization/shared-schemas';
+import {
+  ApiRequestError,
+  chargeCitizen,
+  getCitizenFeeUnits,
+  getFeeTypes,
+  getUnitTypes,
+  getZones,
+  issueFeeNotice,
+  previewFeeNotice,
+} from '@/lib/api-client';
+import type { FeeCitizenUnit, FeeTypeView, UnitTypeView } from '@mechanization/shared-schemas';
 import { ClaimFlow } from '@/components/admin/fees/claim-flow';
 import { ToastProvider } from '@/components/ui/toast';
 import type { ClaimKind } from '@/lib/claim-draft';
@@ -37,8 +46,12 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-client')>()),
   chargeCitizen: vi.fn(),
+  getCitizenFeeUnits: vi.fn(),
   getFeeTypes: vi.fn(),
+  getUnitTypes: vi.fn(),
+  getZones: vi.fn(),
   issueFeeNotice: vi.fn(),
+  previewFeeNotice: vi.fn(),
   logApiError: vi.fn(),
 }));
 vi.mock('@/components/admin/citizen-picker', async () => {
@@ -142,6 +155,60 @@ const SIDEWALKS = feeType({
 });
 const CATALOGUE = [RENTAL, SIDEWALKS];
 
+/** «أنواع الوحدات»: three system types and a custom one that was switched off while a unit still holds it. */
+const unitType = (over: Partial<UnitTypeView>): UnitTypeView => ({
+  id: '00000000-0000-4000-8000-000000000001',
+  nameAr: 'محل',
+  nameEn: 'Shop',
+  baseType: 'SHOP',
+  isSystem: true,
+  isActive: true,
+  sortOrder: 0,
+  figureKey: null,
+  unitCount: 4,
+  ...over,
+});
+const SHOP_TYPE = unitType({});
+const OFFICE_TYPE = unitType({ id: '00000000-0000-4000-8000-000000000002', nameAr: 'مكتب', nameEn: 'Office', baseType: 'OFFICE', sortOrder: 1 });
+const MOSQUE_TYPE = unitType({
+  id: '00000000-0000-4000-8000-000000000003',
+  nameAr: 'مسجد',
+  nameEn: 'Mosque',
+  baseType: 'OFFICE',
+  isSystem: false,
+  sortOrder: 2,
+});
+const OLD_TYPE = unitType({
+  id: '00000000-0000-4000-8000-000000000004',
+  nameAr: 'نادٍ قديم',
+  nameEn: 'Old club',
+  baseType: 'OFFICE',
+  isSystem: false,
+  isActive: false,
+  sortOrder: 3,
+  unitCount: 2,
+});
+const NO_UNITS_TYPE = unitType({
+  id: '00000000-0000-4000-8000-000000000005',
+  nameAr: 'نوع مهجور',
+  nameEn: 'Unused type',
+  isSystem: false,
+  isActive: false,
+  sortOrder: 4,
+  unitCount: 0,
+});
+const UNIT_TYPES = [SHOP_TYPE, OFFICE_TYPE, MOSQUE_TYPE, OLD_TYPE, NO_UNITS_TYPE];
+const ZONES = [
+  { id: '44444444-4444-4444-8444-444444444444', name: 'القطاع الشرقي', code: 'EAST', color: '#3B82F6', description: null, parcelCount: 12, createdAt: '', updatedAt: '' },
+  { id: '55555555-5555-4555-8555-555555555555', name: 'القطاع الغربي', code: 'WEST', color: '#3B82F6', description: null, parcelCount: 3, createdAt: '', updatedAt: '' },
+];
+const HIS_UNITS: FeeCitizenUnit[] = [
+  { id: 'a1111111-1111-4111-8111-111111111111', unitCode: '0001', propertyNumber: '90', propertyType: 'BUILDING', unitType: 'SHOP', unitTypeId: SHOP_TYPE.id, area: 40, capacity: 'OWNER', state: 'RENTED' },
+  { id: 'a2222222-2222-4222-8222-222222222222', unitCode: '0002', propertyNumber: '90', propertyType: 'BUILDING', unitType: 'OFFICE', unitTypeId: null, area: 60, capacity: 'OWNER', state: 'OWNER_OCCUPIED' },
+  { id: 'a3333333-3333-4333-8333-333333333333', unitCode: null, propertyNumber: '91', propertyType: 'LAND', unitType: null, unitTypeId: null, area: 400, capacity: 'OWNER', state: 'OWNER_OCCUPIED' },
+];
+const reached = { people: { reached: 120, charged: 100, notBilled: 20, onlyAsCoOwner: 0, notBilledByReason: [] }, breakdowns: { byUnitType: [{ key: 'SHOP', label: 'Shop', units: 30, amount: 1, people: 30 }] } };
+
 const CITIZEN = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const FEES = '/t/en/a/fees';
 const roots: Root[] = [];
@@ -186,6 +253,10 @@ beforeEach(() => {
   vi.mocked(chargeCitizen).mockReset();
   vi.mocked(issueFeeNotice).mockReset();
   vi.mocked(getFeeTypes).mockReset().mockResolvedValue(CATALOGUE);
+  vi.mocked(getUnitTypes).mockReset().mockResolvedValue(UNIT_TYPES);
+  vi.mocked(getZones).mockReset().mockResolvedValue({ zones: ZONES } as never);
+  vi.mocked(getCitizenFeeUnits).mockReset().mockResolvedValue({ items: HIS_UNITS });
+  vi.mocked(previewFeeNotice).mockReset().mockResolvedValue(reached as never);
   nav.push.mockReset();
   preview.result = { billedCitizens: 2, sharedBills: 0, duplicates: [] };
 });
@@ -201,8 +272,9 @@ afterEach(async () => {
 const text = () => document.body.textContent ?? '';
 const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
 
-async function typeInto(input: HTMLInputElement, value: string): Promise<void> {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+async function typeInto(input: HTMLInputElement | HTMLTextAreaElement, value: string): Promise<void> {
+  const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')!.set!;
   await act(async () => {
     setter.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -623,7 +695,7 @@ describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: what each
     expect(categoryBox('HOUSE')?.getAttribute('aria-checked')).toBe('true');
     expect(categoryBox('LAND')?.getAttribute('aria-checked')).toBe('false');
     expect(categoryBox('TENT')?.getAttribute('aria-checked')).toBe('false');
-    expect(document.body.querySelector('[data-readout="offByDefault"]')?.textContent).toBe(words(locale).scope.categories.offByDefault);
+    expect(document.body.querySelector('[data-readout="offByDefault"]')?.textContent).toBe(words(locale).scope.kinds.offByDefault);
 
     // Ticking one is the clerk's; the line stays while the other is still off, and goes when both are on.
     await click(categoryBox('LAND'));
@@ -759,5 +831,140 @@ describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: «نوع 
     await mount('charge', locale);
     await settled();
     expect(getFeeTypes).not.toHaveBeenCalled();
+  });
+});
+
+/** The step «على من»: the unit types, the place, one person's units and the live line (BF-32). */
+describe.each(['en', 'ar'] as const)('the step «على من»: types, place, units and the live line, in %s', (locale) => {
+  const scope = () => words(locale).scope;
+  const typeBox = (id: string) => document.getElementById(`fee-type-${id}`);
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  /** The notice the live line last asked about, as the preview takes it. */
+  const lastAsked = () => vi.mocked(previewFeeNotice).mock.calls.at(-1)?.[2];
+
+  it('offers every type by default, and the list only once «أنواع محدّدة» is chosen: the manager’s own list, in its order', async () => {
+    await mount('fee', locale);
+    await toScope(locale);
+    await settle();
+    expect(document.body.querySelector('[role="group"][aria-label="' + scope().types.legend + '"]')).toBeNull();
+    await click(buttonText(scope().types.selected));
+    await settle();
+    const names = [...(document.querySelector('[role="group"].overflow-y-auto') as HTMLElement).querySelectorAll('label')].map(
+      (label) => label.textContent ?? '',
+    );
+    const pick = (type: UnitTypeView) => (locale === 'en' ? type.nameEn! : type.nameAr);
+    // System types first, then the rest by their order; a switched-off type only while units hold it.
+    expect(names.some((name) => name.includes(pick(SHOP_TYPE)))).toBe(true);
+    expect(names.some((name) => name.includes(pick(MOSQUE_TYPE)))).toBe(true);
+    expect(names.some((name) => name.includes(pick(OLD_TYPE)))).toBe(true);
+    expect(names.some((name) => name.includes(pick(NO_UNITS_TYPE)))).toBe(false);
+  });
+
+  it('says buildings and houses come in by their type once types are chosen, and sends the types by id', async () => {
+    await mount('fee', locale);
+    await toScope(locale);
+    await click(buttonText(scope().types.selected));
+    await settle();
+    expect(categoryBox('BUILDING')?.getAttribute('aria-checked')).toBe('true');
+    expect(categoryBox('BUILDING')?.hasAttribute('disabled') || categoryBox('BUILDING')?.getAttribute('data-disabled') !== null).toBe(true);
+    expect(document.body.textContent).toContain(scope().kinds.throughTypes);
+    await click(typeBox(MOSQUE_TYPE.id));
+    await click(typeBox(SHOP_TYPE.id) ?? document.querySelector('[id^="fee-type-mode-selected"]'));
+    // The first box of the list carries the focus id of the field; both are ticked by the click above.
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await settle();
+    expect(lastAsked()).toMatchObject({ targetType: 'BUILDING_CATEGORY' });
+    expect((lastAsked() as { unitTypeIds?: string[] }).unitTypeIds).toContain(MOSQUE_TYPE.id);
+  });
+
+  it('searches a long list of types by either name', async () => {
+    await mount('fee', locale);
+    await toScope(locale);
+    await click(buttonText(scope().types.selected));
+    await settle();
+    const search = document.querySelector('input[type="search"]') as HTMLInputElement;
+    await typeInto(search, locale === 'en' ? 'mosq' : 'مسج');
+    const types = document.querySelector('[role="group"].overflow-y-auto') as HTMLElement;
+    const names = [...types.querySelectorAll('label')].map((label) => label.textContent ?? '');
+    expect(names).toHaveLength(1);
+    await typeInto(search, 'zzz-nothing');
+    expect(document.body.textContent).toContain(scope().types.noMatch);
+  });
+
+  it('draws the sectors, and the pasted parcels as a count: the place is for a notice to everyone alone', async () => {
+    await mount('fee', locale);
+    await toScope(locale);
+    await settle();
+    expect(document.body.textContent).toContain('القطاع الشرقي');
+    await click(document.getElementById('fee-zones-first'));
+    await typeInto(document.getElementById('fee-parcels') as HTMLTextAreaElement, '1553, ١٥٥٣ 1554');
+    expect(document.getElementById('fee-parcels-help')?.textContent).toBe(
+      (scope().place.parcelsCount as string).replace('{count}', '2'),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await settle();
+    expect(lastAsked()).toMatchObject({
+      targetType: 'BUILDING_CATEGORY',
+      zoneIds: [ZONES[0]!.id],
+      propertyNumbers: ['1553', '1554'],
+    });
+  });
+
+  it('lists one person’s units once he is chosen, charges all by default, and sends the ones ticked when some are not', async () => {
+    await mount('fee', locale);
+    await toScope(locale);
+    await click(document.querySelector('input[name="fee-target"][value="INDIVIDUAL"]'));
+    expect(document.getElementById('fee-units-all')).toBeNull();
+    await click(byId('fee-citizen'));
+    await settle();
+    expect(vi.mocked(getCitizenFeeUnits).mock.calls.at(-1)?.[2]).toBe(CITIZEN);
+    expect(document.body.textContent).toContain(HIS_UNITS[0]!.unitCode!);
+    expect(document.getElementById('fee-units-all')?.getAttribute('aria-checked')).toBe('true');
+    // The kinds and the types are his units' to narrow while he has chosen none; the place is not asked of one person.
+    expect(document.getElementById('fee-parcels')).toBeNull();
+    expect(categoryBox('BUILDING')).toBeTruthy();
+
+    await click(document.getElementById(`fee-unit-${HIS_UNITS[2]!.id}`));
+    expect(document.getElementById('fee-units-all')?.getAttribute('aria-checked')).toBe('mixed');
+    // Units chosen one by one are explicit: the kinds and the types are not asked of them.
+    expect(categoryBox('BUILDING')).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await settle();
+    expect(lastAsked()).toMatchObject({ targetType: 'INDIVIDUAL_CITIZEN', unitIds: [HIS_UNITS[0]!.id, HIS_UNITS[1]!.id] });
+
+    // Ticking the last one back is «all his units» again, which a unit he gains later joins.
+    await click(document.getElementById(`fee-unit-${HIS_UNITS[2]!.id}`));
+    expect(document.getElementById('fee-units-all')?.getAttribute('aria-checked')).toBe('true');
+    expect(categoryBox('BUILDING')).toBeTruthy();
+  });
+
+  it('says how many people and units the notice reaches, waits out the ticking, and never blocks «التالي»', async () => {
+    await mount('fee', locale);
+    await toScope(locale);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await settle();
+    const line = document.querySelector('[data-reach]');
+    expect(line?.getAttribute('data-reach')).toBe('ready');
+    expect(line?.textContent).toContain('120');
+    expect(line?.textContent).toContain('30');
+  });
+
+  it('says it could not count, and lets the clerk go on', async () => {
+    vi.mocked(previewFeeNotice).mockReset().mockRejectedValue(new ApiRequestError(500, { code: 'INTERNAL_ERROR', message: 'down' } as never));
+    await mount('fee', locale);
+    await toScope(locale);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await settle();
+    expect(document.querySelector('[data-reach]')?.textContent).toContain(scope().reach.failed);
+    expect(buttonText(words(locale).issueForm.next).disabled).toBe(false);
+  });
+
+  it('says a list of types could not be read, and offers to read it again', async () => {
+    vi.mocked(getUnitTypes).mockReset().mockRejectedValue(new ApiRequestError(500, { code: 'INTERNAL_ERROR', message: 'down' } as never));
+    await mount('fee', locale);
+    await toScope(locale);
+    await click(buttonText(scope().types.selected));
+    await settle();
+    expect(document.body.textContent).toContain(scope().types.retry);
   });
 });

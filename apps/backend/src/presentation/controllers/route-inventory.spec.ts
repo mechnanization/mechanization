@@ -743,6 +743,13 @@ describe('the routes that raise a bill', () => {
     expect([...(preview?.roles ?? [])].sort()).toEqual([...(issue?.roles ?? [])].sort());
   });
 
+  it('lets the units one person holds be read by the roles that may issue a fee to him: it is his file as billing reads it (BF-32)', () => {
+    const issue = all.find((candidate) => candidate.name === 'FeesController.issue');
+    const units = all.find((candidate) => candidate.name === 'FeesController.citizenUnits');
+    expect(units).toMatchObject({ method: RequestMethod.GET, path: 'citizens/:citizenId/units', isPublic: false });
+    expect([...(units?.roles ?? [])].sort()).toEqual([...(issue?.roles ?? [])].sort());
+  });
+
   it('lets the preview’s list of payers and one payer’s charges be read by the same roles as the preview: they name citizens (BF-33)', () => {
     const preview = all.find((candidate) => candidate.name === 'FeesController.previewNotice');
     const payers = all.find((candidate) => candidate.name === 'FeesController.previewPayers');

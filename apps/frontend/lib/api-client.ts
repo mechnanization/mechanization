@@ -235,6 +235,7 @@ export {
   cancelFeeNotice,
   getFeeNoticePeriods,
   previewFeeNotice,
+  getCitizenFeeUnits,
   getFeeSummary,
   getPendingPayments,
   markPaymentAsSeen,
