@@ -65,7 +65,8 @@ export function ReviewSentence({
     sentence.variant === 'none'
       ? t('none')
       : t(sentence.variant, {
-          title: sentence.title || '—',
+          // Isolated (FSI … PDI): the name is typed by a clerk in either script, and must not reorder the sentence round it.
+          title: sentence.title ? `\u2068${sentence.title}\u2069` : '—',
           people: sentence.people,
           peopleText: count(sentence.people),
           units: sentence.units,
@@ -112,12 +113,13 @@ export function ReviewDistribution({ breakdowns, locale }: { breakdowns: FeeNoti
           <div key={group.id} className="min-w-0 space-y-1.5">
             <h4 className="text-sm font-medium">{group.title}</h4>
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              {/* Fixed, so the four tables line their columns up under each other instead of each sizing to its own rows. */}
+              <Table className="table-fixed">
                 <TableHeader className="bg-muted/40">
                   <TableRow>
                     <TableHead>{t('key')}</TableHead>
-                    <TableHead className="text-end">{t('units')}</TableHead>
-                    <TableHead className="text-end">{t('amount')}</TableHead>
+                    <TableHead className="w-20 text-end">{t('units')}</TableHead>
+                    <TableHead className="w-32 text-end">{t('amount')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -230,7 +232,7 @@ export function ReviewPayers({
         cell: ({ row }) => (
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 rounded-sm text-start font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-sm py-1 text-start font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring coarse:min-h-touch"
             aria-expanded={row.getIsExpanded()}
             aria-label={t(row.getIsExpanded() ? 'close' : 'open', { name: row.original.name })}
             onClick={() => row.toggleExpanded()}
@@ -397,54 +399,84 @@ function PayerCharges({
   const rows: readonly FeePreviewChargeRow[] = view.data.items;
   if (rows.length === 0) return <p className="p-3 text-sm text-muted-foreground">{t('chargesEmpty')}</p>;
 
+  /** The unit's type, as the register words it. */
+  const typeOf = (row: FeePreviewChargeRow) =>
+    row.unitType
+      ? ((labels.unitType as Record<string, string>)[row.unitType] ?? row.unitType)
+      : row.propertyType
+        ? ((labels.propertyType as Record<string, string>)[row.propertyType] ?? row.propertyType)
+        : '—';
+  const sizeOf = (row: FeePreviewChargeRow) =>
+    row.bracketCode ? tCharge('bracket', { code: row.bracketCode }) : row.area !== null ? tCharge('area', { area: count(row.area) }) : '—';
+  const whyOf = (row: FeePreviewChargeRow) =>
+    row.role
+      ? tCharge('whyLine', {
+          role: tRoles(row.role),
+          state: row.state ? ((labels.unitStatus as Record<string, string>)[row.state] ?? row.state) : '—',
+        })
+      : '—';
+
   return (
-    <div className="overflow-x-auto rounded-md border bg-card" data-review="payer-charges">
-      <Table>
-        <TableHeader className="bg-muted/40">
-          <TableRow>
-            <TableHead>{tCharge('unit')}</TableHead>
-            <TableHead>{tCharge('parcel')}</TableHead>
-            <TableHead>{tCharge('type')}</TableHead>
-            <TableHead>{tCharge('size')}</TableHead>
-            <TableHead>{tCharge('part')}</TableHead>
-            <TableHead className="text-end">{tCharge('amount')}</TableHead>
-            <TableHead>{tCharge('why')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row, index) => {
-            const part = partText(row.part);
-            return (
-              <TableRow key={`${row.unitCode ?? 'card'}-${row.propertyNumber ?? ''}-${index}`}>
-                <TableCell dir="ltr" className="font-mono">{row.unitCode ?? '—'}</TableCell>
-                <TableCell dir="ltr" className="font-mono">{row.propertyNumber ?? '—'}</TableCell>
-                <TableCell>
-                  {row.unitType ? ((labels.unitType as Record<string, string>)[row.unitType] ?? row.unitType) : row.propertyType ? ((labels.propertyType as Record<string, string>)[row.propertyType] ?? row.propertyType) : '—'}
-                </TableCell>
-                <TableCell className="whitespace-nowrap tabular-nums">
-                  {row.bracketCode
-                    ? tCharge('bracket', { code: row.bracketCode })
-                    : row.area !== null
-                      ? tCharge('area', { area: count(row.area) })
-                      : '—'}
-                </TableCell>
-                <TableCell dir="ltr" className="tabular-nums">{part ?? tCharge('partWhole')}</TableCell>
-                <TableCell className="text-end">
-                  <Money amount={row.amount} locale={locale} exact />
-                </TableCell>
-                <TableCell>
-                  {row.role
-                    ? tCharge('whyLine', {
-                        role: tRoles(row.role),
-                        state: row.state ? ((labels.unitStatus as Record<string, string>)[row.state] ?? row.state) : '—',
-                      })
-                    : '—'}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+    // `w-0 min-w-full`: an expanded row sits in a table cell, whose width is its widest content; without it this block
+    // widens the whole payers table past its card (seen at 768px), and the last column is clipped.
+    <div data-review="payer-charges" className="w-0 min-w-full">
+      {/*
+        Below `lg` a table of seven columns is a strip to scroll sideways (it did at 768px), and the amount and the reason,
+        the two things read for, are the last two: each charge is a block of its own there (BF-36).
+      */}
+      <ul className="divide-y rounded-md border bg-card lg:hidden">
+        {rows.map((row, index) => {
+          const part = partText(row.part);
+          return (
+            <li key={`${row.unitCode ?? 'card'}-${row.propertyNumber ?? ''}-${index}`} className="space-y-1 p-3 text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-medium">
+                  {typeOf(row)} <span dir="ltr" className="font-mono text-muted-foreground">{row.unitCode ?? '—'}</span>
+                </span>
+                <Money amount={row.amount} locale={locale} exact />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {tCharge('parcel')} <span dir="ltr" className="font-mono">{row.propertyNumber ?? '—'}</span> · {sizeOf(row)} · {tCharge('part')}{' '}
+                <span dir="ltr">{part ?? tCharge('partWhole')}</span>
+              </p>
+              <p className="text-xs">{whyOf(row)}</p>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-md border bg-card lg:block">
+        <Table>
+          <TableHeader className="bg-muted/40">
+            <TableRow>
+              <TableHead>{tCharge('unit')}</TableHead>
+              <TableHead>{tCharge('parcel')}</TableHead>
+              <TableHead>{tCharge('type')}</TableHead>
+              <TableHead>{tCharge('size')}</TableHead>
+              <TableHead>{tCharge('part')}</TableHead>
+              <TableHead className="text-end">{tCharge('amount')}</TableHead>
+              <TableHead>{tCharge('why')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row, index) => {
+              const part = partText(row.part);
+              return (
+                <TableRow key={`${row.unitCode ?? 'card'}-${row.propertyNumber ?? ''}-${index}`}>
+                  <TableCell dir="ltr" className="font-mono">{row.unitCode ?? '—'}</TableCell>
+                  <TableCell dir="ltr" className="font-mono">{row.propertyNumber ?? '—'}</TableCell>
+                  <TableCell>{typeOf(row)}</TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">{sizeOf(row)}</TableCell>
+                  <TableCell dir="ltr" className="tabular-nums">{part ?? tCharge('partWhole')}</TableCell>
+                  <TableCell className="text-end">
+                    <Money amount={row.amount} locale={locale} exact />
+                  </TableCell>
+                  <TableCell>{whyOf(row)}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 }

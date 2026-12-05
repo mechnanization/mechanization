@@ -173,8 +173,7 @@ function ReviewBody({
                 </span>
               </SummaryRow>
             )}
-            {/* The choice that changes what residents owe, read back before the last button (M1). */}
-            {flat ? null : <SummaryRow label={t('review.bearer')}>{labels.feeBearer[values.bearer]}</SummaryRow>}
+            {/* Who pays is read back once, under «النطاق», as the preset it is: a row here said it a second time (BF-36). */}
             <SummaryRow label={t('review.frequency')}>
               {recurring
                 ? t('review.recurring', { frequency: labels.feeFrequency[values.frequency] })

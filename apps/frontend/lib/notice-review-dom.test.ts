@@ -218,6 +218,33 @@ describe.each(['en', 'ar'] as const)('the review step, in %s', (locale) => {
     expect(sentence).toContain(messages[locale].fees.preview.sentence.repeats.replace('{frequency}', '').trim().split(' ')[0]);
   });
 
+  it('reads who pays back once, as the preset it is, not again as a bearer under the fee (BF-36)', async () => {
+    await mount(locale);
+    const labels = [...document.body.querySelectorAll('dt, [data-summary-label], span, p')].map((node) => node.textContent?.trim());
+    expect(labels.filter((label) => label === messages[locale].fees.issueForm.payer.label)).toHaveLength(1);
+    // The row that said it a second time, «الرسم مترتّب على», is gone.
+    expect(text()).not.toContain(messages[locale].fees.issueForm.review.bearer);
+  });
+
+  it('isolates the bill’s name inside the sentence, so a name in the other script cannot reorder it', async () => {
+    await mount(locale, { ...NOTICE, title: 'القيمة التأجيرية' });
+    const sentence = q('[data-review="sentence"]')?.textContent ?? '';
+    expect(sentence).toContain('⁨القيمة التأجيرية⁩');
+  });
+
+  it('shows one person’s charges as stacked blocks on a phone and a table beside them on a wide screen, both holding the same figures', async () => {
+    await mount(locale);
+    await click(buttonByLabel(w().payers.open.replace('{name}', 'Payer 1')));
+    const block = q('[data-review="payer-charges"]')!;
+    // The two layouts are both in the page and the stylesheet shows one (below / from `lg`): each carries the amount and why.
+    expect(block.querySelectorAll('ul > li')).toHaveLength(2);
+    expect(block.querySelectorAll('table tbody tr')).toHaveLength(2);
+    for (const scope of [block.querySelector('ul')!, block.querySelector('table')!]) {
+      expect(scope.textContent).toContain('100,000');
+      expect(scope.textContent).toContain(w().roles.owner);
+    }
+  });
+
   it('pins the figures: people billed, units, revenue, and those reached but owing nothing', async () => {
     await mount(locale);
     const figures = text();
