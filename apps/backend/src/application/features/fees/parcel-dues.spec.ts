@@ -1,5 +1,35 @@
 import { parcelDuesQuerySchema, type FeeAssessment } from '@mechanization/shared-schemas';
-import { parcelChargesOf, parcelShareOf, type ParcelChargeRow } from './parcel-dues';
+import { clearanceBlockers, parcelChargesOf, parcelShareOf, type ParcelChargeRow } from './parcel-dues';
+
+describe('clearanceBlockers — what a refused «براءة ذمة» names (BF-14)', () => {
+  const bill = (paymentId: string, onParcel: number) => ({
+    paymentId,
+    citizenId: `c-${paymentId}`,
+    citizenName: `اسم ${paymentId}`,
+    sharedDebtorCount: null,
+    title: 'رسم',
+    dueDate: '2027-12-31T00:00:00.000Z',
+    paymentStatus: 'UNPAID' as const,
+    remaining: 500,
+    onParcel,
+    unitCodes: ['0101'],
+    wholeBill: false,
+    charges: [{ chargeId: `ch-${paymentId}`, kind: 'DIRECT' as const, periodKey: '2027', unitCode: '0101', personLevel: false, owed: onParcel }],
+  });
+
+  it('names each bill that owes on the parcel, whose it is, its part here and its charges, and nothing else', () => {
+    expect(clearanceBlockers([bill('a', 300), bill('b', 0)])).toEqual([
+      {
+        paymentId: 'a',
+        citizenId: 'c-a',
+        citizenName: 'اسم a',
+        title: 'رسم',
+        onParcel: 300,
+        charges: [{ chargeId: 'ch-a', kind: 'DIRECT', periodKey: '2027', unitCode: '0101', personLevel: false, owed: 300 }],
+      },
+    ]);
+  });
+});
 
 /** «ما المستحق على العقار»: the part of a bill that is one parcel's, by its own lines. */
 

@@ -623,6 +623,10 @@ describeIfDb('CitizenRequestsService', () => {
       await expect(within(() => service.approve(filed.id, 'لا رسوم مستحقة على العقار.', clerk))).rejects.toMatchObject({
         code: 'REQUEST_CLEARANCE_DUES_OUTSTANDING',
         params: { total: 40_000 },
+        // The clerk is told which bill stands in the way and whose it is (BF-14); a bill from before charges has none.
+        details: {
+          bills: [{ paymentId: owing.id, citizenId: citizen.id, citizenName: expect.any(String), title: 'رسم القيمة التأجيرية', onParcel: 40_000, charges: [] }],
+        },
       });
 
       await db.citizenPayment.update({ where: { id: owing.id }, data: { paidAmount: 40_000, paymentStatus: 'PAID' } });

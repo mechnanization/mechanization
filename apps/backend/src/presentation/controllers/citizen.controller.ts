@@ -302,8 +302,15 @@ export class CitizenController {
         })),
       // Each bill's `request` (0092) is the citizen's own: its number, type and status, as «طلباتي» shows them.
       // An old debt's line goes with the old books' reference cleared: it is the municipality's own bookkeeping (task 10).
+      // Each bill's `charges` (BF-14) are the citizen's own: their units, parts and what each owes.
       payments: citizen.payments.map((payment) => ({ ...payment, arrears: citizenArrears(payment.arrears) })),
       fees: citizen.fees,
+      /*
+        «ديون على الوحدة من مالك سابق» (BF-14): what is still owed on a unit they own, by someone who
+        held it before. Never who (O2): a seller or a former tenant is somebody else's file. Absent on
+        a profile cached before it.
+      */
+      priorHolderDebts: (citizen.priorHolderDebts ?? []).map((debt) => ({ ...debt, liable: null })),
     };
   }
 

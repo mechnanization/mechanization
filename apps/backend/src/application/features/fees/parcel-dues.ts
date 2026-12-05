@@ -1,4 +1,29 @@
-import { normalizeDigits, shareWeight, type FeeAssessment, type ParcelDuesCharge } from '@mechanization/shared-schemas';
+import {
+  normalizeDigits,
+  shareWeight,
+  type FeeAssessment,
+  type ParcelDuesBill,
+  type ParcelDuesCharge,
+} from '@mechanization/shared-schemas';
+
+/**
+ * What a refused «براءة ذمة» names (`REQUEST_CLEARANCE_DUES_OUTSTANDING`'s `details.bills`, BF-14):
+ * each bill that owes on the parcel, whose it is, its part here and the charges behind it. A charge's
+ * liable person is its bill's citizen (D15); a shared unit bill (0099) has none, and says so with null.
+ * Staff only: the approval route is.
+ */
+export function clearanceBlockers(bills: readonly ParcelDuesBill[]) {
+  return bills
+    .filter((bill) => bill.onParcel > 0)
+    .map((bill) => ({
+      paymentId: bill.paymentId,
+      citizenId: bill.citizenId,
+      citizenName: bill.citizenName,
+      title: bill.title,
+      onParcel: bill.onParcel,
+      charges: bill.charges,
+    }));
+}
 
 /** A bill's charge as `parcelChargesOf` reads it: every status, so a penalty finds its charge. */
 export interface ParcelChargeRow {

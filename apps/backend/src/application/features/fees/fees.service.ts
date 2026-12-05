@@ -22,6 +22,7 @@ import { Prisma, type $Enums } from '../../../generated/tenant-client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   BillArrearsView,
+  BillChargeLine,
   DeclarePayment,
   FeeAssessment,
   FeeBasis,
@@ -86,6 +87,7 @@ import { assertLiveCollector } from './live-collector';
 import { AuditService, type AuditEntryInput } from '../audit/audit.service';
 import { writeOffView } from './bill-write-off';
 import { ARREARS_LINE_SELECT, arrearsView } from './bill-arrears';
+import { BILL_CHARGES_SELECT, billChargeLines } from './bill-charges';
 import { APP_CONFIG } from '../../common/app.config';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
@@ -1023,6 +1025,8 @@ export interface PaymentSummary {
   invoiceNumber: string | null;
   /** The year, the fee and the رقم العقار of an old debt, without the old books' reference; null on any other bill. */
   arrears: BillArrearsView | null;
+  /** The bill's charges (0129, BF-14): its units, parts and what each still owes; empty on a bill with none. */
+  charges: BillChargeLine[];
 }
 
 /**
@@ -2226,7 +2230,12 @@ export class FeesService {
       this.db.citizenPayment.findMany({
         where: billsOwedBy(citizenId),
         orderBy: [{ paymentStatus: 'asc' }, { dueDate: 'asc' }],
-        include: { feeNotice: { select: { frequency: true } }, arrearsLine: ARREARS_LINE_SELECT, ...SHARED_BILL_INCLUDE },
+        include: {
+          feeNotice: { select: { frequency: true } },
+          arrearsLine: ARREARS_LINE_SELECT,
+          ...SHARED_BILL_INCLUDE,
+          ...BILL_CHARGES_SELECT,
+        },
       }),
     );
 
@@ -2255,6 +2264,8 @@ export class FeesService {
       sharedUnit: sharedUnitView(row),
       // The portal's own list: the old books' reference stays with the municipality.
       arrears: arrearsView(row, 'CITIZEN'),
+      // The citizen's own charges: their units, parts and what each owes (BF-14).
+      charges: billChargeLines(row),
     }));
   }
 
@@ -2913,6 +2924,8 @@ export class FeesService {
         where: { id },
         include: {
           ...this.ADMIN_PAYMENT_INCLUDE,
+          // This one bill's charges (BF-14); the paged lists carry none.
+          ...BILL_CHARGES_SELECT,
           // The unit's co-owner method too, for the responsible owner the counter offers first (`responsibleDebtorId`).
           unit: {
             select: { ...SHARED_BILL_INCLUDE.unit.select, ownerBillingMode: true, responsibleOwnerId: true },
@@ -2944,6 +2957,7 @@ export class FeesService {
     const responsible = responsibleDebtorId(row.unit);
     return {
       ...this.toAdminPaymentItem(row, new Date()),
+      charges: billChargeLines(row),
       sharedDebtors: row.debtors.map((debtor) => ({
         citizenId: debtor.citizenId,
         name: citizenDisplayName(debtor.citizen, { middleName: true }),
