@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with
+Last verified against the code: `feat/billing-preview-v2` (on `feat/billing-charges-issue`, BF-33 partly): §5.2 — what the preview v2 built (the people reached and billed with the reason for the rest, the charges by payer role, unit type, property kind and state, a paged and searchable list of payers, one payer's charges unit by unit) and what it did not, 2026-12-05; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with
 `chore/migration-0129` and `chore/migration-0130` merged in): the charge tables and fines (0129 BF-10, 0130 BF-40,
 §10), the issue, preview and recurring run writing charges (BF-12, §2.3, §3.2, §3.5), a FLAT notice aimed at a type by
 the payer table (BF-21, §2.2), the fee type on a notice (BF-29, §3.6), §11's findings, 2026-12-04;
@@ -376,6 +376,23 @@ The preview answers who pays what for which unit: the people and their charges, 
 by state and by place; what is left out, by reason (exempt, uninhabitable, held, out of scope, already charged by
 another notice of the fee type, outside the bracket table, unassessable); and the units already charged this period.
 It is the same function as the issue's plan (`planNotice`), so the two cannot disagree; the harness checks it.
+
+**Built (BF-33, partly; `fees/preview-summary.ts`, pure, over the plan the issue writes).** `POST fees/notices/preview`
+now also answers `people` (reached, charged, not billed with the reason per person, and those charged only as a part of
+a shared unit) and `breakdowns` (the charges by payer role, with «مالك وحدة شاغرة» apart, by unit type, by property kind
+and by state; each unit once, every grouping adds up to `expectedRevenue`; empty under FLAT, whose charge has no unit).
+`POST fees/notices/preview/payers` pages the people the notice would bill (`limit` 25 by default and 100 at most,
+`offset`, a name `search` with the Arabic spellings folded), and `POST fees/notices/preview/payers/:citizenId` lists one
+person's charges: code, رقم العقار, type, area or bracket, part, amount, role and state. All three are `FEE_ISSUE_ROLES`
+(never «مشاهد فقط») and write nothing. The plan is read again for each page and kept nowhere. A person's reason is the first
+that applies: unassessable, already charged, a co-owner pays, exempt or uninhabitable, held, out of scope, not borne,
+outside the table, in conflict, else nothing held.
+
+**Not built.** The units left out, each once and by reason, paged (the planner counts them but does not list them); the
+breakdown by zone; the reasons that need BF-24 («نوع لم يُشِر إليه الكاتب», «نوع غير مؤكد») and the place filters of BF-26; the رقم
+مرجعي on a payer's row (a payer row carries the name only); the total by fee type (a notice has one); and the
+5,000-household timing, which is not measured. A person charged before 0129 (a bill with no charge rows) reads as
+«nothing held» when not billed, not as already charged.
 
 ## 6. The fee-type catalogue (BF-27, BF-28, BF-29)
 
