@@ -24,7 +24,9 @@ const result = (over: Partial<FeeNoticePreviewResult> = {}): FeeNoticePreviewRes
       ],
       byPropertyKind: [],
       byState: [],
+      byZone: [],
     },
+    leftOut: [],
     conflicts: [],
     duplicates: [],
     ...over,
@@ -38,7 +40,7 @@ describe('the units a notice charges', () => {
   });
 
   it('are unknown under FLAT, which charges a person and has no unit to count', () => {
-    expect(chargedUnitsOf(result({ breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [] } }))).toBeNull();
+    expect(chargedUnitsOf(result({ breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [], byZone: [] } }))).toBeNull();
   });
 });
 
@@ -56,7 +58,7 @@ describe('the sentence that opens the review', () => {
   });
 
   it('leaves the units out under FLAT, and says nothing of repeating for a one-off notice', () => {
-    const flat = result({ breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [] } });
+    const flat = result({ breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [], byZone: [] } });
     expect(reviewSentence({ ...draft, frequency: 'ONCE' }, flat)).toMatchObject({ variant: 'flat', repeats: null });
   });
 

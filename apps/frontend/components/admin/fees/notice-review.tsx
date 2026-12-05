@@ -16,6 +16,7 @@ import {
 import { ScopeWarnings } from '@/components/admin/fees/notice-scope';
 import {
   ReviewDistribution,
+  ReviewLeftOut,
   ReviewNotBilled,
   ReviewPayers,
   ReviewSentence,
@@ -211,6 +212,7 @@ function ReviewBody({
             <ReviewDistribution breakdowns={preview.result.breakdowns} locale={locale} />
             <ReviewPayers tenant={tenant} base={base} token={token} input={noticePayload(values)} locale={locale} />
             <ReviewNotBilled people={preview.result.people} />
+            <ReviewLeftOut tenant={tenant} base={base} token={token} input={noticePayload(values)} result={preview.result} locale={locale} />
             <PreviewFindings result={preview.result} locale={locale} />
           </>
         ) : null}

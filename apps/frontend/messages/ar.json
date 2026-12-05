@@ -3297,6 +3297,7 @@
         "byUnitType": "حسب نوع الوحدة",
         "byPropertyKind": "حسب نوع العقار",
         "byState": "حسب حالة الوحدة",
+        "byZone": "حسب القطاع",
         "key": "المجموعة",
         "units": "الوحدات",
         "amount": "المبلغ",
@@ -3342,6 +3343,39 @@
           "bracket": "الفئة {code}",
           "area": "{area} م²",
           "whyLine": "{role} · {state}"
+        }
+      },
+      "leftOut": {
+        "hint": "الوحدات التي يتركها هذا الإشعار، كل وحدة مرة واحدة تحت سبب تركها. افتح سبباً لتقرأ وحداته.",
+        "residence": "{count, plural, one {ملف واحد مستبعَد} other {{count} ملفات مستبعَدة}} بحسب أنواع الإقامة المحدّدة.",
+        "open": "اعرض الوحدات: {reason}",
+        "close": "أخفِ الوحدات: {reason}",
+        "units": "{count, plural, one {وحدة واحدة} other {{count} وحدات}}",
+        "search": "ابحث بالوحدة أو العقار",
+        "emptySearch": "لا وحدة بهذا الرقم.",
+        "empty": "لا وحدة متروكة لهذا السبب.",
+        "failed": "تعذّرت قراءة هذه الوحدات.",
+        "refreshFailed": "تعذّر تحديث القائمة؛ ما زالت آخر قائمة قُرئت معروضة.",
+        "column": {
+          "unit": "الوحدة",
+          "parcel": "العقار",
+          "type": "النوع",
+          "area": "المساحة",
+          "state": "الحالة",
+          "holders": "يحوزها"
+        },
+        "areaValue": "{area} م²",
+        "holders": "{count, plural, one {شخص واحد} other {{count} أشخاص}}",
+        "reason": {
+          "EXEMPT": "معفاة من الرسوم",
+          "UNINHABITABLE": "غير صالحة للسكن",
+          "UNDER_REVIEW": "محجوزة للمراجعة",
+          "OUT_OF_SCOPE": "في حالة لا يحتسبها الإشعار",
+          "NOT_BORNE": "يدفعها شخص آخر بحسب «من يدفع»",
+          "CO_OWNER_PAID": "يدفع مالك آخر حصتها",
+          "ALREADY_CHARGED": "محتسبة في هذه الفترة لنوع الرسم نفسه",
+          "OUTSIDE_TABLE": "خارج جدول الفئات",
+          "CONFLICT": "السجلات تختلف على وحدة مشتركة"
         }
       },
       "notBilled": {
