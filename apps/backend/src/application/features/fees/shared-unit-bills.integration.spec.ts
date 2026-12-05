@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import type { BulkSettlePayments, CreateFeeNotice, FeeAssessment, FeeMatrixBracket } from '@mechanization/shared-schemas';
+import type { BulkSettlePayments, CreateFeeNotice, FeeMatrixBracket } from '@mechanization/shared-schemas';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
 import { migrateTenantSchema } from '../../../infrastructure/prisma/tenant-migrator';
@@ -22,10 +22,13 @@ import type { BillLifecycleService } from './bill-lifecycle.service';
 import { CitizenDuplicatesService } from '../citizens/citizen-duplicates.service';
 
 /**
- * The shared unit bill, written and paid (0099; decision D5 of 2026-10-23,
- * docs/fees-system-rearchitecture-specification.md): a TIERED_AREA notice
- * issued against a real tenant schema, its recurring run, «المستحق على عقار»,
- * and the counter.
+ * The shared unit bill (0099; decision D5 of 2026-10-23,
+ * docs/fees-system-rearchitecture-specification.md), retired by D16 (BF-12,
+ * docs/billing-charges-plan.md): nothing writes one since 0129, but the bills
+ * written before stay owed, so they are seeded here as that build wrote them and
+ * read through «المستحق على عقار», the portal, the file, the register, the
+ * counter, the recurring run and «إلغاء الإشعار». The last three cases issue a
+ * bracket notice today: co-owners pay parts on their own bills.
  *
  * The town, synthetic: three brothers who own one shop together, the eldest
  * also owning a flat of his own, and a neighbour who owns nothing here.
@@ -220,47 +223,96 @@ describeIfDb('shared unit bills', () => {
       ...over,
     }) as CreateFeeNotice;
 
-  let issuedNoticeId: string;
+  const manager = { id: accountantId, role: 'SUPER_ADMIN' as const };
+  const monthKey = (day: Date) => `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}`;
+
+  /** A bracket notice issued before 0129, as the build of that time wrote it. */
+  const legacyNotice = (frequency: 'ONCE' | 'MONTHLY', dueDate: Date) =>
+    db.feeNotice.create({
+      data: {
+        title: `رسم القيمة التأجيرية ${randomUUID().slice(0, 6)}`,
+        amount: 0,
+        basis: 'TIERED_AREA' as never,
+        bearer: 'OCCUPANT' as never,
+        frequency: frequency as never,
+        targetType: 'ALL_CITIZENS' as never,
+        dueDate,
+        matrixBrackets: TABLE as never,
+        issuedById: accountantId,
+      },
+    });
+  const line = (unitId: string, unitCode: string, unitType: string, unitArea: number, bracketCode: string) => ({
+    propertyNumber: '88',
+    propertyType: 'BUILDING',
+    unitType,
+    unitArea,
+    unitCode,
+    unitId,
+    bracketCode,
+  });
+  let invoice = 0;
+  /**
+   * One period of a pre-0129 bracket notice, as `writeBills` wrote it (D5, retired by D16): the
+   * eldest's own bill for the flat, and the shop's shared bill (`citizenId` NULL, `unitId` set)
+   * owed by the three brothers. No `fee_charges` row, as every bill before 0129.
+   */
+  async function legacyPeriod(noticeId: string, periodKey: string, dueDate: Date) {
+    const bill = (data: { citizenId: string | null; unitId: string | null; amount: number; assessment: object }) =>
+      db.citizenPayment.create({
+        data: {
+          ...data,
+          feeNoticeId: noticeId,
+          title: 'رسم القيمة التأجيرية',
+          dueDate,
+          periodKey,
+          invoiceNumber: `INV-0000-${String(++invoice).padStart(4, '0')}`,
+          issuedById: accountantId,
+        },
+      });
+    const assessment = (lines: object[], extra: object) => ({
+      basis: 'TIERED_AREA',
+      rate: 0,
+      unitCount: 1,
+      totalArea: 0,
+      excludedUnitCount: 0,
+      lines,
+      ...extra,
+    });
+    const own = await bill({
+      citizenId: brothers[0]!,
+      unitId: null,
+      amount: 1_500_000,
+      assessment: assessment([line(flatId, '0101', 'APARTMENT', 120, 'B')], { sharedBillUnitCount: 1 }),
+    });
+    const shared = await bill({
+      citizenId: null,
+      unitId: shopId,
+      amount: 30_000_000,
+      assessment: assessment([line(shopId, '0001', 'SHOP', 40, 'S')], { sharedBillDebtorCount: 3 }),
+    });
+    await db.citizenPaymentDebtor.createMany({
+      data: brothers.map((citizenId) => ({ paymentId: shared.id, citizenId, role: 'OWNER' as never })),
+    });
+    return { own: own.id, shared: shared.id };
+  }
+
   let sharedBillId: string;
   let ownBillId: string;
   let recurringNoticeId: string;
 
-  it('issues a bracket notice: the shop once to the three brothers, the flat to its owner, as previewed (T-8, T-9)', async () => {
-    const input = notice();
-    const { clientRequestId, ...previewInput } = input;
-    expect(clientRequestId).toBeDefined();
-    const preview = await within(() => feeNotices.previewNotice(previewInput));
+  it('keeps a shared bill raised before 0129 as it was: owed by its three debtors, with no charge behind it', async () => {
+    const legacy = await legacyNotice('ONCE', new Date('2026-12-31T00:00:00Z'));
+    ({ own: ownBillId, shared: sharedBillId } = await legacyPeriod(legacy.id, 'ONCE', new Date('2026-12-31T00:00:00Z')));
 
-    const issued = await within(() => feeNotices.issue(input, actor));
-    issuedNoticeId = issued.noticeId;
-
-    expect(issued).toMatchObject({ issued: 2, sharedBills: 1, sharedUnitConflicts: [] });
-    const bills = await db.citizenPayment.findMany({
-      where: { feeNoticeId: issued.noticeId },
+    const shared = await db.citizenPayment.findUniqueOrThrow({
+      where: { id: sharedBillId },
       include: { debtors: { select: { citizenId: true, role: true } } },
     });
-    // What the preview showed is what was billed: the citizens, and the money to the pound.
-    expect(bills.filter((bill) => bill.citizenId).length).toBe(preview.billedCitizens);
-    expect(bills.filter((bill) => bill.unitId).length).toBe(preview.sharedBills);
-    expect(bills.reduce((sum, bill) => sum + Number(bill.amount), 0)).toBe(preview.expectedRevenue);
-
-    const shared = bills.find((bill) => bill.unitId)!;
-    sharedBillId = shared.id;
-    expect(shared).toMatchObject({ citizenId: null, unitId: shopId, invoiceNumber: expect.stringMatching(/^INV-/) });
-    expect(Number(shared.amount)).toBe(30_000_000);
-    expect((shared.assessment as FeeAssessment).sharedBillDebtorCount).toBe(3);
+    expect(shared).toMatchObject({ citizenId: null, unitId: shopId });
     expect(shared.debtors.map((debtor) => [debtor.citizenId, debtor.role]).sort()).toEqual(
       brothers.map((id) => [id, 'OWNER']).sort(),
     );
-
-    const own = bills.find((bill) => bill.citizenId)!;
-    ownBillId = own.id;
-    expect(own).toMatchObject({ citizenId: brothers[0], invoiceNumber: expect.stringMatching(/^INV-/) });
-    expect(Number(own.amount)).toBe(1_500_000);
-    expect((own.assessment as FeeAssessment).sharedBillUnitCount).toBe(1);
-
-    const stored = await db.feeNotice.findUniqueOrThrow({ where: { id: issued.noticeId } });
-    expect(stored.matrixBrackets).toHaveLength(TABLE.length);
+    expect(await db.feeCharge.count({ where: { billId: { in: [sharedBillId, ownBillId] } } })).toBe(0);
   });
 
   it('shows the unpaid shared bill on its parcel, so a clearance cannot pass over it', async () => {
@@ -332,30 +384,29 @@ describeIfDb('shared unit bills', () => {
     await expect(settle(sharedBillId, brothers[1], key)).resolves.toMatchObject({ replayed: true });
   });
 
-  it('bills a recurring bracket notice once a period, the shared bill and its debtors included, however often it runs', async () => {
+  it('leaves a recurring period billed before 0129 as it stands, however often the run comes', async () => {
     const now = new Date();
     const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-    const issued = await within(() =>
-      feeNotices.issue(notice({ frequency: 'MONTHLY', dueDate: lastMonth.toISOString().slice(0, 10) }), actor),
-    );
+    const legacy = await legacyNotice('MONTHLY', lastMonth);
+    await legacyPeriod(legacy.id, monthKey(lastMonth), lastMonth);
+    await legacyPeriod(legacy.id, monthKey(now), lastMonth);
 
     await within(() => recurringBilling.runRecurringBilling(now));
     await within(() => recurringBilling.runRecurringBilling(now));
 
     const bills = await db.citizenPayment.findMany({
-      where: { feeNoticeId: issued.noticeId },
-      select: { periodKey: true, citizenId: true, unitId: true, invoiceNumber: true, _count: { select: { debtors: true } } },
+      where: { feeNoticeId: legacy.id },
+      select: { periodKey: true, unitId: true, _count: { select: { debtors: true } } },
     });
     const byPeriod = new Map<string, typeof bills>();
     for (const bill of bills) byPeriod.set(bill.periodKey, [...(byPeriod.get(bill.periodKey) ?? []), bill]);
-    // The month it was issued for, and this month: each one own bill and one shared bill.
+    // Each period its own bill and its shared bill, and nothing added: the shop and the flat are billed there.
     expect([...byPeriod.values()].map((period) => period.length)).toEqual([2, 2]);
     for (const period of byPeriod.values()) {
       expect(period.filter((bill) => bill.unitId).map((bill) => bill._count.debtors)).toEqual([3]);
-      expect(period.every((bill) => bill.invoiceNumber?.startsWith('INV-'))).toBe(true);
     }
-    expect(issuedNoticeId).not.toBe(issued.noticeId);
-    recurringNoticeId = issued.noticeId;
+    expect(await db.feeCharge.count({ where: { feeNoticeId: legacy.id } })).toBe(0);
+    recurringNoticeId = legacy.id;
   });
 
   it('settles a debtor’s shared bill with their own in one press, naming them as its payer, and refuses it to a stranger', async () => {
@@ -415,12 +466,10 @@ describeIfDb('shared unit bills', () => {
   });
 
   it('cancels a period’s shared bill with the notice, its debtors kept on the record (D12)', async () => {
-    const now = new Date();
-    const current = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    const current = monthKey(new Date());
     const periods = await within(() => feeNotices.noticePeriods(recurringNoticeId));
     expect(periods.find((row) => row.periodKey === current)).toMatchObject({ bills: 2, cancellable: 2 });
 
-    const manager = { id: accountantId, role: 'SUPER_ADMIN' as const };
     const result = await within(() =>
       feeNotices.cancelNoticeBatch(recurringNoticeId, { reason: 'صدر بالجدول الخطأ', periodKeys: [current] }, manager),
     );
@@ -437,9 +486,9 @@ describeIfDb('shared unit bills', () => {
   });
 
   it('refuses a merged-away debtor as the payer and does not offer them at the counter (D14)', async () => {
-    const acknowledgedDuplicates = await otherFees();
-    const issued = await within(() => feeNotices.issue(notice({ acknowledgedDuplicates }), actor));
-    const shared = await db.citizenPayment.findFirstOrThrow({ where: { feeNoticeId: issued.noticeId, unitId: shopId } });
+    const due = new Date('2026-12-31T00:00:00Z');
+    const legacy = await legacyNotice('ONCE', due);
+    const shared = { id: (await legacyPeriod(legacy.id, 'ONCE', due)).shared };
 
     // The youngest brother's file is folded into the middle one's: the merge keeps both debtor rows.
     const merge = await db.citizenMerge.create({
@@ -471,20 +520,91 @@ describeIfDb('shared unit bills', () => {
     }
   });
 
-  it('bills a flat once in its period when a co-owner is recorded after the period was billed, and shares it from the next (D8)', async () => {
+  it('issues a bracket notice as co-owners’ parts — the shop in thirds, the flat to its owner — as previewed, and no shared bill (D16)', async () => {
+    const input = notice({ acknowledgedDuplicates: await otherFees() });
+    const { clientRequestId, ...previewInput } = input;
+    expect(clientRequestId).toBeDefined();
+    const preview = await within(() => feeNotices.previewNotice(previewInput));
+
+    const issued = await within(() => feeNotices.issue(input, actor));
+    expect(issued).toMatchObject({ issued: 3, sharedBills: 0, sharedUnitConflicts: [] });
+
+    const bills = await db.citizenPayment.findMany({ where: { feeNoticeId: issued.noticeId } });
+    // What the preview showed is what was billed: the citizens, and the money to the pound.
+    expect(bills).toHaveLength(preview.billedCitizens);
+    expect(preview.sharedBills).toBe(0);
+    expect(bills.reduce((sum, bill) => sum + Number(bill.amount), 0)).toBe(preview.expectedRevenue);
+    expect(bills.some((bill) => bill.unitId)).toBe(false);
+    expect(Object.fromEntries(bills.map((bill) => [bill.citizenId, Number(bill.amount)]))).toEqual({
+      [brothers[0]!]: 11_500_000,
+      [brothers[1]!]: 10_000_000,
+      [brothers[2]!]: 10_000_000,
+    });
+    expect(bills.every((bill) => bill.invoiceNumber?.startsWith('INV-'))).toBe(true);
+
+    // The shop is three charges of a third; the flat one, whole.
+    const charges = await db.feeCharge.findMany({
+      where: { feeNoticeId: issued.noticeId },
+      select: { unitId: true, liableCitizenId: true, amount: true },
+    });
+    expect(charges.filter((charge) => charge.unitId === shopId).map((charge) => Number(charge.amount))).toEqual([
+      10_000_000, 10_000_000, 10_000_000,
+    ]);
+    expect(charges.filter((charge) => charge.unitId === flatId).map((charge) => [charge.liableCitizenId, Number(charge.amount)])).toEqual([
+      [brothers[0], 1_500_000],
+    ]);
+
+    const stored = await db.feeNotice.findUniqueOrThrow({ where: { id: issued.noticeId } });
+    expect(stored.matrixBrackets).toHaveLength(TABLE.length);
+  });
+
+  it('bills a recurring bracket notice once a period as parts, however often it runs', async () => {
+    const now = new Date();
+    const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+    const acknowledgedDuplicates = await otherFees();
+    const issued = await within(() =>
+      feeNotices.issue(
+        notice({ frequency: 'MONTHLY', dueDate: lastMonth.toISOString().slice(0, 10), acknowledgedDuplicates }),
+        actor,
+      ),
+    );
+
+    await within(() => recurringBilling.runRecurringBilling(now));
+    await within(() => recurringBilling.runRecurringBilling(now));
+
+    const bills = await db.citizenPayment.findMany({
+      where: { feeNoticeId: issued.noticeId },
+      select: { periodKey: true, unitId: true, invoiceNumber: true, billSequence: true },
+    });
+    const byPeriod = new Map<string, typeof bills>();
+    for (const bill of bills) byPeriod.set(bill.periodKey, [...(byPeriod.get(bill.periodKey) ?? []), bill]);
+    // The month it was issued for, and this month: each the three brothers' bills, none for the shop alone.
+    expect([...byPeriod.values()].map((period) => period.length)).toEqual([3, 3]);
+    expect(bills.some((bill) => bill.unitId)).toBe(false);
+    expect(bills.every((bill) => bill.invoiceNumber?.startsWith('INV-') && bill.billSequence === 1)).toBe(true);
+    for (const periodKey of byPeriod.keys()) {
+      expect(await db.feeCharge.count({ where: { feeNoticeId: issued.noticeId, periodKey } })).toBe(4);
+    }
+  });
+
+  it('charges nothing more in the period for a co-owner recorded after it was billed, and a part from the next (D14, D16)', async () => {
     const now = new Date();
     const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
     const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 15));
-    const current = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    const current = monthKey(now);
+    const acknowledgedDuplicates = await otherFees();
     const issued = await within(() =>
-      feeNotices.issue(notice({ frequency: 'MONTHLY', dueDate: lastMonth.toISOString().slice(0, 10) }), actor),
+      feeNotices.issue(
+        notice({ frequency: 'MONTHLY', dueDate: lastMonth.toISOString().slice(0, 10), acknowledgedDuplicates }),
+        actor,
+      ),
     );
-    // This month, the eldest alone owns the flat: his own bill charges it.
+    // This month, the eldest alone owns the flat: his bill charges it whole.
     await within(() => recurringBilling.runRecurringBilling(now));
     const thisMonth = () =>
       db.citizenPayment.findMany({
         where: { feeNoticeId: issued.noticeId, periodKey: current },
-        select: { citizenId: true, unitId: true, amount: true, assessment: true },
+        select: { citizenId: true, unitId: true, amount: true },
       });
     const before = await thisMonth();
     expect(before.find((bill) => bill.citizenId === brothers[0])).toBeDefined();
@@ -507,21 +627,25 @@ describeIfDb('shared unit bills', () => {
       data: { unitId: flatId, citizenId: neighbour, role: 'OWNER' as never, registrationId: registration.id },
     });
 
-    // The next night: nothing more for this month — the flat is not billed a second time.
+    // The next night: nothing more for this month — the flat is charged, so no one new is.
     await within(() => recurringBilling.runRecurringBilling(now));
     const after = await thisMonth();
     expect(after).toHaveLength(before.length);
-    expect(after.some((bill) => bill.unitId === flatId)).toBe(false);
     expect(after.some((bill) => bill.citizenId === neighbour)).toBe(false);
+    expect(await db.feeCharge.count({ where: { feeNoticeId: issued.noticeId, periodKey: current, unitId: flatId } })).toBe(1);
 
-    // From the next month the flat is one shared bill, owed by both.
+    // From the next month the flat is split between its two owners, each on their own bill.
     await within(() => recurringBilling.runRecurringBilling(nextMonth));
-    const next = `${nextMonth.getUTCFullYear()}-${String(nextMonth.getUTCMonth() + 1).padStart(2, '0')}`;
-    const sharedFlat = await db.citizenPayment.findFirstOrThrow({
-      where: { feeNoticeId: issued.noticeId, periodKey: next, unitId: flatId },
-      include: { debtors: { select: { citizenId: true } } },
+    const next = await db.citizenPayment.findMany({
+      where: { feeNoticeId: issued.noticeId, periodKey: monthKey(nextMonth) },
+      select: { citizenId: true, unitId: true, amount: true },
     });
-    expect(Number(sharedFlat.amount)).toBe(1_500_000);
-    expect(sharedFlat.debtors.map((debtor) => debtor.citizenId).sort()).toEqual([brothers[0], neighbour].sort());
+    expect(next.some((bill) => bill.unitId)).toBe(false);
+    expect(Object.fromEntries(next.map((bill) => [bill.citizenId, Number(bill.amount)]))).toEqual({
+      [brothers[0]!]: 10_750_000,
+      [brothers[1]!]: 10_000_000,
+      [brothers[2]!]: 10_000_000,
+      [neighbour]: 750_000,
+    });
   });
 });

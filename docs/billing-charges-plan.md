@@ -1,6 +1,10 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-fee-types-planner` (on `feat/billing-payer-review-rules`, with
+Last verified against the code: `feat/billing-preview-v2` (on `feat/billing-charges-issue`, BF-33 partly): §5.2 — what the preview v2 built (the people reached and billed with the reason for the rest, the charges by payer role, unit type, property kind and state, a paged and searchable list of payers, one payer's charges unit by unit) and what it did not, 2026-12-05; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with
+`chore/migration-0129` and `chore/migration-0130` merged in): the charge tables and fines (0129 BF-10, 0130 BF-40,
+§10), the issue, preview and recurring run writing charges (BF-12, §2.3, §3.2, §3.5), a FLAT notice aimed at a type by
+the payer table (BF-21, §2.2), the fee type on a notice (BF-29, §3.6), §11's findings, 2026-12-04;
+`feat/billing-fee-types-planner` (on `feat/billing-payer-review-rules`, with
 `chore/migration-0127` and `chore/migration-0128` merged in): the fee type catalogue (BF-27, BF-28, §6), the charge
 planner (BF-11, §3.2), a second filing carried forward (BF-62, §3.7), §10's numbers and keys, 2026-12-04;
 `feat/billing-payer-review-rules` (on `feat/billing-foundation`, with
@@ -21,9 +25,12 @@ billing» to «من يشمل الإشعار» sections of [apps/backend/CLAUDE.m
 [apps/backend/src/application/features/fees/scenarios/](../apps/backend/src/application/features/fees/scenarios/README.md))
 — and on top of it the readers that list notices (BF-73, §5.1), the payer table (BF-20, §4), two occupants as a review
 conflict (BF-60, §4) and vacancy relief by the year (BF-2A, §3.4); then the fee type catalogue (0127, BF-27, BF-28,
-§6), the unit type on cards (0128, BF-22's columns), the charge planner (BF-11, §3.2, not yet called by the issue or
-the run: BF-12) and a second filing carried forward (BF-62, §3.7). Every other table and route of §2 and §5–§8 is still
-to come, and nothing here describes production.
+§6), the unit type on cards (0128, BF-22's columns), the charge planner (BF-11, §3.2) and a second filing carried forward (BF-62, §3.7); then the charge
+tables (0129, BF-10) and the fines' tables (0130, BF-40, no route yet), and the issue, the preview and the recurring run
+writing unit charges grouped into bills (BF-12, §2.3), a FLAT notice aimed at a type charging whoever bears a unit by the
+payer table (BF-21, §2.2), and a notice's fee type deciding once per period across notices (BF-29, §3.6). Payments
+against charges (BF-13), the JSON readers' retirement (BF-15), fines' routes, the late penalty and scope v2 are still to
+come, and nothing here describes production.
 
 ---
 
@@ -108,12 +115,37 @@ period. A FLAT notice aimed at a type, a place or a payer (D5) charges **once pe
 in scope**. The charge stays person-level (`unitKey` null), and its `line` lists the units that made the person liable.
 Co-owners each pay once (the decision of 2026-10-08).
 
+**Built (BF-21), for a type.** `flatBearing` (`charge-plan.ts`) is the one rule, used by the planner, by
+`FeesService.flatCategoryCharge` and so by «فواتير تأثّرت بتصحيحات»: a holder bears a unit of the notice's categories
+when it is not exempt or uninhabitable, its state is one the notice charges (`chargedUnitStates`), the payer table names
+their card's role (`unitPayer`) and, as an owner, their part is above 0. An unproven vacancy under OCCUPANT is held
+(`underReview`). A holder who bears none is charged nothing and counted by reason; before BF-21 the FLAT amount reached
+the owner of a let shop as well as its tenant, and a holder with no unit of the type at all (finding 3c). A FLAT notice
+with no category reads no holdings. The charge is person-level (`unitKey` null), its `line` `{ units }`.
+**Not built:** the wizard hides «من يدفع» under FLAT and sends no states, so a FLAT notice aimed at a type is charged on
+the bearer the fee type gives it (or the occupant) and that bearer's own states (§11).
+
 ### 2.3 The bill
 
 `citizen_payments` stays the bill a person is handed («INV-»), so receipts, the counter, Whish and the treasury keep
 their rows. Its `amount` becomes the sum of its charges, its `paidAmount` the sum of their allocations, and its
 `assessment` is replaced by the charges (BF-15 retires the JSON readers). The shared unit bill of 0099 (`citizenId`
 null, `citizen_payment_debtors`) is retired with D5 of 2026-10-23 (D16): every co-owner has their own charge.
+
+**Built (BF-12).** `FeeNoticesService.planNotice` reads the holders (`chargeHolders`), runs `planCharges` and groups
+the charges by person (`billsFromCharges`, `fees/charge-bills.ts`): one bill per person, notice and period, its amount
+the sum of its charges, none for a sum of 0. The bill's `assessment` is still written, rebuilt from the charges and the
+planner's per-person counts (`assessmentOf`), so the readers of today's bill read what they did until BF-15. The preview
+and the issue share `planNotice`; the issue and the recurring run write through one `writeCharges`: under one advisory
+lock per fee type (or typeless notice) and period, `<schema>:charge-period:<feeTypeId|notice:id>:<periodKey>` — one key
+for the whole town, not one per unit, which on a town-wide notice would fill Postgres's shared lock table — it reads
+what is charged again, drops what another writer charged since, re-checks that every liable person is still an open
+citizen file, writes the bills with `billSequence` one past the period's highest, then their `fee_charges`, then numbers
+the bills. Cancelling a bill (`cancelBill`, «إلغاء الإشعار») cancels its open charges (`cancelChargesOfBills`). **Bills
+from before 0129** have no charge rows: a period's such bills keep their holders out of that period (`legacyPeople`),
+and the units on their lines and shared bills count as charged. No shared unit bill is written any more
+(`sharedBills` is 0 on the preview and the issue); the old ones stay owed and are read and paid as before
+(`shared-unit-bills.integration.spec.ts`).
 
 ## 3. The rules, with worked examples
 
@@ -150,9 +182,9 @@ one to the largest remainders (ties by the owner's id), so the parts add up to t
 | TIERED, bracket 1,500,000, two owners | 750,000 / 750,000 | 1,125,000 / 375,000 | 1,500,000 / 0 |
 | FLAT 50,000 aimed at the type, two owners | 50,000 each (D5: each co-owner once) | 50,000 each | 50,000 each |
 
-Today the three equal owners pay 33,330 each, 99,990 in all (finding 14), and a tiered co-owned unit is one shared
-bill (D5 of 2026-10-23). Both are `it.failing` cases in the harness until the planner is wired into the issue and the
-run (BF-12).
+Since BF-12 the issue and the run charge these figures: the three equal owners pay 33,334 / 33,333 / 33,333 (they
+paid 33,330 each, 99,990 in all, finding 14), and a tiered co-owned unit is a part on each owner's own bill (it was one
+shared bill, D5 of 2026-10-23). The harness's two `it.failing` cases are ordinary cases now.
 
 **The planner (BF-11, built).** `planCharges` (`fees/charge-plan.ts`, pure) takes the holdings of everyone a notice
 reaches, the notice and the unit keys already charged for its fee type and period (`alreadyCharged`), and gives one
@@ -228,6 +260,13 @@ nobody has been charged for it that period.
 The cause comes from the unit's history (the census `fromDate` of the first live spell, the building's creation,
 the hold's release), and the clerk can correct it on the preview of the next run (BF-12).
 
+**Built (BF-12), in part.** The recurring run processes a notice's first period too, so a unit that became billable
+after the issue is charged the next night; a period that already has bills gets `SUPPLEMENTARY` charges on a bill of the
+next `billSequence`. `supplementaryCauses` reads the cause from the person's current spell on the unit: `BEGAN_IN_PERIOD`
+when the spell began after the period's first day on a unit that existed before that day (the months left,
+`monthsLeftInPeriod`, the month it began whole), otherwise `BILLABLE_BEFORE_PERIOD`, the whole period. **Not built:**
+the hold's release as a cause, and the clerk's correction on a preview of the run (there is no such preview yet).
+
 ### 3.6 Once per fee type per period, across notices (D6, S5)
 
 A fee type has one frequency. Before charging a unit, the planner looks for any live charge of that unit, fee type and
@@ -235,6 +274,17 @@ period, from any notice. **The first notice wins.** A town-wide «رسم الن�
 a «رسم النظافة» notice on «مدرسة» issued on 15 February finds them charged and charges nothing for them, and its preview
 says how many units it found already charged. To give schools their own rate, the clerk issues the schools' notice
 first.
+
+**Built (BF-29).** A notice names its type (`fee_notices.feeTypeId`; `feeTypeId` on the create and preview schemas).
+The issue and the preview refuse a type that does not exist (`FEE_TYPE_NOT_FOUND`), is switched off
+(`FEE_TYPE_INACTIVE`) or recurs otherwise than the notice (`FEE_TYPE_FREQUENCY_MISMATCH`). `chargedInPeriod` reads the
+units and people charged for the type and period by any notice (a cancelled charge of this notice too, D8: a period's
+bill stands); a typeless notice reads only its own. The preview counts them (`notCharged.alreadyChargedUnits`) and names
+the other notices (`chargedElsewhere`); an issue that finds everything charged refuses with `FEE_NOTHING_TO_CHARGE`
+(`params.alreadyCharged`). The duplicate-notice check matches on the type when both notices have one. The wizard asks
+«نوع الرسم» first: picking one sets the frequency (which the form then fixes), the bearer and basis it suggests, and the
+name on the bill while none was typed. **Not built:** revenue reported by fee type (§11), and bills from before 0129 of
+another notice of the same type are not seen (only a period's own legacy bills are).
 
 ### 3.7 A second filing (S8, BF-62)
 
@@ -327,6 +377,23 @@ by state and by place; what is left out, by reason (exempt, uninhabitable, held,
 another notice of the fee type, outside the bracket table, unassessable); and the units already charged this period.
 It is the same function as the issue's plan (`planNotice`), so the two cannot disagree; the harness checks it.
 
+**Built (BF-33, partly; `fees/preview-summary.ts`, pure, over the plan the issue writes).** `POST fees/notices/preview`
+now also answers `people` (reached, charged, not billed with the reason per person, and those charged only as a part of
+a shared unit) and `breakdowns` (the charges by payer role, with «مالك وحدة شاغرة» apart, by unit type, by property kind
+and by state; each unit once, every grouping adds up to `expectedRevenue`; empty under FLAT, whose charge has no unit).
+`POST fees/notices/preview/payers` pages the people the notice would bill (`limit` 25 by default and 100 at most,
+`offset`, a name `search` with the Arabic spellings folded), and `POST fees/notices/preview/payers/:citizenId` lists one
+person's charges: code, رقم العقار, type, area or bracket, part, amount, role and state. All three are `FEE_ISSUE_ROLES`
+(never «مشاهد فقط») and write nothing. The plan is read again for each page and kept nowhere. A person's reason is the first
+that applies: unassessable, already charged, a co-owner pays, exempt or uninhabitable, held, out of scope, not borne,
+outside the table, in conflict, else nothing held.
+
+**Not built.** The units left out, each once and by reason, paged (the planner counts them but does not list them); the
+breakdown by zone; the reasons that need BF-24 («نوع لم يُشِر إليه الكاتب», «نوع غير مؤكد») and the place filters of BF-26; the رقم
+مرجعي on a payer's row (a payer row carries the name only); the total by fee type (a notice has one); and the
+5,000-household timing, which is not measured. A person charged before 0129 (a bill with no charge rows) reads as
+«nothing held» when not billed, not as already charged.
+
 ## 6. The fee-type catalogue (BF-27, BF-28, BF-29)
 
 «أنواع الرسوم» on its own screen, the manager's (`FEE_TYPE_ADMIN_ROLES`, a new set). A notice picks a type in place of
@@ -385,8 +452,10 @@ number); BF-2A's `0126` took the first number, so the four below each moved up b
 | 0126 | BF-2A | `VacancyEndReason.RENEWED` — **written, `chore/migration-0126`** |
 | 0127 | BF-27 | `fee_types`, `fee_notices.feeTypeId` (nullable), the two seed types — **written, `chore/migration-0127`** |
 | 0128 | BF-22 | `property_entries.unitTypeId`, `building_units.unitTypeId` (nullable, FK `unit_types`) — **written, `chore/migration-0128`** |
-| 0129 | BF-10 | `fee_charges`, `payment_allocations`, their indexes and the unique keys of §2.1 |
-| 0130 | BF-40 | `violation_types`, `violation_fines`, `fee_charges.penaltyOfChargeId` |
+| 0129 | BF-10 | `fee_charges`, `payment_allocations`, their indexes and the unique keys of §2.1 — **written, `chore/migration-0129`** |
+| 0130 | BF-40 | `violation_types`, `violation_fines`, `fee_charges.penaltyOfChargeId`, `fee_charges.violationFineId` — **written, `chore/migration-0130`** |
+
+The next free number is **0131**.
 
 Re-check the numbers across every unmerged branch before each PR (`git branch -r --no-merged origin/develop`):
 parallel branches reuse numbers and nothing errors.
@@ -415,4 +484,9 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-2A | A holding no census unit backs that states «شاغرة» could never carry a «تأكيد الشغور», and so stayed out of every occupancy fee on the card's word | Decided by the user (2026-12-03) and built in BF-2A: held as unproven relief |
 | BF-2A | Renewing a lapsed confirmation needed an end reason that is true of it (`RECORDED_IN_ERROR` and `NO_LONGER_VACANT` are not) | `RENEWED`, migration 0126, built in BF-2A |
 | BF-62 | Billing every filing's cards (S8) would charge cards the file, the edit form and the census sync do not read | Decided by the user (2026-12-03): carry the cards forward on attach (§3.7); its own PR |
+| BF-12 | A unit with charges cannot be deleted: `fee_charges.unitId` is RESTRICT, and the delete paths (`UnitsService.deleteUnit`, «حذف تصحيحي» and «دمج كدوبلكس» in `UnitCorrectionService`) do not ask first, so the delete fails on the foreign key rather than with a coded refusal | to file (`found-in-sprint`) |
+| BF-12 | «دمج ملفين» moves the absorbed person's bills but not their charges (`fee_charges.liableCitizenId`), so a merged bill's charges name the absorbed file | to file (`found-in-sprint`) |
+| BF-12 | A supplementary bill is due on the period's due date (`dueDateInCurrentPeriod`), so a charge raised late in the period may be overdue the day it is raised; art. 107's two months run from notification (§8) | to file (`found-in-sprint`) |
+| BF-21 | The wizard hides «من يدفع» under FLAT and sends no states, so the payer for a FLAT notice aimed at a type comes from the fee type's bearer alone | to file (`found-in-sprint`) |
+| BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | to file (`found-in-sprint`) |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |

@@ -9,8 +9,8 @@ import type { NoticeDraft } from '@/lib/fee-notice-draft';
   2026-12-03: «once per fee type per period» has one meaning only if a type has one frequency). Everything here
   is a pure function of the draft and the type, so the step draws it and the tests read it without a screen.
 
-  Not here: the type's id on the wire. A notice names its type in BF-29 (the server's schema); until that lands
-  the id stays in the draft and `noticePayload` does not send it.
+  The type's id goes on the wire with the notice (`noticePayload`, BF-29): the server charges a unit once per type
+  and period across notices and holds a typed notice to the type's frequency.
 */
 
 /** What a type can fill, as the overwrite question names it. */

@@ -42,6 +42,8 @@ interface NoticeReviewProps {
   token: string | null;
   /** The citizen a notice to one person names, as the picker found them. */
   chosen?: PickedCitizen;
+  /** «نوع الرسم»'s name in the page's language, when the notice has a type (BF-29). */
+  feeTypeName?: string;
   /** Every earlier step passes the schema: only then is the notice previewed. */
   ready: boolean;
   onPreview: (result: FeeNoticePreviewResult | null) => void;
@@ -83,6 +85,7 @@ function ReviewBody({
   set,
   locale,
   chosen,
+  feeTypeName,
   onEdit,
   preview,
 }: NoticeReviewProps & { preview: NoticePreviewState | null }) {
@@ -141,6 +144,7 @@ function ReviewBody({
       <div className="divide-y">
         <FormSection title={feeTitle} action={edit('details', feeTitle)}>
           <SummaryList>
+            <SummaryRow label={t('feeType.label')}>{feeTypeName ?? t('feeTypeNone')}</SummaryRow>
             <SummaryRow label={t('title')}>{values.title.trim() || '—'}</SummaryRow>
             <SummaryRow label={t('review.basis')}>{labels.feeBasis[values.basis]}</SummaryRow>
             {tiered ? null : (

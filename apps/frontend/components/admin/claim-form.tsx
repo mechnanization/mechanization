@@ -483,6 +483,7 @@ export function ClaimForm({
                   </Field>
 
                   <Field label={t('frequency')} htmlFor="fee-frequency" required>
+                    {/* A typed notice bills on its type's frequency: the server refuses any other, so it is not asked. */}
                     <Select
                       value={values.frequency}
                       onValueChange={(next) => set({ frequency: next as FeeFrequency })}
@@ -611,6 +612,7 @@ export function ClaimForm({
               base={base}
               token={token}
               chosen={chosen}
+              feeTypeName={pickedType ? feeTypeName(pickedType, locale) : undefined}
               ready={stepsOk}
               onPreview={onPreview}
               onEdit={(step) => goTo(steps.indexOf(step))}

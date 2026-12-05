@@ -187,6 +187,13 @@ export interface FeeIssued {
   uninhabitableUnitCount?: number;
   feeExemptUnitCount?: number;
   coOwnerPaidUnitCount?: number;
+  /** Units another notice of the same fee type already charged this period (BF-29). */
+  alreadyChargedUnitCount?: number;
+  /** From the charges written (BF-12): how many, and how many units they charge (a co-owner's part is one charge). */
+  chargeCount?: number;
+  chargedUnitCount?: number;
+  /** «نوع الرسم» (0127, BF-29); null for a notice with none. */
+  feeTypeId?: string | null;
   /** Null on a scheduled run, which no person caused. */
   actorId?: string | null;
   actorRole?: string | null;

@@ -297,6 +297,8 @@ export async function issueFeeNotice(
   tenant: string,
   token: string,
   input: {
+    /** «نوع الرسم» (BF-29): a typed notice charges a unit once per type and period, across notices. */
+    feeTypeId?: string;
     title: string;
     amount: number;
     /** What `amount` is per — see `FEE_BASIS`. */
@@ -375,6 +377,8 @@ export async function issueFeeNotice(
     sharedUnitConflicts?: FeeNoticePreviewResult['conflicts'];
     /** Units the bracket table does not price (D11): not charged, counted. */
     outsideTableUnits?: number;
+    /** Units already charged this period for the notice's fee type, by it or another notice of the type (BF-29). */
+    alreadyChargedUnits?: number;
   }>(tenant, '/fees/notices', {
     token,
     method: 'POST',

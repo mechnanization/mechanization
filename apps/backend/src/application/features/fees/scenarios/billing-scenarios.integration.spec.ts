@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
-import type { CreateFeeNotice, FeeMatrixBracket } from '@mechanization/shared-schemas';
+import { municipalToday, type CreateFeeNotice, type FeeMatrixBracket } from '@mechanization/shared-schemas';
 import { PrismaClient as TenantPrismaClient } from '../../../../generated/tenant-client';
 import { TenantContextService } from '../../../../infrastructure/context/tenant-context.service';
 import { migrateTenantSchema } from '../../../../infrastructure/prisma/tenant-migrator';
@@ -170,7 +170,7 @@ describeIfDb('billing scenarios on the test town', () => {
     );
   });
 
-  it('TIERED_AREA on buildings: each flat its bracket, co-owned flats as one shared bill (D5)', async () => {
+  it('TIERED_AREA on buildings: each flat its bracket, co-owned flats in parts (D16)', async () => {
     const table = [
       bracket({ code: 'A', minArea: 0, maxArea: 100, amount: 1_000_000 }),
       bracket({ code: 'B', minArea: 100, maxArea: null, amount: 1_500_000 }),
@@ -187,18 +187,18 @@ describeIfDb('billing scenarios on the test town', () => {
           H05: 1_000_000, // 90 m²: A
           H06: 1_500_000,
           H10: 2_500_000, // the duplex's own scale
+          // Co-owners pay parts of the bracket under every basis (D16, reversing D5's one shared bill).
+          H11: 750_000,
+          H12: 750_000,
+          H13: 1_125_000, // أسهم 1800 of 2400
+          H14: 375_000,
+          H15: 1_500_000, // «مالك مسؤول» pays the whole flat; H16 nothing
           H23: 1_500_000,
           H26: 3_000_000,
           H29: 3_000_000, // a pharmacy is billed on its base, a shop
           H32: 1_500_000,
           H33: 1_500_000,
           H39: 3_000_000,
-        },
-        shared: {
-          'b1-09': { amount: 1_500_000, debtors: ['H11', 'H12'] },
-          'b1-10': { amount: 1_500_000, debtors: ['H13', 'H14'] },
-          // «مالك مسؤول» too: one shared bill, and the responsible owner is not its only debtor (D5, confirmed 2026-10-27).
-          'b1-11': { amount: 1_500_000, debtors: ['H15', 'H16'] },
         },
         // The school (H27) is an office no bracket names: outside the notice, counted, not charged (D11).
         unassessable: ['H38'],
@@ -268,7 +268,26 @@ describeIfDb('billing scenarios on the test town', () => {
     expect(nextYear.notCharged).toMatchObject({ heldUnits: 5, outOfScopeUnits: 0 });
   });
 
-  // ─────────  Known gaps: each red the day its sprint ticket fixes it  ─────────
+  // ─────────  A FLAT amount aimed at a type: once per person who bears one (BF-21)  ─────────
+
+  it('FLAT on shops, borne by the occupant: the tenant pays, not the owner who lets it (BF-21, audit finding 3b)', async () => {
+    await expectBills(
+      harness,
+      { basis: 'FLAT', bearer: 'OCCUPANT', amount: 50_000, targetType: 'BUILDING_CATEGORY', targetCategories: ['SHOP'] },
+      // H26 runs his own shop, H29 rents the pharmacy, H39 holds a shop known only from its card; H28 lets his.
+      { own: { H26: 50_000, H29: 50_000, H39: 50_000 } },
+    );
+  });
+
+  it('FLAT on shops, borne by the owner: the owner pays, not the tenant (BF-21)', async () => {
+    await expectBills(
+      harness,
+      { basis: 'FLAT', bearer: 'OWNER', amount: 50_000, targetType: 'BUILDING_CATEGORY', targetCategories: ['SHOP'] },
+      { own: { H26: 50_000, H28: 50_000, H39: 50_000 } },
+    );
+  });
+
+  // ─────────  Gaps closed by their tickets: each was `it.failing` until it landed  ─────────
 
   it('holds a flat two occupants are registered in, and bills neither, while one tenant pays as ever (BF-60, audit finding 8b)', async () => {
     await extendTown(harness.town, {
@@ -337,7 +356,7 @@ describeIfDb('billing scenarios on the test town', () => {
     expect(invariantBreaches(bills, harness.town, 'OCCUPANT', true)).toEqual([]);
   });
 
-  it.failing("three equal co-owners' parts add up to the whole unit's fee (BF-11, D16, audit finding 14)", async () => {
+  it("three equal co-owners' parts add up to the whole unit's fee (BF-11, D16, audit finding 14)", async () => {
     await extendTown(harness.town, {
       households: [
         { key: 'G2-A', firstName: 'رائد', lastName: 'عمار' },
@@ -368,7 +387,7 @@ describeIfDb('billing scenarios on the test town', () => {
     expect(bills.reduce((sum, bill) => sum + Number(bill.amount), 0)).toBe(100_000);
   });
 
-  it.failing('a flat sold mid-period is not charged again to its buyer that period (BF-12, D14, audit finding 2)', async () => {
+  it('a flat sold mid-period is not charged again to its buyer that period (BF-12, D14, audit finding 2)', async () => {
     await extendTown(harness.town, {
       households: [
         { key: 'G3-SELLER', firstName: 'عادل', lastName: 'فياض' },
@@ -430,6 +449,169 @@ describeIfDb('billing scenarios on the test town', () => {
       ),
     );
     expect(charged.map((bill) => town.household(bill.citizenId!))).toEqual(['G3-SELLER']);
+  });
+
+  // ─────────  Once per fee type per period, across notices (BF-29, D6, S5)  ─────────
+
+  it('a notice on offices after a town-wide one of the same type charges no office twice, and the preview says so (BF-29)', async () => {
+    const { db, feeNotices, town } = harness;
+    const type = await db.feeType.create({ data: { nameAr: `رسم تجريبي ${randomUUID().slice(0, 6)}`, frequency: 'ANNUALLY' } });
+    const townWide = await feeNotices.issue(
+      { ...noticeInput({ basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 100_000, categories: ['BUILDING', 'HOUSE'] }), feeTypeId: type.id } as CreateFeeNotice,
+      { id: town.clerkId, role: 'SUPER_ADMIN' },
+    );
+    const offices = { ...noticeInput({ basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 250_000, categories: ['OFFICE'] }), feeTypeId: type.id } as CreateFeeNotice;
+    const { clientRequestId: _key, ...asked } = offices;
+
+    // The school (H27) was charged by the town-wide notice; the mosque is exempt.
+    const preview = await feeNotices.previewNotice(asked);
+    expect(preview.billedCitizens).toBe(0);
+    expect(preview.notCharged.alreadyChargedUnits).toBe(1);
+    expect(preview.chargedElsewhere).toEqual([{ noticeId: townWide.noticeId, title: expect.any(String), unitCount: 1 }]);
+    await expect(feeNotices.issue(offices, { id: town.clerkId, role: 'SUPER_ADMIN' })).rejects.toMatchObject({
+      code: 'FEE_NOTHING_TO_CHARGE',
+      params: expect.objectContaining({ alreadyCharged: 1 }),
+    });
+
+    // Another fee type is another charge on the same unit.
+    const other = await db.feeType.create({ data: { nameAr: `رسم آخر ${randomUUID().slice(0, 6)}`, frequency: 'ANNUALLY' } });
+    const second = await feeNotices.issue({ ...offices, clientRequestId: randomUUID(), feeTypeId: other.id } as CreateFeeNotice, {
+      id: town.clerkId,
+      role: 'SUPER_ADMIN',
+    });
+    const school = `unit:${town.unit('b2-school')}`;
+    // The town's earlier, typeless notices charged it too, each once by notice; these two are by type.
+    const charges = await db.feeCharge.findMany({
+      where: { unitKey: school, periodKey: '2026', status: { not: 'CANCELLED' }, feeTypeId: { in: [type.id, other.id] } },
+    });
+    expect(charges.map((charge) => [charge.feeTypeId, Number(charge.amount)]).sort()).toEqual(
+      [
+        [type.id, 100_000],
+        [other.id, 250_000],
+      ].sort(),
+    );
+    for (const id of [townWide.noticeId, second.noticeId]) await db.feeNotice.update({ where: { id }, data: { isActive: false } });
+  });
+
+  // ─────────  The recurring run: once per period, supplementary charges (BF-12)  ─────────
+
+  it('two runs racing charge each unit once, and an issue racing a run of the same type too (BF-12)', async () => {
+    const { db, feeNotices, recurringBilling, town } = harness;
+    const type = await db.feeType.create({ data: { nameAr: `رسم العيادات ${randomUUID().slice(0, 6)}`, frequency: 'ANNUALLY' } });
+    const first = await feeNotices.issue(
+      { ...noticeInput({ basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 100_000, categories: ['CLINIC'] }), feeTypeId: type.id } as CreateFeeNotice,
+      { id: town.clerkId, role: 'SUPER_ADMIN' },
+    );
+    const at = new Date('2027-03-01T02:00:00.000Z');
+    const second = { ...noticeInput({ basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 100_000, categories: ['CLINIC'] }), feeTypeId: type.id, dueDate: '2027-02-15', acknowledgedDuplicates: [first.noticeId] } as unknown as CreateFeeNotice;
+    const raced = await Promise.allSettled([
+      recurringBilling.runRecurringBilling(at),
+      recurringBilling.runRecurringBilling(at),
+      feeNotices.issue(second, { id: town.clerkId, role: 'SUPER_ADMIN' }),
+    ]);
+    // The issue either charged the clinic first or found it charged: never a third outcome.
+    if (raced[2].status === 'rejected') expect(raced[2].reason).toMatchObject({ code: 'FEE_NOTHING_TO_CHARGE' });
+    const rows = await db.$queryRawUnsafe<Array<{ unitKey: string; n: number }>>(
+      `SELECT "unitKey", count(*)::int AS n FROM "${SCHEMA}"."fee_charges"
+        WHERE "feeTypeId" = $1::uuid AND "periodKey" = '2027' AND "status" <> 'CANCELLED' GROUP BY "unitKey"`,
+      type.id,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((row) => row.n !== 1)).toEqual([]);
+    await db.feeNotice.updateMany({ where: { feeTypeId: type.id }, data: { isActive: false } });
+  });
+
+  it('a unit found after its period was billed gets one supplementary charge, whole or for the months left (D7, BF-12)', async () => {
+    const { db, feeNotices, recurringBilling, town } = harness;
+    const today = municipalToday();
+    const year = today.slice(0, 4);
+    const issued = await feeNotices.issue(
+      { ...noticeInput({ basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 120_000, categories: ['WAREHOUSE'] }), dueDate: `${year}-01-01` } as CreateFeeNotice,
+      { id: town.clerkId, role: 'SUPER_ADMIN' },
+    );
+    // Found today: a warehouse surveyed late, whose owner has been in it all along, and one let today to a first tenant.
+    await extendTown(town, {
+      households: [
+        { key: 'G5-OWNER', firstName: 'وليد', lastName: 'نصر' },
+        { key: 'G5-TENANT', firstName: 'باسل', lastName: 'نصر' },
+      ],
+      buildings: [
+        {
+          key: 'G5',
+          parcel: '906',
+          zone: 'Z2',
+          structureType: 'RESIDENTIAL_BUILDING',
+          units: [
+            { key: 'g5-store', unitType: 'WAREHOUSE', area: 40, status: 'OWNER_OCCUPIED', owners: [{ household: 'G5-OWNER' }] },
+            {
+              key: 'g5-let',
+              unitType: 'WAREHOUSE',
+              area: 40,
+              status: 'RENTED',
+              owners: [{ household: 'G5-OWNER' }],
+              occupants: [{ household: 'G5-TENANT', role: 'TENANT' }],
+            },
+          ],
+        },
+      ],
+    });
+    // The census records a spell from the day it learns of it: both today. It knew the let warehouse since January.
+    const now = new Date();
+    await db.unitOccupancy.updateMany({
+      where: { unitId: { in: [town.unit('g5-store'), town.unit('g5-let')] }, toDate: null },
+      data: { fromDate: now },
+    });
+    await db.unit.update({ where: { id: town.unit('g5-let') }, data: { createdAt: new Date(`${year}-01-02T00:00:00.000Z`) } });
+
+    await recurringBilling.runRecurringBilling(new Date());
+    await recurringBilling.runRecurringBilling(new Date()); // the next night finds nothing new
+    const charges = await db.feeCharge.findMany({
+      where: { feeNoticeId: issued.noticeId, periodKey: year, kind: 'SUPPLEMENTARY' },
+      select: { unitKey: true, liableCitizenId: true, amount: true, cause: true, monthsCharged: true, bill: { select: { billSequence: true } } },
+    });
+    await db.feeNotice.update({ where: { id: issued.noticeId }, data: { isActive: false } });
+    const month = Number(today.slice(5, 7));
+    const left = 12 - month + 1;
+    expect(
+      charges
+        .map((charge) => ({
+          who: town.household(charge.liableCitizenId),
+          amount: Number(charge.amount),
+          cause: charge.cause,
+          months: charge.monthsCharged,
+          sequence: charge.bill.billSequence,
+        }))
+        .sort((a, b) => a.who.localeCompare(b.who)),
+    ).toEqual([
+      { who: 'G5-OWNER', amount: 120_000, cause: 'BILLABLE_BEFORE_PERIOD', months: null, sequence: 1 },
+      { who: 'G5-TENANT', amount: Math.round((120_000 * left) / 12), cause: 'BEGAN_IN_PERIOD', months: left, sequence: 1 },
+    ]);
+  });
+
+  it('bills nobody whose file closed between the plan and the write (BF-12, audit finding 20)', async () => {
+    const { db, feeNotices, town } = harness;
+    const input = { basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 100_000, targetCategories: ['CLINIC'] } as const;
+    const plan = await feeNotices.planNotice(input, [town.citizen('G1-T4')], '2026-01-01');
+    expect(plan.bills.map((bill) => town.household(bill.citizenId))).toEqual(['G1-T4']);
+    const notice = await db.feeNotice.create({
+      data: { title: 'رسم', amount: 100_000, basis: 'PER_UNIT', frequency: 'ANNUALLY', targetType: 'BUILDING_CATEGORY', targetCategory: 'CLINIC', dueDate: new Date('2026-03-31'), isActive: false },
+    });
+    await db.user.update({ where: { id: town.citizen('G1-T4') }, data: { isActive: false } });
+    try {
+      const written = await db.$transaction((tx) =>
+        feeNotices.writeCharges(tx as never, {
+          notice: { id: notice.id, feeTypeId: null, title: 'رسم', amount: 100_000, basis: 'PER_UNIT' },
+          dueDate: new Date('2026-03-31'),
+          periodKey: '2026',
+          issuedById: null,
+          kind: 'PERIODIC',
+          bills: plan.bills,
+        }),
+      );
+      expect(written).toEqual({ bills: 0, charges: 0, units: 0 });
+    } finally {
+      await db.user.update({ where: { id: town.citizen('G1-T4') }, data: { isActive: true } });
+    }
   });
 });
 
