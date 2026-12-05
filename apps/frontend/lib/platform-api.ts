@@ -1,6 +1,12 @@
 import type {
+  ApplyFeatureChangeInput,
   CreatePlatformTenantInput,
   DeactivatePlatformTenantInput,
+  FeatureChangeInput,
+  FeatureChangePreview,
+  PlatformAuditEntryView,
+  PlatformAuditQuery,
+  PlatformFeaturesView,
   PlatformTenantListItem,
   PlatformTenantListQuery,
   PlatformTenantView,
@@ -54,6 +60,42 @@ export const deactivatePlatformTenant = (tenantId: string, body: DeactivatePlatf
 
 export const reactivatePlatformTenant = (tenantId: string, body: ReactivatePlatformTenantInput) =>
   platformFetch<PlatformTenantView>(`${tenantPath(tenantId)}/reactivate`, { method: 'POST', body: JSON.stringify(body) });
+
+// ─────────────────────────────  Features  ─────────────────────────────
+
+export const getPlatformFeatures = (tenantId: string, signal?: AbortSignal) =>
+  platformFetch<PlatformFeaturesView>(`${tenantPath(tenantId)}/features`, { signal });
+
+/** What a change would leave and hide. Writes nothing. */
+export const previewPlatformFeatureChange = (tenantId: string, body: FeatureChangeInput, signal?: AbortSignal) =>
+  platformFetch<FeatureChangePreview>(`${tenantPath(tenantId)}/features/preview`, { method: 'POST', body: JSON.stringify(body), signal });
+
+export const applyPlatformFeatureChange = (tenantId: string, body: ApplyFeatureChangeInput) =>
+  platformFetch<PlatformFeaturesView>(`${tenantPath(tenantId)}/features`, { method: 'PUT', body: JSON.stringify(body) });
+
+// ─────────────────────────────  The log  ─────────────────────────────
+
+export interface PlatformAuditPage {
+  items: PlatformAuditEntryView[];
+  total: number;
+}
+
+/** Only what is set goes on the query string: an absent filter is the server's default. */
+export function auditListPath(query: Partial<PlatformAuditQuery>): string {
+  const params = new URLSearchParams();
+  if (query.tenantId) params.set('tenantId', query.tenantId);
+  if (query.operatorId) params.set('operatorId', query.operatorId);
+  if (query.action) params.set('action', query.action);
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.offset !== undefined) params.set('offset', String(query.offset));
+  const text = params.toString();
+  return `/audit${text ? `?${text}` : ''}`;
+}
+
+export const listPlatformAudit = (query: Partial<PlatformAuditQuery>, signal?: AbortSignal) =>
+  platformFetch<PlatformAuditPage>(auditListPath(query), { signal });
 
 export const retryPlatformProvisioning = (tenantId: string, body: RetryPlatformProvisioningInput) =>
   platformFetch<PlatformTenantView>(`${tenantPath(tenantId)}/provisioning/retry`, { method: 'POST', body: JSON.stringify(body) });

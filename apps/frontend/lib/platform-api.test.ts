@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  applyPlatformFeatureChange,
+  auditListPath,
   createPlatformTenant,
   deactivatePlatformTenant,
+  getPlatformFeatures,
   getPlatformTenant,
+  listPlatformAudit,
   listPlatformTenants,
+  previewPlatformFeatureChange,
   reactivatePlatformTenant,
   retryPlatformProvisioning,
   tenantListPath,
@@ -42,6 +47,34 @@ describe('the list query', () => {
     expect(tenantListPath({ limit: 25, offset: 0 })).toBe('/tenants?limit=25&offset=0');
     expect(tenantListPath({ search: 'beit meri', status: 'FAILED', limit: 50, offset: 100 })).toBe('/tenants?search=beit+meri&status=FAILED&limit=50&offset=100');
     expect(tenantListPath({ search: '' })).toBe('/tenants');
+  });
+});
+
+describe('the audit query', () => {
+  it('carries only what is set', () => {
+    expect(auditListPath({})).toBe('/audit');
+    expect(auditListPath({ tenantId: ID, limit: 5, offset: 0 })).toBe(`/audit?tenantId=${ID}&limit=5&offset=0`);
+    expect(auditListPath({ action: 'tenant.deactivate', from: '2026-12-01', to: '2026-12-05', operatorId: ID })).toBe(
+      `/audit?operatorId=${ID}&action=tenant.deactivate&from=2026-12-01&to=2026-12-05`,
+    );
+  });
+});
+
+describe('the features and log calls', () => {
+  it('read and preview and apply a change on the municipality’s features, with the method each route takes', async () => {
+    await getPlatformFeatures(ID);
+    await previewPlatformFeatureChange(ID, { disable: ['fees'] });
+    await applyPlatformFeatureChange(ID, { disable: ['fees'], expectedUpdatedAt: 'v1', confirmedOpenWork: [] });
+    await listPlatformAudit({ tenantId: ID, limit: 5, offset: 0 });
+    const seen = calls.map((call) => `${call.init.method ?? 'GET'} ${call.url.replace(`${API_URL}/platform`, '')}`);
+    expect(seen).toEqual([
+      `GET /tenants/${ID}/features`,
+      `POST /tenants/${ID}/features/preview`,
+      `PUT /tenants/${ID}/features`,
+      `GET /audit?tenantId=${ID}&limit=5&offset=0`,
+    ]);
+    expect(JSON.parse(calls[1]!.init.body as string)).toEqual({ disable: ['fees'] });
+    expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ disable: ['fees'], expectedUpdatedAt: 'v1', confirmedOpenWork: [] });
   });
 });
 

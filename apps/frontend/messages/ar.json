@@ -996,12 +996,111 @@
     "receiptError": "تعذّر فتح الوصل — يمكن إصداره من ملف المواطن."
   },
   "platform": {
+    "audit": {
+      "system": "النظام",
+      "by": "بواسطة {who}",
+      "actions": {
+        "tenant_create": "إنشاء البلدية",
+        "tenant_update": "تعديل البيانات",
+        "tenant_deactivate": "إيقاف البلدية",
+        "tenant_reactivate": "إعادة تفعيل البلدية",
+        "tenant_features_change": "تغيير الميزات",
+        "tenant_provisioned": "اكتمال الإعداد",
+        "tenant_provisioning_failed": "فشل الإعداد",
+        "tenant_provisioning_retry": "إعادة محاولة الإعداد",
+        "subscription_plan_create": "إضافة خطة اشتراك",
+        "subscription_payment_record": "تسجيل دفعة",
+        "subscription_payment_reverse": "عكس دفعة",
+        "auth_forbidden": "طلب مرفوض (غير مصرّح)",
+        "auth_unauthorized": "طلب مرفوض (غير مسجَّل)"
+      }
+    },
     "nav": {
       "label": "أقسام لوحة الإدارة",
       "tenants": "البلديات",
       "account": "حسابي"
     },
     "tenants": {
+      "featuresTab": {
+        "loading": "جارٍ تحميل الميزات…",
+        "loadError": "تعذّر تحميل الميزات.",
+        "groups": {
+          "census": "السجل والخريطة",
+          "money": "المال",
+          "services": "الخدمات",
+          "oversight": "المتابعة"
+        },
+        "descriptions": {
+          "buildings": "المباني والوحدات ومسح السجل.",
+          "cadastre": "خريطة العقارات والقطاعات.",
+          "cases": "حالات المتابعة على المباني والوحدات.",
+          "fees": "إشعارات الرسوم والفواتير والتحصيل.",
+          "arrears": "استيراد المتأخرات القديمة واعتمادها.",
+          "treasury": "الحسابات والسندات والمناقلات وجرد اليومية.",
+          "requests": "طلبات المواطنين والإفادات ونماذجها.",
+          "quality": "طوابير المراجعة وملاحظات الجودة والتحقق الميداني.",
+          "reporting": "لوحة التحكم والتقارير.",
+          "news_complaints": "الأخبار والشكاوى على دعيتي."
+        },
+        "tier": {
+          "label": "الباقة",
+          "custom": "مخصّصة",
+          "current": "الباقة الحالية: {tier}",
+          "undecided": "لم يُحدَّد محتوى الباقات بعد، فلا يمكن تطبيق باقة. فعّل الميزات وعطّلها يدوياً.",
+          "notDefined": "غير محدّدة بعد"
+        },
+        "on": "مفعّلة",
+        "off": "معطّلة",
+        "needs": "فعّل أولاً: {names}.",
+        "neededBy": "تحتاجها: {names}. عطّلها أولاً.",
+        "changedMeta": "آخر تغيير: {when}، بواسطة {who}",
+        "changedMetaNoWho": "آخر تغيير: {when}",
+        "unsaved": "{count, plural, one {تغيير واحد غير محفوظ} two {تغييران غير محفوظين} few {{count} تغييرات غير محفوظة} many {{count} تغييراً غير محفوظ} other {{count} تغيير غير محفوظ}}",
+        "tierPending": "سيُطبَّق: الباقة {tier}.",
+        "discard": "تجاهل التغييرات",
+        "review": "مراجعة التغييرات",
+        "stale": "تغيّرت ميزات هذه البلدية منذ فتحت التبويب. مُسحت اختياراتك غير المحفوظة، فراجع الحالة الجديدة.",
+        "core": {
+          "title": "مضمّنة دائماً",
+          "reason": "هذه هي سجل البلدية نفسه، ولا تعمل البلدية بدونها، فلا مفتاح لها.",
+          "items": {
+            "citizens": "سجل المواطنين والتسجيل",
+            "staff": "الموظفون وتسجيل الدخول",
+            "settings": "إعدادات البلدية",
+            "audit": "سجل العمليات",
+            "documents": "المستندات"
+          }
+        }
+      },
+      "featureChange": {
+        "title": "مراجعة التغيير",
+        "description": "لا يُحفظ شيء قبل أن تؤكّد.",
+        "loading": "جارٍ فحص ما يتأثر بالتغيير…",
+        "readFailed": "تعذّر فحص التغيير.",
+        "retry": "إعادة المحاولة",
+        "cancel": "تراجع",
+        "close": "إغلاق",
+        "turnOn": "ستُفعَّل",
+        "turnOff": "ستُعطَّل",
+        "tierApplied": "تُطبَّق الباقة {tier}.",
+        "openWorkTitle": "عمل مفتوح سيُخفى",
+        "openWork": {
+          "OPEN_BILLS": "{count, plural, one {فاتورة مفتوحة} two {فاتورتان مفتوحتان} few {{count} فواتير مفتوحة} many {{count} فاتورة مفتوحة} other {{count} فاتورة مفتوحة}}",
+          "BATCHES_IN_PROGRESS": "{count, plural, one {دفعة متأخرات قيد العمل} two {دفعتا متأخرات قيد العمل} few {{count} دفعات متأخرات قيد العمل} many {{count} دفعة متأخرات قيد العمل} other {{count} دفعة متأخرات قيد العمل}}",
+          "OPEN_REQUESTS": "{count, plural, one {طلب مفتوح} two {طلبان مفتوحان} few {{count} طلبات مفتوحة} many {{count} طلباً مفتوحاً} other {{count} طلب مفتوح}}",
+          "OPEN_CASES": "{count, plural, one {حالة مفتوحة} two {حالتان مفتوحتان} few {{count} حالات مفتوحة} many {{count} حالة مفتوحة} other {{count} حالة مفتوحة}}",
+          "PAYMENT_ORDERS_PENDING": "{count, plural, one {أمر صرف ينتظر} two {أمرا صرف ينتظران} few {{count} أوامر صرف تنتظر} many {{count} أمر صرف ينتظر} other {{count} أمر صرف ينتظر}}",
+          "other": "{count} عنصر مفتوح"
+        },
+        "kept": "تعطيل ميزة لا يحذف بياناتها. تبقى محفوظة وتُخفى عن الموظفين والمواطنين، وتعود كما كانت إن فعّلت الميزة من جديد.",
+        "acknowledge": "رأيت العمل المفتوح أعلاه وأريد إخفاءه.",
+        "problem": "مجموعة غير صالحة: {feature} تتطلب {requires}.",
+        "confirmOn": "حفظ التغييرات",
+        "confirmOff": "تعطيل وحفظ",
+        "saving": "جارٍ الحفظ…",
+        "saved": "حُدِّثت الميزات",
+        "failed": "تعذّر حفظ التغيير."
+      },
       "title": "البلديات",
       "loadError": "تعذّر تحميل البلديات.",
       "empty": "لا توجد بلديات مطابقة.",
@@ -1119,6 +1218,16 @@
         "failed": "تعذّرت إعادة التفعيل."
       },
       "detail": {
+        "tabs": {
+          "label": "أقسام البلدية",
+          "overview": "نظرة عامة",
+          "features": "الميزات"
+        },
+        "latest": {
+          "title": "آخر التغييرات",
+          "empty": "لا توجد تغييرات مسجّلة بعد.",
+          "loadError": "تعذّر تحميل السجل."
+        },
         "back": "البلديات",
         "loading": "جارٍ تحميل البلدية…",
         "loadError": "تعذّر تحميل البلدية.",
