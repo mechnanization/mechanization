@@ -48,7 +48,14 @@ import type {
 import type { ArrearsFeeType } from './arrears.schema';
 import type { CaseStatus } from './case.schema';
 import type { TreasuryDayStatus } from './treasury-closing.schema';
-import type { FeeBasis, FeeBearer, FeePayerPreset, FeeTargetCategory } from './fee.schema';
+import type {
+  FeeBasis,
+  FeeBearer,
+  FeeChargeKindValue,
+  FeeChargeStatusValue,
+  FeePayerPreset,
+  FeeTargetCategory,
+} from './fee.schema';
 
 /** Arabic display labels. Keep UI copy here, not inside the schemas. */
 export const ar = {
@@ -195,6 +202,23 @@ export const ar = {
     CANCELLED: 'ملغاة',
     WRITTEN_OFF: 'مشطوبة',
   },
+
+  /** A bill's line (0129, BF-14): what kind of charge it is. */
+  feeChargeKind: {
+    PERIODIC: 'رسم الفترة',
+    SUPPLEMENTARY: 'رسم تكميلي',
+    DIRECT: 'تكليف مباشر',
+    FINE: 'غرامة مخالفة',
+    LATE_PENALTY: 'غرامة تأخير',
+  } satisfies Record<FeeChargeKindValue, string>,
+
+  /** Where one charge stands; an open one is said by what it still owes. */
+  feeChargeStatus: {
+    OPEN: 'مستحق',
+    PAID: 'مسدَّد',
+    CANCELLED: 'ملغى',
+    WRITTEN_OFF: 'مشطوب',
+  } satisfies Record<FeeChargeStatusValue, string>,
 
   paymentMethod: {
     CASH: 'نقداً في البلدية',
@@ -788,6 +812,21 @@ export const en = {
     CANCELLED: 'Cancelled',
     WRITTEN_OFF: 'Written off',
   },
+
+  feeChargeKind: {
+    PERIODIC: 'Period fee',
+    SUPPLEMENTARY: 'Supplementary fee',
+    DIRECT: 'Direct charge',
+    FINE: 'Violation fine',
+    LATE_PENALTY: 'Late penalty',
+  } satisfies Record<FeeChargeKindValue, string>,
+
+  feeChargeStatus: {
+    OPEN: 'Owed',
+    PAID: 'Paid',
+    CANCELLED: 'Cancelled',
+    WRITTEN_OFF: 'Written off',
+  } satisfies Record<FeeChargeStatusValue, string>,
 
   paymentMethod: {
     CASH: 'Cash at Municipality',

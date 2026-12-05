@@ -5,7 +5,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { BadgeCheck, Building2, FileQuestion, LogOut, MessageSquareWarning, Wallet } from 'lucide-react';
+import { BadgeCheck, Building2, FileQuestion, History, LogOut, MessageSquareWarning, Wallet } from 'lucide-react';
 import { ApiRequestError, getMyPayments, getMySummary, logApiError, startWhishCheckout } from '@/lib/api-client';
 import type { CitizenPaymentItem, MyCitizenSummary } from '@/lib/api-client';
 import { useCitizenSession } from '@/lib/use-citizen-session';
@@ -23,6 +23,7 @@ import { MyRequests } from '@/components/citizen/my-requests';
 import { PaymentList } from '@/components/citizen/my-file/payment-list';
 import { ProfileCard } from '@/components/citizen/my-file/profile-card';
 import { PropertyRow } from '@/components/citizen/my-file/property-row';
+import { PriorHolderDebtList } from '@/components/prior-holder-debts';
 import { signOutCitizen } from '@/lib/citizen-sign-out';
 
 /**
@@ -54,6 +55,7 @@ export default function MyFilePage({
   const tPay = useTranslations('onlinePayment');
 
   const tProfile = useTranslations('myFile.profile');
+  const tPrior = useTranslations('priorHolderDebts');
 
   /**
    * The way in is the landing page, not this one.
@@ -305,6 +307,25 @@ export default function MyFilePage({
           )
         }
       />
+
+      {/*
+        ── «ديون على الوحدة من مالك سابق» (D15, BF-14): owed on their flats by whoever held
+        them before. Not theirs and not in the totals above; the API names nobody here (O2). ──
+      */}
+      {summary?.priorHolderDebts && summary.priorHolderDebts.length > 0 ? (
+        <Card>
+          <CardHeader className="border-b">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <History className="size-5" aria-hidden />
+              {tPrior('title')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 p-4">
+            <p className="text-sm text-muted-foreground">{tPrior('portalHint')}</p>
+            <PriorHolderDebtList debts={summary.priorHolderDebts} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* ── Bills settled ── */}
       <PaymentList

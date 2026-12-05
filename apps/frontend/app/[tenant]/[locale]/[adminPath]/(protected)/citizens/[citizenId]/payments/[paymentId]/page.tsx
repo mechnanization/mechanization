@@ -42,6 +42,7 @@ import { PaymentReceipt, type RecordedMovement } from '@/components/admin/paymen
 import { BillReceipts } from '@/components/admin/finance/bill-receipts';
 import { WriteOffBillDialog } from '@/components/admin/fees/write-off-bill-dialog';
 import { ArrearsBillMark, useArrearsPropertyText } from '@/components/arrears-bill-mark';
+import { BillChargeLines } from '@/components/bill-charge-lines';
 import {
   BILL_CANCEL_ROLES,
   BILL_WRITE_OFF_ROLES,
@@ -346,6 +347,9 @@ export default function SettleCashPage({
           <span className="text-xs text-muted-foreground">{arrearsPropertyText(payment.arrears)}</span>
         </div>
       ) : null}
+
+      {/* What the cash settles, line by line (0129, BF-14): the fees before the penalties, the oldest period first. */}
+      <BillChargeLines charges={payment?.charges} className="rounded-lg border bg-card p-3" />
 
       {canCancel || canWriteOff ? (
         <div className="flex flex-wrap justify-end gap-2">
