@@ -40,6 +40,8 @@ import {
   readableScopeOf,
   scopeOf,
 } from './fees.service';
+import { parcelNumberKey } from '../../../domain/interfaces/parcel-repository.interface';
+import { parcelSpellings, placeKey, placeOf } from './place-targets';
 import { isUnitTypeId } from './unit-type-targets';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
@@ -55,6 +57,8 @@ function storedScope(input: {
   targetCategories?: readonly string[];
   unitTypeIds?: readonly string[];
   unitIds?: readonly string[];
+  zoneIds?: readonly string[];
+  propertyNumbers?: readonly string[];
   unitStates?: readonly string[];
   residences?: readonly string[];
   acknowledgedWarnings?: readonly string[];
@@ -65,6 +69,9 @@ function storedScope(input: {
     ...(input.unitTypeIds?.length ? { unitTypeIds: input.unitTypeIds.map((id) => id.toLowerCase()) } : {}),
     // The units one person is charged for (BF-25), lower-cased for the same reason.
     ...(input.unitIds?.length ? { unitIds: input.unitIds.map((id) => id.toLowerCase()) } : {}),
+    // The place (BF-26): sectors by id, lower-cased, and pasted parcels already folded to Latin digits by the schema.
+    ...(input.zoneIds?.length ? { zoneIds: input.zoneIds.map((id) => id.toLowerCase()) } : {}),
+    ...(input.propertyNumbers?.length ? { propertyNumbers: input.propertyNumbers.map((number) => parcelNumberKey(number)) } : {}),
     ...(input.unitStates && input.basis !== 'FLAT' ? { unitStates: [...input.unitStates] } : {}),
     ...(input.residences ? { residences: [...input.residences] } : {}),
     ...(input.acknowledgedWarnings?.length ? { acknowledgedWarnings: [...input.acknowledgedWarnings] } : {}),
@@ -235,6 +242,9 @@ export class FeeNoticesService {
       targetUnitTypeIds: row.targetType === 'ALL_CITIZENS' ? null : scope.unitTypeIds ?? null,
       /** The units one person is charged for (BF-25); null when the notice chose none. */
       targetUnitIds: row.targetType === 'INDIVIDUAL_CITIZEN' ? scope.unitIds ?? null : null,
+      /** The place (BF-26): sectors and pasted أرقام عقارات; null when the notice named none. */
+      targetZoneIds: row.targetType === 'BUILDING_CATEGORY' ? scope.zoneIds ?? null : null,
+      targetPropertyNumbers: row.targetType === 'BUILDING_CATEGORY' ? scope.propertyNumbers ?? null : null,
       unitStates: scope.unitStates ?? null,
       residences: scope.residences ?? null,
       /** This build cannot read the notice's stored filters (BF-02); the three above say nothing then. */
@@ -273,6 +283,9 @@ export class FeeNoticesService {
       unitTypeIds?: readonly string[];
       /** The units one person is charged for (BF-25), under a notice to one citizen. */
       unitIds?: readonly string[];
+      /** The place (BF-26): sectors read as they stand now, plus pasted أرقام عقارات. */
+      zoneIds?: readonly string[];
+      propertyNumbers?: readonly string[];
       bearer?: FeeBearer;
       unitStates?: readonly string[];
       matrixBrackets?: readonly FeeMatrixBracket[];
@@ -283,7 +296,9 @@ export class FeeNoticesService {
     /** What the period already holds (`chargedInPeriod`); nothing for a notice not yet issued and typeless. */
     charged: ChargedInPeriod = nothingCharged(),
   ): Promise<NoticePlan> {
-    const { holders, names } = await this.fees.chargeHolders(citizenIds, input, exemptOn);
+    // Each period reads the sectors afresh: one that gained a parcel is billed for it from this period (BF-26).
+    const places = await this.fees.resolvePlace(input);
+    const { holders, names } = await this.fees.chargeHolders(citizenIds, { ...input, places }, exemptOn);
     const levelFactors = input.basis === 'PER_UNIT' ? await this.fees.levelFactors() : undefined;
     // A unit type by id is a target like a category; the types are read only when a notice names one (`categoriesOf`).
     const targets = categoriesOf(input);
@@ -298,6 +313,7 @@ export class FeeNoticesService {
         targetCategories: targets,
         unitTypes,
         unitIds: input.unitIds,
+        places,
         levelFactors,
         matrixBrackets: input.matrixBrackets,
       },
@@ -347,6 +363,27 @@ export class FeeNoticesService {
    * nothing. A switched-off type is accepted: it stays targetable while units still hold it, and an old notice on it keeps
    * running. The ids are compared in lower case, as they are stored.
    */
+  /**
+   * The pasted أرقام عقارات that no building and no card has (BF-26): told to the clerk in the preview, never refused, since
+   * a typo and a parcel nobody has surveyed yet look alike. A card counts while it is current; a building by its parcel;
+   * compared in the key form, so a card typed in Arabic digits still counts.
+   */
+  private async parcelsWithNothing(pasted: readonly string[] | undefined): Promise<string[]> {
+    if (!pasted?.length) return [];
+    const wanted = placeOf(pasted);
+    const spellings = parcelSpellings(wanted);
+    const [buildings, cards] = await Promise.all([
+      this.db.building.findMany({ where: { parcelNumber: { in: spellings } }, select: { parcelNumber: true }, distinct: ['parcelNumber'] }),
+      this.db.propertyEntry.findMany({
+        where: { endedAt: null, propertyNumber: { in: spellings } },
+        select: { propertyNumber: true },
+        distinct: ['propertyNumber'],
+      }),
+    ]);
+    const found = new Set([...buildings.map((row) => placeKey(row.parcelNumber)), ...cards.map((row) => placeKey(row.propertyNumber))]);
+    return [...wanted].filter((key) => !found.has(key));
+  }
+
   /**
    * The units a notice to one person names (BF-25): each must be one he holds a current claim on today, or the notice is
    * refused `UNIT_NOT_HELD_BY_CITIZEN` rather than aimed at nothing (or, worse, at a neighbour's flat). Read through
@@ -582,6 +619,7 @@ export class FeeNoticesService {
         outOfScopeUnits: notice.counts.outOfScopeUnits,
         outOfScopeByState: notice.counts.outOfScopeByState as FeeNoticePreviewResult['notCharged']['outOfScopeByState'],
         residenceLeftOut: Math.max(0, residenceLeftOut),
+        parcelsWithNothing: await this.parcelsWithNothing(input.propertyNumbers),
         outsideTableUnits: notice.counts.outsideTableUnits,
         alreadyChargedUnits: notice.counts.alreadyChargedUnits,
       },
@@ -1159,6 +1197,8 @@ export class FeeNoticesService {
       targetCategories?: readonly string[];
       unitTypeIds?: readonly string[];
       unitIds?: readonly string[];
+      zoneIds?: readonly string[];
+      propertyNumbers?: readonly string[];
       targetCitizenId?: string;
       feeTypeId?: string | null;
       dueDate: string;
@@ -1207,6 +1247,8 @@ export class FeeNoticesService {
       targetCitizenId: input.targetCitizenId ?? null,
       categories: categoriesOf(input),
       unitIds: input.unitIds,
+      // Only compared, so a sector since deleted is skipped rather than refused (BF-26).
+      places: await this.fees.resolvePlace(input, { lenient: true }),
     };
     // The types are read only when a notice names one: the overlap by base needs each type's base (BF-24).
     const unitTypes = await this.fees.loadUnitTypeTargets();
@@ -1225,6 +1267,7 @@ export class FeeNoticesService {
         targetCitizenId: notice.targetCitizenId,
         categories: scope ? scopeTargets(scope) : undefined,
         unitIds: scope?.unitIds,
+        places: scope ? await this.fees.resolvePlace(scope, { lenient: true }) : undefined,
       };
       // Only the categories and units come from the scope; the type and the citizen are columns.
       const sameCitizen = (notice.targetCitizenId ?? null)?.toLowerCase() === (input.targetCitizenId ?? null)?.toLowerCase();
@@ -1323,6 +1366,9 @@ export class FeeNoticesService {
       // «نوع الرسم» (BF-29): a key that issued a notice of one type does not answer for another.
       (notice.feeTypeId ?? null)?.toLowerCase() === (input.feeTypeId ?? null)?.toLowerCase() &&
       sameSet(scopeTargets(stored), categoriesOf(input)) &&
+      // The place (BF-26): a key that issued a notice on one sector does not answer for another or for a different list.
+      sameSet(stored.zoneIds, input.zoneIds?.length ? input.zoneIds.map((id) => id.toLowerCase()) : undefined) &&
+      sameSet(stored.propertyNumbers, input.propertyNumbers?.length ? input.propertyNumbers.map((number) => parcelNumberKey(number)) : undefined) &&
       // The units one person is charged for (BF-25): a key that issued a notice on two flats does not answer for three.
       sameSet(stored.unitIds, input.unitIds?.length ? input.unitIds.map((id) => id.toLowerCase()) : undefined) &&
       sameSet(stored.unitStates, input.basis === 'FLAT' ? undefined : input.unitStates) &&

@@ -19,6 +19,7 @@ import {
   type BillFigure,
   type ChangeKind,
 } from './bill-corrections';
+import type { Place } from './place-targets';
 import { assessCitizen, FeesService, flatCategoryCharge, readableScopeOf, scopeTargets, type CitizenHoldings } from './fees.service';
 import { billingDayOfPeriod } from '../buildings/fee-exemption';
 import { StaffActor } from '../../common/actor';
@@ -370,6 +371,24 @@ export class CorrectionBillsService {
       rather than failing the whole list or being figured unfiltered.
     */
     const unreadable = new Set([...scopes].filter(([, scope]) => scope === null).map(([id]) => id));
+    /*
+      The place a notice was aimed at (BF-26), as its sectors stand now, read once per distinct place. A sector since deleted
+      leaves no one to say whom the notice reaches: its bills are counted out with the unreadable ones, never figured as if
+      the notice charged nobody.
+    */
+    const places = new Map<string, Place | undefined>();
+    const placeKeyOf = (scope: { zoneIds?: readonly string[]; propertyNumbers?: readonly string[] }) =>
+      JSON.stringify([scope.zoneIds, scope.propertyNumbers]);
+    for (const bill of bills) {
+      const scope = scopes.get(bill.id);
+      if (!scope || places.has(placeKeyOf(scope))) continue;
+      try {
+        places.set(placeKeyOf(scope), await this.fees.resolvePlace(scope));
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'ZONE_NOT_FOUND') throw error;
+        unreadable.add(bill.id);
+      }
+    }
     const readable = bills.filter((bill) => bill.feeNotice && !unreadable.has(bill.id));
     const rated = readable.filter((bill) => bill.feeNotice!.basis !== 'FLAT');
     const flat = readable.filter((bill) => bill.feeNotice!.basis === 'FLAT');
@@ -383,8 +402,14 @@ export class CorrectionBillsService {
       (`flatCategoryCharge`, the rule the run reads).
     */
     // A notice to one person that chose units reads the register too (BF-25), whatever else it names.
-    const aimedFlat = (scope: { categories?: readonly string[]; unitTypeIds?: readonly string[]; unitIds?: readonly string[] }) =>
-      Boolean(scopeTargets(scope)) || Boolean(scope.unitIds?.length);
+    const aimedFlat = (scope: {
+      categories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      unitIds?: readonly string[];
+      zoneIds?: readonly string[];
+      propertyNumbers?: readonly string[];
+    }) =>
+      Boolean(scopeTargets(scope)) || Boolean(scope.unitIds?.length) || placeKeyOf(scope) !== placeKeyOf({});
     const flatByCategory = flat.filter((bill) => aimedFlat(scopes.get(bill.id)!));
     /*
       Read once per billing day: a unit's exemption is judged on the first day
@@ -421,6 +446,7 @@ export class CorrectionBillsService {
         targetCategories: scopeTargets(scope),
         unitTypes,
         unitIds: scope.unitIds,
+        places: places.get(placeKeyOf(scope)),
         bearer: notice.bearer as FeeBearer,
         unitStates: scope.unitStates,
         levelFactors,
@@ -435,20 +461,25 @@ export class CorrectionBillsService {
 
     // Who each FLAT notice's categories and kinds of file reach today, read once per distinct pair.
     const holders = new Map<string, Set<string>>();
-    const keyOf = (scope: { categories?: readonly string[]; unitTypeIds?: readonly string[]; residences?: readonly string[] }) =>
-      JSON.stringify([scopeTargets(scope), scope.residences]);
+    const keyOf = (scope: {
+      categories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      residences?: readonly string[];
+      zoneIds?: readonly string[];
+      propertyNumbers?: readonly string[];
+    }) => JSON.stringify([scopeTargets(scope), scope.residences, placeKeyOf(scope)]);
     for (const bill of flatByCategory) {
       const scope = scopes.get(bill.id)!;
-      // Units alone name no category to ask the register about: the bill's own person is the holder (BF-25).
-      if (!scopeTargets(scope)) continue;
+      // Units alone name no category or place to ask the register about: the bill's own person is the holder (BF-25).
+      if (!scopeTargets(scope) && !places.get(placeKeyOf(scope))) continue;
       const key = keyOf(scope);
-      if (!holders.has(key)) holders.set(key, await this.fees.categoryHolders(scopeTargets(scope)!, scope.residences));
+      if (!holders.has(key)) holders.set(key, await this.fees.categoryHolders(scopeTargets(scope), scope.residences, scope));
     }
     for (const bill of flat) {
       const notice = bill.feeNotice!;
       const scope = scopes.get(bill.id)!;
       if (!aimedFlat(scope)) continue;
-      if (scopeTargets(scope) && !holders.get(keyOf(scope))?.has(bill.citizenId)) {
+      if ((scopeTargets(scope) || places.get(placeKeyOf(scope))) && !holders.get(keyOf(scope))?.has(bill.citizenId)) {
         figures.set(bill.id, { kind: 'NOT_TARGETED' });
         continue;
       }
@@ -459,6 +490,7 @@ export class CorrectionBillsService {
             targetCategories: scopeTargets(scope),
             unitTypes,
             unitIds: scope.unitIds,
+            places: places.get(placeKeyOf(scope)),
             // Who bears it (BF-21): the payer table under the notice's bearer, as the run reads it.
             bearer: notice.bearer as FeeBearer,
             unitStates: scope.unitStates,

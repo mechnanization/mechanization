@@ -16,10 +16,12 @@ import {
 import {
   billableUnits,
   isUnsurveyed,
+  parcelOf,
   type BillablePropertyEntry,
   type BillableUnit,
 } from '../../../domain/entities/billable-unit';
 import { unassessableUnit, type UnassessableUnit } from './tiered-area';
+import { inPlace, type Place } from './place-targets';
 import { isUnitTypeId, NO_UNIT_TYPES, unitHasType, type UnitTypeTargets } from './unit-type-targets';
 
 /**
@@ -81,6 +83,12 @@ export interface ChargePlanNotice {
    * others, narrowed further by the categories and types above. Only a notice to one citizen carries it.
    */
   unitIds?: readonly string[];
+  /**
+   * The place a notice is aimed at (BF-26; `place-targets.ts`): the parcels of its sectors and its pasted list, which the
+   * caller read. A unit is charged only when its parcel is in it, on top of the categories, types and states, which it
+   * intersects. Absent is everywhere.
+   */
+  places?: Place;
   /** «معامل السقوف» (0095), read under PER_UNIT; absent is an empty table. */
   levelFactors?: LevelFactors;
   /** The bracket table, under TIERED_AREA. */
@@ -285,7 +293,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     const amount = Math.round(notice.amount);
     for (const holder of holders) {
       let units: FeeAssessmentLine[] | undefined;
-      if (categories || notice.unitIds?.length) {
+      if (categories || notice.unitIds?.length || notice.places) {
         // BF-21: aimed at a type, a person is liable once if they bear one unit in scope by the payer table.
         const reading = flatBearing(holder.entries, { ...notice, bearer }, holder.citizenId);
         for (const left of reading.letOff) {
@@ -370,7 +378,10 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
       refusal: { citizenId: holder.citizenId, code, ...(unit ? { unit: unassessableUnit(unit) } : {}) },
     });
 
-    const unsurveyed = unsurveyedCanMatter(categories) ? holder.entries.find(isUnsurveyed) : undefined;
+    // An unsurveyed building outside the place a notice is aimed at is nothing to it (BF-26).
+    const unsurveyed = unsurveyedCanMatter(categories)
+      ? holder.entries.find((entry) => isUnsurveyed(entry) && inPlace(notice.places, parcelOf(entry)))
+      : undefined;
     if (unsurveyed) {
       return {
         kind: 'refused',
@@ -387,7 +398,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     let index = 0;
     for (const unit of holder.entries.flatMap(billableUnits)) {
       const key = keyOf(unit, holder.citizenId, index++);
-      if (!unitMatches(unit, categories, notice.unitTypes) || !unitChosen(unit, notice.unitIds)) continue;
+      if (!unitMatches(unit, categories, notice.unitTypes) || !unitChosen(unit, notice.unitIds) || !inPlace(notice.places, unit.parcelNumber)) continue;
       if (unit.exempt) {
         note('exempt', key, holder.citizenId);
         continue;
@@ -513,6 +524,8 @@ export function flatBearing(
     unitTypes?: UnitTypeTargets;
     /** The units one person is charged for (BF-25). */
     unitIds?: readonly string[];
+    /** The place the notice is aimed at (BF-26). */
+    places?: Place;
     bearer?: FeeBearer;
     unitStates?: readonly string[];
   },
@@ -527,7 +540,14 @@ export function flatBearing(
   let index = 0;
   for (const unit of entries.flatMap(billableUnits)) {
     const key = keyOf(unit, citizenId, index++);
-    if (!unitMatches(unit, categories, notice.unitTypes) || !unitChosen(unit, notice.unitIds) || seenKeys.has(key)) continue;
+    if (
+      !unitMatches(unit, categories, notice.unitTypes) ||
+      !unitChosen(unit, notice.unitIds) ||
+      !inPlace(notice.places, unit.parcelNumber) ||
+      seenKeys.has(key)
+    ) {
+      continue;
+    }
     seenKeys.add(key);
     const state = feeUnitState(unit);
     const reason: FlatLetOff | null = unit.exempt

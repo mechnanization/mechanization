@@ -379,6 +379,8 @@ describe('billable units — one list from two storage shapes', () => {
         uninhabitable: false,
         unitId: null,
         propertyNumber: '1553',
+        // A card-only unit's parcel is its card's رقم العقار, for a notice aimed at a place (BF-26).
+        parcelNumber: '1553',
       },
     ]);
   });

@@ -15,7 +15,7 @@ import type { RecurringBillingService } from './recurring-billing.service';
 /**
  * A recurring notice whose stored scope this build cannot read (BF-02, R19).
  *
- * The case it guards: a later build stores `zoneIds` on a notice aimed at
+ * The case it guards: a later build stores `streetIds` on a notice aimed at
  * mosques, and production rolls back to this one. Read with a schema that drops
  * unknown keys, the notice would bill every citizen every night. Read strictly,
  * the notice fails its run, named by `FEE_NOTICE_SCOPE_UNREADABLE`, bills nobody,
@@ -77,7 +77,7 @@ describeIfDb('a recurring notice whose stored scope carries a key from a newer b
     // Stored as a later build would store it: a filter this build has never heard of.
     futureNoticeId = (
       await db.feeNotice.create({
-        data: { ...monthly, title: 'رسم المساجد', scope: { residences: ['RESIDENT'], zoneIds: [randomUUID()] } },
+        data: { ...monthly, title: 'رسم المساجد', scope: { residences: ['RESIDENT'], streetIds: [randomUUID()] } },
         select: { id: true },
       })
     ).id;

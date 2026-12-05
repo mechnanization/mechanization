@@ -75,6 +75,11 @@ export interface BillableUnit {
   propertyType: string;
   propertyNumber: string | null;
   /**
+   * The unit's parcel for a notice aimed at a place (BF-26): its building's رقم العقار, else the card's `propertyNumber`.
+   * A card-only unit has no building, so its card's is the only one it has.
+   */
+  parcelNumber?: string | null;
+  /**
    * The flat's records disagree and are under review — its occupancy fee is
    * held (`assessCitizen`). Only ever true for a flat the census holds; a card
    * with no canonical unit has nothing to disagree with.
@@ -183,12 +188,19 @@ export interface LinkedUnit {
   levels?: number | null;
 }
 
+/** The parcel a card's units are in: its building's, else its own رقم العقار (BF-26). */
+export function parcelOf(entry: Pick<BillablePropertyEntry, 'building' | 'propertyNumber'>): string | null {
+  return entry.building?.parcelNumber ?? entry.propertyNumber ?? null;
+}
+
 /** The stored shape this reads — a property card and its unit rows. */
 export interface BillablePropertyEntry {
   /** The card's id, when the caller read it (BF-11's unit key). */
   id?: string;
   propertyType: string;
   propertyNumber: string | null;
+  /** The building the card is on, when billing read it: its رقم العقار is the parcel its units are in (BF-26). */
+  building?: { parcelNumber: string } | null;
   occupancyType: string;
   unitType: string | null;
   /** The card's own «نوع الوحدة» (0128, BF-23), for a card that itemises no lines: a منزل, an أرض, a خيمة. */
@@ -364,6 +376,7 @@ function heldThroughOccupancy(entry: BillablePropertyEntry): BillableUnit[] | nu
     occupancyType: occupancy.role,
     propertyType: entry.propertyType,
     propertyNumber: entry.propertyNumber,
+    parcelNumber: parcelOf(entry),
     underReview: occupancy.underReview ?? false,
     reliefUnproven: occupancy.reliefUnproven ?? false,
     uninhabitable: occupancy.uninhabitable ?? false,
@@ -453,6 +466,7 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
       occupancyType: entry.occupancyType,
       propertyType: entry.propertyType,
       propertyNumber: entry.propertyNumber,
+      parcelNumber: parcelOf(entry),
       underReview: line.unit?.underReview ?? false,
       reliefUnproven: (line.unit ? line.unit.reliefUnproven : line.reliefUnproven) ?? false,
       uninhabitable: line.unit?.uninhabitable ?? false,
@@ -485,6 +499,7 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
       occupancyType: entry.occupancyType,
       propertyType: entry.propertyType,
       propertyNumber: entry.propertyNumber,
+      parcelNumber: parcelOf(entry),
       underReview: entry.underReview ?? false,
       reliefUnproven: entry.reliefUnproven ?? false,
       uninhabitable: entry.uninhabitable ?? false,
