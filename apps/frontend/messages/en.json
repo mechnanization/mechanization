@@ -997,6 +997,34 @@
   },
   "platform": {
     "audit": {
+      "page": {
+        "title": "Platform audit log",
+        "loadError": "Could not load the log.",
+        "empty": "No matching entries.",
+        "columns": {
+          "time": "Time",
+          "action": "Action",
+          "operator": "Operator",
+          "municipality": "Municipality",
+          "entity": "Entity"
+        },
+        "filters": {
+          "tenant": "Municipality",
+          "allTenants": "All municipalities",
+          "action": "Action",
+          "allActions": "All actions",
+          "from": "From",
+          "to": "To"
+        },
+        "details": {
+          "show": "Show details",
+          "hide": "Hide details",
+          "before": "Before",
+          "after": "After",
+          "none": "—"
+        },
+        "showing": "{entity} entry"
+      },
       "system": "System",
       "by": "by {who}",
       "actions": {
@@ -1016,11 +1044,141 @@
       }
     },
     "nav": {
+      "audit": "Audit log",
       "label": "Console sections",
       "tenants": "Municipalities",
       "account": "My account"
     },
     "tenants": {
+      "subscription": {
+        "loading": "Loading the subscription…",
+        "loadError": "Could not load the subscription.",
+        "statement": {
+          "title": "Statement",
+          "asOf": "As of {date}",
+          "paidThrough": "Paid through",
+          "nothingPaid": "No period paid yet",
+          "overdueLabel": "Overdue",
+          "overdue": "{days, plural, one {Overdue by # day} other {Overdue by # days}}",
+          "notOverdue": "Not overdue",
+          "balances": "Balances",
+          "noBalances": "Nothing due yet: no plan is in force.",
+          "due": "Due",
+          "paid": "Paid",
+          "balance": "Balance",
+          "owed": "Owed by the municipality",
+          "credit": "In credit",
+          "settled": "Settled"
+        },
+        "plan": {
+          "title": "Subscription plan",
+          "current": "Plan in force",
+          "none": "No subscription plan yet. Add one to start working out what is due.",
+          "newVersion": "New plan version",
+          "historyTitle": "Version history",
+          "historyNote": "Read-only. A mistake is corrected by entering a new version with the same date: the one entered last is the one in force.",
+          "inForce": "In force",
+          "notStarted": "Not started yet",
+          "columns": {
+            "effectiveFrom": "Effective from",
+            "model": "Model",
+            "cycle": "Cycle",
+            "currency": "Currency",
+            "setupFee": "Setup fee",
+            "recurring": "Recurring amount",
+            "note": "Note",
+            "by": "Entered by"
+          },
+          "noCycle": "—"
+        },
+        "ledger": {
+          "title": "Payments",
+          "empty": "No payments recorded yet.",
+          "record": "Record a payment",
+          "reverse": "Reverse",
+          "reversed": "Reversed",
+          "reversalOf": "Reversal of a payment",
+          "columns": {
+            "date": "Received on",
+            "kind": "Entry",
+            "amount": "Amount",
+            "method": "Method",
+            "reference": "Reference",
+            "note": "Note",
+            "by": "Recorded by",
+            "status": "Status"
+          }
+        }
+      },
+      "planDialog": {
+        "title": "New subscription plan version",
+        "description": "A version is saved and never edited: a mistake is corrected by entering a new version.",
+        "close": "Close",
+        "effectiveFrom": "Effective from",
+        "paymentModel": "Payment model",
+        "cycle": "Cycle",
+        "currency": "Currency",
+        "setupFee": "Setup fee",
+        "recurringAmount": "Recurring amount",
+        "note": "Note",
+        "cancel": "Cancel",
+        "submit": "Save version",
+        "submitting": "Saving…",
+        "saved": "Plan version saved",
+        "failed": "Could not save the version.",
+        "unknownOutcome": "The server’s answer never arrived, so the version may have been saved. Check the version history before you try again.",
+        "keyReused": "An earlier attempt from this form was recorded with different details. Check the version history before anything else.",
+        "invalid": {
+          "effectiveFrom": "Enter a valid day.",
+          "paymentModel": "Choose a payment model.",
+          "cycle": "Choose a cycle.",
+          "currency": "Choose a currency.",
+          "setupFee": "Enter a setup fee above zero with at most two decimals.",
+          "recurringAmount": "Enter a recurring amount above zero with at most two decimals.",
+          "note": "The note is longer than 500 characters."
+        }
+      },
+      "paymentDialog": {
+        "title": "Record a payment",
+        "description": "Record what was actually received. An entry is never deleted or edited: it is corrected by a reversal.",
+        "close": "Close",
+        "amount": "Amount",
+        "currency": "Currency",
+        "currencyOnDate": "The plan in force on that day is in {currency}.",
+        "noPlanOnDate": "No plan is in force on that day.",
+        "receivedOn": "Received on",
+        "method": "Method",
+        "reference": "Reference",
+        "note": "Note",
+        "noteWarning": "Do not type personal data here.",
+        "cancel": "Cancel",
+        "submit": "Record payment",
+        "submitting": "Recording…",
+        "saved": "Payment recorded",
+        "failed": "Could not record the payment.",
+        "unknownOutcome": "The server’s answer never arrived, so the payment may have been recorded. Check the payments table before you try again.",
+        "keyReused": "An earlier attempt from this form was recorded with different details. Check the payments table before anything else.",
+        "invalid": {
+          "amount": "Enter an amount above zero with at most two decimals.",
+          "currency": "Choose a currency.",
+          "receivedOn": "Enter a valid day.",
+          "method": "Choose a method.",
+          "reference": "The reference is longer than 120 characters.",
+          "note": "The note is longer than 500 characters."
+        }
+      },
+      "reverseDialog": {
+        "title": "Reverse the payment",
+        "description": "The entry is never deleted or edited. A reversal of the same amount is recorded, and a reversal is final.",
+        "entry": "Payment received on {date}",
+        "reason": "Reason for the reversal",
+        "confirm": "Reverse payment",
+        "cancel": "Keep it",
+        "busy": "Reversing…",
+        "done": "Reversal recorded",
+        "failed": "Could not reverse the payment.",
+        "unknownOutcome": "The server’s answer never arrived, so the reversal may have been recorded. Check the payments table before you try again."
+      },
       "featuresTab": {
         "loading": "Loading the features…",
         "loadError": "Could not load the features.",
@@ -1219,6 +1377,7 @@
       },
       "detail": {
         "tabs": {
+          "subscription": "Subscription",
           "label": "Municipality sections",
           "overview": "Overview",
           "features": "Features"
@@ -1226,6 +1385,7 @@
         "latest": {
           "title": "Latest changes",
           "empty": "No changes recorded yet.",
+          "viewAll": "View all changes",
           "loadError": "Could not load the log."
         },
         "back": "Municipalities",

@@ -11,7 +11,13 @@ import type {
   PlatformTenantListQuery,
   PlatformTenantView,
   ReactivatePlatformTenantInput,
+  RecordSubscriptionPaymentInput,
   RetryPlatformProvisioningInput,
+  ReverseSubscriptionPaymentInput,
+  SubscriptionLedgerEntryView,
+  SubscriptionPlanVersionView,
+  SubscriptionStatementView,
+  CreateSubscriptionPlanInput,
   UpdatePlatformTenantInput,
 } from '@mechanization/shared-schemas';
 import { platformFetch } from './platform-api-client';
@@ -72,6 +78,22 @@ export const previewPlatformFeatureChange = (tenantId: string, body: FeatureChan
 
 export const applyPlatformFeatureChange = (tenantId: string, body: ApplyFeatureChangeInput) =>
   platformFetch<PlatformFeaturesView>(`${tenantPath(tenantId)}/features`, { method: 'PUT', body: JSON.stringify(body) });
+
+// ─────────────────────────────  Subscription  ─────────────────────────────
+
+/** The statement is derived on every read; `asOf` (a day) defaults to today in Beirut on the server. */
+export const getPlatformSubscription = (tenantId: string, asOf?: string, signal?: AbortSignal) =>
+  platformFetch<SubscriptionStatementView>(`${tenantPath(tenantId)}/subscription${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ''}`, { signal });
+
+export const createPlatformPlan = (tenantId: string, body: CreateSubscriptionPlanInput) =>
+  platformFetch<SubscriptionPlanVersionView>(`${tenantPath(tenantId)}/subscription/plans`, { method: 'POST', body: JSON.stringify(body) });
+
+export const recordPlatformPayment = (tenantId: string, body: RecordSubscriptionPaymentInput) =>
+  platformFetch<SubscriptionLedgerEntryView>(`${tenantPath(tenantId)}/subscription/payments`, { method: 'POST', body: JSON.stringify(body) });
+
+/** A reversal of a payment, by the entry's id: nothing is ever edited or deleted. */
+export const reversePlatformPayment = (tenantId: string, entryId: string, body: ReverseSubscriptionPaymentInput) =>
+  platformFetch<SubscriptionLedgerEntryView>(`${tenantPath(tenantId)}/subscription/payments/${encodeURIComponent(entryId)}/reverse`, { method: 'POST', body: JSON.stringify(body) });
 
 // ─────────────────────────────  The log  ─────────────────────────────
 

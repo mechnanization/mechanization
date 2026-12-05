@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { getLabels, type PlatformTenantView } from '@mechanization/shared-schemas';
 import { TenantAuditList } from '@/components/platform/tenants/tenant-audit-list';
@@ -8,14 +9,16 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { formatDateTime } from '@/lib/dates';
+import { consoleHref } from '@/lib/platform-paths';
 import { tenantStatusOf } from '@/lib/platform-tenants';
+import type { Locale } from '@/i18n/routing';
 
 /**
  * The «نظرة عامة» tab: who the municipality is, the state it is in and how it got there, the features it has
  * (read-only: the Features tab changes them) and its latest changes. Read from the municipality the page
  * already holds, so opening the tab asks the server only for the log.
  */
-export function OverviewTab({ tenant }: { tenant: PlatformTenantView }) {
+export function OverviewTab({ tenant, locale }: { tenant: PlatformTenantView; locale: Locale }) {
   const t = useTranslations('platform.tenants');
   const tDetail = useTranslations('platform.tenants.detail');
   const language = useLocale();
@@ -100,6 +103,12 @@ export function OverviewTab({ tenant }: { tenant: PlatformTenantView }) {
         </CardHeader>
         <CardContent>
           <TenantAuditList tenantId={tenant.id} />
+          <Link
+            href={consoleHref(locale, `/audit?tenantId=${tenant.id}`)}
+            className="mt-3 inline-block rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {tDetail('latest.viewAll')}
+          </Link>
         </CardContent>
       </Card>
     </div>

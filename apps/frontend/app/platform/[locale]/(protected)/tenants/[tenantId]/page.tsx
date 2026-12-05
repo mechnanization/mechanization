@@ -11,6 +11,7 @@ import { EditTenantDialog } from '@/components/platform/tenants/edit-tenant-dial
 import { FeaturesTab } from '@/components/platform/tenants/features-tab';
 import { OverviewTab } from '@/components/platform/tenants/overview-tab';
 import { ProvisioningProgress } from '@/components/platform/tenants/provisioning-progress';
+import { SubscriptionTab } from '@/components/platform/tenants/subscription-tab';
 import { DeactivateTenantDialog, ReactivateTenantDialog } from '@/components/platform/tenants/tenant-state-dialogs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -24,13 +25,13 @@ import { param, useUrlState } from '@/lib/use-url-state';
 import { defaultLocale, isLocale } from '@/i18n/routing';
 
 /** The sections of a municipality's page; the open one is `?tab=`, so a link, a reload and the back button keep it. */
-const TABS = ['overview', 'features'] as const;
+const TABS = ['overview', 'features', 'subscription'] as const;
 const PAGE_URL = { tab: param.oneOf(TABS, 'overview') };
 
 /**
  * One municipality: a header with the writes an operator may make on it (edit, deactivate, reactivate; a failed
  * set-up is retried from its own card), and tabs under it — the overview (who it is, its state, how it got there,
- * its latest changes) and the features (D3-200). Every write goes out with the `updatedAt` of the copy on this
+ * its latest changes), the features and the subscription (D3-200). Every write goes out with the `updatedAt` of the copy on this
  * page. A stale refusal re-reads the municipality (`onStale`), so the dialog that was refused is compared against
  * what it is now. A failed re-read keeps what was on screen and says so (`readView`, `RefreshFailedAlert`).
  */
@@ -114,8 +115,9 @@ export default function TenantPage({ params }: { params: Promise<{ locale: strin
         locale={locale}
         label={tDetail('tabs.label')}
         tabs={[
-          { id: 'overview', label: tDetail('tabs.overview'), panel: <OverviewTab tenant={tenant} /> },
+          { id: 'overview', label: tDetail('tabs.overview'), panel: <OverviewTab tenant={tenant} locale={locale} /> },
           { id: 'features', label: tDetail('tabs.features'), panel: <FeaturesTab tenantId={tenant.id} /> },
+          { id: 'subscription', label: tDetail('tabs.subscription'), panel: <SubscriptionTab tenantId={tenant.id} /> },
         ]}
       />
 

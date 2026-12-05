@@ -33,7 +33,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/platform/en/tenants/x',
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
-const api = vi.hoisted(() => ({ getPlatformTenant: vi.fn(), getPlatformFeatures: vi.fn(), listPlatformAudit: vi.fn() }));
+const api = vi.hoisted(() => ({ getPlatformTenant: vi.fn(), getPlatformFeatures: vi.fn(), listPlatformAudit: vi.fn(), getPlatformSubscription: vi.fn() }));
 vi.mock('@/lib/platform-api', () => api);
 
 const ID = '5f0b8d1e-0000-4000-8000-000000000001';
@@ -114,16 +114,28 @@ describe('a municipality’s page', () => {
     expect(api.listPlatformAudit).not.toHaveBeenCalled();
   });
 
+  it('opens on the subscription when the address names it, and asks for that alone', async () => {
+    nav.search = '?tab=subscription';
+    api.getPlatformSubscription.mockResolvedValue({ asOf: '2026-12-05', plans: [], entries: [], balances: [], paidThrough: null, overdueDays: null });
+    await mount();
+    await sleep(60);
+    expect(api.getPlatformSubscription).toHaveBeenCalledTimes(1);
+    expect(api.getPlatformSubscription.mock.calls[0]![0]).toBe(ID);
+    expect(text()).toContain('Statement');
+    expect(api.getPlatformFeatures).not.toHaveBeenCalled();
+    expect(api.listPlatformAudit).not.toHaveBeenCalled();
+  });
+
   it('falls back to the overview for a tab it does not have', async () => {
     nav.search = '?tab=nope';
     await mount();
     expect(text()).toContain('Identity');
   });
 
-  it('offers the two tabs, named for what they hold, as tabs', async () => {
+  it('offers the three tabs, named for what they hold, as tabs', async () => {
     await mount();
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
-    expect(tabs).toEqual(['Overview', 'Features']);
+    expect(tabs).toEqual(['Overview', 'Features', 'Subscription']);
   });
 
   it('says a municipality that is not found in the server’s words, with no tabs', async () => {
