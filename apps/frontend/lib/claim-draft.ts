@@ -1,7 +1,8 @@
-import { CITIZEN_RESIDENCE, FEE_TARGET_CATEGORY, chargeCitizenSchema } from '@mechanization/shared-schemas';
+import { CITIZEN_RESIDENCE, chargeCitizenSchema } from '@mechanization/shared-schemas';
 import type { ChargeCitizen } from '@mechanization/shared-schemas';
 import type { KeyScope } from '@/lib/request-id';
 import {
+  defaultCategories,
   noticeIssues,
   STEP_FIELDS,
   stepOf,
@@ -69,11 +70,12 @@ export function emptyNotice(): NoticeDraft {
     frequency: 'MONTHLY',
     /*
       «من يشمل الإشعار» (0100) starts where a notice to everyone always started:
-      every category, the statuses the bearer charges, every kind of file — the
-      notice from before, sent with no scope at all (`noticePayload`).
+      the statuses the bearer charges, every kind of file, and every category but
+      land and tents (`defaultCategories`, BF-32: they are the clerk's to tick), so a
+      new notice names its categories where it used to name none.
     */
     audience: 'ALL',
-    categories: [...FEE_TARGET_CATEGORY],
+    categories: defaultCategories(),
     unitStates: null,
     residences: [...CITIZEN_RESIDENCE],
     scopeConfirmed: false,

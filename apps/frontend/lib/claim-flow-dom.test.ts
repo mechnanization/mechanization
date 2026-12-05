@@ -517,19 +517,30 @@ async function chooseOption(triggerId: string, index: number): Promise<void> {
 }
 const readoutOf = (kind: 'count' | 'nature'): string | null =>
   document.body.querySelector(`[data-readout="${kind}"]`)?.textContent ?? null;
-/** A card of «من يدفع» (BF-20): the payer table's presets, which set the bearer and the statuses together. */
+/** Fills what the details step still needs and moves on to «على من». */
+async function toScope(locale: Locale): Promise<void> {
+  if (!byId('fee-title').value) await typeInto(byId('fee-title'), 'Cleaning fee');
+  if (document.getElementById('fee-amount')) await typeInto(byId('fee-amount'), '500000');
+  await typeInto(byId('fee-due'), '2026-12-31');
+  await click(buttonText(words(locale).issueForm.next));
+}
+const categoryBox = (category: string) => document.getElementById(`fee-category-${category}`);
+/** A card of «من يدفع» (BF-20, on «على من» since BF-32): the payer table's presets, which set the bearer and the statuses together. */
 const payerCard = (value: (typeof FEE_PAYER_PRESET)[number]) =>
   document.body.querySelector(`input[name="fee-payer"][value="${value}"]`);
 
 describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: what each choice says, in %s', (locale) => {
   const readout = words(locale).issueForm.readout;
 
-  it('opens on a flat fee: one amount per person, and no question about who bears it', async () => {
+  it('opens on a flat fee: one amount per person, and no question about who pays on this step or the next', async () => {
     await mount('fee', locale);
     expect(readoutOf('count')).toBe(readout.count.flat);
     // A flat fee charges a person and asks the register nothing: who pays is not asked, and does not speak.
     expect(payerCard('OWNER')).toBeNull();
     expect(readoutOf('nature')).toBeNull();
+    await toScope(locale);
+    expect(payerCard('OWNER')).toBeNull();
+    expect(text()).not.toContain(words(locale).issueForm.payer.label);
   });
 
   it.each([
@@ -540,48 +551,86 @@ describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: what each
     await mount('fee', locale);
     await chooseOption('fee-basis', index);
     expect(readoutOf('count')).toBe(readout.count[key]);
-    // Every basis but the flat one is about units, so it says who pays them: the occupant until told otherwise.
-    expect(readoutOf('nature')).toBe(readout.nature.occupant);
+    // Who pays is asked once, on «على من»: this step says only what the amount is per.
+    expect(readoutOf('nature')).toBeNull();
+    expect(document.body.querySelectorAll('input[name="fee-payer"]')).toHaveLength(0);
   });
 
-  it('follows the preset the clerk chooses, and keeps it when the basis goes flat and comes back', async () => {
+  it('says who pays on «على من»: the occupant until told otherwise, then the preset the clerk chooses', async () => {
     await mount('fee', locale);
     await chooseOption('fee-basis', 2);
+    await toScope(locale);
+    expect(readoutOf('nature')).toBe(readout.nature.occupant);
     await click(payerCard('OWNER'));
     expect(readoutOf('nature')).toBe(readout.nature.owner);
+  });
+
+  it('keeps the preset when the basis goes flat and comes back', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 2);
+    await toScope(locale);
+    await click(payerCard('OWNER'));
+    await click(buttonText(words(locale).issueForm.back));
 
     await chooseOption('fee-basis', 0);
-    expect(readoutOf('count')).toBe(readout.count.flat);
-    expect(readoutOf('nature')).toBeNull();
+    await click(buttonText(words(locale).issueForm.next));
+    expect(payerCard('OWNER')).toBeNull();
 
+    await click(buttonText(words(locale).issueForm.back));
     await chooseOption('fee-basis', 2);
+    await click(buttonText(words(locale).issueForm.next));
+    expect((payerCard('OWNER') as HTMLInputElement).checked).toBe(true);
     expect(readoutOf('nature')).toBe(readout.nature.owner);
   });
 
   it('says nothing of the nature under a preset that is not one of the two bearers’ own', async () => {
     await mount('fee', locale);
     await chooseOption('fee-basis', 2);
+    await toScope(locale);
     // «المستأجرون فقط»: the bearer is the occupant, but the sentence «يدفعه من يشغل الوحدة» would say more than the preset does.
     await click(payerCard('TENANTS_ONLY'));
-    expect(readoutOf('count')).toBe(readout.count.perArea);
     expect(readoutOf('nature')).toBeNull();
+    expect((payerCard('TENANTS_ONLY') as HTMLInputElement).checked).toBe(true);
   });
 
-  it('asks who pays once: the presets here, not the bearer again on the scope step, and no second control for the statuses', async () => {
+  it('says a mix ticked box by box is a custom choice, and no preset is chosen', async () => {
     await mount('fee', locale);
     await chooseOption('fee-basis', 2);
-    expect(document.body.querySelectorAll('input[name="fee-payer"]')).toHaveLength(FEE_PAYER_PRESET.length);
+    await toScope(locale);
+    await click(document.getElementById('fee-state-VACANT'));
+    expect(text()).toContain(words(locale).issueForm.payer.custom);
+    for (const preset of FEE_PAYER_PRESET) expect((payerCard(preset) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('asks who pays once: the presets and the six statuses on «على من», nothing of either on the fee’s step', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 2);
+    expect(document.body.querySelectorAll('input[name="fee-payer"]')).toHaveLength(0);
     expect(document.body.querySelectorAll('input[name="fee-bearer"]')).toHaveLength(0);
     // The old «الوحدات المشمولة» control, a short answer to the scope step's «حالة الوحدة» (R4), is gone.
     expect(text()).not.toContain(locale === 'en' ? 'Units charged' : 'الوحدات المشمولة');
 
-    await typeInto(byId('fee-title'), 'Cleaning fee');
-    await typeInto(byId('fee-amount'), '500000');
-    await typeInto(byId('fee-due'), '2026-12-31');
-    await click(buttonText(words(locale).issueForm.next));
-    expect(document.body.querySelectorAll('input[name="fee-payer"]')).toHaveLength(0);
-    // The units' statuses are asked here, once.
+    await toScope(locale);
+    expect(document.body.querySelectorAll('input[name="fee-payer"]')).toHaveLength(FEE_PAYER_PRESET.length);
+    expect(document.body.querySelectorAll('input[name="fee-bearer"]')).toHaveLength(0);
     expect(text()).toContain(words(locale).scope.states.legend);
+  });
+
+  it('ticks built property and leaves land and tents unticked, and says so (audit finding 12)', async () => {
+    await mount('fee', locale);
+    await toScope(locale);
+    expect(categoryBox('BUILDING')?.getAttribute('aria-checked')).toBe('true');
+    expect(categoryBox('HOUSE')?.getAttribute('aria-checked')).toBe('true');
+    expect(categoryBox('LAND')?.getAttribute('aria-checked')).toBe('false');
+    expect(categoryBox('TENT')?.getAttribute('aria-checked')).toBe('false');
+    expect(document.body.querySelector('[data-readout="offByDefault"]')?.textContent).toBe(words(locale).scope.categories.offByDefault);
+
+    // Ticking one is the clerk's; the line stays while the other is still off, and goes when both are on.
+    await click(categoryBox('LAND'));
+    expect(categoryBox('LAND')?.getAttribute('aria-checked')).toBe('true');
+    expect(document.body.querySelector('[data-readout="offByDefault"]')).toBeTruthy();
+    await click(categoryBox('TENT'));
+    expect(document.body.querySelector('[data-readout="offByDefault"]')).toBeNull();
   });
 
   it('says nothing about the amount under the bracket basis, which takes it from the table on the next step', async () => {
@@ -594,7 +643,9 @@ describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: what each
   it('keeps the readouts in the page’s language', async () => {
     await mount('fee', locale);
     await chooseOption('fee-basis', 2);
-    const said = `${readoutOf('count')} ${readoutOf('nature')}`;
+    const count = readoutOf('count');
+    await toScope(locale);
+    const said = `${count} ${readoutOf('nature')}`;
     expect(said).toMatch(locale === 'en' ? /^[^؀-ۿ]+$/ : /[؀-ۿ]/);
   });
 });
@@ -622,9 +673,11 @@ describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: «نوع 
     // The bill is titled in Arabic whatever the page's language: it is printed for the citizen.
     expect(byId('fee-title').value).toBe(RENTAL.nameAr);
     expect(byId('fee-basis').textContent).toBe(getLabels(locale).feeBasis.PER_AREA);
-    expect((payerCard('OWNER') as HTMLInputElement).checked).toBe(true);
     expect(byId('fee-frequency').textContent).toBe(getLabels(locale).feeFrequency.ANNUALLY);
     expect(readoutOf('count')).toBe(w().readout.count.perArea);
+    // Who pays is asked on «على من»: the type's bearer is what it opens on.
+    await toScope(locale);
+    expect((payerCard('OWNER') as HTMLInputElement).checked).toBe(true);
     expect(readoutOf('nature')).toBe(w().readout.nature.owner);
   });
 
@@ -653,8 +706,9 @@ describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: «نوع 
     await pickType(1);
     expect(text()).not.toContain(w().feeType.switch.title);
     expect(byId('fee-title').value).toBe(SIDEWALKS.nameAr);
-    expect((payerCard('ACTUAL_OCCUPANT') as HTMLInputElement).checked).toBe(true);
     expect(byId('fee-frequency').textContent).toBe(getLabels(locale).feeFrequency.ONCE);
+    await toScope(locale);
+    expect((payerCard('ACTUAL_OCCUPANT') as HTMLInputElement).checked).toBe(true);
   });
 
   it('asks before a type overwrites a title the clerk edited, and keeps it on «إبقاء»', async () => {
