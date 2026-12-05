@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import { ClaimForm } from '@/components/admin/claim-form';
 import { ToastProvider } from '@/components/ui/toast';
@@ -68,7 +69,8 @@ function normalise(html: string): string {
 function render(scenario: Scenario): string {
   return normalise(
     renderToStaticMarkup(
-      createElement(NextIntlClientProvider, {
+      // A fresh client each time: the fee's picker reads «أنواع الرسوم», which a server render never answers, so it draws its skeleton.
+      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(NextIntlClientProvider, {
         locale: scenario.locale,
         messages: messages[scenario.locale],
         children: createElement(ToastProvider, null, createElement(ClaimForm, {
@@ -83,7 +85,7 @@ function render(scenario: Scenario): string {
           locale: scenario.locale,
           ...scenario.props,
         })),
-      }),
+      })),
     ),
   );
 }

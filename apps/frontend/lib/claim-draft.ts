@@ -82,6 +82,7 @@ export function emptyNotice(): NoticeDraft {
     dueDate: '',
     instructions: '',
     matrixBrackets: [],
+    feeTypeId: '',
   };
 }
 

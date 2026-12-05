@@ -5,9 +5,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
-import { FEE_PAYER_PRESET } from '@mechanization/shared-schemas';
+import { FEE_PAYER_PRESET, getLabels } from '@mechanization/shared-schemas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiRequestError, chargeCitizen, issueFeeNotice } from '@/lib/api-client';
+import { ApiRequestError, chargeCitizen, getFeeTypes, issueFeeNotice } from '@/lib/api-client';
+import type { FeeTypeView } from '@mechanization/shared-schemas';
 import { ClaimFlow } from '@/components/admin/fees/claim-flow';
 import { ToastProvider } from '@/components/ui/toast';
 import type { ClaimKind } from '@/lib/claim-draft';
@@ -36,6 +37,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-client')>()),
   chargeCitizen: vi.fn(),
+  getFeeTypes: vi.fn(),
   issueFeeNotice: vi.fn(),
   logApiError: vi.fn(),
 }));
@@ -110,6 +112,36 @@ const messages = {
 };
 type Locale = 'ar' | 'en';
 
+/** «أنواع الرسوم» as the server lists them: the two system types, one yearly per area, one a single fee. */
+const feeType = (over: Partial<FeeTypeView>): FeeTypeView => ({
+  id: '11111111-1111-4111-8111-111111111111',
+  nameAr: 'القيمة التأجيرية',
+  nameEn: 'Rental value',
+  legalBasis: 'القانون 60/1988، المادة 79',
+  frequency: 'ANNUALLY',
+  defaultBearer: 'OWNER',
+  defaultBasis: 'PER_AREA',
+  lateFeeApplies: true,
+  revenueArticle: null,
+  isSystem: true,
+  isActive: true,
+  sortOrder: 0,
+  noticeCount: 0,
+  ...over,
+});
+const RENTAL = feeType({});
+const SIDEWALKS = feeType({
+  id: '22222222-2222-4222-8222-222222222222',
+  nameAr: 'رسم صيانة الأرصفة',
+  nameEn: 'Sidewalk upkeep',
+  legalBasis: null,
+  frequency: 'ONCE',
+  defaultBearer: 'OCCUPANT',
+  defaultBasis: null,
+  sortOrder: 1,
+});
+const CATALOGUE = [RENTAL, SIDEWALKS];
+
 const CITIZEN = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const FEES = '/t/en/a/fees';
 const roots: Root[] = [];
@@ -153,6 +185,7 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.mocked(chargeCitizen).mockReset();
   vi.mocked(issueFeeNotice).mockReset();
+  vi.mocked(getFeeTypes).mockReset().mockResolvedValue(CATALOGUE);
   nav.push.mockReset();
   preview.result = { billedCitizens: 2, sharedBills: 0, duplicates: [] };
 });
@@ -563,5 +596,114 @@ describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: what each
     await chooseOption('fee-basis', 2);
     const said = `${readoutOf('count')} ${readoutOf('nature')}`;
     expect(said).toMatch(locale === 'en' ? /^[^؀-ۿ]+$/ : /[؀-ۿ]/);
+  });
+});
+
+describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: «نوع الرسم» from «أنواع الرسوم», in %s', (locale) => {
+  const w = () => words(locale).issueForm;
+  /** Lets the catalogue's read land: the picker draws a skeleton until it does. */
+  const settled = async () => {
+    // TanStack Query hands its answer to React on a timer, not a microtask.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  };
+  const frequencyTrigger = () => byId('fee-frequency') as unknown as HTMLButtonElement;
+  const pickType = async (index: number) => {
+    await chooseOption('fee-type', index);
+    await settled();
+  };
+
+  it('lists the active types, and picking one fills the title, the basis, who pays and the frequency', async () => {
+    await mount('fee', locale);
+    await settled();
+    expect(getFeeTypes).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(getFeeTypes).mock.calls[0]![2]).toEqual({ includeInactive: false });
+    await pickType(0);
+
+    // The bill is titled in Arabic whatever the page's language: it is printed for the citizen.
+    expect(byId('fee-title').value).toBe(RENTAL.nameAr);
+    expect(byId('fee-basis').textContent).toBe(getLabels(locale).feeBasis.PER_AREA);
+    expect((payerCard('OWNER') as HTMLInputElement).checked).toBe(true);
+    expect(byId('fee-frequency').textContent).toBe(getLabels(locale).feeFrequency.ANNUALLY);
+    expect(readoutOf('count')).toBe(w().readout.count.perArea);
+    expect(readoutOf('nature')).toBe(w().readout.nature.owner);
+  });
+
+  it('shows the type’s legal basis under it, and fixes the frequency to the type’s', async () => {
+    await mount('fee', locale);
+    await settled();
+    expect(document.body.querySelector('[data-readout="legalBasis"]')).toBeNull();
+    expect(frequencyTrigger().disabled).toBe(false);
+
+    await pickType(0);
+    const basis = document.body.querySelector('[data-readout="legalBasis"]')?.textContent ?? '';
+    expect(basis).toContain(RENTAL.legalBasis!);
+    expect(frequencyTrigger().disabled).toBe(true);
+    expect(document.body.querySelector('[data-readout="frequency"]')?.textContent).toBe(w().feeType.frequencyFixed);
+
+    // A type without a legal basis says nothing of one, and fixes its own frequency instead.
+    await pickType(1);
+    expect(document.body.querySelector('[data-readout="legalBasis"]')).toBeNull();
+    expect(frequencyTrigger().disabled).toBe(true);
+  });
+
+  it('changes type without asking while the clerk has edited nothing', async () => {
+    await mount('fee', locale);
+    await settled();
+    await pickType(0);
+    await pickType(1);
+    expect(text()).not.toContain(w().feeType.switch.title);
+    expect(byId('fee-title').value).toBe(SIDEWALKS.nameAr);
+    expect((payerCard('ACTUAL_OCCUPANT') as HTMLInputElement).checked).toBe(true);
+    expect(byId('fee-frequency').textContent).toBe(getLabels(locale).feeFrequency.ONCE);
+  });
+
+  it('asks before a type overwrites a title the clerk edited, and keeps it on «إبقاء»', async () => {
+    await mount('fee', locale);
+    await settled();
+    await pickType(0);
+    await typeInto(byId('fee-title'), 'Rental value 2026');
+    await pickType(1);
+
+    expect(text()).toContain(w().feeType.switch.title);
+    expect(text()).toContain(w().feeType.switch.fields.title);
+    // Only what would really be lost is named: the frequency and who pays were never edited.
+    expect(text()).not.toContain(w().feeType.switch.fields.frequency);
+    await click(buttonText(w().feeType.switch.cancel));
+    expect(byId('fee-title').value).toBe('Rental value 2026');
+    expect(frequencyTrigger().disabled).toBe(true);
+  });
+
+  it('replaces what the clerk edited when they say so', async () => {
+    await mount('fee', locale);
+    await settled();
+    await pickType(0);
+    await typeInto(byId('fee-title'), 'Rental value 2026');
+    await pickType(1);
+    await click(buttonText(w().feeType.switch.confirm));
+    expect(byId('fee-title').value).toBe(SIDEWALKS.nameAr);
+    expect(text()).not.toContain(w().feeType.switch.title);
+  });
+
+  it('says so when the types cannot be read, and still lets the bill be titled by hand', async () => {
+    vi.mocked(getFeeTypes).mockRejectedValue(offline());
+    await mount('fee', locale);
+    await settled();
+    expect(document.body.querySelector('[data-readout="feeTypeFailed"]')?.textContent).toBe(w().feeType.loadFailed);
+    await typeInto(byId('fee-title'), 'Cleaning fee');
+    expect(byId('fee-title').value).toBe('Cleaning fee');
+    expect(frequencyTrigger().disabled).toBe(false);
+  });
+
+  it('says there is no type yet when none is active, and does not offer an empty list', async () => {
+    vi.mocked(getFeeTypes).mockResolvedValue([]);
+    await mount('fee', locale);
+    await settled();
+    expect(document.body.querySelector('[data-readout="feeTypeNone"]')?.textContent).toBe(w().feeType.none);
+  });
+
+  it('asks nothing of the catalogue for a charge, which has no fee type', async () => {
+    await mount('charge', locale);
+    await settled();
+    expect(getFeeTypes).not.toHaveBeenCalled();
   });
 });

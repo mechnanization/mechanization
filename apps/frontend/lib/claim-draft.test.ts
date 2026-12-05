@@ -64,6 +64,7 @@ describe('a fresh draft', () => {
       scopeConfirmed: false,
       duplicatesConfirmed: [],
       matrixBrackets: [],
+      feeTypeId: '',
     });
     expect(notice.categories.length).toBeGreaterThan(1);
     expect(notice.residences.length).toBeGreaterThan(1);

@@ -48,6 +48,7 @@ const draft = (over: Partial<NoticeDraft> = {}): NoticeDraft => ({
   dueDate: '2026-12-31',
   instructions: '',
   matrixBrackets: [],
+  feeTypeId: '',
   ...over,
 });
 

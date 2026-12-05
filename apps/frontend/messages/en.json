@@ -3356,6 +3356,27 @@
       },
       "title": "Fee / bill type",
       "titlePlaceholder": "Select from previous bills or type a new title…",
+      "billTitle": "Bill title",
+      "feeType": {
+        "label": "Fee type",
+        "placeholder": "Pick a fee type…",
+        "loadFailed": "The fee types could not be loaded. You can still type the bill’s title and go on.",
+        "none": "No fee type is active yet. A manager adds them under «Fee types».",
+        "legalBasis": "Legal basis: {basis}",
+        "frequencyFixed": "Set by the fee type; it does not change here.",
+        "switch": {
+          "title": "Change the fee type?",
+          "description": "Picking «{type}» replaces what you changed: {fields}.",
+          "confirm": "Replace",
+          "cancel": "Keep what I wrote",
+          "fields": {
+            "title": "the bill’s title",
+            "basis": "how it is counted",
+            "payer": "who pays",
+            "frequency": "the frequency"
+          }
+        }
+      },
       "basis": "How it is counted",
       "amount": "{basis, select, PER_AREA {Rate per m²} PER_UNIT {Rate per unit} other {Amount}}",
       "lbp": "LBP",

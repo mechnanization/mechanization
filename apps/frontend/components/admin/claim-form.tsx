@@ -17,8 +17,8 @@ import {
   Users,
   UserSearch,
 } from 'lucide-react';
-import { getLabels, FEE_FREQUENCY, FEE_BASIS, FEE_PAYER_PRESET, payerPresetOf } from '@mechanization/shared-schemas';
-import type { FeeBasis, FeeFrequency, FeeNoticePreviewResult, FeePayerPreset } from '@mechanization/shared-schemas';
+import { getLabels, feeTypeName, FEE_FREQUENCY, FEE_BASIS, FEE_PAYER_PRESET, payerPresetOf } from '@mechanization/shared-schemas';
+import type { FeeBasis, FeeFrequency, FeeNoticePreviewResult, FeePayerPreset, FeeTypeView } from '@mechanization/shared-schemas';
 import { ChargeFields, ChargeReview, CHARGE_FIELD_ID } from '@/components/admin/fees/charge-claim';
 import { FormSection } from '@/components/admin/fees/form-section';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
@@ -34,6 +34,8 @@ import {
   type NoticeDraft,
 } from '@/lib/fee-notice-draft';
 import { feeReadout } from '@/lib/fee-readout';
+import { changeFeeType, feeTypeLines, type FeeTypeField } from '@/lib/fee-type-defaults';
+import { useFeeTypes } from '@/lib/fee-types';
 import {
   claimIssues,
   claimReady,
@@ -183,6 +185,7 @@ export function ClaimForm({
   const t = useTranslations('fees.issueForm');
   const tMatrix = useTranslations('fees.matrix');
   const tCharge = useTranslations('fees.charge');
+  const tCommon = useTranslations('common');
   const toast = useToast();
   /** The refusal the last toast said, and when: a second press of the same one is not stacked. */
   const lastRefusal = useRef<{ said: string; at: number } | null>(null);
@@ -195,6 +198,8 @@ export function ClaimForm({
   const onPreview = useCallback((result: FeeNoticePreviewResult | null) => setPreview(result), []);
   /** The file chosen in the picker (`CitizenPicker`), whose id the draft's citizen carries. */
   const [picked, setPicked] = useState<PickedCitizen | null>(null);
+  /** A type the clerk chose over fields they had edited, held until they say whether it replaces them. */
+  const [pendingType, setPendingType] = useState<{ type: FeeTypeView; patch: Partial<NoticeDraft>; overwrites: FeeTypeField[] } | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   /** The new step's heading takes the focus after a move the clerk made, never on the first paint or a failed issue's return. */
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -256,6 +261,19 @@ export function ClaimForm({
   const payerPreset = payerPresetOf(values.bearer, values.unitStates);
   /** The sentences under «طريقة الاحتساب» and «من يدفع», by the draft's basis and bearer. */
   const readout = feeReadout(values);
+  // «أنواع الرسوم» (BF-28): the active ones, read for a fee only (a charge has no type).
+  const feeTypes = useFeeTypes(tenant, base, draft.kind === 'fee' ? token : null, { errorMessage: t('feeType.loadFailed') });
+  const activeTypes = feeTypes.data ?? [];
+  const pickedType = activeTypes.find((type) => type.id === values.feeTypeId) ?? null;
+  const typeLines = feeTypeLines(pickedType);
+  /** Picking a type fills the fields it knows; over fields the clerk edited, it asks first (BF-31). */
+  const pickType = (id: string) => {
+    const next = activeTypes.find((type) => type.id === id);
+    if (!next || next.id === values.feeTypeId) return;
+    const change = changeFeeType(values, pickedType, next);
+    if (change.overwrites.length > 0) setPendingType({ type: next, ...change });
+    else set(change.patch);
+  };
 
   const issues = claimIssues(draft, chargeWords);
   const stepIssues = (step: CheckedClaimStep): ClaimField[] => claimStepIssues(draft, step, issues);
@@ -366,8 +384,46 @@ export function ClaimForm({
             // Two questions, each a row (`FormSection`): what is charged, then when it falls due and how it is paid.
             <div className="divide-y">
               <FormSection title={t('sections.fee.title')} description={t('sections.fee.hint')}>
-                {/* Free text until «أنواع الرسوم» exists (BF-28): the fee-type picker, its defaults and its legal basis replace this. */}
-                <Field label={t('title')} htmlFor="fee-title" required error={fieldError('title')} errorElsewhere>
+                {/*
+                  «نوع الرسم» (BF-28, BF-31): the catalogue's entry, which fills the title, the basis, who pays and the
+                  frequency, all but the last still the clerk's to change. Optional here: the notice names its type on the
+                  wire in BF-29, and a notice for a type nobody has added yet must still be issued. Its legal basis is a
+                  line under it, derived from the type (`feeTypeLines`), not a hint `Field` would leave out.
+                */}
+                <Field label={t('feeType.label')} htmlFor="fee-type">
+                  {feeTypes.loading ? (
+                    <Skeleton className="h-10 w-full" />
+                  ) : (
+                    <Select value={values.feeTypeId} onValueChange={pickType} disabled={activeTypes.length === 0}>
+                      <SelectTrigger id="fee-type">
+                        <SelectValue placeholder={t('feeType.placeholder')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {activeTypes.map((type) => (
+                          <SelectItem key={type.id} value={type.id}>
+                            {feeTypeName(type, locale)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </Field>
+                {feeTypes.error ? (
+                  <p className="text-sm text-muted-foreground" data-readout="feeTypeFailed">
+                    {feeTypes.error}
+                  </p>
+                ) : !feeTypes.loading && activeTypes.length === 0 ? (
+                  <p className="text-sm text-muted-foreground" data-readout="feeTypeNone">
+                    {t('feeType.none')}
+                  </p>
+                ) : null}
+                {typeLines.legalBasis ? (
+                  <p className="text-sm text-muted-foreground" data-readout="legalBasis">
+                    {t('feeType.legalBasis', { basis: typeLines.legalBasis })}
+                  </p>
+                ) : null}
+
+                <Field label={t('billTitle')} htmlFor="fee-title" required error={fieldError('title')} errorElsewhere>
                   <BillTypeSelect
                     id="fee-title"
                     locale={locale}
@@ -498,6 +554,8 @@ export function ClaimForm({
                     <Select
                       value={values.frequency}
                       onValueChange={(next) => set({ frequency: next as FeeFrequency })}
+                      // A type fixes it (S5): «once per fee type per period» has one meaning only if a type has one frequency.
+                      disabled={typeLines.frequencyFixed}
                     >
                       <SelectTrigger id="fee-frequency">
                         <SelectValue />
@@ -512,6 +570,11 @@ export function ClaimForm({
                     </Select>
                   </Field>
                 </div>
+                {typeLines.frequencyFixed ? (
+                  <p className="text-sm text-muted-foreground" data-readout="frequency">
+                    {t('feeType.frequencyFixed')}
+                  </p>
+                ) : null}
 
                 {/* Kept with the notice: part of it, so asked with it rather than with who it reaches. */}
                 <Field label={t('instructions')} htmlFor="fee-instructions" error={fieldError('instructions')} errorElsewhere>
@@ -668,6 +731,29 @@ export function ClaimForm({
         cancelLabel={t('zero.cancel')}
         destructive={false}
         onConfirm={() => onSubmit(draft)}
+      />
+
+      <ConfirmDialog
+        open={pendingType !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingType(null);
+        }}
+        title={t('feeType.switch.title')}
+        description={
+          pendingType
+            ? t('feeType.switch.description', {
+                type: feeTypeName(pendingType.type, locale),
+                fields: pendingType.overwrites.map((field) => t(`feeType.switch.fields.${field}`)).join(tCommon('listSeparator')),
+              })
+            : ''
+        }
+        confirmLabel={t('feeType.switch.confirm')}
+        cancelLabel={t('feeType.switch.cancel')}
+        destructive={false}
+        onConfirm={() => {
+          if (pendingType) set(pendingType.patch);
+          setPendingType(null);
+        }}
       />
 
       <ConfirmDialog
