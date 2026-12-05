@@ -10,6 +10,7 @@ import {
   type FeeBasis,
   type FeeBearer,
   type FeeMatrixBracket,
+  type FeePayerRole,
   type FeeUnassessableReason,
   type LevelFactors,
 } from '@mechanization/shared-schemas';
@@ -110,6 +111,12 @@ export interface PlannedCharge {
   line: FeeAssessmentLine | null;
   /** A FLAT charge aimed at a type (BF-21): the units in scope that made the person liable. */
   units?: FeeAssessmentLine[];
+  /**
+   * Why the unit is this person's (BF-33): the role their card gives them on it, and the unit's state as the payer
+   * table reads it (`feeUnitState`). Absent on a person-level charge, which has no unit.
+   */
+  role?: FeePayerRole;
+  state?: string;
 }
 
 interface PlannedRefusal {
@@ -533,6 +540,8 @@ function splitByLargestRemainder(claims: readonly Claim[]): PlannedCharge[] {
     amount: floor + (extra.has(claim) ? 1 : 0),
     unitAmount: whole,
     line: claim.line,
+    role: payerRoleOfCard(claim.unit.occupancyType),
+    state: feeUnitState(claim.unit),
   }));
 }
 

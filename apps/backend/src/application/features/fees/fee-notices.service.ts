@@ -13,6 +13,10 @@ import type {
   FeeNoticePreviewInput,
   FeeNoticePreviewResult,
   FeeNoticeScope,
+  FeePreviewChargeRow,
+  FeePreviewPayerChargesInput,
+  FeePreviewPayersPage,
+  FeePreviewPayersQuery,
 } from '@mechanization/shared-schemas';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
@@ -25,6 +29,7 @@ import { billingDayOfPeriod } from '../buildings/fee-exemption';
 import { planCharges, type ChargePlan, type PlannedCharge } from './charge-plan';
 import { assessmentOf, billsFromCharges, monthsLeftInPeriod, refusalReason, type PlannedBill } from './charge-bills';
 import { sameMonth, sameTarget, unconfirmed } from './duplicate-notice';
+import { payerCharges, payersPage, summariseBreakdowns, summarisePeople } from './preview-summary';
 import { PaymentLedgerService } from './payment-ledger.service';
 import { AuditService } from '../audit/audit.service';
 import { billCancelRefusal, cancelChargesOfBills } from './bill-lifecycle.service';
@@ -103,6 +108,8 @@ function nothingCharged(): ChargedInPeriod {
 /** What a notice would charge, read through the charge planner (BF-12): the one reading the preview, the issue and the run share. */
 export interface NoticePlan {
   plan: ChargePlan;
+  /** The names of everyone the plan read, by id, for the preview's list of payers (BF-33). */
+  names: ReadonlyMap<string, string>;
   /** One bill per person whose charges come to more than 0. */
   bills: PlannedBill[];
   unassessable: UnassessableCitizen[];
@@ -290,6 +297,7 @@ export class FeeNoticesService {
     );
     return {
       plan,
+      names,
       bills: billsFromCharges(plan, input),
       unassessable: plan.refusals.map((refusal) => ({
         citizenId: refusal.citizenId,
@@ -438,19 +446,11 @@ export class FeeNoticesService {
   }
 
   /**
-   * «معاينة قبل الإصدار»: what issuing this notice now would bill, without
-   * billing anyone (Phase 4 of docs/fees-system-rearchitecture-specification.md).
-   *
-   * Reads the targets and the register exactly as `issue` does (`planNotice`)
-   * and writes nothing: no notice, no bill, no audit row, no event. The answer
-   * is the revenue, the bills, each bracket's units and subtotal, what is not
-   * charged and why — the units another notice of the same fee type already
-   * charged this period among them (BF-29) — the citizens who cannot be
-   * assessed, and the units whose holders' records disagree. A notice that
-   * targets nobody previews as zeros rather than refusing: telling the clerk so
-   * is the preview's job.
+   * The read every preview shares (BF-12, BF-33): the notice's period judged as the issue judges it, its fee type,
+   * the people its filters reach, what the period already holds, and the plan over all of it — written nowhere. The
+   * figures, the list of payers and one payer's charges all start here, so none can differ from the issue's.
    */
-  async previewNotice(input: FeeNoticePreviewInput): Promise<FeeNoticePreviewResult> {
+  private async readPreview(input: FeeNoticePreviewInput) {
     const dueDate = new Date(input.dueDate);
     // Refused here as the issue refuses it, so the clerk learns at the preview, not at the press.
     await this.assertPeriodNotBeforeCutoff(this.db as Prisma.TransactionClient, input.frequency, dueDate);
@@ -466,6 +466,40 @@ export class FeeNoticesService {
         : nothingCharged();
     // Judged on the day the issue would judge it, so the preview and the issue agree (0104).
     const notice = await this.planNotice(input, citizenIds, issueBillingDay(input.frequency, input.dueDate), charged);
+    return { citizenIds, charged, notice };
+  }
+
+  /**
+   * The people the notice would bill, a page of them and searchable by name (BF-33): the preview's list of payers.
+   * The plan is read again for each page, never kept between calls: nothing about a preview is stored, and the
+   * answer is always the register as it is now.
+   */
+  async previewPayers(input: FeePreviewPayersQuery): Promise<FeePreviewPayersPage> {
+    const { notice } = await this.readPreview(input.notice);
+    return payersPage(notice.bills, notice.names, { search: input.search, limit: input.limit, offset: input.offset });
+  }
+
+  /** One person's charges unit by unit: code, رقم العقار, type, area or bracket, part, amount, and why (BF-33). */
+  async previewPayerCharges(input: FeePreviewPayerChargesInput, citizenId: string): Promise<FeePreviewChargeRow[]> {
+    const { notice } = await this.readPreview(input.notice);
+    return payerCharges(notice.bills, citizenId);
+  }
+
+  /**
+   * «معاينة قبل الإصدار»: what issuing this notice now would bill, without
+   * billing anyone (Phase 4 of docs/fees-system-rearchitecture-specification.md).
+   *
+   * Reads the targets and the register exactly as `issue` does (`planNotice`)
+   * and writes nothing: no notice, no bill, no audit row, no event. The answer
+   * is the revenue, the bills, each bracket's units and subtotal, what is not
+   * charged and why — the units another notice of the same fee type already
+   * charged this period among them (BF-29) — the citizens who cannot be
+   * assessed, and the units whose holders' records disagree. A notice that
+   * targets nobody previews as zeros rather than refusing: telling the clerk so
+   * is the preview's job.
+   */
+  async previewNotice(input: FeeNoticePreviewInput): Promise<FeeNoticePreviewResult> {
+    const { charged, citizenIds, notice } = await this.readPreview(input);
     /*
       Who the residence filter left out (0100): the files the same notice would
       reach with every kind ticked, less the ones it reaches. One more read of
@@ -531,6 +565,9 @@ export class FeeNoticesService {
       chargedElsewhere,
       outsideTable: notice.outsideTable,
       unassessable: notice.unassessable,
+      // From the plan the issue writes, so the figures cannot differ from what is raised (BF-33).
+      people: summarisePeople(citizenIds, notice.bills, notice.plan),
+      breakdowns: summariseBreakdowns(notice.bills),
       duplicates: await this.duplicateNotices(this.db as Prisma.TransactionClient, input),
       conflicts: notice.conflicts,
     };
