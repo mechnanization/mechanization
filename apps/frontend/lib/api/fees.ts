@@ -1,6 +1,6 @@
 import type { AuditEntry } from '../api-client';
 import type { ParcelDues } from '@mechanization/shared-schemas';
-import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput } from '@mechanization/shared-schemas';
+import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput, type FeePreviewChargeRow, type FeePreviewPayersPage } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
 
@@ -443,6 +443,39 @@ export function previewFeeNotice(tenant: string, token: string, input: FeeNotice
     body: JSON.stringify(input),
     signal,
   });
+}
+
+/**
+ * The people the previewed notice would bill, a page of them (BF-33): the same notice the preview takes, so the list
+ * is the register as the preview read it, plus a name search and a page. Names only, never a رقم مرجعي.
+ */
+export function previewFeePayers(
+  tenant: string,
+  token: string,
+  query: { notice: FeeNoticePreviewInput; search?: string; limit: number; offset: number },
+  signal?: AbortSignal,
+) {
+  return apiFetch<FeePreviewPayersPage>(tenant, '/fees/notices/preview/payers', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(query),
+    signal,
+  });
+}
+
+/** One of those people's charges, unit by unit: the bill they would receive, as the preview reads it (BF-33). */
+export function previewFeePayerCharges(
+  tenant: string,
+  token: string,
+  notice: FeeNoticePreviewInput,
+  citizenId: string,
+  signal?: AbortSignal,
+) {
+  return apiFetch<{ items: FeePreviewChargeRow[] }>(
+    tenant,
+    `/fees/notices/preview/payers/${encodeURIComponent(citizenId)}`,
+    { token, method: 'POST', body: JSON.stringify({ notice }), signal },
+  );
 }
 
 export interface FeeSummary {
