@@ -382,7 +382,10 @@ export class CorrectionBillsService {
       pay, or none held at all (BF-21) — owes nothing for it
       (`flatCategoryCharge`, the rule the run reads).
     */
-    const flatByCategory = flat.filter((bill) => scopeTargets(scopes.get(bill.id)!));
+    // A notice to one person that chose units reads the register too (BF-25), whatever else it names.
+    const aimedFlat = (scope: { categories?: readonly string[]; unitTypeIds?: readonly string[]; unitIds?: readonly string[] }) =>
+      Boolean(scopeTargets(scope)) || Boolean(scope.unitIds?.length);
+    const flatByCategory = flat.filter((bill) => aimedFlat(scopes.get(bill.id)!));
     /*
       Read once per billing day: a unit's exemption is judged on the first day
       of the bill's own period (0104, `billingDayOfPeriod`), as the run that
@@ -417,6 +420,7 @@ export class CorrectionBillsService {
         basis: notice.basis as FeeBasis,
         targetCategories: scopeTargets(scope),
         unitTypes,
+        unitIds: scope.unitIds,
         bearer: notice.bearer as FeeBearer,
         unitStates: scope.unitStates,
         levelFactors,
@@ -435,14 +439,16 @@ export class CorrectionBillsService {
       JSON.stringify([scopeTargets(scope), scope.residences]);
     for (const bill of flatByCategory) {
       const scope = scopes.get(bill.id)!;
+      // Units alone name no category to ask the register about: the bill's own person is the holder (BF-25).
+      if (!scopeTargets(scope)) continue;
       const key = keyOf(scope);
       if (!holders.has(key)) holders.set(key, await this.fees.categoryHolders(scopeTargets(scope)!, scope.residences));
     }
     for (const bill of flat) {
       const notice = bill.feeNotice!;
       const scope = scopes.get(bill.id)!;
-      if (!scopeTargets(scope)) continue;
-      if (!holders.get(keyOf(scope))?.has(bill.citizenId)) {
+      if (!aimedFlat(scope)) continue;
+      if (scopeTargets(scope) && !holders.get(keyOf(scope))?.has(bill.citizenId)) {
         figures.set(bill.id, { kind: 'NOT_TARGETED' });
         continue;
       }
@@ -452,6 +458,7 @@ export class CorrectionBillsService {
             amount: Math.round(Number(notice.amount)),
             targetCategories: scopeTargets(scope),
             unitTypes,
+            unitIds: scope.unitIds,
             // Who bears it (BF-21): the payer table under the notice's bearer, as the run reads it.
             bearer: notice.bearer as FeeBearer,
             unitStates: scope.unitStates,

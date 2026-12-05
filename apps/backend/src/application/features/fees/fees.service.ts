@@ -64,7 +64,7 @@ import { assertNotMergedAway } from '../citizens/merged-away';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { exchangeRuleChangeAllowed } from '../treasury/transfers.plan';
 import { raiseOneOffBill } from './one-off-bill';
-import { flatBearing, type ChargeHolder } from './charge-plan';
+import { chooseableUnitIds, flatBearing, unitChosen, type ChargeHolder } from './charge-plan';
 import { billsOwedBy, responsibleDebtorId, SHARED_BILL_INCLUDE, sharedUnitView } from './shared-bill-view';
 import {
   priceTieredUnits,
@@ -178,6 +178,8 @@ interface NoticeScope {
   categories?: readonly string[];
   /** «نوع الوحدة» by id (BF-24), beside `categories`. */
   unitTypeIds?: readonly string[];
+  /** The units one person is charged for (BF-25), on a notice to one citizen. */
+  unitIds?: readonly string[];
   unitStates?: readonly string[];
   residences?: readonly string[];
 }
@@ -223,6 +225,7 @@ function scopeFrom(notice: StoredNoticeScope, stored: FeeNoticeScope): ReadNotic
   return {
     categories: stored.categories ?? (notice.targetCategory ? [notice.targetCategory] : undefined),
     unitTypeIds: stored.unitTypeIds,
+    unitIds: stored.unitIds,
     unitStates: stored.unitStates,
     residences: stored.residences,
     acknowledgedWarnings: stored.acknowledgedWarnings,
@@ -445,6 +448,8 @@ export function assessCitizen(
     targetCategories?: readonly string[];
     /** What a unit type id in `targetCategories` means (`loadUnitTypeTargets`); unread without one. */
     unitTypes?: UnitTypeTargets;
+    /** The units one person is charged for (BF-25): of what they hold, these and no others. */
+    unitIds?: readonly string[];
     /** Who owes it. Absent means `OCCUPANT` — see `FEE_BEARER`. */
     bearer?: FeeBearer;
     /** The حالة الوحدة values it charges (0100). Absent is the bearer's own (`defaultUnitStates`). */
@@ -536,7 +541,7 @@ export function assessCitizen(
 
   const matching = entries
     .flatMap(billableUnits)
-    .filter((unit) => unitMatches(unit, categories, notice.unitTypes));
+    .filter((unit) => unitMatches(unit, categories, notice.unitTypes) && unitChosen(unit, notice.unitIds));
   /*
     «معفاة من الرسوم» comes off first, under every notice and whoever bears it
     (migration 0077; the user's decision, 2026-10-07): the mosque on a waqf
@@ -842,6 +847,8 @@ export function flatCategoryCharge(
     targetCategories?: readonly string[];
     /** What a unit type id among `targetCategories` means (BF-24). */
     unitTypes?: UnitTypeTargets;
+    /** The units one person is charged for (BF-25). */
+    unitIds?: readonly string[];
     bearer?: FeeBearer;
     unitStates?: readonly string[];
   },
@@ -1686,6 +1693,20 @@ export class FeesService {
   }
 
   /**
+   * Every id a notice to this person could choose a unit by (BF-25): the units he holds a current claim on today, read as
+   * billing reads them (`holdingsOf`), by the census unit's id, the card line's and a bare card's. Lower case.
+   */
+  async unitIdsHeldBy(citizenId: string, exemptOn: string): Promise<Set<string>> {
+    const held = new Set<string>();
+    for await (const batch of this.holdingsOf([citizenId], { exemptOn })) {
+      for (const holding of batch) {
+        for (const id of chooseableUnitIds(holding.entries.flatMap(billableUnits))) held.add(id);
+      }
+    }
+    return held;
+  }
+
+  /**
    * Who a notice reaches, as the charge planner reads them (BF-12): each
    * target's holdings through `holdingsOf`, the one reading every billing path
    * makes, and their names for «تعذّر احتساب رسمهم». FLAT with no category reads
@@ -1693,11 +1714,17 @@ export class FeesService {
    */
   async chargeHolders(
     citizenIds: readonly string[],
-    notice: { basis: FeeBasis; targetCategory?: string; targetCategories?: readonly string[]; unitTypeIds?: readonly string[] },
+    notice: {
+      basis: FeeBasis;
+      targetCategory?: string;
+      targetCategories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      unitIds?: readonly string[];
+    },
     /** The first day of the period billed: a unit's exemption is judged on it (0104). */
     exemptOn: string,
   ): Promise<{ holders: ChargeHolder[]; names: Map<string, string> }> {
-    if (notice.basis === 'FLAT' && !categoriesOf(notice)) {
+    if (notice.basis === 'FLAT' && !categoriesOf(notice) && !notice.unitIds?.length) {
       return { holders: citizenIds.map((citizenId) => ({ citizenId, entries: [] })), names: new Map() };
     }
     const holders: ChargeHolder[] = [];
@@ -1733,6 +1760,8 @@ export class FeesService {
       basis: FeeBasis;
       targetCategory?: string;
       targetCategories?: readonly string[];
+      /** The units one person is charged for (BF-25). */
+      unitIds?: readonly string[];
       bearer?: FeeBearer;
       /** The حالة الوحدة values it charges (0100); unread under FLAT. */
       unitStates?: readonly string[];
@@ -1751,7 +1780,7 @@ export class FeesService {
     withheld: TieredCitizen[];
   }> {
     const categories = categoriesOf(notice);
-    if (notice.basis === 'FLAT' && !categories) {
+    if (notice.basis === 'FLAT' && !categories && !notice.unitIds?.length) {
       return {
         assessed: citizenIds.map((citizenId) => ({
           citizenId,
@@ -1770,7 +1799,11 @@ export class FeesService {
       for await (const batch of this.holdingsOf(citizenIds, { exemptOn })) {
         for (const holding of batch) {
           seen.add(holding.citizenId);
-          const charge = flatCategoryCharge(holding.entries, { amount: notice.amount, targetCategories: categories });
+          const charge = flatCategoryCharge(holding.entries, {
+            amount: notice.amount,
+            targetCategories: categories,
+            unitIds: notice.unitIds,
+          });
           assessed.push({ citizenId: holding.citizenId, ...charge });
         }
       }

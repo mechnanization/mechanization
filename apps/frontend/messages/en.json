@@ -1379,6 +1379,7 @@
     "BUILDING_TYPE_NAME_TAKEN": "Another type is already called “{name}”",
     "BUILDING_TYPE_SYSTEM_STRUCTURE": "A system type keeps its structure. Add a new type instead of changing it",
     "UNIT_TYPE_NOT_FOUND": "This unit type does not exist",
+    "UNIT_NOT_HELD_BY_CITIZEN": "One or more of the chosen units are not held by this person now: choose among their units only",
     "UNIT_TYPE_INACTIVE": "The type “{name}” is switched off and cannot be chosen for a new unit. Choose another, or switch it back on under Unit types",
     "UNIT_TYPE_NAME_TAKEN": "Another type is already called “{name}”",
     "UNIT_TYPE_SYSTEM_BASE": "A system type keeps its base. Add a new type instead of changing it",

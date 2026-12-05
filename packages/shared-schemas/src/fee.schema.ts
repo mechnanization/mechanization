@@ -432,6 +432,18 @@ function distinctUnitTypeIds(required: string) {
     .refine((chosen) => new Set(chosen.map((id) => id.toLowerCase())).size === chosen.length, 'قيمة مكرّرة في الاختيار');
 }
 
+/** The most units one notice to one person may name (BF-25). */
+export const FEE_NOTICE_UNITS_MAX = 100;
+
+/** A list of distinct unit ids: the units one person is charged for, chosen one by one (BF-25). */
+function distinctUnitIds(required: string) {
+  return z
+    .array(uuid, typeError({ invalid: required }))
+    .min(1, required)
+    .max(FEE_NOTICE_UNITS_MAX, 'وحدات كثيرة في إشعار واحد')
+    .refine((chosen) => new Set(chosen.map((id) => id.toLowerCase())).size === chosen.length, 'قيمة مكرّرة في الاختيار');
+}
+
 /**
  * The notice's scope as stored (`fee_notices.scope`, 0100), read back by the
  * biller through this schema as the bracket table is through `feeMatrixSchema`.
@@ -454,6 +466,12 @@ export const feeNoticeScopeSchema = z.strictObject({
    * notice and bill nobody rather than reading it as «everything».
    */
   unitTypeIds: distinctUnitTypeIds('اختر نوع وحدة واحداً على الأقل').optional(),
+  /**
+   * The units one person is charged for, chosen one by one (BF-25), only on a notice to one citizen: of the units that
+   * person holds, these and no others. A census unit's id, a card line's or, for a card with no line, the card's. A key
+   * the readers of before BF-25 do not know: this schema is strict (BF-02), so they refuse the notice and bill nobody.
+   */
+  unitIds: distinctUnitIds('اختر وحدة واحدة على الأقل').optional(),
   unitStates: distinctChoice(UNIT_STATUS, 'اختر حالة واحدة على الأقل').optional(),
   residences: distinctChoice(CITIZEN_RESIDENCE, 'اختر نوع إقامة واحداً على الأقل').optional(),
   acknowledgedWarnings: z.array(z.enum(FEE_SCOPE_WARNING)).optional(),
@@ -902,6 +920,12 @@ const feeNoticeFields = z.object({
    * is charged when any category or any of these types names it.
    */
   unitTypeIds: feeNoticeScopeSchema.shape.unitTypeIds,
+  /**
+   * The units one person is charged for (BF-25), under INDIVIDUAL_CITIZEN only: of what that person holds, these units.
+   * Beside `targetCategories` and `unitTypeIds`, which narrow the same person's units by kind, a unit is charged when it
+   * is among these and of those kinds.
+   */
+  unitIds: feeNoticeScopeSchema.shape.unitIds,
   /** The حالة الوحدة values it charges; absent is the bearer's own (`defaultUnitStates`). See `FEE_SCOPE_WARNING`. */
   unitStates: feeNoticeScopeSchema.shape.unitStates,
   /** The kinds of file it reaches; absent is every kind. Not read for one named citizen. */
@@ -949,25 +973,37 @@ function refineFeeNotice(data: z.infer<typeof feeNoticeFields>, ctx: z.Refinemen
       message: 'أرسل فئة واحدة أو قائمة فئات، لا الاثنتين',
     });
   }
-  if (data.targetCategories && data.targetType !== 'BUILDING_CATEGORY') {
+  /*
+    One named person may be charged for some of what they hold (BF-25): their shops, or the two units chosen. A category
+    or a list of types then narrows that person's units; it names nobody else. Every other target refuses them.
+  */
+  const narrowsOnePerson = data.targetType === 'BUILDING_CATEGORY' || data.targetType === 'INDIVIDUAL_CITIZEN';
+  if (data.targetCategories && !narrowsOnePerson) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['targetCategories'],
-      message: 'قائمة الفئات لإشعار موجّه إلى فئات عقارية وحده',
+      message: 'قائمة الفئات لإشعار موجّه إلى فئات عقارية أو إلى مواطن بعينه وحده',
     });
   }
-  if (data.unitTypeIds && data.targetType !== 'BUILDING_CATEGORY') {
+  if (data.unitTypeIds && !narrowsOnePerson) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['unitTypeIds'],
-      message: 'قائمة أنواع الوحدات لإشعار موجّه إلى فئات عقارية وحده',
+      message: 'قائمة أنواع الوحدات لإشعار موجّه إلى فئات عقارية أو إلى مواطن بعينه وحده',
     });
   }
-  if (data.targetType !== 'BUILDING_CATEGORY' && data.targetCategory) {
+  if (data.targetType !== 'BUILDING_CATEGORY' && data.targetType !== 'INDIVIDUAL_CITIZEN' && data.targetCategory) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['targetCategory'],
-      message: 'الفئة للرسم الموجّه إلى فئة عقارات وحده',
+      message: 'الفئة للرسم الموجّه إلى فئة عقارات أو إلى مواطن بعينه وحده',
+    });
+  }
+  if (data.unitIds && data.targetType !== 'INDIVIDUAL_CITIZEN') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['unitIds'],
+      message: 'اختيار الوحدات لإشعار موجّه إلى مواطن بعينه وحده',
     });
   }
   if (data.targetType === 'INDIVIDUAL_CITIZEN' && !data.targetCitizenId) {

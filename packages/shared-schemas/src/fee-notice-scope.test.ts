@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFeeNoticeSchema, FEE_NOTICE_UNIT_TYPES_MAX, feeNoticeScopeSchema } from './fee.schema';
+import { createFeeNoticeSchema, FEE_NOTICE_UNIT_TYPES_MAX, FEE_NOTICE_UNITS_MAX, feeNoticeScopeSchema } from './fee.schema';
 
 /**
  * The stored scope's reader is strict (BF-02, review R19): a build that meets a
@@ -35,7 +35,7 @@ describe('feeNoticeScopeSchema, the stored scope reader', () => {
   });
 
   it('refuses each key this sprint plans to store, so a rollback can never bill them unfiltered', () => {
-    for (const key of ['zoneIds', 'propertyNumbers', 'unitIds', 'feeTypeId']) {
+    for (const key of ['zoneIds', 'propertyNumbers', 'feeTypeId']) {
       expect(feeNoticeScopeSchema.safeParse({ [key]: ['x'] }).success).toBe(false);
     }
   });
@@ -92,5 +92,24 @@ describe('feeNoticeScopeSchema, the stored scope reader', () => {
     });
     expect(parsed.success).toBe(true);
     expect(parsed.data).not.toHaveProperty('somethingNew');
+  });
+});
+
+describe('feeNoticeScopeSchema, the units one person is charged for (BF-25)', () => {
+  const flatA = '11111111-1111-4111-8111-111111111111';
+  const flatB = '22222222-2222-4222-8222-222222222222';
+
+  it('reads the units chosen, beside the categories and types that narrow them', () => {
+    const scope = { categories: ['SHOP'], unitIds: [flatA, flatB] };
+    expect(feeNoticeScopeSchema.safeParse(scope)).toMatchObject({ success: true, data: scope });
+    expect(feeNoticeScopeSchema.safeParse({ unitIds: [flatA] }).success).toBe(true);
+  });
+
+  it('refuses an empty list, a repeated unit, a value that is not an id and too many', () => {
+    expect(feeNoticeScopeSchema.safeParse({ unitIds: [] }).success).toBe(false);
+    expect(feeNoticeScopeSchema.safeParse({ unitIds: [flatA, flatA.toUpperCase()] }).success).toBe(false);
+    expect(feeNoticeScopeSchema.safeParse({ unitIds: ['x'] }).success).toBe(false);
+    const many = Array.from({ length: FEE_NOTICE_UNITS_MAX + 1 }, (_, i) => `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`);
+    expect(feeNoticeScopeSchema.safeParse({ unitIds: many }).success).toBe(false);
   });
 });
