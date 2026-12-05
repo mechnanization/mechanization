@@ -19,6 +19,9 @@
 > (`feat/request-forms-no-builtins`, F1):** every request is filed on a form, `request_type_settings` is no longer read, the types routes
 > and screen are gone, and the dues check (براءة ذمة) is a setting of a form (F13, `0122`). What this plan says of types is history. The plan and the decisions: `request-forms-plan.md`,
 > [open-decisions.md §29](open-decisions.md).
+>
+> **Last verified against the code:** `feat/billing-bill-charge-lines` (on `feat/billing-owed-reads-charges`): a refused
+> براءة ذمة names the bills in the way (`details.bills`, BF-14 part 2, §1), 2026-12-05.
 
 A citizen asks the municipality for a paper — a براءة ذمة, a إفادة سكن, a lease
 registered — pays its fee, and collects the stamped paper at the counter. Staff
@@ -141,7 +144,11 @@ filed it differs. Either way, while online payment is paused (2026-10-13,
   `ParcelDuesService` (`fees/parcel-dues.service.ts`): since BF-14, exactly from
   a bill's unit charges where it has them, each named in the answer's
   `charges`, and by its lines where it has none. The approval refuses on its
-  `total` (docs/billing-charges-plan.md §2.3).
+  `total` (docs/billing-charges-plan.md §2.3), and since BF-14 part 2 the refusal
+  (`REQUEST_CLEARANCE_DUES_OUTSTANDING`) carries `details.bills`: each bill owing
+  on the parcel, whose it is, its part there and its charges (`clearanceBlockers`,
+  `fees/parcel-dues.ts`), for the clerk. Verified on `feat/billing-bill-charge-lines`,
+  2026-12-05.
 
 ### Printing and the portal
 

@@ -1,6 +1,8 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-owed-reads-charges` (on `feat/billing-payments-settle`): what a parcel
+Last verified against the code: `feat/billing-bill-charge-lines` (on `feat/billing-owed-reads-charges`): a bill's
+charges in every bill view, «ديون على الوحدة من مالك سابق», a refused «براءة ذمة» naming its bills (BF-14 part 2, §2.3,
+§3.1), 2026-12-05; `feat/billing-owed-reads-charges` (on `feat/billing-payments-settle`): what a parcel
 owes read from its charges, «براءة ذمة» naming them, «دمج ملفين» moving charges (BF-14 part 1, §2.3), §11's findings,
 2026-12-05; `feat/billing-payments-settle` (on `feat/billing-charges-issue`): payments settling
 charges, the third-party payer and «شطب» of one charge (BF-13, §2.3), §11's findings, 2026-12-05;
@@ -34,8 +36,10 @@ tables (0129, BF-10) and the fines' tables (0130, BF-40, no route yet), and the 
 writing unit charges grouped into bills (BF-12, §2.3), a FLAT notice aimed at a type charging whoever bears a unit by the
 payer table (BF-21, §2.2), and a notice's fee type deciding once per period across notices (BF-29, §3.6); then
 payments settling charges, a third-party payer and «شطب» of one charge (BF-13, §2.3); then what a parcel owes read
-from its charges and «دمج ملفين» moving them (BF-14 part 1, §2.3). The rest of the readers of what is owed (BF-14's
-later parts: the previous holder's debts, the screens, the reports, the corrections, the «ARR-» and request bills), the
+from its charges and «دمج ملفين» moving them (BF-14 part 1, §2.3); then a bill's charges in every bill view, the
+previous holder's debts on the owner's file and a refused «براءة ذمة» naming its bills (BF-14 part 2, §2.3, §3.1). The
+rest of the readers of what is owed (BF-14's later parts: the screens, the reports, the corrections, the «ARR-» and
+request bills), the
 JSON readers' retirement (BF-15), fines' routes, the late penalty and scope v2 are still to come, and nothing here
 describes production.
 
@@ -197,6 +201,24 @@ period, the keys of 0129's four unique indexes — stays on the absorbed file wi
 notice and period does (`billsLeftBehind`, named in the preview for the accountant), and `assertAbsorbedEmpty` refuses a
 merge that would leave any other charge there. Suites: `parcel-dues.spec.ts`, `parcel-dues.integration.spec.ts`,
 `citizen-merge.integration.spec.ts`.
+
+**Built (BF-14, part 2): a bill's charges in every bill view, and a previous holder's debts.** Every reader of one
+person's bills carries the bill's charges (`charges`, `BillChargeLine`: the charge, its kind, status and period, its unit
+and parcel or a person-level charge's `units`, its part, the charge it penalises, and `amount`, `paid` and `owed`, from
+its allocations): the citizen file's bills (`CitizenProfileService`), the portal's list (`FeesService.listForCitizen`)
+and the staff bill page (`getPaymentById`); the paged registers carry none. One select and one reader,
+`BILL_CHARGES_SELECT` / `billChargeLines` (`fees/bill-charges.ts`); a penalty with no unit of its own takes its
+charge's. A bill with no charges reads `[]`. **«ديون على الوحدة من مالك سابق»** (§3.1): the citizen file's
+`priorHolderDebts` (`PriorHolderDebt`) lists, for every census unit the citizen owns today (a current OWNER spell), the
+OPEN charges on it still owing, whose liable person holds no current spell there — a seller whose buyer skipped the
+clearance, a tenant who left owing. A co-owner or a tenant still on the unit is not a previous holder and is not listed;
+a penalty stands on its charge's unit; a charge keyed on a card or a line (no census unit, S6) cannot be placed on one
+and is not listed. They are never added to the reader's own `fees`: the charge stays the previous holder's (D15).
+Staff read who owes each (`liable`, with `citizenDisplayName`); the portal's «ملفّي» gets `liable: null` (O2). **A
+refused «براءة ذمة»** (`REQUEST_CLEARANCE_DUES_OUTSTANDING`) now carries `details.bills` (`clearanceBlockers`,
+`fees/parcel-dues.ts`): each bill owing on the parcel, whose it is, its part there and its charges, for the clerk; the
+approval route is staff only. Suites: `bill-charges.integration.spec.ts`, `parcel-dues.spec.ts`,
+`citizen-requests.integration.spec.ts`. The screens that show these come in part 3.
 
 ## 3. The rules, with worked examples
 
