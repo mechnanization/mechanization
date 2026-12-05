@@ -17,10 +17,13 @@ import {
 import {
   billableUnits,
   isUnsurveyed,
+  parcelOf,
   type BillablePropertyEntry,
   type BillableUnit,
 } from '../../../domain/entities/billable-unit';
 import { unassessableUnit, type UnassessableUnit } from './tiered-area';
+import { inPlace, type Place } from './place-targets';
+import { isUnitTypeId, NO_UNIT_TYPES, unitHasType, type UnitTypeTargets } from './unit-type-targets';
 
 /**
  * The charge planner (BF-11; docs/billing-charges-plan.md §2–§4, decisions D13,
@@ -70,7 +73,23 @@ export interface ChargePlanNotice {
   /** The حالة الوحدة values charged (0100); absent is the bearer's own. */
   unitStates?: readonly string[];
   targetCategory?: string;
+  /**
+   * The categories and, since BF-24, the unit types by id (a uuid, never a `FEE_TARGET_CATEGORY` value) the notice aims at:
+   * a unit is charged when any one names it. `unitTypes` says what a type id means.
+   */
   targetCategories?: readonly string[];
+  unitTypes?: UnitTypeTargets;
+  /**
+   * The units one person is charged for, chosen one by one (BF-25; `unitChosen`): of what a holder has, these and no
+   * others, narrowed further by the categories and types above. Only a notice to one citizen carries it.
+   */
+  unitIds?: readonly string[];
+  /**
+   * The place a notice is aimed at (BF-26; `place-targets.ts`): the parcels of its sectors and its pasted list, which the
+   * caller read. A unit is charged only when its parcel is in it, on top of the categories, types and states, which it
+   * intersects. Absent is everywhere.
+   */
+  places?: Place;
   /** «معامل السقوف» (0095), read under PER_UNIT; absent is an empty table. */
   levelFactors?: LevelFactors;
   /** The bracket table, under TIERED_AREA. */
@@ -203,11 +222,35 @@ function categoriesOf(notice: Pick<ChargePlanNotice, 'targetCategory' | 'targetC
   return notice.targetCategories ?? (notice.targetCategory ? [notice.targetCategory] : undefined);
 }
 
+/** The ids a unit can be chosen by (BF-25): its census unit's, its card line's, and a card with neither's own. */
+function unitIdsOf(unit: BillableUnit): string[] {
+  const ids = [unit.unitId, unit.buildingUnitId];
+  if (!unit.unitId && !unit.buildingUnitId) ids.push(unit.propertyEntryId);
+  return ids.filter((id): id is string => Boolean(id)).map((id) => id.toLowerCase());
+}
+
+/** Whether a unit is among those a notice to one person chose (BF-25); every unit when it chose none. */
+export function unitChosen(unit: BillableUnit, unitIds: readonly string[] | undefined): boolean {
+  if (!unitIds?.length) return true;
+  const own = unitIdsOf(unit);
+  return unitIds.some((id) => own.includes(id.toLowerCase()));
+}
+
+/** The ids of every unit a person holds that a notice to them could choose (BF-25): what `unitIds` is checked against. */
+export function chooseableUnitIds(units: readonly BillableUnit[]): Set<string> {
+  return new Set(units.flatMap(unitIdsOf));
+}
+
 /** `assessCitizen`'s `unitMatches`: a category names a نوع العقار or a نوع الوحدة. */
-function unitMatches(unit: BillableUnit, categories: readonly string[] | undefined): boolean {
+function unitMatches(unit: BillableUnit, categories: readonly string[] | undefined, types: UnitTypeTargets = NO_UNIT_TYPES): boolean {
   if (!categories) return true;
   return categories.some((category) =>
-    PROPERTY_TYPE_CATEGORIES.has(category) ? unit.propertyType === category : unit.unitType === category,
+    isUnitTypeId(category)
+      ? // A «نوع الوحدة» by id (BF-24): units of exactly that type, a unit with none being its base's system type.
+        unitHasType(unit, category, types)
+      : PROPERTY_TYPE_CATEGORIES.has(category)
+        ? unit.propertyType === category
+        : unit.unitType === category,
   );
 }
 
@@ -215,7 +258,8 @@ function unitMatches(unit: BillableUnit, categories: readonly string[] | undefin
 function unsurveyedCanMatter(categories: readonly string[] | undefined): boolean {
   if (!categories) return true;
   return categories.some((category) =>
-    PROPERTY_TYPE_CATEGORIES.has(category) ? category === 'BUILDING' : category !== 'INDEPENDENT_HOUSE',
+    // A type by id could name any unit a building holds, so an unsurveyed one can matter (BF-24).
+    isUnitTypeId(category) ? true : PROPERTY_TYPE_CATEGORIES.has(category) ? category === 'BUILDING' : category !== 'INDEPENDENT_HOUSE',
   );
 }
 
@@ -297,7 +341,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     const amount = Math.round(notice.amount);
     for (const holder of holders) {
       let units: FeeAssessmentLine[] | undefined;
-      if (categories) {
+      if (categories || notice.unitIds?.length || notice.places) {
         // BF-21: aimed at a type, a person is liable once if they bear one unit in scope by the payer table.
         const reading = flatBearing(holder.entries, { ...notice, bearer }, holder.citizenId);
         for (const left of reading.letOff) {
@@ -383,7 +427,10 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
       refusal: { citizenId: holder.citizenId, code, ...(unit ? { unit: unassessableUnit(unit) } : {}) },
     });
 
-    const unsurveyed = unsurveyedCanMatter(categories) ? holder.entries.find(isUnsurveyed) : undefined;
+    // An unsurveyed building outside the place a notice is aimed at is nothing to it (BF-26).
+    const unsurveyed = unsurveyedCanMatter(categories)
+      ? holder.entries.find((entry) => isUnsurveyed(entry) && inPlace(notice.places, parcelOf(entry)))
+      : undefined;
     if (unsurveyed) {
       return {
         kind: 'refused',
@@ -400,7 +447,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     let index = 0;
     for (const unit of holder.entries.flatMap(billableUnits)) {
       const key = keyOf(unit, holder.citizenId, index++);
-      if (!unitMatches(unit, categories)) continue;
+      if (!unitMatches(unit, categories, notice.unitTypes) || !unitChosen(unit, notice.unitIds) || !inPlace(notice.places, unit.parcelNumber)) continue;
       if (unit.exempt) {
         note('exempt', key, holder.citizenId, unit);
         continue;
@@ -520,7 +567,17 @@ type FlatLetOff = 'exempt' | 'uninhabitable' | 'underReview' | 'outOfScope' | 'n
  */
 export function flatBearing(
   entries: readonly BillablePropertyEntry[],
-  notice: { targetCategory?: string; targetCategories?: readonly string[]; bearer?: FeeBearer; unitStates?: readonly string[] },
+  notice: {
+    targetCategory?: string;
+    targetCategories?: readonly string[];
+    unitTypes?: UnitTypeTargets;
+    /** The units one person is charged for (BF-25). */
+    unitIds?: readonly string[];
+    /** The place the notice is aimed at (BF-26). */
+    places?: Place;
+    bearer?: FeeBearer;
+    unitStates?: readonly string[];
+  },
   citizenId = '',
 ): { bearing: BillableUnit[]; letOff: Array<{ reason: FlatLetOff; key: string; unit: BillableUnit }> } {
   const categories = categoriesOf(notice);
@@ -532,7 +589,14 @@ export function flatBearing(
   let index = 0;
   for (const unit of entries.flatMap(billableUnits)) {
     const key = keyOf(unit, citizenId, index++);
-    if (!unitMatches(unit, categories) || seenKeys.has(key)) continue;
+    if (
+      !unitMatches(unit, categories, notice.unitTypes) ||
+      !unitChosen(unit, notice.unitIds) ||
+      !inPlace(notice.places, unit.parcelNumber) ||
+      seenKeys.has(key)
+    ) {
+      continue;
+    }
     seenKeys.add(key);
     const state = feeUnitState(unit);
     const reason: FlatLetOff | null = unit.exempt

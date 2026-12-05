@@ -49,6 +49,7 @@ import {
 import {
   billableUnits,
   isUnsurveyed,
+  parcelOf,
   type BillablePropertyEntry,
   type BillableUnit,
 } from '../../../domain/entities/billable-unit';
@@ -64,7 +65,8 @@ import { assertNotMergedAway } from '../citizens/merged-away';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { exchangeRuleChangeAllowed } from '../treasury/transfers.plan';
 import { raiseOneOffBill } from './one-off-bill';
-import { flatBearing, type ChargeHolder } from './charge-plan';
+import { chooseableUnitIds, flatBearing, unitChosen, type ChargeHolder } from './charge-plan';
+import { inPlace, parcelSpellings, placeOf, type Place } from './place-targets';
 import { billsOwedBy, responsibleDebtorId, SHARED_BILL_INCLUDE, sharedUnitView } from './shared-bill-view';
 import {
   priceTieredUnits,
@@ -89,6 +91,7 @@ import { ARREARS_LINE_SELECT, arrearsView } from './bill-arrears';
 import { APP_CONFIG } from '../../common/app.config';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
+import { indexTypeTargets, isUnitTypeId, NO_UNIT_TYPES, unitHasType, type UnitTypeTargets } from './unit-type-targets';
 
 /**
  * A shared unit bill (0099) is paid at the office, by any of its debtors, named
@@ -175,6 +178,13 @@ export interface OutOfScopeUnit {
  */
 interface NoticeScope {
   categories?: readonly string[];
+  /** «نوع الوحدة» by id (BF-24), beside `categories`. */
+  unitTypeIds?: readonly string[];
+  /** The units one person is charged for (BF-25), on a notice to one citizen. */
+  unitIds?: readonly string[];
+  /** The place (BF-26): sectors and/or pasted أرقام عقارات, which intersect the categories and types. */
+  zoneIds?: readonly string[];
+  propertyNumbers?: readonly string[];
   unitStates?: readonly string[];
   residences?: readonly string[];
 }
@@ -219,6 +229,10 @@ export function readableScopeOf(notice: StoredNoticeScope): ReadNoticeScope | nu
 function scopeFrom(notice: StoredNoticeScope, stored: FeeNoticeScope): ReadNoticeScope {
   return {
     categories: stored.categories ?? (notice.targetCategory ? [notice.targetCategory] : undefined),
+    unitTypeIds: stored.unitTypeIds,
+    unitIds: stored.unitIds,
+    zoneIds: stored.zoneIds,
+    propertyNumbers: stored.propertyNumbers,
     unitStates: stored.unitStates,
     residences: stored.residences,
     acknowledgedWarnings: stored.acknowledgedWarnings,
@@ -242,9 +256,20 @@ function readStoredScope(noticeId: string, scope: unknown): FeeNoticeScope {
   });
 }
 
-/** The categories a notice sent: its list, or its one `targetCategory`, or none for every category. */
-export function categoriesOf(input: { targetCategory?: string; targetCategories?: readonly string[] }) {
-  return input.targetCategories ?? (input.targetCategory ? [input.targetCategory] : undefined);
+/**
+ * What a notice aims at: its list of categories, or its one `targetCategory`, and, since BF-24, the unit types it names by id
+ * (a uuid, never a category value, so one list holds both and every reader of it that only asks «is it aimed at anything»
+ * keeps working); none at all for every unit.
+ */
+export function categoriesOf(input: { targetCategory?: string; targetCategories?: readonly string[]; unitTypeIds?: readonly string[] }) {
+  const categories = input.targetCategories ?? (input.targetCategory ? [input.targetCategory] : undefined);
+  if (!input.unitTypeIds?.length) return categories;
+  return [...(categories ?? []), ...input.unitTypeIds.map((id) => id.toLowerCase())];
+}
+
+/** A stored scope's targets, as `categoriesOf` lists a request's: its categories and its unit types by id. */
+export function scopeTargets(scope: Pick<NoticeScope, 'categories' | 'unitTypeIds'>): readonly string[] | undefined {
+  return categoriesOf({ targetCategories: scope.categories, unitTypeIds: scope.unitTypeIds });
 }
 
 /** What one citizen holds today, as billing reads it. See `FeesService.holdingsOf`. */
@@ -276,10 +301,14 @@ export interface UnassessableCitizen {
  * charges for everything the citizen holds. A notice with several (0100)
  * charges a unit any one of them names.
  */
-function unitMatches(unit: BillableUnit, categories?: readonly string[]): boolean {
+function unitMatches(unit: BillableUnit, categories?: readonly string[], types: UnitTypeTargets = NO_UNIT_TYPES): boolean {
   if (!categories) return true;
   return categories.some((category) =>
-    PROPERTY_TYPE_CATEGORIES.has(category) ? unit.propertyType === category : unit.unitType === category,
+    isUnitTypeId(category)
+      ? unitHasType(unit, category, types)
+      : PROPERTY_TYPE_CATEGORIES.has(category)
+        ? unit.propertyType === category
+        : unit.unitType === category,
   );
 }
 
@@ -368,6 +397,8 @@ function unsurveyedCanMatter(categories?: readonly string[]): boolean {
 }
 
 function unsurveyedCanMatterFor(category: string): boolean {
+  // A type by id could name any unit a building holds (BF-24).
+  if (isUnitTypeId(category)) return true;
   if (PROPERTY_TYPE_CATEGORIES.has(category)) return category === 'BUILDING';
   /*
     A منزل مستقل is the one unit type a building cannot contain.
@@ -420,8 +451,14 @@ export function assessCitizen(
     amount: number;
     basis: FeeBasis;
     targetCategory?: string;
-    /** Several categories (0100), in place of `targetCategory`. */
+    /** Several categories (0100), in place of `targetCategory`; unit types by id (BF-24) ride in the same list. */
     targetCategories?: readonly string[];
+    /** What a unit type id in `targetCategories` means (`loadUnitTypeTargets`); unread without one. */
+    unitTypes?: UnitTypeTargets;
+    /** The units one person is charged for (BF-25): of what they hold, these and no others. */
+    unitIds?: readonly string[];
+    /** The place the notice is aimed at, read by the caller (`resolvePlace`; BF-26). */
+    places?: Place;
     /** Who owes it. Absent means `OCCUPANT` — see `FEE_BEARER`. */
     bearer?: FeeBearer;
     /** The حالة الوحدة values it charges (0100). Absent is the bearer's own (`defaultUnitStates`). */
@@ -491,7 +528,7 @@ export function assessCitizen(
 
   const categories = categoriesOf(notice);
   const unsurveyed = unsurveyedCanMatter(categories)
-    ? entries.find(isUnsurveyed)
+    ? entries.find((entry) => isUnsurveyed(entry) && inPlace(notice.places, parcelOf(entry)))
     : undefined;
   const unsurveyedDetail: UnassessableDetail | null = unsurveyed
     ? {
@@ -513,7 +550,12 @@ export function assessCitizen(
 
   const matching = entries
     .flatMap(billableUnits)
-    .filter((unit) => unitMatches(unit, categories));
+    .filter(
+      (unit) =>
+        unitMatches(unit, categories, notice.unitTypes) &&
+        unitChosen(unit, notice.unitIds) &&
+        inPlace(notice.places, unit.parcelNumber),
+    );
   /*
     «معفاة من الرسوم» comes off first, under every notice and whoever bears it
     (migration 0077; the user's decision, 2026-10-07): the mosque on a waqf
@@ -817,6 +859,12 @@ export function flatCategoryCharge(
     amount: number;
     targetCategory?: string;
     targetCategories?: readonly string[];
+    /** What a unit type id among `targetCategories` means (BF-24). */
+    unitTypes?: UnitTypeTargets;
+    /** The units one person is charged for (BF-25). */
+    unitIds?: readonly string[];
+    /** The place the notice is aimed at (BF-26). */
+    places?: Place;
     bearer?: FeeBearer;
     unitStates?: readonly string[];
   },
@@ -1488,10 +1536,67 @@ export class FeesService {
    * register, but whether the citizen is on it at all does. The same query a
    * notice is issued with, so the answer cannot drift from it.
    */
-  async categoryHolders(categories: readonly string[], residences?: readonly string[]): Promise<Set<string>> {
+  async categoryHolders(
+    categories: readonly string[] | undefined,
+    residences?: readonly string[],
+    /** The place the notice is aimed at (BF-26): who holds anything in it. */
+    place?: { zoneIds?: readonly string[]; propertyNumbers?: readonly string[] },
+  ): Promise<Set<string>> {
     return new Set(
-      await this.resolveTargets({ targetType: 'BUILDING_CATEGORY', targetCategories: categories, residences }),
+      await this.resolveTargets({
+        targetType: 'BUILDING_CATEGORY',
+        targetCategories: categories,
+        residences,
+        zoneIds: place?.zoneIds,
+        propertyNumbers: place?.propertyNumbers,
+      }),
     );
+  }
+
+  /**
+   * The place a notice is aimed at, as a set of parcels (BF-26; `place-targets.ts`): its sectors' lists as they stand now, so
+   * a sector that gains a parcel is billed for it from the next period, plus the pasted أرقام عقارات. Undefined when it names
+   * none: everywhere. A sector that does not exist is refused `ZONE_NOT_FOUND`, so a recurring notice on a sector since
+   * deleted fails its run by that code instead of billing nobody in silence. `lenient` skips the sector instead, for the
+   * duplicate guard, which only compares.
+   */
+  async resolvePlace(
+    input: { zoneIds?: readonly string[]; propertyNumbers?: readonly string[] },
+    options: { lenient?: boolean } = {},
+  ): Promise<Place | undefined> {
+    const zoneIds = [...new Set((input.zoneIds ?? []).map((id) => id.toLowerCase()))];
+    const pasted = input.propertyNumbers ?? [];
+    if (zoneIds.length === 0 && pasted.length === 0) return undefined;
+    const zones = zoneIds.length
+      ? await this.db.zone.findMany({ where: { id: { in: zoneIds } }, select: { parcelNumbers: true } })
+      : [];
+    if (!options.lenient && zones.length !== zoneIds.length) {
+      throw new NotFoundError({ code: 'ZONE_NOT_FOUND', message: 'A sector the notice names does not exist.' });
+    }
+    return placeOf(pasted, ...zones.map((zone) => zone.parcelNumbers));
+  }
+
+  /**
+   * Who holds a unit in a place (BF-26): a card on one of its parcels, or a card on a building there, or an occupancy of a flat
+   * of a building there. A superset, as the category branches are; the planner makes the exact call.
+   */
+  private placeHolderWhere(place: Place): Prisma.UserWhereInput[] {
+    const spellings = parcelSpellings(place);
+    return [
+      {
+        registrations: {
+          some: {
+            properties: {
+              some: {
+                endedAt: null,
+                OR: [{ propertyNumber: { in: spellings } }, { building: { parcelNumber: { in: spellings } } }],
+              },
+            },
+          },
+        },
+      },
+      { unitOccupancies: { some: { toDate: null, unit: { building: { parcelNumber: { in: spellings } } } } } },
+    ];
   }
 
   /**
@@ -1506,6 +1611,11 @@ export class FeesService {
     targetCategory?: string;
     /** Several categories (0100), in place of `targetCategory`. */
     targetCategories?: readonly string[];
+    /** «نوع الوحدة» by id (BF-24), beside the categories. */
+    unitTypeIds?: readonly string[];
+    /** The place (BF-26): sectors and/or pasted أرقام عقارات; intersects the categories. */
+    zoneIds?: readonly string[];
+    propertyNumbers?: readonly string[];
     targetCitizenId?: string;
     /** The kinds of file the notice reaches (0100); absent is every kind. Not read for one named citizen. */
     residences?: readonly string[];
@@ -1561,20 +1671,58 @@ export class FeesService {
     */
     // Several categories (0100): a holder of any one of them.
     const categories = categoriesOf(input) ?? [];
+    const place = await this.resolvePlace(input);
+    // The types are read only for a notice that names one: a handful of rows, once.
+    const types = categories.some(isUnitTypeId) ? await this.loadUnitTypeTargets() : NO_UNIT_TYPES;
     const rows = await this.db.user.findMany({
       where: {
         kind: 'CITIZEN',
         isActive: true,
-        AND: residenceWhere,
-        OR: categories.flatMap((category) => this.categoryHolderWhere(category)),
+        // The place intersects the categories (BF-26): a holder in it, and a holder of the kind.
+        AND: [...residenceWhere, ...(place ? [{ OR: this.placeHolderWhere(place) }] : [])],
+        // No category is every unit of the place; an empty OR would match nobody.
+        ...(categories.length > 0 ? { OR: categories.flatMap((category) => this.categoryHolderWhere(category, types)) } : {}),
       },
       select: { id: true },
     });
     return rows.map((row) => row.id);
   }
 
+  /** The municipality's unit types as targeting reads them (BF-24): a handful of rows. */
+  async loadUnitTypeTargets(): Promise<UnitTypeTargets> {
+    return indexTypeTargets(await this.db.unitTypeEntry.findMany({ select: { id: true, baseType: true, isSystem: true } }));
+  }
+
+  /**
+   * Who holds a unit of one type by id (BF-24): its own type on a card, a card line or the census unit, and, for a system
+   * type, the units nobody gave a type whose base it is — so a notice on «محل» still reaches a card-only shop. A
+   * superset, as the category branches are: the planner makes the exact call.
+   */
+  private typeHolderWhere(typeId: string, types: UnitTypeTargets): Prisma.UserWhereInput[] {
+    const base = types.baseById.get(typeId);
+    const system = base !== undefined && types.systemIdByBase.get(base) === typeId;
+    const untyped = { unitTypeId: null, unitType: base as never };
+    const card = {
+      endedAt: null,
+      OR: [
+        { unitTypeId: typeId },
+        { units: { some: { endedAt: null, OR: [{ unitTypeId: typeId }, { unit: { unitTypeId: typeId } }] } } },
+        ...(system
+          ? [
+              untyped,
+              { units: { some: { endedAt: null, ...untyped } } },
+              { units: { some: { endedAt: null, unit: untyped } } },
+            ]
+          : []),
+      ],
+    };
+    const occupancy = { some: { toDate: null, unit: system ? { OR: [{ unitTypeId: typeId }, untyped] } : { unitTypeId: typeId } } };
+    return [{ registrations: { some: { properties: { some: card } } } }, { unitOccupancies: occupancy }];
+  }
+
   /** Who holds one category, on a card or through an occupancy — one `OR` branch each of `resolveTargets`. */
-  private categoryHolderWhere(category: string): Prisma.UserWhereInput[] {
+  private categoryHolderWhere(category: string, types: UnitTypeTargets): Prisma.UserWhereInput[] {
+    if (isUnitTypeId(category)) return this.typeHolderWhere(category, types);
     // A tenancy that ended (migration 0046) holds nothing to charge for.
     const propertyWhere = PROPERTY_TYPE_CATEGORIES.has(category)
       ? { propertyType: category as never, endedAt: null }
@@ -1624,6 +1772,20 @@ export class FeesService {
   }
 
   /**
+   * Every id a notice to this person could choose a unit by (BF-25): the units he holds a current claim on today, read as
+   * billing reads them (`holdingsOf`), by the census unit's id, the card line's and a bare card's. Lower case.
+   */
+  async unitIdsHeldBy(citizenId: string, exemptOn: string): Promise<Set<string>> {
+    const held = new Set<string>();
+    for await (const batch of this.holdingsOf([citizenId], { exemptOn })) {
+      for (const holding of batch) {
+        for (const id of chooseableUnitIds(holding.entries.flatMap(billableUnits))) held.add(id);
+      }
+    }
+    return held;
+  }
+
+  /**
    * Who a notice reaches, as the charge planner reads them (BF-12): each
    * target's holdings through `holdingsOf`, the one reading every billing path
    * makes, and their names for «تعذّر احتساب رسمهم». FLAT with no category reads
@@ -1631,11 +1793,19 @@ export class FeesService {
    */
   async chargeHolders(
     citizenIds: readonly string[],
-    notice: { basis: FeeBasis; targetCategory?: string; targetCategories?: readonly string[] },
+    notice: {
+      basis: FeeBasis;
+      targetCategory?: string;
+      targetCategories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      unitIds?: readonly string[];
+      /** The place (BF-26): a FLAT notice aimed at one reads the register, as one aimed at a category does. */
+      places?: Place;
+    },
     /** The first day of the period billed: a unit's exemption is judged on it (0104). */
     exemptOn: string,
   ): Promise<{ holders: ChargeHolder[]; names: Map<string, string> }> {
-    if (notice.basis === 'FLAT' && !categoriesOf(notice)) {
+    if (notice.basis === 'FLAT' && !categoriesOf(notice) && !notice.unitIds?.length && !notice.places) {
       return { holders: citizenIds.map((citizenId) => ({ citizenId, entries: [] })), names: new Map() };
     }
     const holders: ChargeHolder[] = [];
@@ -1671,6 +1841,10 @@ export class FeesService {
       basis: FeeBasis;
       targetCategory?: string;
       targetCategories?: readonly string[];
+      /** The units one person is charged for (BF-25). */
+      unitIds?: readonly string[];
+      /** The place the notice is aimed at (BF-26). */
+      places?: Place;
       bearer?: FeeBearer;
       /** The حالة الوحدة values it charges (0100); unread under FLAT. */
       unitStates?: readonly string[];
@@ -1689,7 +1863,7 @@ export class FeesService {
     withheld: TieredCitizen[];
   }> {
     const categories = categoriesOf(notice);
-    if (notice.basis === 'FLAT' && !categories) {
+    if (notice.basis === 'FLAT' && !categories && !notice.unitIds?.length && !notice.places) {
       return {
         assessed: citizenIds.map((citizenId) => ({
           citizenId,
@@ -1708,7 +1882,12 @@ export class FeesService {
       for await (const batch of this.holdingsOf(citizenIds, { exemptOn })) {
         for (const holding of batch) {
           seen.add(holding.citizenId);
-          const charge = flatCategoryCharge(holding.entries, { amount: notice.amount, targetCategories: categories });
+          const charge = flatCategoryCharge(holding.entries, {
+            amount: notice.amount,
+            targetCategories: categories,
+            unitIds: notice.unitIds,
+            places: notice.places,
+          });
           assessed.push({ citizenId: holding.citizenId, ...charge });
         }
       }
@@ -1835,6 +2014,8 @@ export class FeesService {
                     propertyType: true,
                     propertyNumber: true,
                     unitType: true,
+                    // «نوع الوحدة» of a card that itemises no lines: a منزل, an أرض, a خيمة (0128, BF-24).
+                    unitTypeId: true,
                     unitArea: true,
                     /*
                       Both halves of the bearer rule, read here rather than
@@ -1871,17 +2052,21 @@ export class FeesService {
                       answer. See `heldThroughOccupancy`.
                     */
                     buildingId: true,
+                    // The building's رقم العقار: the parcel its units are in, for a notice aimed at a place (BF-26).
+                    building: { select: { parcelNumber: true } },
                     units: {
                       where: { endedAt: null },
                       select: {
                         id: true,
                         unitType: true,
+                        unitTypeId: true,
                         unitArea: true,
                         unitStatus: true,
                         unit: {
                           select: {
                             id: true,
                             unitType: true,
+                            unitTypeId: true,
                             unitArea: true,
                             unitStatus: true,
                             unitCode: true,
@@ -1922,6 +2107,7 @@ export class FeesService {
                     id: true,
                     buildingId: true,
                     unitType: true,
+                    unitTypeId: true,
                     unitArea: true,
                     unitStatus: true,
                     unitCode: true,
@@ -1957,6 +2143,9 @@ export class FeesService {
         string,
         {
           id: string;
+          unitType: string | null;
+          unitTypeId: string | null;
+          unitArea: unknown;
           unitStatus: string | null;
           unitCode: string;
           feeExemption: string | null;
@@ -1980,6 +2169,10 @@ export class FeesService {
             select: {
               id: true,
               buildingId: true,
+              // The flat's own type and area win over the card's (audit finding 9, BF-24).
+              unitType: true,
+              unitTypeId: true,
+              unitArea: true,
               unitStatus: true,
               unitCode: true,
               feeExemption: true,
@@ -2064,6 +2257,7 @@ export class FeesService {
         const occupanciesByBuilding = new Map<string, Array<{
           role: string;
           unitType: string | null;
+          unitTypeId: string | null;
           unitArea: unknown;
           unitStatus: string | null;
           underReview: boolean;
@@ -2082,6 +2276,7 @@ export class FeesService {
           list.push({
             role: occupancy.role,
             unitType: occupancy.unit.unitType,
+            unitTypeId: occupancy.unit.unitTypeId,
             unitArea: occupancy.unit.unitArea,
             unitId: occupancy.unit.id,
             unitStatus: settledStatus(occupancy.unit.id, occupancy.unit.unitStatus),
@@ -2139,6 +2334,9 @@ export class FeesService {
                   return {
                     soleUnitId: sole.id,
                     soleUnitCode: sole.unitCode,
+                    soleUnitType: sole.unitType,
+                    soleUnitTypeId: sole.unitTypeId,
+                    soleUnitArea: sole.unitArea,
                     exempt: isFeeExemptOn(sole, options.exemptOn),
                     // A house on several storeys is that many roofs (D28).
                     levels: sole.levels,
