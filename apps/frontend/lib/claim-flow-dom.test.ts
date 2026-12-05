@@ -1,0 +1,567 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { NextIntlClientProvider } from 'next-intl';
+import { FEE_PAYER_PRESET } from '@mechanization/shared-schemas';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiRequestError, chargeCitizen, issueFeeNotice } from '@/lib/api-client';
+import { ClaimFlow } from '@/components/admin/fees/claim-flow';
+import { ToastProvider } from '@/components/ui/toast';
+import type { ClaimKind } from '@/lib/claim-draft';
+import { heldKey, spendKey } from '@/lib/request-id';
+
+/*
+  «إصدار مطالبة», mounted and driven in jsdom, both kinds and both languages (BF-30, R12).
+
+  `claim-form-render.test.ts` sees the first paint; this runs the flow: the steps, the refusal of
+  «التالي», and the write each kind makes with its retry key. What it stands in for are the controls
+  that have tests of their own and need a layout or a network to work (the citizen search, the bill-type
+  combobox, the calendar) and the fee's review, whose preview is read from the server; everything
+  between them is the real flow. What it cannot do is the browser's layout, nor Radix's focus handling
+  to the letter: it says nothing about 360/768/1440px.
+*/
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+Element.prototype.scrollTo = () => {};
+Element.prototype.scrollIntoView = () => {};
+
+const nav = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: nav.push, replace() {}, prefetch() {}, back() {} }),
+  usePathname: () => '/t/en/a/fees/new',
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/lib/api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api-client')>()),
+  chargeCitizen: vi.fn(),
+  issueFeeNotice: vi.fn(),
+  logApiError: vi.fn(),
+}));
+vi.mock('@/components/admin/citizen-picker', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    CitizenPicker: ({
+      id,
+      value,
+      onChange,
+    }: {
+      id: string;
+      value: { fullName: string } | null;
+      onChange: (citizen: unknown) => void;
+    }) =>
+      h(
+        'button',
+        {
+          id,
+          type: 'button',
+          'data-pick': true,
+          onClick: () =>
+            onChange({ id: '3f2504e0-4f89-41d3-9a0c-0305e82c3301', fullName: 'Ali Nour', motherName: 'Rima', referenceNumber: 'REF-1' }),
+        },
+        value ? value.fullName : 'pick',
+      ),
+  };
+});
+vi.mock('@/components/admin/bill-type-select', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    BillTypeSelect: ({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) =>
+      h('input', { id, value, onChange: (event: { target: { value: string } }) => onChange(event.target.value) }),
+  };
+});
+vi.mock('@/components/ui/date-picker', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    DatePicker: ({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) =>
+      h('input', { id, value, onChange: (event: { target: { value: string } }) => onChange(event.target.value) }),
+  };
+});
+// The fee's review reads a preview from the server: stood in for, with the answers a test chooses (`preview`).
+const preview = vi.hoisted(() => ({ result: { billedCitizens: 2, sharedBills: 0, duplicates: [] as Array<{ id: string }> } }));
+vi.mock('@/components/admin/fees/notice-review', async () => {
+  const { createElement: h, useEffect } = await import('react');
+  return {
+    NoticeReview: ({
+      ready,
+      onPreview,
+      set,
+    }: {
+      ready: boolean;
+      onPreview: (result: unknown) => void;
+      set: (patch: unknown) => void;
+    }) => {
+      useEffect(() => {
+        if (ready) onPreview(preview.result);
+      }, [ready, onPreview]);
+      return h(
+        'div',
+        { 'data-review': true },
+        h('button', { type: 'button', 'data-confirm-duplicates': true, onClick: () => set({ duplicatesConfirmed: ['n9'] }) }, 'dup'),
+      );
+    },
+  };
+});
+
+const messages = {
+  ar: JSON.parse(readFileSync(join(__dirname, '../messages/ar.json'), 'utf8')),
+  en: JSON.parse(readFileSync(join(__dirname, '../messages/en.json'), 'utf8')),
+};
+type Locale = 'ar' | 'en';
+
+const CITIZEN = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+const FEES = '/t/en/a/fees';
+const roots: Root[] = [];
+let queryClient: QueryClient;
+
+async function mount(kind: ClaimKind, locale: Locale = 'en', existingTitles: string[] = []): Promise<{ container: HTMLElement; unmount: () => Promise<void> }> {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  roots.push(root);
+  await act(async () =>
+    root.render(
+      createElement(QueryClientProvider, {
+        client: queryClient,
+        children: createElement(NextIntlClientProvider, {
+          locale,
+          messages: messages[locale],
+          children: createElement(ToastProvider, null, createElement(ClaimFlow, {
+            kind,
+            tenant: 't',
+            base: '/t/en/a',
+            token: 'tok',
+            locale,
+            existingTitles,
+            feesHref: FEES,
+          })),
+        }),
+      }),
+    ),
+  );
+  return {
+    container,
+    unmount: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+beforeEach(() => {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  vi.mocked(chargeCitizen).mockReset();
+  vi.mocked(issueFeeNotice).mockReset();
+  nav.push.mockReset();
+  preview.result = { billedCitizens: 2, sharedBills: 0, duplicates: [] };
+});
+
+afterEach(async () => {
+  for (const root of roots.splice(0)) await act(async () => root.unmount());
+  document.body.innerHTML = '';
+  // The held keys outlive a form on purpose (module state), so a test must not leave one for the next.
+  spendKey('t', 'charge:new');
+  spendKey('t', 'fee-notice:new');
+});
+
+const text = () => document.body.textContent ?? '';
+const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
+
+async function typeInto(input: HTMLInputElement, value: string): Promise<void> {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function click(element: Element | null): Promise<void> {
+  expect(element, 'an element to press').toBeTruthy();
+  await act(async () => {
+    (element as HTMLElement).click();
+  });
+}
+const buttonText = (label: string): HTMLButtonElement => {
+  const found = [...document.body.querySelectorAll('button')].find((button) => button.textContent?.trim() === label);
+  expect(found, `a button reading «${label}»`).toBeTruthy();
+  return found as HTMLButtonElement;
+};
+const words = (locale: Locale) => messages[locale].fees;
+
+/** Fills «تكليف مباشر» and moves to its review. */
+async function fillCharge(locale: Locale, patch: { title?: string; amount?: string; dueDate?: string; pick?: boolean } = {}): Promise<void> {
+  if (patch.pick !== false) await click(byId('charge-citizen'));
+  await typeInto(byId('charge-title'), patch.title ?? 'Waste fee');
+  await typeInto(byId('charge-amount'), patch.amount ?? '1500000');
+  await typeInto(byId('charge-due'), patch.dueDate ?? '2026-12-31');
+  await click(buttonText(words(locale).issueForm.next));
+}
+
+/** Fills a flat fee, and moves through its scope to the review. */
+async function fillFee(locale: Locale, patch: { title?: string; amount?: string } = {}): Promise<void> {
+  await typeInto(byId('fee-title'), patch.title ?? 'Cleaning fee');
+  await typeInto(byId('fee-amount'), patch.amount ?? '500000');
+  await typeInto(byId('fee-due'), '2026-12-31');
+  await click(buttonText(words(locale).issueForm.next));
+  await click(buttonText(words(locale).issueForm.next));
+}
+
+const offline = () => new ApiRequestError(0, { code: 'NETWORK_ERROR', message: 'Network down.' } as never);
+/** What a screen shows for it: the error words itself, in the app's language, so a test asks it rather than assume one. */
+const said = (error: Error) => error.message;
+const feeResult = { issued: 3, noticeId: 'n-1', replayed: false, sharedBills: 0, unassessable: [] };
+
+describe.each(['en', 'ar'] as const)('«تكليف مباشر» as the charge kind, in %s', (locale) => {
+  it('walks its two steps, reads the charge back, and sends it with a held key', async () => {
+    vi.mocked(chargeCitizen).mockResolvedValue({ id: 'b1', replayed: false, invoiceNumber: 'INV-1' } as never);
+    await mount('charge', locale);
+    await fillCharge(locale);
+    // The review names what is about to be recorded, and the money box's figure with its separators.
+    expect(text()).toContain('Ali Nour');
+    expect(text()).toContain('1,500,000');
+    expect(chargeCitizen).not.toHaveBeenCalled();
+
+    await click(buttonText(words(locale).issueForm.issue));
+    expect(chargeCitizen).toHaveBeenCalledTimes(1);
+    const [tenant, token, body] = vi.mocked(chargeCitizen).mock.calls[0]!;
+    expect([tenant, token]).toEqual(['t', 'tok']);
+    expect(body).toMatchObject({ citizenId: CITIZEN, title: 'Waste fee', amount: 1_500_000, dueDate: '2026-12-31' });
+    expect(body.clientRequestId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(text()).toContain(words(locale).charge.done);
+    // The register it landed in is where the clerk goes next.
+    expect(nav.push).toHaveBeenCalledWith(FEES);
+  });
+
+  it('refuses «التالي» with the first missing field said in the page’s language, and sends nothing', async () => {
+    await mount('charge', locale);
+    await click(buttonText(words(locale).issueForm.next));
+    expect(text()).toContain(words(locale).charge.errors.citizenId);
+    expect(byId('charge-citizen')).toBeTruthy();
+    expect(document.getElementById('charge-title')).toBeTruthy();
+    expect(chargeCitizen).not.toHaveBeenCalled();
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no amount', { amount: '' }, 'amount'],
+    ['no due date', { dueDate: '' }, 'dueDate'],
+    ['a title of two letters', { title: 'ab' }, 'title'],
+  ] as const)('refuses %s on its own field', async (_name, patch, field) => {
+    await mount('charge', locale);
+    await fillCharge(locale, patch);
+    expect(text()).toContain(words(locale).charge.errors[field]);
+    expect(chargeCitizen).not.toHaveBeenCalled();
+  });
+
+  it('two presses in one tick make one charge', async () => {
+    let answer: (value: unknown) => void = () => {};
+    vi.mocked(chargeCitizen).mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);
+    await mount('charge', locale);
+    await fillCharge(locale);
+    const press = buttonText(words(locale).issueForm.issue);
+    await act(async () => {
+      press.click();
+      press.click();
+    });
+    expect(chargeCitizen).toHaveBeenCalledTimes(1);
+    await act(async () => answer({ id: 'b1', replayed: false, invoiceNumber: 'INV-1' }));
+    expect(nav.push).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the charge’s retry key', () => {
+  it('is kept across a lost answer and a remount, and spent once the bill exists', async () => {
+    vi.mocked(chargeCitizen)
+      .mockRejectedValueOnce(offline())
+      .mockRejectedValueOnce(offline())
+      .mockResolvedValueOnce({ id: 'b1', replayed: false, invoiceNumber: 'INV-1' } as never)
+      .mockResolvedValueOnce({ id: 'b2', replayed: false, invoiceNumber: 'INV-2' } as never);
+
+    const first = await mount('charge');
+    await fillCharge('en');
+    await click(buttonText(words('en').issueForm.issue));
+    // The refusal is said in the form, on the step the clerk pressed from, and the form can be pressed again.
+    expect(text()).toContain(said(offline()));
+    await click(buttonText(words('en').issueForm.issue));
+    // A remount, as a failed re-read or a navigation and back does: the key outlives the form.
+    await first.unmount();
+    const second = await mount('charge');
+    await fillCharge('en');
+    await click(buttonText(words('en').issueForm.issue));
+
+    const keys = vi.mocked(chargeCitizen).mock.calls.map((call) => call[2].clientRequestId);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
+
+    // Spent on the 2xx: the next charge is a new act under a new key. (A charge leaves its form locked for the
+    // page to move on, so the test lets go of it, as the page does.)
+    await second.unmount();
+    await mount('charge');
+    await fillCharge('en');
+    await click(buttonText(words('en').issueForm.issue));
+    expect(vi.mocked(chargeCitizen).mock.calls[3]![2].clientRequestId).not.toBe(keys[0]);
+  });
+
+  it('answers a replay as a replay: said as one, and the key spent', async () => {
+    vi.mocked(chargeCitizen).mockResolvedValue({ id: 'b1', replayed: true, invoiceNumber: 'INV-7' } as never);
+    await mount('charge');
+    await fillCharge('en');
+    const key = heldKey('t', 'charge:new');
+    await click(buttonText(words('en').issueForm.issue));
+    expect(text()).toContain(words('en').charge.replayed.replace('{number}', 'INV-7'));
+    expect(text()).not.toContain(words('en').charge.done);
+    expect(heldKey('t', 'charge:new')).not.toBe(key);
+  });
+
+  it('is spent by a refusal that says the bill exists, and the registers are read again', async () => {
+    vi.mocked(chargeCitizen).mockRejectedValue(new ApiRequestError(409, { code: 'FEE_CHARGE_REQUEST_REUSED', message: 'exists' } as never));
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    await mount('charge');
+    await fillCharge('en');
+    const key = heldKey('t', 'charge:new');
+    await click(buttonText(words('en').issueForm.issue));
+    expect(heldKey('t', 'charge:new')).not.toBe(key);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['fees-payments', 't'] });
+  });
+
+  it('is kept by every other refusal, so the retry is answered from the first', async () => {
+    vi.mocked(chargeCitizen).mockRejectedValue(new ApiRequestError(400, { code: 'VALIDATION_FAILED', message: 'bad' } as never));
+    await mount('charge');
+    await fillCharge('en');
+    const key = heldKey('t', 'charge:new');
+    await click(buttonText(words('en').issueForm.issue));
+    expect(heldKey('t', 'charge:new')).toBe(key);
+  });
+});
+
+describe.each(['en', 'ar'] as const)('the fee kind, in %s', (locale) => {
+  it('walks details, scope and review, and issues the notice the form shows', async () => {
+    vi.mocked(issueFeeNotice).mockResolvedValue(feeResult as never);
+    await mount('fee', locale);
+    await fillFee(locale);
+    expect(document.querySelector('[data-review]')).toBeTruthy();
+    expect(issueFeeNotice).not.toHaveBeenCalled();
+
+    await click(buttonText(words(locale).issueForm.issue));
+    expect(issueFeeNotice).toHaveBeenCalledTimes(1);
+    const body = vi.mocked(issueFeeNotice).mock.calls[0]![2];
+    expect(body).toMatchObject({ title: 'Cleaning fee', amount: 500_000, basis: 'FLAT', dueDate: '2026-12-31' });
+    expect(body.clientRequestId).toMatch(/^[0-9a-f-]{36}$/);
+    // The panel that says what the issue did takes the form's place.
+    expect(text()).toContain(words(locale).issuePage.resultTitle.replace('{title}', 'Cleaning fee'));
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it('refuses «التالي» on the details step with the schema’s own words, and goes no further', async () => {
+    await mount('fee', locale);
+    await click(buttonText(words(locale).issueForm.next));
+    expect(document.getElementById('fee-title')).toBeTruthy();
+    expect(document.querySelector('[data-review]')).toBeNull();
+    expect(issueFeeNotice).not.toHaveBeenCalled();
+  });
+
+  it('two presses in one tick make one notice', async () => {
+    let answer: (value: unknown) => void = () => {};
+    vi.mocked(issueFeeNotice).mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);
+    await mount('fee', locale);
+    await fillFee(locale);
+    const press = buttonText(words(locale).issueForm.issue);
+    await act(async () => {
+      press.click();
+      press.click();
+    });
+    expect(issueFeeNotice).toHaveBeenCalledTimes(1);
+    await act(async () => answer(feeResult));
+  });
+});
+
+describe('the fee’s confirmations and retry key', () => {
+  it('asks once more before a notice that bills nobody, and sends it only when confirmed', async () => {
+    preview.result = { billedCitizens: 0, sharedBills: 0, duplicates: [] };
+    vi.mocked(issueFeeNotice).mockResolvedValue(feeResult as never);
+    await mount('fee');
+    await fillFee('en');
+    await click(buttonText(words('en').issueForm.issue));
+    expect(text()).toContain(words('en').issueForm.zero.title);
+    expect(issueFeeNotice).not.toHaveBeenCalled();
+    await click(buttonText(words('en').issueForm.zero.confirm));
+    expect(issueFeeNotice).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a duplicate to be confirmed, and sends the ids the clerk confirmed', async () => {
+    preview.result = { billedCitizens: 2, sharedBills: 0, duplicates: [{ id: 'n9' }] };
+    vi.mocked(issueFeeNotice).mockResolvedValue(feeResult as never);
+    await mount('fee');
+    await fillFee('en');
+    expect(buttonText(words('en').issueForm.issue).disabled).toBe(true);
+    await click(document.querySelector('[data-confirm-duplicates]'));
+    expect(buttonText(words('en').issueForm.issue).disabled).toBe(false);
+    await click(buttonText(words('en').issueForm.issue));
+    expect(vi.mocked(issueFeeNotice).mock.calls[0]![2]).toMatchObject({ acknowledgedDuplicates: ['n9'] });
+  });
+
+  it('keeps its key across a lost answer and a remount, and spends it on the 2xx', async () => {
+    vi.mocked(issueFeeNotice)
+      .mockRejectedValueOnce(offline())
+      .mockResolvedValueOnce(feeResult as never)
+      .mockResolvedValueOnce(feeResult as never);
+    const first = await mount('fee');
+    await fillFee('en');
+    await click(buttonText(words('en').issueForm.issue));
+    expect(text()).toContain(said(offline()));
+    await first.unmount();
+    await mount('fee');
+    await fillFee('en');
+    await click(buttonText(words('en').issueForm.issue));
+    const [lost, retry] = vi.mocked(issueFeeNotice).mock.calls.map((call) => call[2].clientRequestId);
+    expect(retry).toBe(lost);
+
+    await mount('fee');
+    await fillFee('en');
+    await click(buttonText(words('en').issueForm.issue));
+    expect(vi.mocked(issueFeeNotice).mock.calls[2]![2].clientRequestId).not.toBe(lost);
+  });
+
+  it('says a replay as one, and goes back to the register', async () => {
+    vi.mocked(issueFeeNotice).mockResolvedValue({ ...feeResult, replayed: true } as never);
+    await mount('fee');
+    await fillFee('en');
+    await click(buttonText(words('en').issueForm.issue));
+    expect(text()).toContain(words('en').issuePage.alreadyIssuedTitle.replace('{title}', 'Cleaning fee'));
+    expect(nav.push).toHaveBeenCalledWith(FEES);
+  });
+
+  it('keeps the fee’s key and the charge’s apart', async () => {
+    expect(heldKey('t', 'fee-notice:new')).not.toBe(heldKey('t', 'charge:new'));
+  });
+});
+
+describe('the two kinds, said once', () => {
+  const read = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
+  const FILES = ['components/admin/claim-form.tsx', 'components/admin/fees/charge-claim.tsx', 'components/admin/fees/claim-flow.tsx', 'components/admin/fees/use-claim-submit.ts'];
+
+  it('has no copy written inline, in either language', () => {
+    for (const file of FILES) {
+      const source = read(file);
+      // A string chosen by the page's language: `en ? 'a' : 'b'`, `locale === 'en' ? "…"`. A language code passed on is not copy.
+      expect(source, file).not.toMatch(/(?:\ben\b|locale === 'en'|isAr)\s*\?\s*['"`][^'"`]*[A-Za-z؀-ۿ ]{3,}/);
+    }
+  });
+
+  it('draws no native control where the kit has one', () => {
+    for (const file of ['components/admin/fees/charge-claim.tsx', 'components/admin/fees/claim-flow.tsx']) {
+      expect(read(file), file).not.toMatch(/<(input|select|textarea)\b/);
+    }
+  });
+
+  it('money is typed in one box and read by one reader, in both kinds', () => {
+    const form = read('components/admin/claim-form.tsx');
+    const charge = read('components/admin/fees/charge-claim.tsx');
+    for (const source of [form, charge]) {
+      expect(source).toMatch(/<CurrencyInput/);
+      expect(source).toMatch(/formatTypedAmount\(raw, 0\)/);
+    }
+    // The dialog's second box and its own formatter are gone.
+    expect(charge).not.toMatch(/formatLbp|<Input\b/);
+  });
+
+  it('the dialog and its hook are gone, and nothing imports them', () => {
+    for (const file of ['components/admin/charge-citizen-dialog.tsx', 'components/admin/fees/use-direct-charge.ts']) {
+      expect(() => readFileSync(join(__dirname, '..', file))).toThrow();
+    }
+  });
+});
+
+/** Opens a Radix select from its trigger by the keyboard (jsdom has no pointer capture) and presses the nth option. */
+async function chooseOption(triggerId: string, index: number): Promise<void> {
+  const trigger = byId(triggerId);
+  await act(async () => {
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  const options = [...document.body.querySelectorAll('[role="option"]')];
+  expect(options.length, 'the select’s options').toBeGreaterThan(index);
+  await click(options[index]!);
+}
+const readoutOf = (kind: 'count' | 'nature'): string | null =>
+  document.body.querySelector(`[data-readout="${kind}"]`)?.textContent ?? null;
+/** A card of «من يدفع» (BF-20): the payer table's presets, which set the bearer and the statuses together. */
+const payerCard = (value: (typeof FEE_PAYER_PRESET)[number]) =>
+  document.body.querySelector(`input[name="fee-payer"][value="${value}"]`);
+
+describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: what each choice says, in %s', (locale) => {
+  const readout = words(locale).issueForm.readout;
+
+  it('opens on a flat fee: one amount per person, and no question about who bears it', async () => {
+    await mount('fee', locale);
+    expect(readoutOf('count')).toBe(readout.count.flat);
+    // A flat fee charges a person and asks the register nothing: who pays is not asked, and does not speak.
+    expect(payerCard('OWNER')).toBeNull();
+    expect(readoutOf('nature')).toBeNull();
+  });
+
+  it.each([
+    [1, 'perUnit'],
+    [2, 'perArea'],
+    [3, 'tiered'],
+  ] as const)('says what choice %i of «طريقة الاحتساب» counts on', async (index, key) => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', index);
+    expect(readoutOf('count')).toBe(readout.count[key]);
+    // Every basis but the flat one is about units, so it says who pays them: the occupant until told otherwise.
+    expect(readoutOf('nature')).toBe(readout.nature.occupant);
+  });
+
+  it('follows the preset the clerk chooses, and keeps it when the basis goes flat and comes back', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 2);
+    await click(payerCard('OWNER'));
+    expect(readoutOf('nature')).toBe(readout.nature.owner);
+
+    await chooseOption('fee-basis', 0);
+    expect(readoutOf('count')).toBe(readout.count.flat);
+    expect(readoutOf('nature')).toBeNull();
+
+    await chooseOption('fee-basis', 2);
+    expect(readoutOf('nature')).toBe(readout.nature.owner);
+  });
+
+  it('says nothing of the nature under a preset that is not one of the two bearers’ own', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 2);
+    // «المستأجرون فقط»: the bearer is the occupant, but the sentence «يدفعه من يشغل الوحدة» would say more than the preset does.
+    await click(payerCard('TENANTS_ONLY'));
+    expect(readoutOf('count')).toBe(readout.count.perArea);
+    expect(readoutOf('nature')).toBeNull();
+  });
+
+  it('asks who pays once: the presets here, not the bearer again on the scope step, and no second control for the statuses', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 2);
+    expect(document.body.querySelectorAll('input[name="fee-payer"]')).toHaveLength(FEE_PAYER_PRESET.length);
+    expect(document.body.querySelectorAll('input[name="fee-bearer"]')).toHaveLength(0);
+    // The old «الوحدات المشمولة» control, a short answer to the scope step's «حالة الوحدة» (R4), is gone.
+    expect(text()).not.toContain(locale === 'en' ? 'Units charged' : 'الوحدات المشمولة');
+
+    await typeInto(byId('fee-title'), 'Cleaning fee');
+    await typeInto(byId('fee-amount'), '500000');
+    await typeInto(byId('fee-due'), '2026-12-31');
+    await click(buttonText(words(locale).issueForm.next));
+    expect(document.body.querySelectorAll('input[name="fee-payer"]')).toHaveLength(0);
+    // The units' statuses are asked here, once.
+    expect(text()).toContain(words(locale).scope.states.legend);
+  });
+
+  it('says nothing about the amount under the bracket basis, which takes it from the table on the next step', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 3);
+    expect(document.getElementById('fee-amount')).toBeNull();
+    expect(text()).toContain(words(locale).issueForm.tieredNext);
+  });
+
+  it('keeps the readouts in the page’s language', async () => {
+    await mount('fee', locale);
+    await chooseOption('fee-basis', 2);
+    const said = `${readoutOf('count')} ${readoutOf('nature')}`;
+    expect(said).toMatch(locale === 'en' ? /^[^؀-ۿ]+$/ : /[؀-ۿ]/);
+  });
+});

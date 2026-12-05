@@ -438,6 +438,17 @@ describe('«من يدفع»: a preset of the payer table (BF-20)', () => {
   });
 });
 
+describe('an occupancy fee on an empty unit', () => {
+  it('asks for confirmation before it reaches one', () => {
+    const empty = draft({ basis: 'PER_UNIT', bearer: 'OCCUPANT', unitStates: ['VACANT', 'UNDER_CONSTRUCTION'] });
+    expect(noticeWarnings(empty).length).toBeGreaterThan(0);
+  });
+
+  it('asks for nothing while it charges what the law does', () => {
+    expect(noticeWarnings(draft({ basis: 'PER_UNIT', bearer: 'OCCUPANT', unitStates: null }))).toEqual([]);
+  });
+});
+
 describe('the duplicate notice confirmation (finding F11)', () => {
   const first = '11111111-1111-4111-8111-111111111111';
   const second = '22222222-2222-4222-8222-222222222222';
