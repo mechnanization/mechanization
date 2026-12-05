@@ -366,7 +366,8 @@ describeIfDb('shared unit bills', () => {
 
     await expect(settle(sharedBillId)).rejects.toMatchObject({ code: 'SHARED_BILL_PAYER_REQUIRED' });
     await expect(settle(sharedBillId, neighbour)).rejects.toMatchObject({ code: 'SHARED_BILL_PAYER_NOT_DEBTOR' });
-    await expect(settle(ownBillId, brothers[1])).rejects.toMatchObject({ code: 'SHARED_BILL_PAYER_ON_OWN_BILL' });
+    // Another citizen may pay one's own bill (D15, BF-13), but the bill's own citizen is named by leaving the payer out.
+    await expect(settle(ownBillId, brothers[0])).rejects.toMatchObject({ code: 'PAYMENT_PAYER_IS_BILL_CITIZEN' });
     expect(await db.paymentTransaction.count({ where: { paymentId: { in: [sharedBillId, ownBillId] } } })).toBe(0);
 
     const first = await settle(sharedBillId, brothers[1], key);

@@ -729,6 +729,13 @@ describe('the routes that raise a bill', () => {
     expect(writeOff?.roles).toEqual(['SUPER_ADMIN']);
   });
 
+  it('lets only those who write off a bill write off one of its charges (BF-13)', () => {
+    const bill = all.find((candidate) => candidate.name === 'FeesController.writeOffBill');
+    const charge = all.find((candidate) => candidate.name === 'FeesController.writeOffCharge');
+    expect(charge).toMatchObject({ method: RequestMethod.POST, path: 'charges/:chargeId/write-off', isPublic: false });
+    expect(charge?.roles).toEqual(bill?.roles);
+  });
+
   it('shows a notice’s periods before the cancel to the same roles as the cancel itself (D12)', () => {
     const periods = all.find((candidate) => candidate.name === 'FeesController.noticePeriods');
     const batch = all.find((candidate) => candidate.name === 'FeesController.cancelNotice');
