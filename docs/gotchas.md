@@ -1303,6 +1303,31 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
 - **Where:** `apps/backend/src/application/features/citizens/citizen-merge.service.ts`,
   `arrears/arrears-batch.service.ts`, `arrears/arrears.service.ts`.
 
+### A registry write that changes how a municipality is served must evict the tenant cache after it commits
+
+- **What happens:** a switched-off feature, a deactivation or a changed name keeps being served for as long as
+  the tenant's cached `TenantProps` lives, in every API process.
+- **Why:** `TenantService` caches the registry row in Redis and, per process, in memory. A Redis eviction alone is
+  not enough: the in-process copy (L1) keeps an entry for its full TTL and `invalidatePrefix` is local to the
+  process. So tenant keys are capped at **five seconds** in L1 (`APP_CONFIG.cache.tenantLocalMaxSeconds`), and a write
+  deletes the exact key (`TenantService.evict(slug)`) **after** the registry transaction commits, never before.
+- **Do this:** write through `PlatformTenantRepository.change` (row `FOR UPDATE`, the write and its audit row in one
+  `$transaction`) and call `evict` once it returns; never cache a registry-derived value on a longer clock.
+- **Where:** `tenant.service.ts`, `redis-cache.service.ts`, `tenant-cache-across-processes.spec.ts`.
+
+### A new controller must say which feature it belongs to
+
+- **What happens:** the route inventory spec fails, naming the controller, and a route that slipped past it would
+  be served whether or not the municipality has the feature.
+- **Why:** `FeatureGuard` is the first global guard and answers a disabled feature's route with the same 404 Nest
+  gives a route that does not exist, from the controller's `@Feature('<key>')` (or `@CoreFeature()` for what no
+  switch hides). A handler may override its class's feature. There is no default.
+- **Do this:** add `@Feature('<key>')` (one of the ten in `FEATURE_KEYS`) or `@CoreFeature()` to the class, and a
+  `JOB_FEATURES` entry to a background job; the frontend row that opens it needs `feature` too
+  (`components/admin/nav.ts`). A feature's routes must not also match a core `:param` route (`citizens/landlord-links`
+  vs `citizens/:id`): see the gap in [security.md](security.md).
+- **Where:** `feature.decorator.ts`, `feature.guard.ts`, `route-inventory.spec.ts`, `feature-gate-routes.spec.ts`.
+
 ## Auth
 
 ### A route without `@Roles` is open to citizens

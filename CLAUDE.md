@@ -1,6 +1,6 @@
 # CLAUDE.md — Mechanization (منظومة المكننة البلدية)
 
-Last verified against the code: `develop@8742c5b`, 2026-10-03; the two tiered-fees rows
+Last verified against the code: `develop@8742c5b`, 2026-10-03; the routing row and the docs-table row for the System Admin console's runbook, `docs/platform-admin-release`, 2026-12-05; the two tiered-fees rows
 (the routing table and the docs table), `fix/fee-wizard-review`, 2026-10-26; the majors line
 (zod 4) on `fix/dependency-audit`, 2026-10-28; `jsdom` (tests only) on `chore/test-renderer-jsdom`, 2026-11-24; the two old-debts rows, `docs/old-debts-plan`,
 2026-11-21; the `lint:unused` command and definition-of-done lines, `fix/cleanup-sec-10-dead-18-dry-01`,
@@ -123,6 +123,7 @@ Every command below is a `package.json` script. Run them from the repo root.
 | Request forms: a form the manager defines instead of a code change (the builder, versions, answers, linked fields) | [docs/request-forms-plan.md](docs/request-forms-plan.md); its open questions in [docs/open-decisions.md](docs/open-decisions.md) §29 |
 | Fees by area bracket (`TIERED_AREA`), the shared unit bill, the notice preview, stopping and cancelling a notice | [docs/fees-system-rearchitecture-specification.md](docs/fees-system-rearchitecture-specification.md) |
 | Old debts «متأخرات سنوات سابقة»: the template, the import, approval, «للمطابقة», «شطب» | [docs/old-debts-plan.md](docs/old-debts-plan.md) |
+| The System Admin console: operating it, the staging pass, the release (R1–R4) and rollback | [docs/platform-admin-runbook.md](docs/platform-admin-runbook.md) |
 | Open product and legal decisions | [docs/open-decisions.md](docs/open-decisions.md) |
 | Who the users are, the staff roles, what the product does | [PRODUCT.md](PRODUCT.md) |
 | First-time setup, running the apps, onboarding a municipality | [README.md](README.md) |
@@ -219,6 +220,7 @@ Docs, tests, lockfiles and generated files never trigger it.
 | A staff role, a user kind, or a user-facing capability added or removed | — | [PRODUCT.md](PRODUCT.md) |
 | A canonical doc or heading renamed or moved | — | the section map in [AGENTS.md](AGENTS.md), and every link to it |
 | A rule broken in a way that cost something | — | [docs/incidents.md](docs/incidents.md) |
+| The System Admin console: its operation, its staging pass, its release | `apps/backend/src/application/features/platform/**`, `apps/backend/src/presentation/controllers/platform-*.ts`, `apps/frontend/app/platform/**` | [docs/platform-admin-runbook.md](docs/platform-admin-runbook.md) |
 | A new doc | — | the routing table above and this table |
 
 ## Git
