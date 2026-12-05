@@ -152,7 +152,7 @@ function DuesRow({
   base,
   locale,
 }: {
-  bill: Omit<ParcelDuesBill, 'onParcel' | 'unitCodes' | 'wholeBill'> & Partial<ParcelDuesBill>;
+  bill: Omit<ParcelDuesBill, 'onParcel' | 'unitCodes' | 'wholeBill' | 'charges'> & Partial<ParcelDuesBill>;
   base: string;
   locale: string;
 }) {

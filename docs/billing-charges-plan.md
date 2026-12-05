@@ -1,6 +1,8 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-payments-settle` (on `feat/billing-charges-issue`): payments settling
+Last verified against the code: `feat/billing-owed-reads-charges` (on `feat/billing-payments-settle`): what a parcel
+owes read from its charges, «براءة ذمة» naming them, «دمج ملفين» moving charges (BF-14 part 1, §2.3), §11's findings,
+2026-12-05; `feat/billing-payments-settle` (on `feat/billing-charges-issue`): payments settling
 charges, the third-party payer and «شطب» of one charge (BF-13, §2.3), §11's findings, 2026-12-05;
 `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with
 `chore/migration-0129` and `chore/migration-0130` merged in): the charge tables and fines (0129 BF-10, 0130 BF-40,
@@ -31,9 +33,11 @@ conflict (BF-60, §4) and vacancy relief by the year (BF-2A, §3.4); then the fe
 tables (0129, BF-10) and the fines' tables (0130, BF-40, no route yet), and the issue, the preview and the recurring run
 writing unit charges grouped into bills (BF-12, §2.3), a FLAT notice aimed at a type charging whoever bears a unit by the
 payer table (BF-21, §2.2), and a notice's fee type deciding once per period across notices (BF-29, §3.6); then
-payments settling charges, a third-party payer and «شطب» of one charge (BF-13, §2.3). The readers of what is owed
-reading charges (BF-14), the JSON readers' retirement (BF-15), fines' routes, the late penalty and scope v2 are still to
-come, and nothing here describes production.
+payments settling charges, a third-party payer and «شطب» of one charge (BF-13, §2.3); then what a parcel owes read
+from its charges and «دمج ملفين» moving them (BF-14 part 1, §2.3). The rest of the readers of what is owed (BF-14's
+later parts: the previous holder's debts, the screens, the reports, the corrections, the «ARR-» and request bills), the
+JSON readers' retirement (BF-15), fines' routes, the late penalty and scope v2 are still to come, and nothing here
+describes production.
 
 ---
 
@@ -174,6 +178,25 @@ owing, the bill's rest is written off as by «شطب» of the bill (`writeOffLoc
 `viaChargeId`), and the bill's write-off now writes off its open charges with it. A receipt any of whose money paid a
 charge written off since is not reversed (`PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF`, `details.chargeId`). Suite:
 `charge-allocation.integration.spec.ts`.
+
+**Built (BF-14, part 1): what a parcel owes, from its charges.** «المستحق على عقار» (`ParcelDuesService.dues`, which
+«براءة ذمة» asks before it approves) finds an open bill by its lines **or by a charge on the parcel**: a unit charge's
+own `line.propertyNumber`, or one of a person-level charge's `line.units`. A bill with charges is then read by them
+(`parcelChargesOf`, `fees/parcel-dues.ts`, pure): the parcel's part is what its OPEN charges standing on it still owe
+(amount less allocations), to the cent, each named in the answer's new `charges` (`ParcelDuesCharge`: the charge, its
+kind and period, the unit's code, whether it is person-level, what it owes). A late penalty stands where its charge
+does, paid or not; a person-level charge (a FLAT fee) whose units include the parcel counts in full, since it is not the
+parcel's in any smaller part; a charge with no line (a fine not tied to a unit) stands nowhere. A parcel whose charges
+are paid owes nothing on the bill, whatever its other charges owe, and the bill is not listed there nor among the
+holders' «unlinked» bills. A bill without charges (before 0129, «ARR-», a request's fee) is still split by its lines
+(`parcelShareOf`), so a `TIERED_AREA` bill from before 0129 is still split by unit count. **«دمج ملفين» moves the charges
+with their bills** (`fee_charges.liableCitizenId`; D15's "never changes" is about a sale or a new holder, and here the two
+files are one person): the charges on every bill that moves, and the undo puts them back (the footprint's `charges`). A
+bill holding a live charge the kept file already holds — the same unit (or, person-level, the same person), fee type and
+period, the keys of 0129's four unique indexes — stays on the absorbed file with its charges, as a bill colliding on
+notice and period does (`billsLeftBehind`, named in the preview for the accountant), and `assertAbsorbedEmpty` refuses a
+merge that would leave any other charge there. Suites: `parcel-dues.spec.ts`, `parcel-dues.integration.spec.ts`,
+`citizen-merge.integration.spec.ts`.
 
 ## 3. The rules, with worked examples
 
@@ -495,11 +518,11 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-2A | A holding no census unit backs that states «شاغرة» could never carry a «تأكيد الشغور», and so stayed out of every occupancy fee on the card's word | Decided by the user (2026-12-03) and built in BF-2A: held as unproven relief |
 | BF-2A | Renewing a lapsed confirmation needed an end reason that is true of it (`RECORDED_IN_ERROR` and `NO_LONGER_VACANT` are not) | `RENEWED`, migration 0126, built in BF-2A |
 | BF-62 | Billing every filing's cards (S8) would charge cards the file, the edit form and the census sync do not read | Decided by the user (2026-12-03): carry the cards forward on attach (§3.7); its own PR |
-| BF-12 | A unit with charges cannot be deleted: `fee_charges.unitId` is RESTRICT, and the delete paths (`UnitsService.deleteUnit`, «حذف تصحيحي» and «دمج كدوبلكس» in `UnitCorrectionService`) do not ask first, so the delete fails on the foreign key rather than with a coded refusal | to file (`found-in-sprint`) |
-| BF-12 | «دمج ملفين» moves the absorbed person's bills but not their charges (`fee_charges.liableCitizenId`), so a merged bill's charges name the absorbed file | to file (`found-in-sprint`) |
-| BF-12 | A supplementary bill is due on the period's due date (`dueDateInCurrentPeriod`), so a charge raised late in the period may be overdue the day it is raised; art. 107's two months run from notification (§8) | to file (`found-in-sprint`) |
-| BF-21 | The wizard hides «من يدفع» under FLAT and sends no states, so the payer for a FLAT notice aimed at a type comes from the fee type's bearer alone | to file (`found-in-sprint`) |
-| BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | to file (`found-in-sprint`) |
+| BF-12 | A unit with charges cannot be deleted: `fee_charges.unitId` is RESTRICT, and the delete paths (`UnitsService.deleteUnit`, «حذف تصحيحي» and «دمج كدوبلكس» in `UnitCorrectionService`) do not ask first, so the delete fails on the foreign key rather than with a coded refusal | BF-75 (D3-658) |
+| BF-12 | «دمج ملفين» moves the absorbed person's bills but not their charges (`fee_charges.liableCitizenId`), so a merged bill's charges name the absorbed file | Fixed in BF-14 part 1: the charges move with their bills |
+| BF-12 | A supplementary bill is due on the period's due date (`dueDateInCurrentPeriod`), so a charge raised late in the period may be overdue the day it is raised; art. 107's two months run from notification (§8) | BF-76 (D3-659) |
+| BF-21 | The wizard hides «من يدفع» under FLAT and sends no states, so the payer for a FLAT notice aimed at a type comes from the fee type's bearer alone | BF-77 (D3-660) |
+| BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | BF-78 (D3-661) |
 | BF-13 | «شطب» of one charge lowers the bill's `amount`, so until the reports read charges (BF-14) the forgiven part counts as never billed rather than written off, and the bill's `assessment` lines still list the forgiven unit (BF-15) | within BF-14 / BF-15 |
-| BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | to file (`found-in-sprint`) |
+| BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | BF-79 (D3-662) |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |

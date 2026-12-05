@@ -137,8 +137,11 @@ filed it differs. Either way, while online payment is paused (2026-10-13,
   `propertyNumber` unique. `BuildingUnit`: a unit on that card.
 - The census's canonical register: `Parcel`, `Building` and `Unit` ("one
   canonical unit inside a building").
-- What is owed on a property («المستحق على عقار») is computed in
-  `buildings.service.ts`.
+- What is owed on a property («المستحق على عقار») is computed by
+  `ParcelDuesService` (`fees/parcel-dues.service.ts`): since BF-14, exactly from
+  a bill's unit charges where it has them, each named in the answer's
+  `charges`, and by its lines where it has none. The approval refuses on its
+  `total` (docs/billing-charges-plan.md §2.3).
 
 ### Printing and the portal
 
