@@ -742,6 +742,19 @@ describe('the routes that raise a bill', () => {
     expect(preview).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview', isPublic: false });
     expect([...(preview?.roles ?? [])].sort()).toEqual([...(issue?.roles ?? [])].sort());
   });
+
+  it('lets the preview’s list of payers and one payer’s charges be read by the same roles as the preview: they name citizens (BF-33)', () => {
+    const preview = all.find((candidate) => candidate.name === 'FeesController.previewNotice');
+    const payers = all.find((candidate) => candidate.name === 'FeesController.previewPayers');
+    const charges = all.find((candidate) => candidate.name === 'FeesController.previewPayerCharges');
+    expect(payers).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/payers', isPublic: false });
+    expect(charges).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/payers/:citizenId', isPublic: false });
+    expect([...(payers?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    expect([...(charges?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    // «مشاهد فقط» reads no preview: a list of names is more than a count.
+    expect(payers?.roles).not.toContain('VIEWER');
+    expect(charges?.roles).not.toContain('VIEWER');
+  });
 });
 
 /*

@@ -435,9 +435,9 @@ export function defaultCategories(): FeeTargetCategory[] {
 
 export interface NoticeDraft {
   /**
-   * «نوع الرسم» (BF-28, BF-31): the catalogue entry the clerk picked, or '' for none. It fills the fields below
-   * (`feeTypeDefaults`) and fixes the frequency. Not sent yet: a notice names its type in BF-29, with the server's
-   * schema, and `noticePayload` leaves it out until then.
+   * «نوع الرسم» (0127, BF-28, BF-29, BF-31): the catalogue entry the clerk picked, or '' for none. It fills the fields
+   * below (`feeTypeDefaults`), fixes the frequency to the type's, and is sent: a typed notice charges a unit once per
+   * type and period across notices, and the server holds it to the type's frequency.
    */
   feeTypeId: string;
   title: string;
@@ -497,6 +497,7 @@ export function noticePayload(values: NoticeDraft): FeeNoticePreviewInput {
   const states = unitStatesOf(values);
   const everyResidence = CITIZEN_RESIDENCE.every((kind) => values.residences.includes(kind));
   return {
+    feeTypeId: values.feeTypeId || undefined,
     title: values.title,
     amount: tiered ? 0 : typedAmount(values.amount),
     basis: values.basis,

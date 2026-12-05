@@ -10,6 +10,7 @@ import {
   type FeeBasis,
   type FeeBearer,
   type FeeMatrixBracket,
+  type FeePayerRole,
   type FeeUnassessableReason,
   type LevelFactors,
 } from '@mechanization/shared-schemas';
@@ -87,6 +88,8 @@ export interface ChargePlanInput {
   holders: readonly ChargeHolder[];
   /** Unit keys already charged for this fee type and period, by any notice (D6, D14). */
   alreadyCharged?: ReadonlySet<string>;
+  /** People already charged a person-level (FLAT) charge for this fee type and period (BF-12). */
+  alreadyChargedPeople?: ReadonlySet<string>;
 }
 
 /** One charge: a unit (or nobody's unit, under FLAT), the person liable, their part and its amount. */
@@ -94,6 +97,9 @@ export interface PlannedCharge {
   /** Null for a person-level charge (FLAT). */
   unitKey: string | null;
   unitId: string | null;
+  /** The card and card line the unit was read from, when it has them (`fee_charges`, SET NULL). */
+  propertyEntryId?: string | null;
+  buildingUnitId?: string | null;
   liableCitizenId: string;
   /** Their part of the unit (D16); 1/1 when they bear it alone. */
   part: { numerator: number; denominator: number };
@@ -103,12 +109,31 @@ export interface PlannedCharge {
   unitAmount: number;
   /** What the charge was raised on; null for a person-level charge. */
   line: FeeAssessmentLine | null;
+  /** A FLAT charge aimed at a type (BF-21): the units in scope that made the person liable. */
+  units?: FeeAssessmentLine[];
+  /**
+   * Why the unit is this person's (BF-33): the role their card gives them on it, and the unit's state as the payer
+   * table reads it (`feeUnitState`). Absent on a person-level charge, which has no unit.
+   */
+  role?: FeePayerRole;
+  state?: string;
 }
 
 interface PlannedRefusal {
   citizenId: string;
   code: FeeUnassessableReason;
   unit?: UnassessableUnit;
+}
+
+/** A unit held because its claims disagree: parts above the whole, or copies priced differently. */
+interface PlannedConflict {
+  unitKey: string;
+  unitId: string | null;
+  unitCode: string | null;
+  propertyNumber: string | null;
+  citizenIds: string[];
+  /** Under TIERED_AREA, the brackets its copies fell in; empty under every other basis. */
+  bracketCodes: string[];
 }
 
 /** Units left uncharged, each counted once across the run however many people hold it. */
@@ -132,11 +157,26 @@ export interface ChargePlan {
   charges: PlannedCharge[];
   refusals: PlannedRefusal[];
   counts: ChargePlanCounts;
+  /**
+   * The same reasons by person, each of their units once: what their own bill
+   * says it left out (`billsFromCharges`). A unit counted for several people is
+   * on each one's notes and once in `counts`.
+   */
+  people: Map<string, PersonNotes>;
+  /** Units out of the notice's states (0100), by state, each unit once. */
+  outOfScopeByState: Record<string, number>;
+  /** TIERED_AREA units no bracket names (D11), by unit type, each unit once. */
+  outsideTableByType: Array<{ unitType: string | null; count: number }>;
+  conflicts: PlannedConflict[];
+  /** The unit keys `alreadyCharged` kept off this run, for the preview's «محتسبة في إشعار آخر» (BF-29). */
+  alreadyChargedKeys: string[];
 }
+
+export type PersonNotes = Record<keyof ChargePlanCounts, number>;
 
 const PROPERTY_TYPE_CATEGORIES = new Set(['BUILDING', 'HOUSE', 'LAND', 'TENT']);
 
-function categoriesOf(notice: ChargePlanNotice): readonly string[] | undefined {
+function categoriesOf(notice: Pick<ChargePlanNotice, 'targetCategory' | 'targetCategories'>): readonly string[] | undefined {
   return notice.targetCategories ?? (notice.targetCategory ? [notice.targetCategory] : undefined);
 }
 
@@ -187,30 +227,49 @@ type Priced = { kind: 'priced'; claims: Claim[] } | { kind: 'refused'; refusal: 
 export function planCharges(input: ChargePlanInput): ChargePlan {
   const { notice } = input;
   const alreadyCharged = input.alreadyCharged ?? new Set<string>();
+  const alreadyChargedPeople = input.alreadyChargedPeople ?? new Set<string>();
   const categories = categoriesOf(notice);
   const bearer = notice.bearer ?? 'OCCUPANT';
   const states = chargedUnitStates({ bearer, unitStates: notice.unitStates });
 
-  const seen = {
-    exempt: new Set<string>(),
-    uninhabitable: new Set<string>(),
-    underReview: new Set<string>(),
-    outOfScope: new Set<string>(),
-    notBorne: new Set<string>(),
-    coOwnerPaid: new Set<string>(),
-    alreadyCharged: new Set<string>(),
-    outsideTable: new Set<string>(),
-    conflicting: new Set<string>(),
+  const seen = emptyNotes();
+  const people = new Map<string, Record<keyof ChargePlanCounts, Set<string>>>();
+  const stateOf = new Map<string, string>();
+  const typeOf = new Map<string, string | null>();
+  /** One unit left uncharged for one reason: counted once across the run, and on its holder's own notes. */
+  const note = (reason: keyof ChargePlanCounts, key: string, citizenId: string) => {
+    seen[reason].add(key);
+    let mine = people.get(citizenId);
+    if (!mine) {
+      mine = emptyNotes();
+      people.set(citizenId, mine);
+    }
+    mine[reason].add(key);
   };
   const charges: PlannedCharge[] = [];
   const refusals: PlannedRefusal[] = [];
+  const conflicts: PlannedConflict[] = [];
+  const borne = new Set<string>();
   const holders = uniqueHolders(input.holders);
 
   if (notice.basis === 'FLAT') {
+    const amount = Math.round(notice.amount);
     for (const holder of holders) {
-      const charged = flatCharged(holder, categories, seen);
-      if (!charged) continue;
-      const amount = Math.round(notice.amount);
+      let units: FeeAssessmentLine[] | undefined;
+      if (categories) {
+        // BF-21: aimed at a type, a person is liable once if they bear one unit in scope by the payer table.
+        const reading = flatBearing(holder.entries, { ...notice, bearer }, holder.citizenId);
+        for (const left of reading.letOff) {
+          if (left.reason === 'outOfScope') stateOf.set(left.key, feeUnitState(left.unit));
+          note(left.reason, left.key, holder.citizenId);
+        }
+        if (reading.bearing.length === 0) continue;
+        units = reading.bearing.map((unit) => lineOf(unit, notice.basis));
+      }
+      if (alreadyChargedPeople.has(holder.citizenId)) {
+        note('alreadyCharged', `holder:${holder.citizenId}`, holder.citizenId);
+        continue;
+      }
       charges.push({
         unitKey: null,
         unitId: null,
@@ -219,13 +278,13 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
         amount,
         unitAmount: amount,
         line: null,
+        ...(units ? { units } : {}),
       });
     }
-    return { charges, refusals, counts: countsOf(seen, new Set()) };
+    return finish();
   }
 
   const claims: Claim[] = [];
-  const borne = new Set<string>();
   for (const holder of holders) {
     const priced = priceHolder(holder);
     if (priced.kind === 'refused') refusals.push(priced.refusal);
@@ -239,12 +298,41 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     const amounts = new Set(list.map((claim) => claim.unitAmount));
     const partSum = list.reduce((sum, claim) => sum + claim.part.numerator / claim.part.denominator, 0);
     if (amounts.size > 1 || partSum > 1 + 1e-9) {
-      seen.conflicting.add(key);
+      for (const claim of list) note('conflicting', key, claim.citizenId);
+      const first = list[0]!.unit;
+      conflicts.push({
+        unitKey: key,
+        unitId: first.unitId ?? null,
+        unitCode: first.unitCode ?? null,
+        propertyNumber: first.propertyNumber,
+        citizenIds: [...new Set(list.map((claim) => claim.citizenId))].sort(),
+        bracketCodes: [...new Set(list.flatMap((claim) => (claim.line.bracketCode ? [claim.line.bracketCode] : [])))].sort(),
+      });
       continue;
     }
     charges.push(...splitByLargestRemainder(list));
   }
-  return { charges, refusals, counts: countsOf(seen, borne) };
+  return finish();
+
+  function finish(): ChargePlan {
+    const byState: Record<string, number> = {};
+    for (const key of seen.outOfScope) {
+      const state = stateOf.get(key);
+      if (state) byState[state] = (byState[state] ?? 0) + 1;
+    }
+    const byType = new Map<string | null, number>();
+    for (const key of seen.outsideTable) byType.set(typeOf.get(key) ?? null, (byType.get(typeOf.get(key) ?? null) ?? 0) + 1);
+    return {
+      charges,
+      refusals,
+      counts: countsOf(seen, borne),
+      people: new Map([...people].map(([citizenId, mine]) => [citizenId, countsOf(mine, new Set())])),
+      outOfScopeByState: byState,
+      outsideTableByType: [...byType].map(([unitType, count]) => ({ unitType, count })),
+      conflicts,
+      alreadyChargedKeys: [...seen.alreadyCharged],
+    };
+  }
 
   /** One person's units, filtered, deduplicated and priced; or the refusal that stops their charges. */
   function priceHolder(holder: ChargeHolder): Priced {
@@ -272,24 +360,25 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
       const key = keyOf(unit, holder.citizenId, index++);
       if (!unitMatches(unit, categories)) continue;
       if (unit.exempt) {
-        seen.exempt.add(key);
+        note('exempt', key, holder.citizenId);
         continue;
       }
       const reliefHeld = Boolean(unit.reliefUnproven) && !states.includes(feeUnitState(unit));
       if (bearer === 'OCCUPANT' && (unit.underReview || reliefHeld)) {
-        seen.underReview.add(key);
+        note('underReview', key, holder.citizenId);
         continue;
       }
       if (unit.uninhabitable) {
-        seen.uninhabitable.add(key);
+        note('uninhabitable', key, holder.citizenId);
         continue;
       }
       if (!states.includes(feeUnitState(unit))) {
-        seen.outOfScope.add(key);
+        stateOf.set(key, feeUnitState(unit));
+        note('outOfScope', key, holder.citizenId);
         continue;
       }
       if (unitPayer(feeUnitState(unit), bearer) !== payerRoleOfCard(unit.occupancyType)) {
-        seen.notBorne.add(key);
+        note('notBorne', key, holder.citizenId);
         continue;
       }
       // Finding 7: the same unit on two of this person's cards is one charge.
@@ -297,7 +386,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
       mine.add(key);
       borne.add(key);
       if (alreadyCharged.has(key)) {
-        seen.alreadyCharged.add(key);
+        note('alreadyCharged', key, holder.citizenId);
         continue;
       }
       owed.push({ key, unit });
@@ -310,27 +399,10 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     for (const { key, unit } of owed) {
       const part = partOf(unit);
       if (part.numerator === 0) {
-        seen.coOwnerPaid.add(key);
+        note('coOwnerPaid', key, holder.citizenId);
         continue;
       }
-      const line: FeeAssessmentLine = {
-        propertyNumber: unit.propertyNumber,
-        propertyType: unit.propertyType,
-        unitType: unit.unitType,
-        unitArea: notice.basis === 'PER_UNIT' ? null : unit.unitArea,
-        ...(unit.unitCode ? { unitCode: unit.unitCode } : {}),
-        ...(unit.occupancyType === 'OWNER' && unit.ownerShare
-          ? {
-              ownerShare: {
-                mode: unit.ownerShare.mode as 'EQUAL' | 'BY_SHARES' | 'RESPONSIBLE_OWNER',
-                numerator: unit.ownerShare.numerator,
-                denominator: unit.ownerShare.denominator,
-              },
-            }
-          : {}),
-        ...(unitLevels(unit) > 1 ? { levels: unitLevels(unit) } : {}),
-        ...(unit.unitId ? { unitId: unit.unitId } : {}),
-      };
+      const line = lineOf(unit, notice.basis);
 
       let unitAmount: number;
       if (notice.basis === 'PER_UNIT') {
@@ -348,7 +420,8 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
         const match = matchBracket(unit, notice.matrixBrackets);
         if (match.kind === 'miss') {
           if (match.reason === 'NOT_IN_TABLE') {
-            seen.outsideTable.add(key);
+            typeOf.set(key, unit.unitType);
+            note('outsideTable', key, holder.citizenId);
             continue;
           }
           return refuse(match.reason === 'NO_AREA' ? 'NO_AREA' : 'NO_BRACKET', unit);
@@ -363,29 +436,80 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
   }
 }
 
+/** What a charge was raised on, as the bill's line shows it. */
+function lineOf(unit: BillableUnit, basis: FeeBasis): FeeAssessmentLine {
+  return {
+    propertyNumber: unit.propertyNumber,
+    propertyType: unit.propertyType,
+    unitType: unit.unitType,
+    unitArea: basis === 'PER_UNIT' ? null : unit.unitArea,
+    ...(unit.unitCode ? { unitCode: unit.unitCode } : {}),
+    ...(unit.occupancyType === 'OWNER' && unit.ownerShare
+      ? {
+          ownerShare: {
+            mode: unit.ownerShare.mode as 'EQUAL' | 'BY_SHARES' | 'RESPONSIBLE_OWNER',
+            numerator: unit.ownerShare.numerator,
+            denominator: unit.ownerShare.denominator,
+          },
+        }
+      : {}),
+    ...(unitLevels(unit) > 1 ? { levels: unitLevels(unit) } : {}),
+    ...(unit.unitId ? { unitId: unit.unitId } : {}),
+  };
+}
+
+/** Why a unit in a FLAT notice's scope does not make its holder liable. */
+type FlatLetOff = 'exempt' | 'uninhabitable' | 'underReview' | 'outOfScope' | 'notBorne' | 'coOwnerPaid';
+
 /**
- * A FLAT notice: the person is charged unless every matching unit is let off —
- * exempt, uninhabitable, or another co-owner's to pay (`flatCategoryCharge`).
- * A notice with no category charges everyone it reaches.
+ * A FLAT notice aimed at a type, a property kind or a payer (BF-21, D5 of
+ * 2026-12-01): a person owes it once if they **bear at least one unit in
+ * scope** by the payer table (BF-20), else nothing. The rule `planCharges` and
+ * «فواتير تأثّرت بتصحيحات» (`flatCategoryCharge`) both read.
+ *
+ * A unit in scope bears when it matches the notice's categories, is not
+ * «معفاة من الرسوم» nor «غير صالحة للسكن», its state is one the notice charges,
+ * this card's role is the payer of that state under the bearer, and this owner's
+ * part is above 0 (another co-owner, the responsible one, pays). Co-owners each
+ * owe it once (the decision of 2026-10-08). A flat amount is a person's charge,
+ * so a records-disagree review does not hold it (as before); vacancy relief
+ * nobody proved for the year is held under an occupancy fee, as the rated
+ * planner holds it (BF-2A).
  */
-function flatCharged(
-  holder: ChargeHolder,
-  categories: readonly string[] | undefined,
-  seen: { exempt: Set<string>; uninhabitable: Set<string>; coOwnerPaid: Set<string> },
-): boolean {
-  if (!categories) return true;
-  const matching = holder.entries
-    .flatMap(billableUnits)
-    .map((unit, index) => ({ unit, key: keyOf(unit, holder.citizenId, index) }))
-    .filter(({ unit }) => unitMatches(unit, categories));
-  const letOff = (unit: BillableUnit) => unit.exempt || unit.uninhabitable || partOf(unit).numerator === 0;
-  if (matching.length === 0 || !matching.every(({ unit }) => letOff(unit))) return true;
-  for (const { unit, key } of matching) {
-    if (unit.exempt) seen.exempt.add(key);
-    else if (unit.uninhabitable) seen.uninhabitable.add(key);
-    else seen.coOwnerPaid.add(key);
+export function flatBearing(
+  entries: readonly BillablePropertyEntry[],
+  notice: { targetCategory?: string; targetCategories?: readonly string[]; bearer?: FeeBearer; unitStates?: readonly string[] },
+  citizenId = '',
+): { bearing: BillableUnit[]; letOff: Array<{ reason: FlatLetOff; key: string; unit: BillableUnit }> } {
+  const categories = categoriesOf(notice);
+  const bearer = notice.bearer ?? 'OCCUPANT';
+  const states = chargedUnitStates({ bearer, unitStates: notice.unitStates });
+  const bearing: BillableUnit[] = [];
+  const letOff: Array<{ reason: FlatLetOff; key: string; unit: BillableUnit }> = [];
+  const seenKeys = new Set<string>();
+  let index = 0;
+  for (const unit of entries.flatMap(billableUnits)) {
+    const key = keyOf(unit, citizenId, index++);
+    if (!unitMatches(unit, categories) || seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    const state = feeUnitState(unit);
+    const reason: FlatLetOff | null = unit.exempt
+      ? 'exempt'
+      : unit.uninhabitable
+        ? 'uninhabitable'
+        : bearer === 'OCCUPANT' && unit.reliefUnproven && !states.includes(state)
+          ? 'underReview'
+          : !states.includes(state)
+            ? 'outOfScope'
+            : unitPayer(state, bearer) !== payerRoleOfCard(unit.occupancyType)
+              ? 'notBorne'
+              : partOf(unit).numerator === 0
+                ? 'coOwnerPaid'
+                : null;
+    if (reason) letOff.push({ reason, key, unit });
+    else bearing.push(unit);
   }
-  return false;
+  return { bearing, letOff };
 }
 
 /**
@@ -409,11 +533,15 @@ function splitByLargestRemainder(claims: readonly Claim[]): PlannedCharge[] {
   return shares.map(({ claim, floor }) => ({
     unitKey: claim.key,
     unitId: claim.unit.unitId ?? null,
+    propertyEntryId: claim.unit.propertyEntryId ?? null,
+    buildingUnitId: claim.unit.buildingUnitId ?? null,
     liableCitizenId: claim.citizenId,
     part: claim.part,
     amount: floor + (extra.has(claim) ? 1 : 0),
     unitAmount: whole,
     line: claim.line,
+    role: payerRoleOfCard(claim.unit.occupancyType),
+    state: feeUnitState(claim.unit),
   }));
 }
 
@@ -422,6 +550,20 @@ function uniqueHolders(holders: readonly ChargeHolder[]): ChargeHolder[] {
   const byId = new Map<string, ChargeHolder>();
   for (const holder of holders) if (!byId.has(holder.citizenId)) byId.set(holder.citizenId, holder);
   return [...byId.values()];
+}
+
+function emptyNotes(): Record<keyof ChargePlanCounts, Set<string>> {
+  return {
+    exempt: new Set(),
+    uninhabitable: new Set(),
+    underReview: new Set(),
+    outOfScope: new Set(),
+    notBorne: new Set(),
+    coOwnerPaid: new Set(),
+    alreadyCharged: new Set(),
+    outsideTable: new Set(),
+    conflicting: new Set(),
+  };
 }
 
 /** The counts, each unit once; a unit someone in the run bears is not counted as borne by nobody. */

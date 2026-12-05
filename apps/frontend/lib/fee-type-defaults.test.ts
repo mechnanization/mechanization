@@ -50,9 +50,10 @@ describe('what picking a fee type fills in (BF-31)', () => {
     expect(feeTypeDefaults(type()).title).toBe('القيمة التأجيرية');
   });
 
-  it('is not sent: a notice names its type in BF-29, with the server’s schema', () => {
+  it('is sent: a notice names its type (BF-29), whose frequency the server holds it to', () => {
     const draft = { ...emptyNotice(), ...feeTypeDefaults(type()), amount: '500,000', dueDate: '2026-12-31' };
-    expect(noticePayload(draft)).not.toHaveProperty('feeTypeId');
+    expect(noticePayload(draft)).toMatchObject({ feeTypeId: type().id, frequency: 'ANNUALLY' });
+    expect(noticePayload({ ...draft, feeTypeId: '' }).feeTypeId).toBeUndefined();
   });
 });
 

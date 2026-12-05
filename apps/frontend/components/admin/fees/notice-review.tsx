@@ -2,7 +2,7 @@
 
 import { Pencil } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { CITIZEN_RESIDENCE, FEE_TARGET_CATEGORY, getLabels } from '@mechanization/shared-schemas';
+import { CITIZEN_RESIDENCE, FEE_TARGET_CATEGORY, getLabels, payerPresetOf } from '@mechanization/shared-schemas';
 import type { FeeNoticePreviewResult } from '@mechanization/shared-schemas';
 import type { PickedCitizen } from '@/components/admin/citizen-picker';
 import { FormSection } from '@/components/admin/fees/form-section';
@@ -14,6 +14,12 @@ import {
   type NoticePreviewState,
 } from '@/components/admin/fees/notice-preview';
 import { ScopeWarnings } from '@/components/admin/fees/notice-scope';
+import {
+  ReviewDistribution,
+  ReviewNotBilled,
+  ReviewPayers,
+  ReviewSentence,
+} from '@/components/admin/fees/review-sections';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -42,6 +48,8 @@ interface NoticeReviewProps {
   token: string | null;
   /** The citizen a notice to one person names, as the picker found them. */
   chosen?: PickedCitizen;
+  /** «نوع الرسم»'s name in the page's language, when the notice has a type (BF-29). */
+  feeTypeName?: string;
   /** Every earlier step passes the schema: only then is the notice previewed. */
   ready: boolean;
   onPreview: (result: FeeNoticePreviewResult | null) => void;
@@ -83,6 +91,10 @@ function ReviewBody({
   set,
   locale,
   chosen,
+  feeTypeName,
+  tenant,
+  base,
+  token,
   onEdit,
   preview,
 }: NoticeReviewProps & { preview: NoticePreviewState | null }) {
@@ -110,9 +122,13 @@ function ReviewBody({
       : t('review.categories', {
           categories: values.categories.map((category) => labels.feeTargetCategory[category]).join(separator),
         });
-  const states = unitStatesOf(values)
-    .map((state) => labels.unitStatus[state])
-    .join(separator);
+  /** «من يدفع» in words: the preset the choice is, else the statuses ticked box by box. */
+  const payerPreset = payerPresetOf(values.bearer, values.unitStates);
+  const payer = payerPreset
+    ? labels.feePayerPreset[payerPreset]
+    : unitStatesOf(values)
+        .map((state) => labels.unitStatus[state])
+        .join(separator);
   const residences = CITIZEN_RESIDENCE.every((kind) => values.residences.includes(kind))
     ? t('review.allResidences')
     : values.residences.map((kind) => labels.citizenResidence[kind]).join(separator);
@@ -136,11 +152,14 @@ function ReviewBody({
 
   return (
     <>
+      {/* The whole notice in one sentence, from the draft and the preview; then the figures, pinned as the rest is read. */}
+      {preview?.result ? <ReviewSentence draft={values} result={preview.result} locale={locale} /> : null}
       {preview ? <PreviewFigures state={preview} locale={locale} /> : null}
 
       <div className="divide-y">
         <FormSection title={feeTitle} action={edit('details', feeTitle)}>
           <SummaryList>
+            <SummaryRow label={t('feeType.label')}>{feeTypeName ?? t('feeTypeNone')}</SummaryRow>
             <SummaryRow label={t('title')}>{values.title.trim() || '—'}</SummaryRow>
             <SummaryRow label={t('review.basis')}>{labels.feeBasis[values.basis]}</SummaryRow>
             {tiered ? null : (
@@ -183,12 +202,19 @@ function ReviewBody({
           <SummaryList>
             <SummaryRow label={t('review.appliesTo')}>{appliesTo}</SummaryRow>
             {/* «من يشمل الإشعار» read back: the statuses it charges, and for a notice to everyone the kinds of file. */}
-            {flat ? null : <SummaryRow label={t('review.states')}>{states}</SummaryRow>}
+            {flat ? null : <SummaryRow label={t('payer.label')}>{payer}</SummaryRow>}
             {bulk ? <SummaryRow label={t('review.residences')}>{residences}</SummaryRow> : null}
           </SummaryList>
         </FormSection>
 
-        {preview?.result ? <PreviewFindings result={preview.result} locale={locale} /> : null}
+        {preview?.result ? (
+          <>
+            <ReviewDistribution breakdowns={preview.result.breakdowns} locale={locale} />
+            <ReviewPayers tenant={tenant} base={base} token={token} input={noticePayload(values)} locale={locale} />
+            <ReviewNotBilled people={preview.result.people} />
+            <PreviewFindings result={preview.result} locale={locale} />
+          </>
+        ) : null}
 
         {bulk || warnings.length > 0 || duplicates.length > 0 ? (
           <FormSection title={t('review.sections.confirm')}>

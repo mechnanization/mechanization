@@ -1219,7 +1219,7 @@
     "SESSION_ENDED": "Your session has ended. Sign in again.",
     "ORIGIN_NOT_ALLOWED": "This request did not come from the municipality’s portal.",
     "SESSION_REFRESH_UNAVAILABLE": "The session could not be renewed. Check the connection and try again.",
-    "FEE_NOTHING_TO_CHARGE": "Nothing to charge — no notice was issued.{held, plural, =0 {} one { 1 unit is held for review (unit status conflict).} other { # units are held for review (unit status conflict).}}{uninhabitable, plural, =0 {} one { 1 unit is uninhabitable — it is exempt from fees until re-inspection.} other { # units are uninhabitable — they are exempt from fees until re-inspection.}}{exempted, plural, =0 {} one { 1 unit is vacant, under construction or exempt by bearer.} other { # units are vacant, under construction or exempt by bearer.}}{feeExempt, plural, =0 {} one { 1 unit is exempt from fees.} other { # units are exempt from fees.}}{coOwnerPaid, plural, =0 {} one { 1 co-owned unit is paid for by its responsible owner.} other { # co-owned units are paid for by their responsible owner.}}{outsideTable, plural, =0 {} one { 1 unit is outside the bracket table.} other { # units are outside the bracket table.}}{unassessable, plural, =0 {} one { 1 citizen's records need a field survey first.} other { # citizens' records need a field survey first.}}",
+    "FEE_NOTHING_TO_CHARGE": "Nothing to charge — no notice was issued.{held, plural, =0 {} one { 1 unit is held for review (unit status conflict).} other { # units are held for review (unit status conflict).}}{uninhabitable, plural, =0 {} one { 1 unit is uninhabitable — it is exempt from fees until re-inspection.} other { # units are uninhabitable — they are exempt from fees until re-inspection.}}{exempted, plural, =0 {} one { 1 unit is vacant, under construction or exempt by bearer.} other { # units are vacant, under construction or exempt by bearer.}}{feeExempt, plural, =0 {} one { 1 unit is exempt from fees.} other { # units are exempt from fees.}}{coOwnerPaid, plural, =0 {} one { 1 co-owned unit is paid for by its responsible owner.} other { # co-owned units are paid for by their responsible owner.}}{outsideTable, plural, =0 {} one { 1 unit is outside the bracket table.} other { # units are outside the bracket table.}}{alreadyCharged, plural, =0 {} one { 1 unit was already charged this fee type for the period.} other { # units were already charged this fee type for the period.}}{unassessable, plural, =0 {} one { 1 citizen's records need a field survey first.} other { # citizens' records need a field survey first.}}",
     "FEE_CITIZEN_ARCHIVED": "This citizen's file is archived, and an archived file takes no new fees. Restore it from the archive first if it should be charged.",
     "CITIZEN_NO_PHONE_HAS_NUMBER": "The file is marked «has no phone» but holds a number of the citizen's own — clear the phone and WhatsApp, or untick «Does not have a phone number».",
     "CITIZEN_CONTACT_PHONE_IS_OWN": "The contact number is a relative's, so it cannot be the citizen's own phone — correct one of them.",
@@ -1384,6 +1384,8 @@
     "UNIT_TYPE_SYSTEM_BASE": "A system type keeps its base. Add a new type instead of changing it",
     "UNIT_TYPE_BASE_IN_USE": "{count, plural, one {One unit is} other {{count} units are}} filed under this type, so its base cannot change. Add a new type instead",
     "FEE_TYPE_NOT_FOUND": "This fee type does not exist",
+    "FEE_TYPE_INACTIVE": "The fee type «{name}» is switched off, so no new notice can be issued for it",
+    "FEE_TYPE_FREQUENCY_MISMATCH": "The fee type «{name}» is {frequency, select, ONCE {one-off} MONTHLY {monthly} HALF_YEARLY {half-yearly} ANNUALLY {annual} other {another frequency}}, and a notice recurs as its type does",
     "FEE_TYPE_NAME_TAKEN": "Another fee type is already called “{name}”",
     "FEE_TYPE_FREQUENCY_IN_USE": "{count, plural, one {One notice was} other {{count} notices were}} issued for this type, so its frequency cannot change. Add a new type instead",
     "FILING_EARLIER_CARDS_CONFLICT": "{reason, select, ROLE {This person already has a file, and it records {hasLabel, select, yes {“{label}”} other {a property}} in another role than this filing does (owner on one, tenant or occupant on the other). Correct the wrong card on their file first, then send again.} LINK {This person already has a file, and its copy of {hasLabel, select, yes {“{label}”} other {this property}} was written by a tenant’s link to its owner. Remove that link from the tenant’s file first, then send again.} other {This person already has a file, and with this filing it would hold {count} cards, above the limit of {max}. End the finished cards on their file first.}}",
@@ -3249,8 +3251,11 @@
         "coOwnerPaid": "Paid by another owner",
         "outOfScope": "{state} — outside the notice’s scope",
         "residenceLeftOut": "Files outside the ticked residence kinds",
-        "outsideTable": "Outside the bracket table"
+        "outsideTable": "Outside the bracket table",
+        "alreadyCharged": "Already charged this type for the period"
       },
+      "chargedElsewhere": "Units already charged this fee type for the period, so not charged again: {count}.",
+      "chargedElsewhereLine": "«{title}»: {count}",
       "outsideTable": "Units the bracket table does not price, so this fee does not reach them: {count}. If one of these types is meant to be charged, add a bracket for it before issuing.",
       "outsideTableLine": "{type}: {count}",
       "outsideTableNoType": "Properties with no unit type (plots, tents)",
@@ -3275,7 +3280,87 @@
         "why": "Why, and what to do"
       },
       "notChargedTitle": "Not charged on this notice",
-      "unitCount": "Units counted"
+      "unitCount": "Units counted",
+      "peopleCharged": "People billed",
+      "unitsCharged": "Units charged",
+      "peopleNotBilled": "Reached, owing nothing",
+      "sentence": {
+        "units": "«{title}» will be issued to {people, plural, one {one person} other {{peopleText} people}} for {units, plural, one {one unit} other {{unitsText} units}}, {total} LBP in all, due {dueDate}.",
+        "flat": "«{title}» will be issued to {people, plural, one {one person} other {{peopleText} people}}, {total} LBP in all, due {dueDate}.",
+        "none": "Nothing will be issued: nobody this notice reaches would owe anything.",
+        "repeats": "It repeats {frequency}."
+      },
+      "distribution": {
+        "title": "Where the money goes",
+        "hint": "The charges grouped four ways. Each unit counts once under a heading, and each group adds up to the total.",
+        "byRole": "By who pays",
+        "byUnitType": "By unit type",
+        "byPropertyKind": "By kind of property",
+        "byState": "By unit state",
+        "key": "Group",
+        "units": "Units",
+        "amount": "Amount",
+        "unknown": "Not stated"
+      },
+      "roles": {
+        "owner": "Owner",
+        "tenant": "Tenant",
+        "freeOccupant": "Rent-free occupant",
+        "ownerOfEmpty": "Owner of an empty unit"
+      },
+      "payers": {
+        "title": "Who pays",
+        "hint": "Everyone this notice would bill. Open a person to read their bill unit by unit.",
+        "search": "Search by name",
+        "emptySearch": "No one matches that name.",
+        "empty": "This notice bills nobody.",
+        "failed": "Could not read the list of payers.",
+        "refreshFailed": "Could not refresh the list; the last one read is still shown.",
+        "name": "Name",
+        "units": "Units",
+        "amount": "Amount",
+        "roles": "Pays as",
+        "open": "Open the charges of {name}",
+        "close": "Close the charges of {name}",
+        "export": "Export CSV",
+        "exporting": "Preparing the file…",
+        "exportFailed": "Could not prepare the file. Try again.",
+        "fileName": "fee-payers",
+        "chargesLoading": "Reading the charges…",
+        "chargesFailed": "Could not read this person’s charges.",
+        "chargesRetry": "Try again",
+        "chargesEmpty": "This person would receive no charge.",
+        "charge": {
+          "unit": "Unit",
+          "parcel": "Parcel",
+          "type": "Type",
+          "size": "Area or bracket",
+          "part": "Part",
+          "partWhole": "Whole",
+          "amount": "Amount",
+          "why": "Why",
+          "bracket": "Bracket {code}",
+          "area": "{area} m²",
+          "whyLine": "{role} · {state}"
+        }
+      },
+      "notBilled": {
+        "title": "Reached, but billed nothing",
+        "hint": "People the filters reach whom the notice would not bill, each under the first reason that applies.",
+        "count": "{count} people",
+        "reason": {
+          "UNASSESSABLE": "Their record is missing a figure (listed below with what to do)",
+          "ALREADY_CHARGED": "Already charged this period for the same fee type",
+          "CO_OWNER_PAID": "Another owner pays their share",
+          "EXEMPT": "Their units are exempt or uninhabitable",
+          "UNDER_REVIEW": "Held for review",
+          "OUT_OF_SCOPE": "Their units are in a state the notice does not charge",
+          "NOT_BORNE": "Someone else pays under who-pays",
+          "OUTSIDE_TABLE": "Their units are outside the bracket table",
+          "CONFLICT": "Their records disagree on a shared unit",
+          "NOTHING_HELD": "No unit to charge"
+        }
+      }
     },
     "unassessable": {
       "unit": "Unit {unitCode} — parcel {parcel}",
@@ -3307,7 +3392,8 @@
       "coOwnerPaid": "Co-owned units paid for by their responsible owner: {count} — nothing was charged for them to their other owners.",
       "sharedBills": "Of these, shared unit bills: {count} — one bill for each unit more than one citizen is registered on, paid at the municipality's office by any of them.",
       "sharedUnitConflicts": "Shared units not billed because the records of those registered on them put them in different brackets: {count} — correct the unit's area, then issue a fee for it.",
-      "outsideTable": "Units outside the bracket table: {count} — this fee did not reach them."
+      "outsideTable": "Units outside the bracket table: {count} — this fee did not reach them.",
+      "alreadyCharged": "Units already charged this fee type for the period, so not charged again: {count}."
     },
     "issuePage": {
       "back": "Back to fees and payments",
@@ -3344,7 +3430,7 @@
       "sections": {
         "fee": {
           "title": "The fee",
-          "hint": "The name on the bill and how it is charged."
+          "hint": "The fee type, the name on the bill and how it is charged. A unit is charged once per type in a period."
         },
         "schedule": {
           "title": "Due date and collection",
@@ -3354,7 +3440,8 @@
       "refused": {
         "more": "{count, plural, one {One more field needs fixing.} other {# more fields need fixing.}}"
       },
-      "title": "Fee / bill type",
+      "feeTypeNone": "No type",
+      "title": "Name on the bill",
       "titlePlaceholder": "Select from previous bills or type a new title…",
       "billTitle": "Bill title",
       "feeType": {

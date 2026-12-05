@@ -16,6 +16,7 @@ import { StatItem, StatStrip } from '@/components/ui/stat-strip';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { previewFeeNotice } from '@/lib/api-client';
+import { chargedUnitsOf } from '@/lib/fee-review';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { useTableLabels } from '@/lib/use-table-labels';
 
@@ -133,8 +134,12 @@ export function PreviewFigures({ state, locale }: { state: NoticePreviewState; l
       <div className="-mx-4 bg-card px-4 sm:sticky sm:top-0 sm:z-20 sm:-mx-6 sm:border-b sm:px-6 sm:py-2">
         <StatStrip>
           <StatItem value={count(result.billedCitizens)} label={t('billedCitizens')} />
+          {/* Each unit once, from the preview's own breakdown; none under FLAT, which charges a person. */}
+          {chargedUnitsOf(result) !== null ? <StatItem value={count(chargedUnitsOf(result)!)} label={t('unitsCharged')} /> : null}
           {result.sharedBills > 0 ? <StatItem value={count(result.sharedBills)} label={t('sharedBills')} /> : null}
           <StatItem value={<Money amount={result.expectedRevenue} locale={locale} wrap />} label={t('revenue')} />
+          {/* Reached by the filters but owing nothing: the people the review lists below by reason. */}
+          {result.people.notBilled > 0 ? <StatItem value={count(result.people.notBilled)} label={t('peopleNotBilled')} /> : null}
         </StatStrip>
       </div>
     </>
@@ -248,6 +253,8 @@ export function PreviewFindings({ result, locale }: { result: FeeNoticePreviewRe
     { key: 'coOwnerPaid', label: t('notCharged.coOwnerPaid'), count: result.notCharged.coOwnerPaidUnits },
     // Under TIERED_AREA, units of a type the table never names: outside the notice (D11).
     { key: 'outsideTable', label: t('notCharged.outsideTable'), count: result.notCharged.outsideTableUnits },
+    // Charged this period already for the notice's fee type, by this notice or another (BF-29, D6): never twice.
+    { key: 'alreadyCharged', label: t('notCharged.alreadyCharged'), count: result.notCharged.alreadyChargedUnits },
   ].filter((entry) => entry.count > 0);
 
   return (
@@ -278,6 +285,21 @@ export function PreviewFindings({ result, locale }: { result: FeeNoticePreviewRe
                       count: row.count,
                     })}
                   </li>
+                ))}
+              </ul>
+            </Alert>
+          ) : null}
+
+          {/*
+            Which notices of the same fee type already charged those units this period (BF-29):
+            the first notice of a type wins the period, so the clerk sees where the charge went.
+          */}
+          {result.chargedElsewhere.length > 0 ? (
+            <Alert variant="info">
+              <p>{t('chargedElsewhere', { count: result.notCharged.alreadyChargedUnits })}</p>
+              <ul className="mt-1 list-disc ps-5">
+                {result.chargedElsewhere.map((row) => (
+                  <li key={row.noticeId}>{t('chargedElsewhereLine', { title: row.title, count: row.unitCount })}</li>
                 ))}
               </ul>
             </Alert>
