@@ -7,18 +7,25 @@ import { useTranslations } from 'next-intl';
 import { Loader2, LogOut, ShieldCheck } from 'lucide-react';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { HeaderBackContext, type HeaderBack } from '@/components/admin/header-back-link';
+import { ConsoleNav } from '@/components/platform/console-nav';
+import { BackLink } from '@/components/ui/back-link';
 import { ErrorState, LoadingState } from '@/components/ui/states';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/components/ui/toast';
 import { logApiError } from '@/lib/api/core';
 import { signOutPlatform } from '@/lib/platform-api-client';
-import { consoleHref, consoleLoginHref } from '@/lib/platform-paths';
+import { CONSOLE_TAB_STORE, consoleHref, consoleLoginHref } from '@/lib/platform-paths';
+import { clearTabSearches } from '@/lib/tab-search';
 import { usePlatformGate } from '@/lib/use-platform-session';
+import { cn } from '@/lib/utils';
 import type { Locale } from '@/i18n/routing';
 
 /**
  * The frame of every console page behind the sign-in: the gate, then a header with the brand, who is
- * signed in, the language, the theme and «تسجيل الخروج» (docs/platform-admin-plan.md §9.5).
+ * signed in, the language, the theme and «تسجيل الخروج», and under it the console's sections
+ * (`ConsoleNav`; docs/platform-admin-plan.md §9.5).
  *
  * The gate (`usePlatformGate`) asks the server for a session with the refresh cookie when the tab has none,
  * and sends the operator to the sign-in page when there is none to be had. A server that cannot be reached
@@ -34,6 +41,8 @@ export function ConsoleShell({ locale, children }: { locale: Locale; children: R
   const toast = useToast();
   const { status, session, retry } = usePlatformGate(locale);
   const [signingOut, setSigningOut] = useState(false);
+  /** The open page's way back, if it declared one (`HeaderBackLink`); the header draws it, as the staff portal's does (PRIM-2). */
+  const [back, setBack] = useState<HeaderBack | null>(null);
   const inFlight = useRef(false);
 
   async function signOut() {
@@ -46,6 +55,8 @@ export function ConsoleShell({ locale, children }: { locale: Locale; children: R
       logApiError(caught);
       toast.warning(t('shell.signOutUnreachable'));
     }
+    // The lists' remembered searches belong to this operator's visit, as a municipality's do to a staff session.
+    clearTabSearches(CONSOLE_TAB_STORE);
     router.replace(consoleLoginHref(locale));
   }
 
@@ -66,11 +77,30 @@ export function ConsoleShell({ locale, children }: { locale: Locale; children: R
 
   return (
     <div className="flex min-h-dvh flex-col bg-muted/30">
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b bg-background px-4 sm:px-6">
-        <Link href={consoleHref(locale)} className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-          <ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden />
-          <span className="truncate">{t('brand')}</span>
-        </Link>
+      <div className="sticky top-0 z-30">
+      <header className="flex h-14 items-center justify-between gap-3 border-b bg-background px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-1">
+          {back ? (
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <BackLink
+                    fallbackHref={back.fallbackHref}
+                    label={back.label}
+                    labelClassName="sr-only md:not-sr-only"
+                    className={cn(buttonVariants({ variant: 'ghost' }), 'shrink-0 px-3 text-muted-foreground coarse:px-4')}
+                  />
+                </TooltipTrigger>
+                <TooltipContent className="md:hidden">{back.label}</TooltipContent>
+              </Tooltip>
+              <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
+            </>
+          ) : null}
+          <Link href={consoleHref(locale)} className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+            <ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden />
+            <span className="truncate">{t('brand')}</span>
+          </Link>
+        </div>
         <div className="flex shrink-0 items-center gap-1">
           <span className="hidden max-w-48 truncate px-2 text-sm text-muted-foreground sm:block">{session?.operator.displayName}</span>
           <LanguageSwitcher currentLocale={locale} variant="toggle" />
@@ -81,7 +111,11 @@ export function ConsoleShell({ locale, children }: { locale: Locale; children: R
           </Button>
         </div>
       </header>
-      <main className="w-full flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+      <ConsoleNav locale={locale} />
+      </div>
+      <main className="w-full flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <HeaderBackContext.Provider value={setBack}>{children}</HeaderBackContext.Provider>
+      </main>
     </div>
   );
 }
