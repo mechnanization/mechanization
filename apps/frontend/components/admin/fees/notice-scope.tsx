@@ -1,10 +1,11 @@
 'use client';
 
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, DoorOpen, FileText, HeartHandshake, KeyRound, UserRound } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
   CITIZEN_RESIDENCE,
   defaultUnitStates,
+  FEE_PAYER_PRESET,
   FEE_TARGET_CATEGORY,
   getLabels,
   payerPresetOf,
@@ -12,17 +13,37 @@ import {
   UNIT_STATUS,
   UNOCCUPIED_UNIT_STATUS,
   type FeeTargetCategory,
+  type FeePayerPreset,
 } from '@mechanization/shared-schemas';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceCard } from '@/components/ui/field';
 import { FormSection } from '@/components/admin/fees/form-section';
-import { noticeWarnings, toMatrix, unitStatesOf, type NoticeDraft, type NoticeField } from '@/lib/fee-notice-draft';
+import {
+  noticeWarnings,
+  OFF_BY_DEFAULT_CATEGORIES,
+  presetPatch,
+  toMatrix,
+  unitStatesOf,
+  type NoticeDraft,
+  type NoticeField,
+} from '@/lib/fee-notice-draft';
+import { feeReadout } from '@/lib/fee-readout';
 import { cn } from '@/lib/utils';
 
 /** «العقار»: the categories a whole card carries. The rest are units inside one. */
 const PROPERTY_CATEGORIES: FeeTargetCategory[] = ['BUILDING', 'HOUSE', 'LAND', 'TENT'];
 const UNIT_CATEGORIES = FEE_TARGET_CATEGORY.filter((category) => !PROPERTY_CATEGORIES.includes(category));
+
+/** One glyph per preset of «من يدفع», so they are told apart before they are read. */
+const PAYER_PRESET_ICON = {
+  ACTUAL_OCCUPANT: UserRound,
+  OWNER: KeyRound,
+  TENANTS_ONLY: FileText,
+  FREE_OCCUPANTS_ONLY: HeartHandshake,
+  VACANT_UNITS: DoorOpen,
+} as const satisfies Record<FeePayerPreset, unknown>;
 
 /** Where the wizard puts the focus when a filter is refused (FRM-2). */
 export const SCOPE_FIELD_ID = {
@@ -37,13 +58,15 @@ function toggled<T extends string>(order: readonly T[], chosen: readonly T[], va
 }
 
 /**
- * «من يشمل الإشعار» (0100; the user's decision, 2026-10-26) — the three filters
- * a notice to everyone applies, in the order the law asks them:
+ * «من يشمل الإشعار» (0100; the user's decision, 2026-10-26) — the filters a
+ * notice to everyone applies, in the order the law asks them:
  *
- *  1. **حالة الوحدة** — whether anyone is in the unit, and who. Six boxes, each
- *     saying who pays for it under the chosen bearer. Ticked by default as the
- *     bearer has always charged (`defaultUnitStates`), and back to that when the
- *     bearer changes. Not asked under FLAT, which charges a person, not a unit.
+ *  1. **من يدفع** (BF-20, BF-32) — the payer table: the presets as cards, one
+ *     choice that sets the bearer and the statuses together, and under them
+ *     **حالة الوحدة**, the six boxes, each saying who pays for it. The one place
+ *     it is asked (the fee's step no longer carries a copy, R4). Ticked by
+ *     default as the bearer has always charged (`defaultUnitStates`). Not asked
+ *     under FLAT, which charges a person, not a unit.
  *  2. **نوع الإقامة** — which kinds of file. Every kind by default.
  *  3. **نوع العقار / الوحدة** — the categories, «الكل» by default, which is
  *     «جميع المواطنين». Under TIERED_AREA one press narrows them to what the
@@ -67,8 +90,12 @@ export function NoticeScopeFields({
   fieldError: (field: NoticeField) => string | undefined;
 }) {
   const t = useTranslations('fees.scope');
+  const tIssue = useTranslations('fees.issueForm');
   const labels = getLabels(locale);
   const flat = values.basis === 'FLAT';
+  /** «من يدفع»: the preset the bearer and its statuses are, or null for a mix ticked box by box below. */
+  const payerPreset = payerPresetOf(values.bearer, values.unitStates);
+  const readout = feeReadout(values);
   const bulk = values.audience === 'ALL';
   const states = unitStatesOf(values);
   const allCategories = FEE_TARGET_CATEGORY.every((category) => values.categories.includes(category));
@@ -86,8 +113,9 @@ export function NoticeScopeFields({
     <>
       {flat ? null : (
         <FormSection
-          title={t('states.legend')}
+          title={tIssue('payer.label')}
           description={t('states.hint')}
+          required
           action={
             values.unitStates !== null ? (
               <Button type="button" variant="outline" size="sm" onClick={() => set({ unitStates: null })}>
@@ -96,6 +124,36 @@ export function NoticeScopeFields({
             ) : null
           }
         >
+          {/*
+            «من يدفع» (BF-20, decision D3): the payer table's presets, one choice that sets the bearer and the statuses
+            together. The rule behind every preset is shared with the server (`FEE_PAYER_PRESETS`, `unitPayer`) and a
+            preset is stored as the same choice was before (`presetPatch`). A mix ticked box by box below selects none and
+            says so. Cards rather than a dropdown because this is the sentence that decides who in the town pays: every
+            answer is on screen at the moment of choosing. One line under them says what the choice means (`feeReadout`,
+            BF-31).
+          */}
+          <div role="radiogroup" aria-label={tIssue('payer.label')} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {FEE_PAYER_PRESET.map((option) => (
+              <ChoiceCard
+                key={option}
+                name="fee-payer"
+                value={option}
+                checked={payerPreset === option}
+                onChange={(next) => set(presetPatch(next as FeePayerPreset))}
+                title={labels.feePayerPreset[option]}
+                icon={PAYER_PRESET_ICON[option]}
+              />
+            ))}
+          </div>
+          {payerPreset === null ? (
+            <p className="text-xs text-muted-foreground">{tIssue('payer.custom')}</p>
+          ) : readout.nature && (payerPreset === 'ACTUAL_OCCUPANT' || payerPreset === 'OWNER') ? (
+            <p className="text-sm text-muted-foreground" aria-live="polite" data-readout="nature">
+              {tIssue(`readout.nature.${readout.nature}`)}
+            </p>
+          ) : null}
+
+          <p className="pt-1 text-xs font-medium text-muted-foreground">{t('states.legend')}</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {UNIT_STATUS.map((state) => {
               const id = `fee-state-${state}`;
@@ -181,6 +239,11 @@ export function NoticeScopeFields({
                   />
                 ))}
               </div>
+              {group === 'property' && OFF_BY_DEFAULT_CATEGORIES.some((category) => !values.categories.includes(category)) ? (
+                <p className="text-xs text-muted-foreground" data-readout="offByDefault">
+                  {t('categories.offByDefault')}
+                </p>
+              ) : null}
             </div>
           ))}
           {values.basis === 'TIERED_AREA' && tableTypes.length > 0 ? (

@@ -420,6 +420,19 @@ export function matrixIssues(drafts: readonly BracketDraft[]): {
 }
 
 /** The wizard's fields, as typed. */
+/**
+ * «نوع العقار» (BF-32, audit finding 12): built property is ticked by default, land and tents are not. A land
+ * card or a tent is keyed by its card and is no «unit» of a notice to built property (docs/billing-charges-plan.md
+ * §3.3), so a notice reaches them only when the clerk ticks them. The rest of the categories — the units inside a
+ * building — stay ticked.
+ */
+export const OFF_BY_DEFAULT_CATEGORIES = ['LAND', 'TENT'] as const satisfies readonly FeeTargetCategory[];
+
+/** The categories a new notice starts with. */
+export function defaultCategories(): FeeTargetCategory[] {
+  return FEE_TARGET_CATEGORY.filter((category) => !(OFF_BY_DEFAULT_CATEGORIES as readonly string[]).includes(category));
+}
+
 export interface NoticeDraft {
   /**
    * «نوع الرسم» (BF-28, BF-31): the catalogue entry the clerk picked, or '' for none. It fills the fields below

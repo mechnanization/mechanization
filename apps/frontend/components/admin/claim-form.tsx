@@ -7,18 +7,13 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  DoorOpen,
-  FileText,
-  HeartHandshake,
-  KeyRound,
   Loader2,
   Table2,
-  UserRound,
   Users,
   UserSearch,
 } from 'lucide-react';
-import { getLabels, feeTypeName, FEE_FREQUENCY, FEE_BASIS, FEE_PAYER_PRESET, payerPresetOf } from '@mechanization/shared-schemas';
-import type { FeeBasis, FeeFrequency, FeeNoticePreviewResult, FeePayerPreset, FeeTypeView } from '@mechanization/shared-schemas';
+import { getLabels, feeTypeName, FEE_FREQUENCY, FEE_BASIS } from '@mechanization/shared-schemas';
+import type { FeeBasis, FeeFrequency, FeeNoticePreviewResult, FeeTypeView } from '@mechanization/shared-schemas';
 import { ChargeFields, ChargeReview, CHARGE_FIELD_ID } from '@/components/admin/fees/charge-claim';
 import { FormSection } from '@/components/admin/fees/form-section';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
@@ -29,7 +24,6 @@ import {
   duplicatesConfirmed,
   matrixIssues,
   noticeWarnings,
-  presetPatch,
   type BracketField,
   type NoticeDraft,
 } from '@/lib/fee-notice-draft';
@@ -68,15 +62,6 @@ import { CitizenPicker, type PickedCitizen } from '@/components/admin/citizen-pi
 import { formatTypedAmount } from '@/lib/currency';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
 import { cn } from '@/lib/utils';
-
-/** One glyph per preset of «من يدفع», so they are told apart before they are read. */
-const PAYER_PRESET_ICON = {
-  ACTUAL_OCCUPANT: UserRound,
-  OWNER: KeyRound,
-  TENANTS_ONLY: FileText,
-  FREE_OCCUPANTS_ONLY: HeartHandshake,
-  VACANT_UNITS: DoorOpen,
-} as const satisfies Record<FeePayerPreset, unknown>;
 
 const AUDIENCE_ICON = {
   ALL: Users,
@@ -256,10 +241,7 @@ export function ClaimForm({
     dueDate: tCharge('errors.dueDate'),
   };
   const recurring = values.frequency !== 'ONCE';
-  const flat = values.basis === 'FLAT';
-  /** «من يدفع»: the preset the bearer and its statuses are, or null for a mix ticked on the scope step. */
-  const payerPreset = payerPresetOf(values.bearer, values.unitStates);
-  /** The sentences under «طريقة الاحتساب» and «من يدفع», by the draft's basis and bearer. */
+  /** The sentence under «طريقة الاحتساب», by the draft's basis. */
   const readout = feeReadout(values);
   // «أنواع الرسوم» (BF-28): the active ones, read for a fee only (a charge has no type).
   const feeTypes = useFeeTypes(tenant, base, draft.kind === 'fee' ? token : null, { errorMessage: t('feeType.loadFailed') });
@@ -487,56 +469,6 @@ export function ClaimForm({
                 <p className="text-sm text-muted-foreground" aria-live="polite" data-readout="count">
                   {t(`readout.count.${readout.count}`)}
                 </p>
-
-                {/*
-                  «من يدفع» (BF-20, decision D3): the payer table's presets, one
-                  choice that sets the bearer and the statuses together — what
-                  the bearer cards and «الوحدات المشمولة» each set half of. The
-                  rule behind every preset is shared with the server
-                  (`FEE_PAYER_PRESETS`, `unitPayer`), and a preset is stored as
-                  the same choice was before (`presetPatch`). A mix ticked box by
-                  box on the scope step selects none and says so.
-
-                  Hidden under FLAT, where it decides nothing: a flat notice
-                  charges a person, never a unit, so there is no unit for the
-                  table to give a payer. The value is kept, so a notice toggled
-                  to FLAT and back does not quietly lose it.
-
-                  Cards rather than a dropdown because this is the sentence that
-                  decides who in the town pays: every answer is on screen at the
-                  moment of choosing. One line under them says what the choice
-                  means (`feeReadout`, BF-31), and each box of «حالة الوحدة» on
-                  the next step names who pays for it under the choice. The
-                  units' statuses are asked once, here, until BF-32 puts the
-                  whole payer table on «على من» (R4).
-                */}
-                {flat ? null : (
-                  <fieldset className="space-y-2">
-                    <legend className="text-sm font-medium">
-                      {t('payer.label')} <span className="text-destructive" aria-hidden>*</span>
-                    </legend>
-                    <div role="radiogroup" aria-label={t('payer.label')} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                      {FEE_PAYER_PRESET.map((option) => (
-                        <ChoiceCard
-                          key={option}
-                          name="fee-payer"
-                          value={option}
-                          checked={payerPreset === option}
-                          onChange={(next) => set(presetPatch(next as FeePayerPreset))}
-                          title={labels.feePayerPreset[option]}
-                          icon={PAYER_PRESET_ICON[option]}
-                        />
-                      ))}
-                    </div>
-                    {payerPreset === null ? (
-                      <p className="text-xs text-muted-foreground">{t('payer.custom')}</p>
-                    ) : readout.nature && (payerPreset === 'ACTUAL_OCCUPANT' || payerPreset === 'OWNER') ? (
-                      <p className="text-sm text-muted-foreground" aria-live="polite" data-readout="nature">
-                        {t(`readout.nature.${readout.nature}`)}
-                      </p>
-                    ) : null}
-                  </fieldset>
-                )}
               </FormSection>
 
               <FormSection title={t('sections.schedule.title')} description={t('sections.schedule.hint')}>
