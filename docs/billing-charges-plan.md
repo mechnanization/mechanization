@@ -1,6 +1,8 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with
+Last verified against the code: `feat/billing-payments-settle` (on `feat/billing-charges-issue`): payments settling
+charges, the third-party payer and «شطب» of one charge (BF-13, §2.3), §11's findings, 2026-12-05;
+`feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with
 `chore/migration-0129` and `chore/migration-0130` merged in): the charge tables and fines (0129 BF-10, 0130 BF-40,
 §10), the issue, preview and recurring run writing charges (BF-12, §2.3, §3.2, §3.5), a FLAT notice aimed at a type by
 the payer table (BF-21, §2.2), the fee type on a notice (BF-29, §3.6), §11's findings, 2026-12-04;
@@ -28,8 +30,9 @@ conflict (BF-60, §4) and vacancy relief by the year (BF-2A, §3.4); then the fe
 §6), the unit type on cards (0128, BF-22's columns), the charge planner (BF-11, §3.2) and a second filing carried forward (BF-62, §3.7); then the charge
 tables (0129, BF-10) and the fines' tables (0130, BF-40, no route yet), and the issue, the preview and the recurring run
 writing unit charges grouped into bills (BF-12, §2.3), a FLAT notice aimed at a type charging whoever bears a unit by the
-payer table (BF-21, §2.2), and a notice's fee type deciding once per period across notices (BF-29, §3.6). Payments
-against charges (BF-13), the JSON readers' retirement (BF-15), fines' routes, the late penalty and scope v2 are still to
+payer table (BF-21, §2.2), and a notice's fee type deciding once per period across notices (BF-29, §3.6); then
+payments settling charges, a third-party payer and «شطب» of one charge (BF-13, §2.3). The readers of what is owed
+reading charges (BF-14), the JSON readers' retirement (BF-15), fines' routes, the late penalty and scope v2 are still to
 come, and nothing here describes production.
 
 ---
@@ -146,6 +149,31 @@ from before 0129** have no charge rows: a period's such bills keep their holders
 and the units on their lines and shared bills count as charged. No shared unit bill is written any more
 (`sharedBills` is 0 on the preview and the issue); the old ones stay owed and are read and paid as before
 (`shared-unit-bills.integration.spec.ts`).
+
+**Built (BF-13): payments settle charges.** Every movement on a bill goes through `PaymentLedgerService.append`, behind
+the bill's `FOR UPDATE`, and so does the allocation: money in is spread over the bill's open charges
+(`allocateReceipt`, `fees/charge-allocation.ts`) in the order of S3, `allocationOrder` — every fee before every
+penalty, then the oldest `periodKey`, then the first raised — each taking what is left of it, in cents
+(`planAllocation`, pure). A remainder within the ledger's tolerance goes to the last charge paid; more is a bill whose
+amount is not the sum of its charges, thrown, never written. A charge whose allocations cover it is PAID, and OPEN
+again when a reversal takes them back. A reversal writes one opposing row per allocation of the receipt it undoes
+(`reverseAllocations`, `reversalOfId`). The invariant: **a bill's allocations sum to its `paidAmount`**, on the
+counter, a round, a bulk settlement, a confirmed claim and Whish alike, since all of them pass `append`. Cash with
+change allocates the credit, never the notes. A bill with no charges (before 0129, a one-off charge, an «ARR-» bill, a
+request's fee) gets none. **Who pays** (D15): `paidByCitizenId` on a citizen's own bill now names someone else who
+paid it (an owner settling a tenant's charge for a «براءة ذمة»), an open citizen file that is not the bill's own
+citizen (`PAYMENT_PAYER_IS_BILL_CITIZEN`, `CITIZEN_NOT_FOUND`) and not merged away; the charge stays the liable
+person's. `SHARED_BILL_PAYER_ON_OWN_BILL` is retired, kept in the list. **«شطب» of one charge**
+(`POST fees/charges/:chargeId/write-off`, `BILL_WRITE_OFF_ROLES`, `BillLifecycleService.writeOffCharge`): behind the
+bill's lock and the bill's own refusals (`assertMayWriteOff`), an OPEN charge with something left on it
+(`FEE_CHARGE_NOT_OPEN`, `BILL_WRITE_OFF_NOTHING_LEFT`, `FEE_CHARGE_NOT_FOUND`). When another charge on the bill still
+owes, the bill's `amount` is lowered by what the charge owed and the charge is WRITTEN_OFF, with a Tier 1
+`FEE_CHARGE_WRITTEN_OFF` row (the bill's amount before and after, the decision). The bill's own `writeOffAmount` is not
+used: 0108's CHECK ties it to a WRITTEN_OFF bill (`paidAmount + writeOffAmount = amount`). When it is the last charge
+owing, the bill's rest is written off as by «شطب» of the bill (`writeOffLockedBill`, the audit row naming
+`viaChargeId`), and the bill's write-off now writes off its open charges with it. A receipt any of whose money paid a
+charge written off since is not reversed (`PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF`, `details.chargeId`). Suite:
+`charge-allocation.integration.spec.ts`.
 
 ## 3. The rules, with worked examples
 
@@ -472,4 +500,6 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-12 | A supplementary bill is due on the period's due date (`dueDateInCurrentPeriod`), so a charge raised late in the period may be overdue the day it is raised; art. 107's two months run from notification (§8) | to file (`found-in-sprint`) |
 | BF-21 | The wizard hides «من يدفع» under FLAT and sends no states, so the payer for a FLAT notice aimed at a type comes from the fee type's bearer alone | to file (`found-in-sprint`) |
 | BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | to file (`found-in-sprint`) |
+| BF-13 | «شطب» of one charge lowers the bill's `amount`, so until the reports read charges (BF-14) the forgiven part counts as never billed rather than written off, and the bill's `assessment` lines still list the forgiven unit (BF-15) | within BF-14 / BF-15 |
+| BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | to file (`found-in-sprint`) |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |

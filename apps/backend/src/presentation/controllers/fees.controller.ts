@@ -453,6 +453,22 @@ export class FeesController {
   }
 
   /**
+   * «شطب» of one charge (BF-13): one unit forgiven on a bill that charges
+   * several, on the same council decision a bill's «شطب» takes, by the same
+   * roles. The amount is not sent: it is what is left of the charge when the
+   * server looks. Answers the bill as it now stands.
+   */
+  @Roles(...BILL_WRITE_OFF_ROLES)
+  @Post('charges/:chargeId/write-off')
+  async writeOffCharge(
+    @Param('chargeId', new UuidPipe()) chargeId: string,
+    @Body(new ZodValidationPipe(writeOffBillSchema)) body: WriteOffBillInput,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.billLifecycle.writeOffCharge(chargeId, body, actor);
+  }
+
+  /**
    * Reverses one recorded movement.
    *
    * SUPER_ADMIN only, and deliberately not a delete: it appends an opposing
