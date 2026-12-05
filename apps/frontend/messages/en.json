@@ -996,6 +996,146 @@
     "receiptError": "Failed to open the receipt — it can be issued from the citizen file."
   },
   "platform": {
+    "nav": {
+      "label": "Console sections",
+      "tenants": "Municipalities",
+      "account": "My account"
+    },
+    "tenants": {
+      "title": "Municipalities",
+      "loadError": "Could not load the municipalities.",
+      "empty": "No municipalities match.",
+      "statusFilter": "Status",
+      "allStatuses": "All statuses",
+      "tierCustom": "Custom",
+      "openTenant": "Open {name}",
+      "columns": {
+        "name": "Municipality",
+        "slug": "Identifier",
+        "status": "Status",
+        "tier": "Tier",
+        "updated": "Last updated"
+      },
+      "status": {
+        "ACTIVE": "Active",
+        "INACTIVE": "Deactivated",
+        "PROVISIONING": "Being set up",
+        "FAILED": "Set-up failed"
+      },
+      "features": {
+        "needs": "Needs: {names}",
+        "separator": ", ",
+        "hint": "{count} of {total} features on"
+      },
+      "create": {
+        "open": "New municipality",
+        "title": "New municipality",
+        "description": "Enter its names and identifier and choose the features it starts with. Its data schema is built after you save.",
+        "close": "Close",
+        "progressTitle": "Setting up the municipality",
+        "progressDescription": "The data schema is being prepared. You can close this window; the set-up carries on in the background.",
+        "nameAr": "Name in Arabic",
+        "name": "Name in English",
+        "slug": "Identifier in the address",
+        "prefix": "Reference number prefix",
+        "features": "Features at the start",
+        "cancel": "Cancel",
+        "submit": "Create municipality",
+        "submitting": "Creating…",
+        "failed": "Could not create the municipality.",
+        "unknownOutcome": "The server’s answer never arrived, so the municipality may have been created. Check the list of municipalities before you try again.",
+        "invalid": {
+          "nameAr": "Enter a name of 2 to 100 characters.",
+          "name": "Enter a name of 2 to 100 characters.",
+          "slug": "Enter the municipality’s identifier.",
+          "referencePrefix": "Three Latin letters.",
+          "features": "That set of features is not valid: a feature that is on needs one that is off."
+        }
+      },
+      "progress": {
+        "readFailed": "Could not read the set-up status. We keep trying.",
+        "retryFailed": "Could not retry.",
+        "readyTitle": "{name} is ready",
+        "readyBody": "The data schema has been set up.",
+        "close": "Close",
+        "open": "Open the municipality",
+        "failedTitle": "Setting up {name} failed",
+        "failedBody": "The data schema was not completed. You can try again.",
+        "retry": "Try again",
+        "retrying": "Retrying…",
+        "workingTitle": "Setting up {name}",
+        "pending": "Waiting for the set-up to start.",
+        "building": "The data schema is being built.",
+        "closeAndWait": "Close and check later"
+      },
+      "edit": {
+        "title": "Edit municipality",
+        "description": "The two names, the support phone and the branding can be changed, and the reference prefix until a number has been issued.",
+        "close": "Close",
+        "slug": "Identifier",
+        "slugLocked": "The identifier cannot change after creation: it is part of every address and of the name of the municipality’s data schema.",
+        "nameAr": "Name in Arabic",
+        "name": "Name in English",
+        "supportPhone": "Support phone",
+        "prefix": "Reference number prefix",
+        "prefixFrozen": "This municipality has issued reference numbers, so the prefix can no longer change.",
+        "primaryColor": "Primary colour",
+        "accentColor": "Accent colour",
+        "logoUrl": "Logo address",
+        "cancel": "Cancel",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Changes saved",
+        "failed": "Could not save the changes.",
+        "invalid": {
+          "nameAr": "Enter a name of 2 to 100 characters.",
+          "name": "Enter a name of 2 to 100 characters.",
+          "supportPhone": "The phone number is not valid.",
+          "referencePrefix": "Three Latin letters.",
+          "primaryColor": "Enter a colour of six hex digits, such as {example}.",
+          "accentColor": "Enter a colour of six hex digits, such as {example}.",
+          "logoUrl": "Enter a valid address."
+        }
+      },
+      "deactivate": {
+        "title": "Deactivate {name}",
+        "effect": "Staff and citizens of {name} lose access immediately. Nothing is deleted, and it can be reactivated later.",
+        "confirm": "Deactivate municipality",
+        "cancel": "Keep it active",
+        "busy": "Deactivating…",
+        "typeSlug": "Type {slug} to confirm",
+        "reason": "Reason for deactivating",
+        "done": "{name} was deactivated",
+        "failed": "Could not deactivate the municipality."
+      },
+      "reactivate": {
+        "title": "Reactivate {name}",
+        "effect": "Staff and citizens of {name} regain access immediately.",
+        "confirm": "Reactivate",
+        "cancel": "Cancel",
+        "busy": "Reactivating…",
+        "typeSlug": "Type {slug} to confirm",
+        "done": "{name} was reactivated",
+        "failed": "Could not reactivate the municipality."
+      },
+      "detail": {
+        "back": "Municipalities",
+        "loading": "Loading the municipality…",
+        "loadError": "Could not load the municipality.",
+        "edit": "Edit",
+        "deactivate": "Deactivate",
+        "reactivate": "Reactivate",
+        "identity": "Identity",
+        "state": "State",
+        "provisionedAt": "Set-up completed",
+        "deactivatedAt": "Deactivated on",
+        "deactivatedBy": "Deactivated by",
+        "deactivationReason": "Reason",
+        "features": "Features",
+        "featureOn": "on",
+        "featureOff": "off"
+      }
+    },
     "meta": {
       "title": "Platform administration"
     },
