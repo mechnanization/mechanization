@@ -126,6 +126,28 @@ describe('the screens ask before they draw another feature’s part', () => {
     expect(staff).toMatch(/const canPayCommission = treasuryShown && role === 'SUPER_ADMIN'/);
   });
 
+  it('the sector lists are read, and the sector filters and the export’s zone scope drawn, only with Cadastre', () => {
+    const ledger = read(`${PROTECTED}/buildings/page.tsx`);
+    const filterBar = read('components/admin/buildings/building-filter-bar.tsx');
+    const cases = read(`${PROTECTED}/cases/page.tsx`);
+    const exportDialog = read('components/admin/arrears/export-template-dialog.tsx');
+    for (const source of [ledger, cases]) {
+      expect(source).toMatch(/const cadastreShown = useFeatureShown\('cadastre'\)/);
+      expect(source).toMatch(/reference: true,\s*enabled: cadastreShown,/);
+    }
+    expect(ledger).toMatch(/sectorShown=\{cadastreShown\}/);
+    expect(filterBar).toMatch(/\{sectorShown \? \(\s*<FilterSelect\s+label=\{t\('sector'\)\}/);
+    expect(cases).toMatch(/\{cadastreShown \? \(\s*<FilterSelect\s+label=\{t\('sector'\)\}/);
+    expect(exportDialog).toMatch(/const scope: Scope = cadastreShown \? chosenScope : 'BUILDING'/);
+    expect(exportDialog).toMatch(/reference: true,\s*enabled: cadastreShown,/);
+    expect(exportDialog).toMatch(/\{cadastreShown \? \(\s*<SegmentedControl/);
+  });
+
+  it('the building editor’s own reads are pinned by lib/building-editor-dom.test.ts, which mounts it with Cadastre off', () => {
+    expect(read('components/admin/building-editor/use-building-load.ts')).toMatch(/if \(!cadastreShown\) return;/);
+    expect(read('components/admin/building-editor/use-parcel-lookup.ts')).toMatch(/cadastreShown \? loadParcelOutlines\(tenant, token\) : Promise\.resolve\(null\)/);
+  });
+
   it('an inspector’s profile draws the payments, the payouts tab and what is owed only with the Treasury', () => {
     expect(inspector).toMatch(/const treasuryShown = useFeatureShown\('treasury'\)/);
     expect(inspector).toMatch(/const activeTab = treasuryShown \|\| requestedTab !== 'payouts' \? requestedTab : 'registrations'/);
