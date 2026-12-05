@@ -152,7 +152,7 @@ controllers hold about 311 routes in all.
 |---|---|---|---|
 | `AuthController` | `auth` | 17 | Core: identity (8 `@Public()` markers: sign-in and reset) |
 | `CitizenController` | `citizens` | 23 | Core: citizen register |
-| `CitizenLandlordLinksController` | `citizens` | 9 | Census and buildings (owner links); to confirm |
+| `CitizenLandlordLinksController` | `citizens` | 9 | Census and buildings (owner links): `buildings`, §10.1 |
 | `RegistrationController` | `registrations` | 1 | Core: registration (public) |
 | `StaffController` | `staff` | 13 | Core: staff |
 | `AuditController` | `audit` | 3 | Core: audit |
@@ -161,7 +161,7 @@ controllers hold about 311 routes in all.
 | `BuildingsController` | `buildings` | 28 | Census and buildings |
 | `BuildingTypesController` | `building-types` | 3 | Census and buildings |
 | `UnitTypesController` | `unit-types` | 3 | Census and buildings |
-| `CorrectionsController` | `corrections` | 4 | Census and buildings; to confirm |
+| `CorrectionsController` | `corrections` | 4 | Census and buildings: `buildings`, §10.1 |
 | `CadastreController` | `cadastre` | 2 | Cadastre map and zones |
 | `ZonesController` | `zones` | 6 | Cadastre map and zones |
 | `FeesController` | `fees` | 32 | Fees (includes the citizen's own `mine`, `declare`, `whishCheckout`) |
@@ -296,7 +296,7 @@ These are findings, not decisions; each is picked up by the section that owns it
 
 **What could start with no answer:** PR C (the cache change of §6.2) touches no product question, only the plan's
 choice of 5 seconds (§2.3, item 3), which the review of this plan settles. Every answer the migration (PR A) waited
-on is now given; it still waits for the exact feature keys (§2.5).
+on is now given, the feature keys included (§10.1).
 
 **The order the decision session took** was the one that frees the most stories: **P6** (five stories), then
 **P10, P14, P7, P11** (the rest of what the migration and the schemas wait for), then **P1, P2, P3, P5, P4**, then
@@ -351,9 +351,8 @@ closing list). **All fourteen were decided as §2.1 assumed.** What the answers 
 
 **Still open**, each needing a person or a fact (the same list as the end of §33):
 
-1. **The exact feature key strings**, and each `requires` (P6). **Story 3 and PR A wait on this**, because the
-   migration's backfill writes the keys (§3.12). They are defined with the catalogue in `platform-features.ts`
-   (§10), and the review of that file fixes them.
+1. ~~The exact feature key strings, and each `requires` (P6).~~ **Decided 2026-12-04 in §10.1:** ten keys, request
+   forms folded into `requests`. Nothing on this list blocks Story 3 any more.
 2. **What each tier contains**, and the prices and setup fee (P7, P10). Nothing waits on them but the screens that
    show them.
 3. **The first operator, and where their TOTP secret and recovery codes are kept** (P1). Needed at R2 (§11.5).
@@ -653,7 +652,7 @@ In the same migration, idempotent, and over the registry only (a few rows; no ci
    **enabled**, so nothing anybody uses disappears on the day this ships:
    `INSERT INTO tenant_features ("tenantId", "featureKey", enabled, "changedAt") SELECT t.id, k.key, true, now() FROM tenants t CROSS JOIN (VALUES …) AS k(key) ON CONFLICT DO NOTHING`.
    The `VALUES` list is P6's decided keys, written out in the file, not read from code.
-   **P6 is decided; what Story 3 still needs is the exact key strings** (§2.5), which this list writes.
+   **The key strings are decided (§10.1)**, and this list is the one written there.
 3. **No plan, payment or operator rows.** Existing agreements are typed in through the console once it exists
    [P10]; the first operator is made by the CLI [P1].
 
@@ -1336,6 +1335,104 @@ Four new files, each exported from `src/index.ts`, plus edits:
   says of the tenant enums, nothing compares the shared lists with the Prisma ones. A spec in Story 4 compares the four
   enums of §3.3 with the generated registry client's, closing that gap for these four.
 
+### 10.1 The feature catalogue: keys, `requires`, and where each applies
+
+> **Decided 2026-12-04** (Abedallatif Srour, in Hashem Nasrallah's place, as for §33). P6 decided the working list
+> (§2.5) and left the key strings and each `requires` open; they are fixed here because the migration's backfill
+> writes them (§3.12) and every route and nav row is annotated with them (G1, K). **It changes P6's list in one
+> place:** request forms is folded into `requests` (judgment 1), so there are ten keys. Read against
+> `develop@0659e90f`.
+
+**Format.** Lower case, words joined by `_`, as `tenant_features_key_format` allows (§3.7). Each key names the module the
+way the backend folders do, never a screen or a vendor, so a renamed screen or a new partner leaves it valid.
+
+| Key | Module (P6) | Label (`labels.ts`, ar / en) | `requires` | Why the edge |
+|---|---|---|---|---|
+| `buildings` | Census and buildings | «سجل المباني» / Building census | none | |
+| `cadastre` | Cadastre map and zones | «الخريطة والقطاعات» / Map & zones | `buildings` | `ZonesService` reads `BuildingsService`, and the map draws building pins: a map with no census is parcels and nothing else |
+| `cases` | Cases | «الحالات» / Cases | `buildings` | a case is opened on a unit or a building (`CASE_ALREADY_OPEN_ON_UNIT`, `buildingCode`); the census opens and closes them |
+| `fees` | Fees | «الرسوم والجباية» / Fees & collection | `buildings` | every rate-based bill reads the census (`holdingsOf`, owner billing, habitability, exemptions) |
+| `arrears` | Old debts | «متأخرات سنوات سابقة» / Old debts | `fees` | an old debt is a fee bill («ARR-», `raiseArrearsBills` in `fees/arrears-bill.ts`), paid at the fees counter |
+| `treasury` | Treasury | «الخزينة» / Treasury | none | see below |
+| `requests` | Municipal requests **and** request forms | «طلبات المعاملات» / Requests & certificates | `fees` | a request's fee is a bill (`raiseOneOffBill`), and a براءة ذمة reads the dues (`ParcelDuesService`) |
+| `quality` | Data quality | «الجودة» / Quality | none | its findings about another feature are masked when that feature is off (§5.4) |
+| `reporting` | Reporting and dashboard | «لوحة التحكم والتقارير» / Dashboard & reports | none | its widgets are masked the same way |
+| `news_complaints` | News and complaints (Day3ati) | «الأخبار والشكاوى» / News & complaints | none | shown only when Day3ati also offers it (§5.5) |
+
+**Ten keys, acyclic.** With the closure rule of §5.2, switching `buildings` off asks first for `cadastre`, `cases`,
+`fees`, `arrears` and `requests` to be off; switching `fees` off asks for `arrears` and `requests`. The core folders
+(citizens, registration, staff, identity, audit, documents, tenant settings) have no key: their routes carry
+`@CoreFeature()`.
+
+**The backfill's list (§3.12), exactly:**
+`('buildings'), ('cadastre'), ('cases'), ('fees'), ('arrears'), ('treasury'), ('requests'), ('quality'), ('reporting'), ('news_complaints')`.
+
+#### Three judgments, confirmed on 2026-12-04
+
+1. **Request forms is not a key of its own.** Since F1 (2026-11-22) every request is filed on a form and the built-in
+   types are gone ([apps/backend/CLAUDE.md](../apps/backend/CLAUDE.md)), so requests cannot run without forms, and forms exist only
+   to file requests. Two keys would require each other, which §12.1 forbids (no cycle). So `requests` covers
+   `CitizenRequestsController` and `RequestFormsController`, and the list has ten keys, not eleven.
+2. **`treasury` requires nothing.** §33's table read `treasury → fees` from the imports. At runtime the only imports
+   from `treasury/` into `fees/` are in specs and `fee-services.testing.ts`. The one real coupling runs through the
+   settings: the urgent ceilings and the exchange rule are saved by `FeesService.updateSettings` on `PATCH fees/settings`,
+   which the core «إعدادات البلدية» page calls (`components/admin/settings/profile-section.tsx`). That route
+   therefore becomes core (the table below), and treasury needs no fees.
+   The other way, a fee payment posts to the treasury ledger once it is live; that is integrity work and keeps
+   running whatever is switched off (§5.4).
+3. **`fees`, `cases` and `cadastre` require `buildings`.** Each reads the census at runtime. The alternative,
+   masking each read when the census is off, is code in every one of them for a municipality with no census, which a census and
+   register system is not built for. **If** one ever needs fees without a census (flat and individual charges only), the
+   edge is removed then, by a change to the catalogue and a migration that touches no row.
+
+#### Routes whose feature is not their controller's
+
+Annotated on the handler, which replaces the class's (§5.2). Everything else takes its controller's key from §1.7,
+with `CitizenLandlordLinksController` and `CorrectionsController` on `buildings` and `DashboardController` on
+`reporting`.
+
+| Controller | Handler | Feature | Why |
+|---|---|---|---|
+| `FeesController` | `GET settings`, `PATCH settings` | core | the municipality's settings row; the core settings page reads and writes it (judgment 2) |
+| `BuildingsController` | `PUT units/:unitId/owner-billing` | `fees` | how co-owners are billed (`OwnerBillingService`) |
+| `BuildingsController` | `PUT units/:unitId/fee-exemption` | `fees` | a unit taken off bills |
+| `DashboardController` | `GET map`, `GET map/buildings`, `GET map/parcels` | `cadastre` | «الخريطة»'s layers; `nav.ts` says these routes serve the map, not the dashboard |
+| `DashboardController` | `GET export.csv` | core | the citizen register's export (`REGISTER_EXPORT_ROLES`, `registrations.csv`), not a dashboard figure |
+| `StaffController` | `POST inspectors/:id/payouts` | `treasury` | a commission paid from a wallet |
+| `StaffController` | `GET day3ati-roles`, `POST :id/day3ati-sync` | `news_complaints` | a staff account's Day3ati role exists only for News and complaints |
+
+**Left to PR G2, named so it is not forgotten:** what a staff save carrying a `day3atiRole` does while
+`news_complaints` is off (refused, or ignored), and whether `Day3atiStaffSyncService` keeps syncing then; the arrears
+export scoped by a zone while `cadastre` is off.
+
+#### Jobs and the portal
+
+- `JOB_FEATURES`: `RecurringBillingJob` → `fees`; `OtpCleanupJob` and `StaffRefreshTokenCleanupJob` → core.
+- `PORTAL_FEATURE_KEYS`: `fees` («مدفوعاتي», old debts included in its list) and `requests` (the portal's requests).
+  Nothing else changes what the citizen portal shows.
+
+#### The staff navigation (`nav.ts`, PR K)
+
+| Feature | Rows (by their `nav.items` key) |
+|---|---|
+| core | `citizens`, `incompleteFiles`, `registerCitizen`, `earnings`, `audit`, `settings`, `staff`, `account` |
+| `buildings` | `buildings`, `fieldWorklists`, `ownerLinks` |
+| `cadastre` | `map`, `zones` |
+| `cases` | `cases` |
+| `fees` | `fees`, `payments`, `parcelDues`, `feeCorrections` |
+| `treasury` | `treasury`, `movements`, `transactions`, `transfers`, `dailyClose`, `collectors`, `myRound` |
+| `requests` | `requests` |
+| `quality` | `quality` |
+| `reporting` | `dashboard` |
+| `news_complaints` | `news`, `newsCategories`, `newsPublishers`, `complaints`, `complaintStats`, `complaintSettings` |
+
+`arrears` has no row of its own: its page lives under `/fees/arrears` and is hidden with `arrears`, inside a section
+`fees` shows. `earnings` («أرباح المسح الميداني») stays core because an inspector's pay counts registrations as well as
+census work; `myRound` («جولتي») is the collector's custody, so it is treasury's. **A role's landing page**
+(`defaultPathFor`) must skip a hidden row: `/dashboard` is the first row for the roles of `DASHBOARD_READ_ROLES`
+(SUPER_ADMIN, AUDITOR, VIEWER; the comment above the row in `nav.ts` still names FIELD_INSPECTOR, which the code no
+longer does), and with `reporting` off they land on the next row they can see.
+
 ---
 
 ## 11. PR order and releases
@@ -1363,8 +1460,8 @@ All target `develop`. "After" means merged to `develop` (and, for the backend, d
 
 | PR | Branch | Story | Holds | After | Inert for municipalities? |
 |---|---|---|---|---|---|
-| **A** | `chore/migration-registry-0002` | 3 | the migration of §3, `schema.prisma`, the two `migration-state` cases and the registry integration spec (§3.14) | §33 answered (done), the exact feature keys (§2.5), and the review of this plan | yes: new tables and columns only |
-| **B** | `feat/platform-shared-schemas` | 4 | §10: the four schema files, enums and labels, the 20 codes with `errors.*` in both languages, the reserved-slug list in its three copies | A merged, the feature keys fixed (§2.5) | yes |
+| **A** | `chore/migration-registry-0002` | 3 | the migration of §3, `schema.prisma`, the two `migration-state` cases and the registry integration spec (§3.14) | §33 answered and the feature keys decided (both done, §2.5, §10.1), and the review of this plan | yes: new tables and columns only |
+| **B** | `feat/platform-shared-schemas` | 4 | §10: the four schema files, enums and labels, the 20 codes with `errors.*` in both languages, the reserved-slug list in its three copies | A merged | yes |
 | **C** | `feat/tenant-cache-eviction` | 6, 7 | §6.2: `RedisCacheService.delete` and `localMaxSeconds`, `TenantService.evict`, `lastKnownGood` refreshed on every read | none | yes; it also tightens today's lag |
 | **D** | `feat/platform-operator-auth` | 5 | §4: env vars, ports and repositories, `PlatformAuthService`, `PlatformAuthGuard`, `@PlatformRoute`, the controller, the CLI, `route-inventory` rules and `cross-realm-routes.spec.ts` | A, B | yes: no operator exists until the CLI makes one |
 | **E** | `feat/platform-tenants-api` | 6 | `TenantSlug` refuses reserved slugs, `TENANT_PROVISIONER` and the job (§7), the municipalities controller, the log's reads, `provision-tenant.ts` as a thin CLI | C, D | yes |
