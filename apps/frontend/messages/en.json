@@ -995,6 +995,44 @@
     "municipalityError": "Failed to load municipality details.",
     "receiptError": "Failed to open the receipt — it can be issued from the citizen file."
   },
+  "platform": {
+    "meta": {
+      "title": "Platform administration"
+    },
+    "brand": "Platform administration",
+    "login": {
+      "title": "Platform operator sign-in",
+      "description": "Enter your email, your password and the current code from your authenticator app.",
+      "email": "Email",
+      "password": "Password",
+      "code": "Authenticator code",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "failed": "Could not sign in. Please try again.",
+      "help": "Platform accounts are created on the platform's server only. If you lost your authenticator, ask the server administrator to reset it."
+    },
+    "gate": {
+      "checking": "Checking your session…",
+      "unreachableTitle": "Your session could not be checked",
+      "unreachableBody": "The server could not be reached, so we do not know whether your session is still valid. Check the connection and try again.",
+      "retry": "Try again"
+    },
+    "shell": {
+      "signOut": "Sign out",
+      "signingOut": "Signing out…",
+      "signOutUnreachable": "The server could not be reached, but the session on this device has ended."
+    },
+    "home": {
+      "title": "Your account",
+      "operator": "Operator",
+      "name": "Name",
+      "email": "Email",
+      "session": "Session",
+      "sessionNote": "The session ends on its own after a while idle. On a shared device, sign out when you are done."
+    }
+  },
   "errors": {
     "TENANT_MISMATCH": "This request does not belong to this municipality.",
     "TENANT_NOT_PROVISIONED": "This municipality is not set up yet.",
