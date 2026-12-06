@@ -19,13 +19,6 @@ import { formatLbp, formatTypedAmount } from '@/lib/currency';
 import { PaymentReceipt, type RecordedMovement } from '@/components/admin/payment-receipt';
 import { heldKey, keyIsSpent, spendKey } from '@/lib/request-id';
 import { defaultPayer } from '@/lib/shared-bill-payer';
-import {
-  NO_THIRD_PARTY,
-  paidByCitizenIdOf,
-  thirdPartyMissing,
-  thirdPartyName,
-  type ThirdPartyChoice,
-} from '@/lib/third-party-payer';
 import { Alert } from '@/components/ui/alert';
 import { HeaderBackLink } from '@/components/admin/header-back-link';
 import { Badge } from '@/components/ui/badge';
@@ -120,8 +113,6 @@ export default function SettlePaymentPage({
   const [collectedById, setCollectedById] = useState('');
   /** On a shared unit bill (0099): which of its debtors is paying — required, and named on the receipt. */
   const [paidBy, setPaidBy] = useState('');
-  /** On any other bill: «دفعها شخص آخر» (BF-79), someone other than its citizen handing the money over. */
-  const [thirdParty, setThirdParty] = useState<ThirdPartyChoice>(NO_THIRD_PARTY);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
 
@@ -234,9 +225,7 @@ export default function SettlePaymentPage({
   const missingCollector = isCollector && collectedById === '';
   // A shared unit bill is paid by one of its debtors, named (the server refuses it otherwise).
   const shared = Boolean(payment.sharedUnit);
-  const missingPayer = (shared && paidBy === '') || thirdPartyMissing(shared, thirdParty);
-  /** What the payment sends as `paidByCitizenId`: the shared bill's debtor, the other person, or nobody (the citizen). */
-  const paidByCitizenId = paidByCitizenIdOf({ shared, sharedPayer: paidBy, thirdParty, billCitizenId: payment.citizenId });
+  const missingPayer = shared && paidBy === '';
   const tooMuch = received > payment.remaining;
   const valid = received > 0 && !tooMuch && !missingReference && !missingCollector && !missingPayer;
   /** Whose file the receipt is rebuilt from: the bill's citizen, or the debtor who paid a shared bill. */
@@ -267,7 +256,7 @@ export default function SettlePaymentPage({
         amount: received,
         whishTransactionRef: isWhish ? reference.trim() : undefined,
         collectedById: isCollector ? collectedById : undefined,
-        paidByCitizenId,
+        paidByCitizenId: shared ? paidBy : undefined,
         note: note.trim() || undefined,
         clientRequestId: heldKey(tenant, keyScope),
         /*
@@ -470,11 +459,6 @@ export default function SettlePaymentPage({
           {/* The form controls (8 of 12 columns). */}
           <div className="h-full lg:col-span-8">
             <SettleFields
-              tenant={tenant}
-              token={token}
-              billCitizenId={payment.citizenId}
-              thirdParty={thirdParty}
-              setThirdParty={setThirdParty}
               locale={locale}
               method={method}
               setMethod={setMethod}
@@ -543,8 +527,6 @@ export default function SettlePaymentPage({
         contactPhone={settings?.contactPhone}
         officeWhatsapp={settings?.whatsappNumber}
         recorded={recorded}
-        // «دفعها شخص آخر» (BF-79): the receipt stays the citizen's and names who paid.
-        paidByName={thirdPartyName(shared, thirdParty)}
         locale={locale}
       />
     </div>

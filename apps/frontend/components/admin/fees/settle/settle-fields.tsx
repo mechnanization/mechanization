@@ -13,21 +13,14 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { SharedBillPayerField } from '@/components/admin/fees/shared-bill-payer';
-import { ThirdPartyPayerField } from '@/components/admin/fees/third-party-payer';
-import type { ThirdPartyChoice } from '@/lib/third-party-payer';
 import { METHODS, type Method } from './settle-model';
 
 /**
  * «تسجيل دفعة»'s form: the method, what each method needs (a transfer's reference, the collector, a shared bill's
- * payer, or «دفعها شخص آخر» on any other bill, BF-79), the amount with its presets and its words, and the note (PAGE-11: moved out of the settle page unchanged;
+ * payer), the amount with its presets and its words, and the note (PAGE-11: moved out of the settle page unchanged;
  * the amount's unit is `currencyUnit`'s). The page holds every value and judges the press.
  */
 export function SettleFields({
-  tenant,
-  token,
-  billCitizenId,
-  thirdParty,
-  setThirdParty,
   locale,
   method,
   setMethod,
@@ -53,12 +46,6 @@ export function SettleFields({
   note,
   setNote,
 }: {
-  tenant: string;
-  token: string | null;
-  /** The bill's citizen: never offered as «شخص آخر». */
-  billCitizenId: string | null;
-  thirdParty: ThirdPartyChoice;
-  setThirdParty: (next: ThirdPartyChoice) => void;
   locale: string;
   method: Method;
   setMethod: (method: Method) => void;
@@ -150,18 +137,7 @@ export function SettleFields({
             onChange={setPaidBy}
             disabled={locked}
           />
-        ) : (
-          // «دفعها شخص آخر» (D15, BF-79): the charge stays the citizen's; the receipt names who handed the money over.
-          <ThirdPartyPayerField
-            id="settle-third-party"
-            tenant={tenant}
-            token={token}
-            billCitizenId={billCitizenId}
-            value={thirdParty}
-            onChange={setThirdParty}
-            disabled={locked}
-          />
-        )}
+        ) : null}
 
         {isCollector && !selfCollector ? (
           <Field label={t('collector')} htmlFor="settle-collector" required>
