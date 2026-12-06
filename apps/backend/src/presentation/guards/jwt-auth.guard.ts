@@ -12,6 +12,7 @@ import {
   UnauthorizedError,
 } from '../../application/common/exceptions';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { isPlatformRoute } from '../decorators/platform-route.decorator';
 
 /**
  * The single authentication guard, for citizens and staff alike.
@@ -38,7 +39,14 @@ export class JwtAuthGuard implements CanActivate {
     ]);
     if (isPublic) return true;
 
+    /*
+     * The platform operator's realm is `PlatformAuthGuard`'s, never this guard's. Only where
+     * TenantMiddleware did not run: a platform marker on a `t/:tenantSlug` route is still
+     * authenticated here as staff, and PlatformAuthGuard then refuses it outright.
+     */
     const request = context.switchToHttp().getRequest<Request>();
+    if (isPlatformRoute(this.reflector, context) && !request.tenant) return true;
+
     const token = this.extractToken(request);
 
     if (!token) {

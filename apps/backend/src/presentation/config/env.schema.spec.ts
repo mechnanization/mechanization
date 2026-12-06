@@ -1,5 +1,8 @@
 import { isSchedulerEnabled, validateEnv } from './env.schema';
 
+/** The operator realm's two secrets, which a production environment must carry (docs/platform-admin-plan.md §11.5). */
+const PLATFORM_REALM = { PLATFORM_JWT_SECRET: 'p'.repeat(40), PLATFORM_TOTP_KEY: Buffer.alloc(32, 7).toString('base64') };
+
 /**
  * Who owns the `@Cron` schedule.
  *
@@ -185,7 +188,7 @@ describe('validateEnv — S3', () => {
 
   describe('in production', () => {
     // The portal's origin is required in production since S18; set here so these cases test S3 alone.
-    const productionBase = { ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://portal.example.invalid' };
+    const productionBase = { ...base, ...PLATFORM_REALM, NODE_ENV: 'production', CORS_ORIGINS: 'https://portal.example.invalid' };
 
     it('names all three missing variables in one failure, not one per deploy', () => {
       let message = '';
@@ -250,6 +253,7 @@ describe('validateEnv — CORS_ORIGINS', () => {
   };
   const production = {
     ...base,
+    ...PLATFORM_REALM,
     NODE_ENV: 'production',
     AWS_REGION: 'eu-west-3',
     S3_DOCUMENTS_BUCKET: 'municipality-documents',
@@ -360,6 +364,7 @@ describe('validateEnv — Day3ati', () => {
 
   const production = {
     ...base,
+    ...PLATFORM_REALM,
     NODE_ENV: 'production',
     CORS_ORIGINS: 'https://portal.example.invalid',
     AWS_REGION: 'eu-west-3',
@@ -449,5 +454,66 @@ describe('validateEnv — SMTP_PORT', () => {
 
   it('reads a configured port as a number', () => {
     expect(validateEnv({ ...base, SMTP_PORT: '465' }).SMTP_PORT).toBe(465);
+  });
+});
+
+describe('validateEnv — the platform operator realm', () => {
+  const base = {
+    NODE_ENV: 'development',
+    DATABASE_URL: 'postgresql://u:p@localhost:5432/db?schema=public',
+    DIRECT_URL: 'postgresql://u:p@localhost:5432/db',
+    JWT_SECRET: 'y'.repeat(40),
+  };
+  const key = Buffer.alloc(32, 7).toString('base64');
+
+  it('boots with neither secret: the realm is off, and its lifetimes take their defaults', () => {
+    const env = validateEnv({ ...base });
+    expect(env.PLATFORM_JWT_SECRET).toBeUndefined();
+    expect(env.PLATFORM_TOTP_KEY).toBeUndefined();
+    expect([env.PLATFORM_JWT_TTL, env.PLATFORM_SESSION_IDLE_TTL, env.PLATFORM_SESSION_TTL]).toEqual(['10m', '15m', '8h']);
+  });
+
+  it('boots with both', () => {
+    expect(validateEnv({ ...base, PLATFORM_JWT_SECRET: 'p'.repeat(40), PLATFORM_TOTP_KEY: key }).PLATFORM_TOTP_KEY).toBe(key);
+  });
+
+  it('refuses one secret without the other, naming the missing one', () => {
+    expect(() => validateEnv({ ...base, PLATFORM_JWT_SECRET: 'p'.repeat(40) })).toThrow(/PLATFORM_TOTP_KEY is required/);
+    expect(() => validateEnv({ ...base, PLATFORM_TOTP_KEY: key })).toThrow(/PLATFORM_JWT_SECRET is required/);
+  });
+
+  it('refuses a production environment with neither, naming both', () => {
+    const production = {
+      ...base,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://portal.example.invalid',
+      AWS_REGION: 'eu-west-3',
+      S3_DOCUMENTS_BUCKET: 'documents',
+      S3_CADASTRE_BUCKET: 'cadastre',
+    };
+    let message = '';
+    try {
+      validateEnv(production);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/PLATFORM_JWT_SECRET is required in production/);
+    expect(message).toMatch(/PLATFORM_TOTP_KEY is required in production/);
+    expect(validateEnv({ ...production, PLATFORM_JWT_SECRET: 'p'.repeat(40), PLATFORM_TOTP_KEY: key }).PLATFORM_TOTP_KEY).toBe(key);
+  });
+
+  it('refuses the staff secret reused for the operator', () => {
+    expect(() => validateEnv({ ...base, PLATFORM_JWT_SECRET: base.JWT_SECRET, PLATFORM_TOTP_KEY: key })).toThrow(
+      /PLATFORM_JWT_SECRET must differ from JWT_SECRET/,
+    );
+  });
+
+  it('refuses a key that is not 32 bytes of base64, and a lifetime it cannot read', () => {
+    const secret = 'p'.repeat(40);
+    expect(() => validateEnv({ ...base, PLATFORM_JWT_SECRET: secret, PLATFORM_TOTP_KEY: Buffer.alloc(16).toString('base64') })).toThrow(
+      /PLATFORM_TOTP_KEY/,
+    );
+    expect(() => validateEnv({ ...base, PLATFORM_JWT_SECRET: secret, PLATFORM_TOTP_KEY: 'not base64!' })).toThrow(/PLATFORM_TOTP_KEY/);
+    expect(() => validateEnv({ ...base, PLATFORM_SESSION_TTL: '8 hours' })).toThrow(/PLATFORM_SESSION_TTL/);
   });
 });
