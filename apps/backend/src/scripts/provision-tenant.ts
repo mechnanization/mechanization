@@ -7,14 +7,27 @@
  * side-effect of inserting a row is deliberate. Someone should have to decide,
  * on purpose, that a new municipality's citizen data store now exists.
  *
- * Safe to re-run: schema creation, migrations and the registry upsert are all
- * idempotent, so a half-finished provision is fixed by running it again.
+ * A thin wrapper (docs/platform-admin-plan.md §9.4, decision P3): the steps are
+ * `TenantProvisioningService`'s, the one path the System Admin console's job runs
+ * too. A new municipality is registered here with every feature on, as every
+ * municipality was before the console (the console's create chooses them), and
+ * with an audit row naming no operator. Its slug may not be a reserved one
+ * (`TenantSlug.parseNew`).
+ *
+ * Safe to re-run: the registry row is found again (its names updated), and the
+ * schema is brought up to every tenant migration, so a half-finished provision is
+ * fixed by running it again.
  */
-import { randomBytes } from 'node:crypto';
-import { Client } from 'pg';
-import { PrismaClient as RegistryPrismaClient } from '../generated/registry-client';
+import type { ConfigService } from '@nestjs/config';
+import { FEATURE_KEYS } from '@mechanization/shared-schemas';
 import { TenantSlug } from '../domain/value-objects/tenant-slug.vo';
-import { migrateTenantSchema } from '../infrastructure/prisma/tenant-migrator';
+import type { PlatformTenantRow } from '../domain/interfaces/platform-tenant.interface';
+import { featureRows, planEdit, referencePrefixFrom } from '../application/features/platform/platform-tenant.plan';
+import { TenantProvisioningService } from '../application/features/platform/tenant-provisioning.service';
+import type { TenantService } from '../application/features/tenant/tenant.service';
+import { PgTenantProvisioner } from '../infrastructure/provisioning/tenant-provisioner';
+import { RegistryPrismaService } from '../infrastructure/prisma/registry-prisma.service';
+import { PrismaPlatformTenantRepository } from '../infrastructure/repositories/platform-tenant.repository';
 
 interface Args {
   slug: string;
@@ -43,79 +56,88 @@ function parseArgs(argv: string[]): Args {
   return { slug, name, nameAr, prefix: get('--prefix') };
 }
 
-/**
- * Obscure admin path segment. Scan-deterrence only — the guards are the actual
- * protection — so a short random suffix is enough and nothing depends on it
- * staying secret.
- */
-function generateAdminPathSegment(): string {
-  return `admin-portal-${randomBytes(3).toString('hex')}`;
+/** The script's environment as `ConfigService` reads it: DDL over the direct connection, as before. */
+function scriptConfig(): ConfigService {
+  return {
+    getOrThrow: (name: string) => {
+      const value = name === 'DIRECT_URL' ? (process.env.DIRECT_URL ?? process.env.DATABASE_URL) : process.env[name];
+      if (!value) throw new Error(`${name} is not set`);
+      return value;
+    },
+  } as unknown as ConfigService;
 }
 
 /** Registry row, Postgres schema, then migrations. Safe to re-run. */
 export async function provisionTenant(args: Args): Promise<void> {
-  const slug = TenantSlug.parse(args.slug);
-  const schemaName = slug.schemaName;
-  const referencePrefix = (args.prefix ?? args.name)
-    .toUpperCase()
-    .replace(/[^A-Z]/g, '')
-    .slice(0, 3)
-    .padEnd(3, 'X');
-
-  const registry = new RegistryPrismaClient();
-  // DDL goes over the direct (session-mode) connection: schema and type creation
-  // through a transaction pooler is unreliable.
-  const ddl = new Client({
-    connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL,
-  });
+  // The registry client is made first, as before: Prisma reads `.env` without overriding what the environment
+  // already holds, which is how `scripts/db/provision.mjs` points this at a named target.
+  const registry = new RegistryPrismaService();
+  const tenants = new PrismaPlatformTenantRepository(registry);
+  /*
+    The API's processes keep their own cache, and this script has none of theirs to
+    clear: a municipality is servable once `provisionedAt` is set, which a request
+    that met it unprovisioned reads again within the API's cache lifetime.
+  */
+  const noCache = { evict: async () => undefined } as unknown as TenantService;
+  const provisioning = new TenantProvisioningService(tenants, new PgTenantProvisioner(scriptConfig()), noCache);
 
   try {
-    await ddl.connect();
+    const existing = await tenants.findBySlug(TenantSlug.parse(args.slug).value);
+    const tenant = existing ? await rename(tenants, existing, args) : await register(tenants, args);
 
-    console.log(`Provisioning '${slug.value}' → schema '${schemaName}'`);
+    console.log(`Provisioning '${tenant.slug}' → schema '${tenant.schemaName}'`);
+    const result = await provisioning.run(tenant, { force: true });
+    if (result === 'BUSY') throw new Error(`Another provisioning of '${tenant.slug}' is running`);
 
-    const existing = await registry.tenant.findUnique({ where: { slug: slug.value } });
-    if (existing && existing.schemaName !== schemaName) {
-      // Rewriting this would orphan every row already written under the old name.
-      throw new Error(
-        `Tenant '${slug.value}' is already registered against schema '${existing.schemaName}'`,
-      );
+    const after = await tenants.findById(tenant.id);
+    if (result !== 'READY') {
+      // Only `provisionedAt` makes a municipality servable, so a failed run leaves it unreachable, not half-built.
+      throw new Error(`'${tenant.slug}' was not provisioned: ${after?.provisioningError ?? result}`);
     }
-
-    const tenant = await registry.tenant.upsert({
-      where: { slug: slug.value },
-      update: { name: args.name, nameAr: args.nameAr },
-      create: {
-        slug: slug.value,
-        name: args.name,
-        nameAr: args.nameAr,
-        schemaName,
-        adminPathSegment: generateAdminPathSegment(),
-        referencePrefix,
-        config: {},
-        isActive: true,
-      },
-    });
-
-    const { applied, skipped } = await migrateTenantSchema(ddl, schemaName, (m) => console.log(m));
-
-    // Only now is the tenant servable — `Tenant.assertServable()` refuses
-    // requests until this timestamp is set, so a failed migration above leaves
-    // the municipality unreachable rather than half-built.
-    await registry.tenant.update({
-      where: { id: tenant.id },
-      data: { provisionedAt: new Date() },
-    });
-
-    console.log(
-      `\n✓ '${slug.value}' ready — ${applied.length} migration(s) applied, ${skipped.length} already present`,
-    );
-    console.log(`  admin path: /${slug.value}/ar/${tenant.adminPathSegment}`);
-    console.log(`  reference prefix: ${tenant.referencePrefix}`);
+    const { adminPathSegment } = await registry.tenant.findUniqueOrThrow({ where: { id: tenant.id }, select: { adminPathSegment: true } });
+    console.log(`\n✓ '${tenant.slug}' ready`);
+    console.log(`  admin path: /${tenant.slug}/ar/${adminPathSegment}`);
+    console.log(`  reference prefix: ${after?.referencePrefix}`);
   } finally {
-    await ddl.end().catch(() => undefined);
     await registry.$disconnect();
   }
+}
+
+/** A new municipality: PENDING, every feature on, audited with no operator. */
+async function register(tenants: PrismaPlatformTenantRepository, args: Args): Promise<PlatformTenantRow> {
+  const slug = TenantSlug.parseNew(args.slug);
+  const referencePrefix = referencePrefixFrom(args.name, args.prefix);
+  const result = await tenants.create(
+    {
+      slug: slug.value,
+      name: args.name,
+      nameAr: args.nameAr,
+      schemaName: slug.schemaName,
+      referencePrefix,
+      tier: null,
+      features: featureRows(FEATURE_KEYS),
+      operatorId: null,
+    },
+    {
+      operatorId: null,
+      action: 'tenant.create',
+      before: null,
+      after: { slug: slug.value, name: args.name, nameAr: args.nameAr, referencePrefix, tier: null, features: [...FEATURE_KEYS] },
+    },
+  );
+  return result.created ? result.row : result.existing;
+}
+
+/** An existing municipality: its names updated as before, its schema name checked against its slug. */
+async function rename(tenants: PrismaPlatformTenantRepository, existing: PlatformTenantRow, args: Args): Promise<PlatformTenantRow> {
+  const expected = TenantSlug.parse(existing.slug).schemaName;
+  if (existing.schemaName !== expected) {
+    // Rewriting this would orphan every row already written under the old name.
+    throw new Error(`Tenant '${existing.slug}' is already registered against schema '${existing.schemaName}'`);
+  }
+  return tenants.change(existing.id, null, (row) =>
+    planEdit(row, { expectedUpdatedAt: row.updatedAt.toISOString(), name: args.name, nameAr: args.nameAr }, false, { operatorId: null }),
+  );
 }
 
 if (require.main === module) {

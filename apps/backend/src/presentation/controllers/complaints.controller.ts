@@ -6,11 +6,13 @@ import type { SessionClaims } from '../../application/features/identity/identity
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
 import { Roles } from '../decorators/roles.decorator';
 import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «الشكاوى» on Day3ati: whether it is on, and who handles it here. The reports
  * and the setup have their own controllers.
  */
+@Feature('news_complaints')
 @Controller('t/:tenantSlug/complaints')
 export class ComplaintsController {
   constructor(
