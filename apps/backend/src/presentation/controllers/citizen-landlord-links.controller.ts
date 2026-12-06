@@ -19,6 +19,7 @@ import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { queryLimit, queryOffset } from './query-params';
 import { APP_CONFIG } from '../../application/common/app.config';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «روابط المالكين»: the queue of tenancy cards whose landlord number matches a
@@ -27,6 +28,7 @@ import { APP_CONFIG } from '../../application/common/app.config';
  * Its own controller since audit GOD-13 (2026-11-27), out of `CitizenController`,
  * on the same paths and with the same roles.
  */
+@Feature('buildings')
 @Controller('t/:tenantSlug/citizens')
 export class CitizenLandlordLinksController {
   constructor(

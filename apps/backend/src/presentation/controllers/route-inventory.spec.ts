@@ -9,6 +9,9 @@ import { UuidPipe } from '../pipes/uuid.pipe';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
 import { NewsEditorGuard } from '../guards/news-editor.guard';
+import { TrustedOriginGuard } from '../guards/trusted-origin.guard';
+import { PLATFORM_ROUTE_KEY } from '../decorators/platform-route.decorator';
+import { FEATURE_KEYS } from '@mechanization/shared-schemas';
 
 /*
   The route inventory: who can reach every route the API serves.
@@ -68,7 +71,10 @@ const routes = (): Route[] => discoverRoutes();
 
 describe('the route inventory', () => {
   const all = routes();
-  const roleLess = all.filter((route) => !route.isPublic && (!route.roles || route.roles.length === 0));
+  // The operator realm has no staff roles: `PlatformAuthGuard` decides who reaches it (below).
+  const roleLess = all.filter(
+    (route) => !route.isPublic && !route.isPlatform && (!route.roles || route.roles.length === 0),
+  );
 
   it('finds every controller on disk', () => {
     expect(all.length).toBeGreaterThan(150);
@@ -110,6 +116,68 @@ describe('the route inventory', () => {
     );
     // Unlinking a landlord ends a link; it touches no citizen row.
     expect(deletes.map((route) => route.path)).toEqual(['landlord-links/:propertyEntryId']);
+  });
+});
+
+/**
+ * The platform operator's realm (docs/platform-admin-plan.md §4.3). `JwtAuthGuard`
+ * and `RolesGuard` step aside for a `@PlatformRoute()`, so the marker must be on
+ * exactly the controllers under `platform/`: put on a tenant route it would hand
+ * that route to the operator's guard (which refuses it behind TenantMiddleware),
+ * and missing from a platform route it would leave the staff guard demanding a
+ * municipality the route does not have.
+ */
+describe('the platform operator realm', () => {
+  const all = routes();
+  const underPlatform = (route: Route) => route.controllerPath === 'platform' || route.controllerPath.startsWith('platform/');
+  const guardsOf = (route: Route) => [
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.controller) as unknown[] | undefined) ?? []),
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.handler) as unknown[] | undefined) ?? []),
+  ];
+
+  it('marks exactly the controllers under platform/, on the class', () => {
+    expect(all.filter((route) => underPlatform(route) !== route.isPlatform).map((route) => route.name)).toEqual([]);
+    for (const route of all.filter(underPlatform)) {
+      expect([route.name, Reflect.getMetadata(PLATFORM_ROUTE_KEY, route.controller)]).toEqual([route.name, true]);
+    }
+  });
+
+  it('gives a platform route no @Roles and no @SelfService: those are the staff realm\'s', () => {
+    const staffMarked = all.filter((route) => route.isPlatform && (route.roles !== undefined || route.selfService !== undefined));
+    expect(staffMarked.map((route) => route.name)).toEqual([]);
+  });
+
+  it('pins the operator\'s routes, and which of them are public', () => {
+    const platform = all.filter((route) => route.isPlatform).map((route) => [route.name, route.isPublic]);
+    expect(platform.sort()).toEqual(
+      [
+        ['PlatformAuthController.login', true],
+        ['PlatformAuthController.logout', true],
+        ['PlatformAuthController.me', false],
+        ['PlatformAuthController.refresh', true],
+        ['PlatformAuditController.list', false],
+        ['PlatformFeaturesController.apply', false],
+        ['PlatformFeaturesController.get', false],
+        ['PlatformFeaturesController.preview', false],
+        ['PlatformTenantsController.create', false],
+        ['PlatformTenantsController.deactivate', false],
+        ['PlatformTenantsController.get', false],
+        ['PlatformTenantsController.list', false],
+        ['PlatformTenantsController.reactivate', false],
+        ['PlatformTenantsController.retryProvisioning', false],
+        ['PlatformTenantsController.update', false],
+        ['PlatformSubscriptionsController.createPlan', false],
+        ['PlatformSubscriptionsController.recordPayment', false],
+        ['PlatformSubscriptionsController.reversePayment', false],
+        ['PlatformSubscriptionsController.statement', false],
+      ].sort(),
+    );
+  });
+
+  it('holds the operator\'s cookie routes to the portal\'s origins', () => {
+    for (const route of all.filter((candidate) => candidate.isPlatform && candidate.isPublic)) {
+      expect([route.name, guardsOf(route).includes(TrustedOriginGuard)]).toEqual([route.name, true]);
+    }
   });
 });
 
@@ -161,7 +229,10 @@ describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’
         route.name,
       ),
     );
-    expect(forbidden.map((route) => route.name)).toEqual([]);
+    // The one deliberate exception: `GET tenant/admin-config` gives the municipality's own name and branding, the
+    // admin path and which features are on, which the navigation hides its rows by, so every staff role reads it
+    // (docs/platform-admin-plan.md §8.4). It edits nothing: «settings» above means changing them.
+    expect(forbidden.map((route) => route.name)).toEqual(['TenantController.getAdminConfig']);
   });
 });
 
@@ -906,5 +977,80 @@ describe('the throttle decision of every public route (SEC-07)', () => {
       true,
       false,
     ]);
+  });
+});
+
+/**
+ * The feature each tenant route belongs to (docs/platform-admin-plan.md §5.2, §10.1).
+ * `FeatureGuard` fails a tenant route that declares nothing as disabled, so a
+ * forgotten decorator would take a route away from every municipality: the rule is held
+ * here, over every controller on disk, the day the decorator is written.
+ */
+describe('the feature each route belongs to', () => {
+  const all = routes();
+  const underTenant = (route: Route) => route.controllerPath.startsWith('t/:tenantSlug');
+
+  /** The rule, as a function, so it can be shown failing on a route that breaks it. */
+  const problems = (candidates: Route[]): string[] =>
+    candidates.flatMap((route) => {
+      const { core, keys } = route.feature;
+      if (!underTenant(route)) return core || keys ? [`${route.name}: declares a feature outside t/:tenantSlug`] : [];
+      if (core && keys) return [`${route.name}: declares both @Feature and @CoreFeature`];
+      if (!core && !keys) return [`${route.name}: declares no feature`];
+      const unknown = (keys ?? []).filter((key) => !(FEATURE_KEYS as readonly string[]).includes(key));
+      return unknown.length > 0 ? [`${route.name}: unknown feature ${unknown.join(', ')}`] : [];
+    });
+
+  it('has every route under t/:tenantSlug say exactly one of @Feature and @CoreFeature, with keys from the catalogue', () => {
+    expect(all.filter(underTenant).length).toBeGreaterThan(150);
+    expect(problems(all)).toEqual([]);
+  });
+
+  it('is shown failing: on a route with neither, both, a key the catalogue does not know, or a platform one outside t/:tenantSlug', () => {
+    const bare = all.find(underTenant)!;
+    const keyed = { core: false, keys: ['fees'] };
+    expect(problems([{ ...bare, feature: { core: false, keys: undefined } }])).toEqual([`${bare.name}: declares no feature`]);
+    expect(problems([{ ...bare, feature: { core: true, keys: ['fees'] } }])).toEqual([`${bare.name}: declares both @Feature and @CoreFeature`]);
+    expect(problems([{ ...bare, feature: { core: false, keys: ['billing'] } }])).toEqual([`${bare.name}: unknown feature billing`]);
+    expect(problems([{ ...bare, controllerPath: 'platform/tenants', feature: keyed }])).toEqual([`${bare.name}: declares a feature outside t/:tenantSlug`]);
+  });
+
+  it('puts every route of a controller on the feature of its module, unless the handler says otherwise', () => {
+    // The class-level declaration of each controller, from the table in plan §1.7 / §10.1.
+    const expected: Record<string, string> = {
+      AuthController: 'core', CitizenController: 'core', RegistrationController: 'core', StaffController: 'core', AuditController: 'core',
+      DocumentController: 'core', TenantController: 'core',
+      CitizenLandlordLinksController: 'buildings', BuildingsController: 'buildings', BuildingTypesController: 'buildings',
+      UnitTypesController: 'buildings', CorrectionsController: 'buildings',
+      CadastreController: 'cadastre', ZonesController: 'cadastre',
+      FeesController: 'fees', FeeExemptionsController: 'fees', ArrearsController: 'arrears',
+      TreasuryController: 'treasury', TreasuryClosingController: 'treasury', IncomeController: 'treasury',
+      ExpensesController: 'treasury', TransfersController: 'treasury',
+      CitizenRequestsController: 'requests', RequestFormsController: 'requests',
+      CasesController: 'cases', QualityController: 'quality', DashboardController: 'reporting',
+      NewsController: 'news_complaints', NewsArticlesController: 'news_complaints', NewsMediaController: 'news_complaints',
+      ComplaintsController: 'news_complaints', ComplaintsReportsController: 'news_complaints', ComplaintsSetupController: 'news_complaints',
+    };
+    const label = (route: Route) => (route.feature.core ? 'core' : route.feature.keys!.join('+'));
+    const overridden = new Map(
+      all
+        .filter((route) => underTenant(route) && label(route) !== expected[route.name.split('.')[0]!])
+        .map((route) => [route.name, label(route)]),
+    );
+    // Exactly the routes whose feature is not their controller's (§10.1, "Routes whose feature is not their controller's").
+    expect(Object.fromEntries(overridden)).toEqual({
+      'FeesController.getSettings': 'core',
+      'FeesController.updateSettings': 'core',
+      'BuildingsController.setOwnerBilling': 'fees',
+      'BuildingsController.setFeeExemption': 'fees',
+      'DashboardController.spatial': 'cadastre',
+      'DashboardController.buildingPins': 'cadastre',
+      'DashboardController.registeredParcels': 'cadastre',
+      'DashboardController.exportCsv': 'core',
+      'StaffController.day3atiRolesList': 'news_complaints',
+      'StaffController.syncDay3ati': 'news_complaints',
+      'StaffController.recordPayout': 'treasury',
+    });
+    expect(Object.keys(expected).sort()).toEqual([...new Set(all.filter(underTenant).map((route) => route.name.split('.')[0]!))].sort());
   });
 });
