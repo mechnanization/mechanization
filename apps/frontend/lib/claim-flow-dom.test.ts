@@ -207,7 +207,7 @@ const HIS_UNITS: FeeCitizenUnit[] = [
   { id: 'a2222222-2222-4222-8222-222222222222', unitCode: '0002', propertyNumber: '90', propertyType: 'BUILDING', unitType: 'OFFICE', unitTypeId: null, area: 60, capacity: 'OWNER', state: 'OWNER_OCCUPIED' },
   { id: 'a3333333-3333-4333-8333-333333333333', unitCode: null, propertyNumber: '91', propertyType: 'LAND', unitType: null, unitTypeId: null, area: 400, capacity: 'OWNER', state: 'OWNER_OCCUPIED' },
 ];
-const reached = { people: { reached: 120, charged: 100, notBilled: 20, onlyAsCoOwner: 0, notBilledByReason: [] }, breakdowns: { byUnitType: [{ key: 'SHOP', label: 'Shop', units: 30, amount: 1, people: 30 }] } };
+const reached = { people: { reached: 120, charged: 100, notBilled: 20, onlyAsCoOwner: 0, notBilledByReason: [] }, chargedUnits: 30 };
 
 const CITIZEN = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const FEES = '/t/en/a/fees';
