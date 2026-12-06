@@ -530,6 +530,8 @@ export class CitizenRequestsService {
           channel: true,
           citizenId: true,
           citizenPayment: { select: { id: true, invoiceNumber: true, amount: true, currency: true } },
+          // Where the request is about, for its fee's charge (BF-14).
+          propertyEntry: { select: { propertyNumber: true } },
           _count: { select: { attachments: { where: { type: 'IDENTITY' } } } },
         },
       });
@@ -572,6 +574,12 @@ export class CitizenRequestsService {
         dueDate: dueDate(),
         // Who raised it (0091): the clerk at the counter; online, the citizen's own press, so nobody on the staff.
         issuedById: actor.kind === 'STAFF' ? actor.id : null,
+        // The fee is one person-level charge that names the request, on its property where it has one (BF-14).
+        charge: {
+          source: 'REQUEST',
+          reference: existing.requestNumber,
+          properties: existing.propertyEntry?.propertyNumber ? [{ propertyNumber: existing.propertyEntry.propertyNumber, unitCode: null }] : [],
+        },
       });
       await tx.citizenRequest.update({ where: { id }, data: { citizenPaymentId: bill.id } });
       await this.audit.recordInTransaction({

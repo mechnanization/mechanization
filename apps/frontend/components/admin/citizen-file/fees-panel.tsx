@@ -10,6 +10,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { PriorHolderDebt } from '@mechanization/shared-schemas';
+import { priorDebtPayHref } from '@/lib/third-party-payer';
 import { PriorHolderDebtList } from '@/components/prior-holder-debts';
 import type {
   CitizenFeeTotals,
@@ -97,13 +98,10 @@ export function FeesPanel({
       : `/${tenant}/${locale}/${adminPath}/fees/payments/${encodeURIComponent(paymentId)}/settle`;
   const tPrior = useTranslations('priorHolderDebts');
   const priorDebts = citizen.priorHolderDebts ?? [];
-  // A previous holder's bill is theirs: it opens on their file's cash page, or the counter settle page for a collector.
+  // A previous holder's bill stays theirs: it opens on their file's cash page, or the counter settle page for a collector, with
+  // this file's citizen named as the payer (D15), so the payment is recorded as his, on their debt.
   const priorBillHref = (debt: PriorHolderDebt) =>
-    debt.liable
-      ? canTakeCash
-        ? `/${tenant}/${locale}/${adminPath}/citizens/${encodeURIComponent(debt.liable.id)}/payments/${encodeURIComponent(debt.billId)}`
-        : `/${tenant}/${locale}/${adminPath}/fees/payments/${encodeURIComponent(debt.billId)}/settle`
-      : null;
+    priorDebtPayHref({ base: `/${tenant}/${locale}/${adminPath}`, debt, ownerId: citizen.id, canTakeCash });
   const [receipt, setReceipt] = useState<{
     payment: CitizenProfilePayment;
     received: number;

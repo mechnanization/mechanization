@@ -240,6 +240,11 @@ describeIfDb('invoice numbering', () => {
           actor: actor(),
         }),
     );
+    // «تكليف مباشر» is one person-level DIRECT charge on its bill, naming no source and no property (BF-14).
+    const charges = await db.feeCharge.findMany({ where: { billId: created.id } });
+    expect(charges).toHaveLength(1);
+    expect(charges[0]).toMatchObject({ kind: 'DIRECT', status: 'OPEN', periodKey: 'ONCE', line: { source: 'DIRECT', reference: null, units: [] } });
+    expect(Number(charges[0]!.amount)).toBe(75_000);
 
     const bill = await db.citizenPayment.findUniqueOrThrow({
       where: { id: created.id },

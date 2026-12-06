@@ -5975,6 +5975,13 @@
     "payerResponsible": "{name} — responsible owner",
     "payersFailed": "Could not load the people registered on the unit, so the payer cannot be chosen.",
     "payerFileFailed": "Could not load the payer's file, which the receipt is printed from.",
+    "thirdParty": {
+      "title": "A previous holder's debt, paid by the owner today",
+      "debtor": "Debtor (the bill's citizen)",
+      "payer": "Payer",
+      "reading": "Reading the payer's file…",
+      "note": "The debt stays the debtor's and the bill stays on his file. The payment is recorded as paid by the payer, and the receipt names both."
+    },
     "payerRetry": "Try again",
     "noCollectors": "There are no staff accounts to choose a collector from.",
     "amount": "Amount received (LBP)",
