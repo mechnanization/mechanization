@@ -1032,7 +1032,7 @@ describe('the feature each route belongs to', () => {
       CitizenLandlordLinksController: 'buildings', BuildingsController: 'buildings', BuildingTypesController: 'buildings',
       UnitTypesController: 'buildings', CorrectionsController: 'buildings',
       CadastreController: 'cadastre', ZonesController: 'cadastre',
-      FeesController: 'fees', FeeExemptionsController: 'fees', ArrearsController: 'arrears',
+      FeesController: 'fees', FeeTypesController: 'fees', FeeExemptionsController: 'fees', ArrearsController: 'arrears',
       TreasuryController: 'treasury', TreasuryClosingController: 'treasury', IncomeController: 'treasury',
       ExpensesController: 'treasury', TransfersController: 'treasury',
       CitizenRequestsController: 'requests', RequestFormsController: 'requests',
