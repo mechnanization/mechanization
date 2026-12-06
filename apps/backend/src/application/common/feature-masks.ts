@@ -96,6 +96,7 @@ const FINDING_FEATURE: Record<QualityFindingKind, FeatureKey | 'core'> = {
   UNIT_LEVELS_TO_CONFIRM: 'buildings',
   FEE_EXEMPTION_ENDED: 'fees',
   RECURRING_NOTICE_ON_CLOSED_FILE: 'fees',
+  VACANCIES_TO_CONFIRM: 'buildings',
 };
 
 /** «ملاحظات الجودة»: findings of a feature that is off are not listed, nor counted. */
