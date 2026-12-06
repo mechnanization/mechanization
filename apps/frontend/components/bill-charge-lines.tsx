@@ -111,7 +111,7 @@ function PenaltyReading({ penalty }: { penalty: NonNullable<BillChargeLine["pena
       <span>{t("penaltyReading", { months: penalty.months, rate: penalty.ratePercent })}</span>
       <span>
         {t("penaltyDeadline")}{" "}
-        <bdi dir="ltr" className="tabular-nums">
+        <bdi dir="ltr" className="whitespace-nowrap tabular-nums">
           {penalty.deadline}
         </bdi>
       </span>
