@@ -6755,7 +6755,8 @@
     "units": "{count, plural, one {{count} unit} other {{count} units}}",
     "period": "Period",
     "part": "Share",
-    "remaining": "Remaining"
+    "remaining": "Remaining",
+    "receiptTitle": "Bill details"
   },
   "priorHolderDebts": {
     "title": "Debts on the unit from a previous holder",

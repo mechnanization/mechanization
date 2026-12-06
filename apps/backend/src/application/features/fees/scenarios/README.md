@@ -1,6 +1,7 @@
 # Billing scenarios: the test town
 
-Last verified against the code: `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`): no shared unit
+Last verified against the code: `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the owed invariant
+across the readers (BF-14 part 4), 2026-12-06; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`): no shared unit
 bill since BF-12, the cases BF-12, BF-21 and BF-29 added (parts under TIERED, the FLAT payer, once per fee type, the
 race, the supplementary charge, an archived file), 2026-12-04; `feat/billing-foundation` (on `develop@e503633c`),
 2026-12-03.
@@ -16,6 +17,7 @@ billing invariants. Synthetic data only: no name, number or place in the town be
 | `expect-bills.testing.ts` | `expectBills(harness, notice, expected)` and `invariantBreaches` |
 | `throwaway-database.testing.ts` | `throwawayDatabaseUrl`: refuses any database but a throwaway one on this machine |
 | `billing-scenarios.integration.spec.ts` | The cases |
+| `owed-invariant.integration.spec.ts` | BF-14: after payments, a charge's «شطب», a cancelled bill and a bill from before 0129, every reader of what is owed (the bill, the citizen's profile and bill list, the town's summary and dashboard, «المستحق على عقار») agrees with the charges |
 
 ## Running it
 
