@@ -51,9 +51,9 @@ describe('document numbering', () => {
     });
 
     it('gives each book its own letters', () => {
-      expect(Object.values(DOCUMENT_PREFIX).sort()).toEqual(['ARR', 'BRC', 'INV', 'PV', 'RCP', 'REQ', 'RV', 'TR']);
-      // Eight distinct prefixes, so a number read aloud says which book it is from.
-      expect(new Set(Object.values(DOCUMENT_PREFIX)).size).toBe(8);
+      expect(Object.values(DOCUMENT_PREFIX).sort()).toEqual(['ARR', 'BRC', 'FIN', 'INV', 'PV', 'RCP', 'REQ', 'RV', 'TR']);
+      // Nine distinct prefixes («FIN-» for a violation fine, BF-41), so a number read aloud says which book it is from.
+      expect(new Set(Object.values(DOCUMENT_PREFIX)).size).toBe(9);
     });
   });
 });
