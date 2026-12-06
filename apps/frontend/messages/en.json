@@ -7492,6 +7492,21 @@
       }
     }
   },
+  "buildingUnitPicker": {
+    "add": {
+      "open": "Add a unit to this building",
+      "floor": "Floor",
+      "floorHint": "0 = ground · -1 = B1",
+      "type": "Unit type",
+      "choose": "Select…",
+      "submit": "Add",
+      "cancel": "Cancel",
+      "note": "The unit is added to the census and ticked for this citizen. Its code is assigned from the floor.",
+      "floorRequired": "Enter a floor number.",
+      "typeRequired": "Choose a unit type.",
+      "failed": "Could not add the unit."
+    }
+  },
   "unitTypes": {
     "tabLabel": "The page shows",
     "tabBuildings": "Building types",
