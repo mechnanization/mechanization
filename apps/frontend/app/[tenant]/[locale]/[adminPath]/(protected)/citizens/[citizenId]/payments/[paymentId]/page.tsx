@@ -43,7 +43,7 @@ import { BillReceipts } from '@/components/admin/finance/bill-receipts';
 import { WriteOffBillDialog } from '@/components/admin/fees/write-off-bill-dialog';
 import { ArrearsBillMark, useArrearsPropertyText } from '@/components/arrears-bill-mark';
 import { BillChargeLines, ChargeUnitPlace } from '@/components/bill-charge-lines';
-import { writableCharges } from '@/lib/third-party-payer';
+import { writableCharges } from '@/lib/charge-write-off';
 import type { BillChargeLine } from '@mechanization/shared-schemas';
 import {
   BILL_CANCEL_ROLES,
@@ -459,9 +459,6 @@ export default function SettleCashPage({
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
           {/* ── The form ──────────────────────────────────────────────── */}
           <CashFormCard
-            tenant={tenant}
-            token={token}
-            citizenId={citizenId}
             tender={tender}
             payer={payer}
             settings={settings}
@@ -506,8 +503,6 @@ export default function SettleCashPage({
             citizen={receiptCitizen ?? citizen}
             payment={receipt ? { ...payment, remaining: receipt.remaining } : null}
             recorded={receipt}
-            // «دفعها شخص آخر» (BF-79): the receipt stays the citizen's and names who paid.
-            paidByName={payer.paidByName}
             municipalityName={municipalityName}
             governorate={settings?.governorate}
             councilDecisionRef={settings?.councilDecisionRef}

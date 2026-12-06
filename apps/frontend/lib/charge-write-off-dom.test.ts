@@ -6,20 +6,13 @@ import { NextIntlClientProvider } from 'next-intl';
 import { ADJUSTMENT_REASON_MIN, type BillChargeLine } from '@mechanization/shared-schemas';
 import { writeOffBill, writeOffCharge } from '@/lib/api-client';
 import { WriteOffBillDialog } from '@/components/admin/fees/write-off-bill-dialog';
-import {
-  NO_THIRD_PARTY,
-  paidByCitizenIdOf,
-  thirdPartyMissing,
-  thirdPartyName,
-  writableCharges,
-} from '@/lib/third-party-payer';
+import { writableCharges } from '@/lib/charge-write-off';
 import en from '../messages/en.json';
 
 /*
-  BF-79: «شطب» of one line of a bill, and «دفعها شخص آخر».
+  BF-79: «شطب» of one line of a bill.
 
-  The rules (`lib/third-party-payer.ts`): which lines take a «شطب» of their own, and which payer a counter payment
-  sends. The dialog: with a charge it writes off that charge (`writeOffCharge`), never the bill, and says what is left
+  The rule (`lib/charge-write-off.ts`): which lines take a «شطب» of their own. The dialog: with a charge it writes off that charge (`writeOffCharge`), never the bill, and says what is left
   on the line. The date picker is stood in by a plain input (its calendar is its own test).
 */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -69,40 +62,6 @@ describe('which lines take a «شطب» of their own', () => {
   it('offers none with one line left owing: that is the bill’s own «شطب»', () => {
     expect(writableCharges([charge({ chargeId: 'a' }), charge({ chargeId: 'b', status: 'PAID', owed: 0 })]).size).toBe(0);
     expect(writableCharges(null).size).toBe(0);
-  });
-});
-
-describe('the payer a counter payment sends', () => {
-  const sami = { id: 'c9', fullName: 'سامي', motherName: null, referenceNumber: null };
-
-  it('sends the other person once ticked and chosen, and names them on the receipt', () => {
-    const choice = { on: true, picked: sami };
-    expect(paidByCitizenIdOf({ shared: false, sharedPayer: '', thirdParty: choice, billCitizenId: 'c1' })).toBe('c9');
-    expect(thirdPartyName(false, choice)).toBe('سامي');
-    expect(thirdPartyMissing(false, choice)).toBe(false);
-  });
-
-  it('sends nobody when unticked, or ticked with no choice yet (and then the press waits)', () => {
-    expect(paidByCitizenIdOf({ shared: false, sharedPayer: '', thirdParty: NO_THIRD_PARTY, billCitizenId: 'c1' })).toBeUndefined();
-    const waiting = { on: true, picked: null };
-    expect(paidByCitizenIdOf({ shared: false, sharedPayer: '', thirdParty: waiting, billCitizenId: 'c1' })).toBeUndefined();
-    expect(thirdPartyMissing(false, waiting)).toBe(true);
-    // Unticked with a stale choice: nothing is sent, nothing printed.
-    expect(paidByCitizenIdOf({ shared: false, sharedPayer: '', thirdParty: { on: false, picked: sami }, billCitizenId: 'c1' })).toBeUndefined();
-    expect(thirdPartyName(false, { on: false, picked: sami })).toBeNull();
-  });
-
-  it('never sends the bill’s own citizen as someone else', () => {
-    const self = { on: true, picked: { ...sami, id: 'c1' } };
-    expect(paidByCitizenIdOf({ shared: false, sharedPayer: '', thirdParty: self, billCitizenId: 'c1' })).toBeUndefined();
-  });
-
-  it('on a shared unit bill, sends its chosen debtor and ignores the box', () => {
-    const choice = { on: true, picked: sami };
-    expect(paidByCitizenIdOf({ shared: true, sharedPayer: 'd2', thirdParty: choice, billCitizenId: null })).toBe('d2');
-    expect(paidByCitizenIdOf({ shared: true, sharedPayer: '', thirdParty: choice, billCitizenId: null })).toBeUndefined();
-    expect(thirdPartyMissing(true, { on: true, picked: null })).toBe(false);
-    expect(thirdPartyName(true, choice)).toBeNull();
   });
 });
 

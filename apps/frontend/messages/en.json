@@ -6552,12 +6552,6 @@
       "chargeAmount": "{amount} will be written off: what is left on this line.",
       "chargeConfirm": "Write off the line",
       "chargeDone": "The line was written off; the rest of the bill is still owed."
-    },
-    "thirdParty": {
-      "toggle": "Someone else is paying",
-      "hint": "An owner paying his tenant’s charge, or a buyer paying what the seller left. The charge stays its holder’s; the receipt names who paid.",
-      "label": "Who paid",
-      "required": "Choose who paid, or untick “Someone else is paying”."
     }
   },
   "bulkSettle": {

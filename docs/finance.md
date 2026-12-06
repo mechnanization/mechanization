@@ -575,8 +575,7 @@ reversal opposes the receipt's allocations row by row and reopens the charges. S
 collector's round, a settlement of several bills, a confirmed claim, Whish — a bill's allocations add up to its
 `paidAmount`. Cash with change allocates the credit. A bill with no charges takes no allocation. Someone other than
 the bill's citizen may pay it (D15): `paidByCitizenId` names them, an open citizen file other than the bill's own
-(`PAYMENT_PAYER_IS_BILL_CITIZEN`, `CITIZEN_NOT_FOUND`), and the charge stays the liable person's. The cash and settle
-pages ask for them with «دفعها شخص آخر», and the receipt names them under «دفعها» (BF-79, 2026-12-06). Design:
+(`PAYMENT_PAYER_IS_BILL_CITIZEN`, `CITIZEN_NOT_FOUND`), and the charge stays the liable person's. Design:
 [billing-charges-plan.md](billing-charges-plan.md) §2.1, §2.3.
 
 ### 3.10 The late penalty is a charge, not money (BF-42, 2026-12-06, `feat/billing-late-penalty`)
