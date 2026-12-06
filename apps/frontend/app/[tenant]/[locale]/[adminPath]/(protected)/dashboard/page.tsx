@@ -27,6 +27,7 @@ import { getDashboardAnalytics, type DashboardAnalytics } from '@/lib/api-client
 import { useBuildingTypes } from '@/lib/building-types';
 import { count, familyBuckets, householdShape, moneyAxis, monthLabels, monthlyTrend } from '@/lib/dashboard-figures';
 import { readView } from '@/lib/read-view';
+import { useFeatureShown } from '@/lib/tenant-features';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { API_URL } from '@/lib/public-config';
@@ -103,6 +104,10 @@ export default function StaffDashboard({
 }) {
   const { tenant, locale, adminPath } = use(params);
   const base = `/${tenant}/${locale}/${adminPath}`;
+  // What the platform has switched off is not drawn (D3-201): the fee figures follow Fees, the census section Buildings, the map and sectors Cadastre.
+  const feesShown = useFeatureShown('fees');
+  const buildingsShown = useFeatureShown('buildings');
+  const cadastreShown = useFeatureShown('cadastre');
   const t = useTranslations('dashboard');
   const tCommon = useTranslations('common');
   const tTypes = useTranslations('buildingTypes');
@@ -269,136 +274,142 @@ export default function StaffDashboard({
               <DetailLink href={`${base}/citizens`}>{t('citizensShortcut')}</DetailLink>
             </KpiCard>
 
-            <KpiCard label={t('kpiFees')} icon={Receipt} value={data ? <Money amount={data.billedTotal} locale={locale} /> : '—'} loading={loading}>
-              <dl className="space-y-2.5">
-                <DetailRow label={t('kpiProperties')} value={count(data?.propertyTotal)} />
-                <DetailRow label={t('kpiUnits')} value={count(data?.unitTotal)} />
-                <DetailRow label={t('kpiUnpaid')} value={data ? formatLbp(data.outstandingTotal, locale) : '—'} />
-              </dl>
-              <DetailLink href={`${base}/fees`}>{t('feesShortcut')}</DetailLink>
-            </KpiCard>
+            {feesShown ? (
+              <>
+                <KpiCard label={t('kpiFees')} icon={Receipt} value={data ? <Money amount={data.billedTotal} locale={locale} /> : '—'} loading={loading}>
+                  <dl className="space-y-2.5">
+                    <DetailRow label={t('kpiProperties')} value={count(data?.propertyTotal)} />
+                    <DetailRow label={t('kpiUnits')} value={count(data?.unitTotal)} />
+                    <DetailRow label={t('kpiUnpaid')} value={data ? formatLbp(data.outstandingTotal, locale) : '—'} />
+                  </dl>
+                  <DetailLink href={`${base}/fees`}>{t('feesShortcut')}</DetailLink>
+                </KpiCard>
 
-            <KpiCard
-              label={t('kpiOverdue')}
-              icon={Banknote}
-              tone="destructive"
-              value={data ? <Money amount={data.overdueTotal} locale={locale} /> : '—'}
-              loading={loading}
-              trend={overdueTrend}
-            >
-              <dl className="space-y-2.5">
-                <DetailRow label={t('overdueInvoices')} value={count(data?.overdueCount)} />
-                <DetailRow label={t('overdueShare')} value={data ? `${overduePercent}%` : '—'} />
-                <DetailRow label={t('overdueOfBilled')} value={data ? formatLbp(data.billedTotal, locale) : '—'} />
-              </dl>
-              <DetailLink href={`${base}/fees`}>{t('feesShortcut')}</DetailLink>
-            </KpiCard>
+                <KpiCard
+                  label={t('kpiOverdue')}
+                  icon={Banknote}
+                  tone="destructive"
+                  value={data ? <Money amount={data.overdueTotal} locale={locale} /> : '—'}
+                  loading={loading}
+                  trend={overdueTrend}
+                >
+                  <dl className="space-y-2.5">
+                    <DetailRow label={t('overdueInvoices')} value={count(data?.overdueCount)} />
+                    <DetailRow label={t('overdueShare')} value={data ? `${overduePercent}%` : '—'} />
+                    <DetailRow label={t('overdueOfBilled')} value={data ? formatLbp(data.billedTotal, locale) : '—'} />
+                  </dl>
+                  <DetailLink href={`${base}/fees`}>{t('feesShortcut')}</DetailLink>
+                </KpiCard>
 
-            <KpiCard
-              label={t('kpiCollected')}
-              icon={Wallet}
-              tone="success"
-              value={data ? <Money amount={data.collectedTotal} locale={locale} /> : '—'}
-              loading={loading}
-              trend={collectedTrend}
-              extra={
-                <div className="space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-2 text-xs">
-                    <span className="text-muted-foreground">{t('kpiCollectionRate')}</span>
-                    {loading ? <Skeleton className="h-3 w-8" /> : <span className="font-semibold tabular-nums">{collectionPercent}%</span>}
-                  </div>
-                  <div
-                    role="meter"
-                    aria-valuenow={collectionPercent}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-label={t('kpiCollectionRate')}
-                    className="h-2 w-full overflow-hidden rounded-full"
-                    style={{ background: 'var(--viz-step-1)' }}
-                  >
-                    <div
-                      className="h-full rounded-full transition-[width] duration-500"
-                      style={{ width: `${Math.max(collectionRate * 100, 0)}%`, background: 'var(--viz-step-4)' }}
-                    />
-                  </div>
-                </div>
-              }
-            >
-              <dl className="space-y-2.5">
-                <DetailRow label={t('kpiUnpaid')} value={data ? formatLbp(data.outstandingTotal, locale) : '—'} />
-                <DetailRow label={t('kpiPendingReview')} value={count(data?.pendingReviewCount)} />
-              </dl>
-              <DetailLink href={`${base}/fees`}>{t('feesShortcut')}</DetailLink>
-            </KpiCard>
+                <KpiCard
+                  label={t('kpiCollected')}
+                  icon={Wallet}
+                  tone="success"
+                  value={data ? <Money amount={data.collectedTotal} locale={locale} /> : '—'}
+                  loading={loading}
+                  trend={collectedTrend}
+                  extra={
+                    <div className="space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="text-muted-foreground">{t('kpiCollectionRate')}</span>
+                        {loading ? <Skeleton className="h-3 w-8" /> : <span className="font-semibold tabular-nums">{collectionPercent}%</span>}
+                      </div>
+                      <div
+                        role="meter"
+                        aria-valuenow={collectionPercent}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={t('kpiCollectionRate')}
+                        className="h-2 w-full overflow-hidden rounded-full"
+                        style={{ background: 'var(--viz-step-1)' }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-[width] duration-500"
+                          style={{ width: `${Math.max(collectionRate * 100, 0)}%`, background: 'var(--viz-step-4)' }}
+                        />
+                      </div>
+                    </div>
+                  }
+                >
+                  <dl className="space-y-2.5">
+                    <DetailRow label={t('kpiUnpaid')} value={data ? formatLbp(data.outstandingTotal, locale) : '—'} />
+                    <DetailRow label={t('kpiPendingReview')} value={count(data?.pendingReviewCount)} />
+                  </dl>
+                  <DetailLink href={`${base}/fees`}>{t('feesShortcut')}</DetailLink>
+                </KpiCard>
+              </>
+            ) : null}
           </section>
 
           {/* ── Municipal units ───────────────────────────────────────── */}
-          <FoldSection
-            id="units"
-            title={t('units.title')}
-            icon={Building2}
-            summary={
-              loading
-                ? t('units.loading')
-                : t('units.summary', { buildings: count(data?.census.buildings), units: count(data?.census.unitsTotal) })
-            }
-            open={!foldedSections.has('units')}
-            onToggle={() => toggleSection('units')}
-          >
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {UNIT_CARDS.map((card) => (
-                <UnitTile
-                  key={card.key}
-                  label={t(`units.cards.${card.key}`)}
-                  value={data?.census.unitsByType?.[card.key] ?? 0}
-                  icon={card.icon}
-                  loading={loading}
-                />
-              ))}
-            </div>
-
-            {/*
-              Says what these figures are, because the obvious reading is wrong:
-              they count *structures and units*, from the census — the same rows
-              «سجل المباني» lists — not filings.
-            */}
-            <p className="text-xs leading-relaxed text-muted-foreground">{t('units.source')}</p>
-            {/*
-              Coverage, which is the question the filing counts actually answer:
-              «how much of the town has registered». Named as filings — «بطاقة
-              عقارية» — so it can never again be read as a count of buildings.
-            */}
-            {data ? (
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {t('units.filings', {
-                  filings: count(data.propertyTotal),
-                  withFilings: count(data.census.buildingsWithFilings),
-                  without: count(data.census.buildings - data.census.buildingsWithFilings),
-                })}
-              </p>
-            ) : null}
-            {/* «أنواع المباني» (0106): every structure by its type, summing to the count above. */}
-            {buildingsByType.length > 0 ? (
-              <div className="space-y-1">
-                <p className="text-xs font-semibold">{tTypes('byType')}</p>
-                <SummaryList>
-                  {buildingsByType.map((row) => (
-                    <SummaryRow key={row.key} label={row.label}>
-                      {count(row.count)}
-                    </SummaryRow>
-                  ))}
-                </SummaryList>
+          {buildingsShown ? (
+            <FoldSection
+              id="units"
+              title={t('units.title')}
+              icon={Building2}
+              summary={
+                loading
+                  ? t('units.loading')
+                  : t('units.summary', { buildings: count(data?.census.buildings), units: count(data?.census.unitsTotal) })
+              }
+              open={!foldedSections.has('units')}
+              onToggle={() => toggleSection('units')}
+            >
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {UNIT_CARDS.map((card) => (
+                  <UnitTile
+                    key={card.key}
+                    label={t(`units.cards.${card.key}`)}
+                    value={data?.census.unitsByType?.[card.key] ?? 0}
+                    icon={card.icon}
+                    loading={loading}
+                  />
+                ))}
               </div>
-            ) : null}
-            {data && (data.duplicateFilingsExcluded.properties > 0 || data.duplicateFilingsExcluded.units > 0) ? (
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {t('units.duplicates', {
-                  properties: count(data.duplicateFilingsExcluded.properties),
-                  units: count(data.duplicateFilingsExcluded.units),
-                })}
-              </p>
-            ) : null}
-          </FoldSection>
+
+              {/*
+                Says what these figures are, because the obvious reading is wrong:
+                they count *structures and units*, from the census — the same rows
+                «سجل المباني» lists — not filings.
+              */}
+              <p className="text-xs leading-relaxed text-muted-foreground">{t('units.source')}</p>
+              {/*
+                Coverage, which is the question the filing counts actually answer:
+                «how much of the town has registered». Named as filings — «بطاقة
+                عقارية» — so it can never again be read as a count of buildings.
+              */}
+              {data ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t('units.filings', {
+                    filings: count(data.propertyTotal),
+                    withFilings: count(data.census.buildingsWithFilings),
+                    without: count(data.census.buildings - data.census.buildingsWithFilings),
+                  })}
+                </p>
+              ) : null}
+              {/* «أنواع المباني» (0106): every structure by its type, summing to the count above. */}
+              {buildingsByType.length > 0 ? (
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold">{tTypes('byType')}</p>
+                  <SummaryList>
+                    {buildingsByType.map((row) => (
+                      <SummaryRow key={row.key} label={row.label}>
+                        {count(row.count)}
+                      </SummaryRow>
+                    ))}
+                  </SummaryList>
+                </div>
+              ) : null}
+              {data && (data.duplicateFilingsExcluded.properties > 0 || data.duplicateFilingsExcluded.units > 0) ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t('units.duplicates', {
+                    properties: count(data.duplicateFilingsExcluded.properties),
+                    units: count(data.duplicateFilingsExcluded.units),
+                  })}
+                </p>
+              ) : null}
+            </FoldSection>
+          ) : null}
 
           {/* ── Charts ────────────────────────────────────────────────── */}
           <FoldSection
@@ -427,28 +438,30 @@ export default function StaffDashboard({
                 />
               </ChartCard>
 
-              <ChartCard
-                title={t('analytics.monthlyTitle')}
-                description={t('analytics.monthlyDescription', { unit: moneyUnit })}
-                icon={TrendingUp}
-                series={trendSeries}
-                table={{
-                  columns: [t('analytics.month'), t('analytics.collected'), t('analytics.overdue')],
-                  rows: (data?.monthly ?? []).map((entry) => [
-                    monthLabels(entry.month, locale).long,
-                    formatLbp(entry.collected, locale),
-                    formatLbp(entry.overdue, locale),
-                  ]),
-                }}
-              >
-                <GroupedColumnChart
-                  data={monthly}
+              {feesShown ? (
+                <ChartCard
+                  title={t('analytics.monthlyTitle')}
+                  description={t('analytics.monthlyDescription', { unit: moneyUnit })}
+                  icon={TrendingUp}
                   series={trendSeries}
-                  yLabel={t('analytics.amountsIn', { unit: moneyUnit })}
-                  formatValue={(value) => formatLbp(value, locale)}
-                  formatTick={(value) => (value / moneyScale.divisor).toLocaleString('en-US', { maximumFractionDigits: 1 })}
-                />
-              </ChartCard>
+                  table={{
+                    columns: [t('analytics.month'), t('analytics.collected'), t('analytics.overdue')],
+                    rows: (data?.monthly ?? []).map((entry) => [
+                      monthLabels(entry.month, locale).long,
+                      formatLbp(entry.collected, locale),
+                      formatLbp(entry.overdue, locale),
+                    ]),
+                  }}
+                >
+                  <GroupedColumnChart
+                    data={monthly}
+                    series={trendSeries}
+                    yLabel={t('analytics.amountsIn', { unit: moneyUnit })}
+                    formatValue={(value) => formatLbp(value, locale)}
+                    formatTick={(value) => (value / moneyScale.divisor).toLocaleString('en-US', { maximumFractionDigits: 1 })}
+                  />
+                </ChartCard>
+              ) : null}
             </div>
           </FoldSection>
 
@@ -457,9 +470,9 @@ export default function StaffDashboard({
             <h2 className="text-sm font-semibold text-muted-foreground">{t('quickAccess')}</h2>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Shortcut href={`${base}/citizens`} icon={Users} title={t('shortcuts.citizens')} description={t('shortcuts.citizensDescription')} />
-              <Shortcut href={`${base}/fees`} icon={Receipt} title={t('shortcuts.fees')} description={t('shortcuts.feesDescription')} />
-              <Shortcut href={`${base}/map`} icon={MapIcon} title={t('shortcuts.map')} description={t('shortcuts.mapDescription')} />
-              <Shortcut href={`${base}/zones`} icon={Layers} title={t('shortcuts.zones')} description={t('shortcuts.zonesDescription')} />
+              {feesShown ? <Shortcut href={`${base}/fees`} icon={Receipt} title={t('shortcuts.fees')} description={t('shortcuts.feesDescription')} /> : null}
+              {cadastreShown ? <Shortcut href={`${base}/map`} icon={MapIcon} title={t('shortcuts.map')} description={t('shortcuts.mapDescription')} /> : null}
+              {cadastreShown ? <Shortcut href={`${base}/zones`} icon={Layers} title={t('shortcuts.zones')} description={t('shortcuts.zonesDescription')} /> : null}
             </div>
           </section>
         </div>

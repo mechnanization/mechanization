@@ -12,6 +12,7 @@ import { heldInDoubt, heldKey } from '@/lib/request-id';
 import { BuildingEditor } from '@/components/admin/building-editor';
 import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { TenantFeaturesProvider, type TenantFeatureState } from '@/lib/tenant-features';
 
 /*
   The building editor's creation, driven in jsdom (GOD-21, cleanup sprint, 2026-11-24).
@@ -93,7 +94,7 @@ interface Mounted {
   unmount: () => Promise<void>;
 }
 
-async function mount(props: Record<string, unknown> = {}): Promise<Mounted> {
+async function mount(props: Record<string, unknown> = {}, features?: TenantFeatureState): Promise<Mounted> {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -108,7 +109,10 @@ async function mount(props: Record<string, unknown> = {}): Promise<Mounted> {
           client,
           children: createElement(TooltipProvider, {
             children: createElement(ToastProvider, {
-              children: createElement(BuildingEditor, { tenant: 't', locale: 'en', adminPath: 'a', ...props }),
+              children: (() => {
+                const editor = createElement(BuildingEditor, { tenant: 't', locale: 'en', adminPath: 'a', ...props });
+                return features ? createElement(TenantFeaturesProvider, { value: features, children: editor }) : editor;
+              })(),
             }),
           }),
         }),
@@ -481,5 +485,59 @@ describe('correcting a building on file', () => {
     await click(buttons(second.container, 'Next')[0]);
     const save = buttons(second.container, 'Save Changes')[0];
     expect(save.disabled, 'no save while the question is open').toBe(true);
+  });
+});
+
+/*
+  D3-201: Buildings does not require Cadastre, and the sectors and the cadastre layers are Cadastre's API (it answers 404
+  without the feature). With Cadastre off the editor asks for none of them, draws no sector step, and still finds the
+  buildings on a parcel by its number.
+*/
+describe('without Cadastre', () => {
+  const known = (...enabled: string[]): TenantFeatureState => ({ state: 'known', enabled: enabled as never });
+
+  it('asks for no sector and no index, draws no sector step, and still looks a parcel up by its number', async () => {
+    vi.mocked(getZones).mockClear();
+    vi.mocked(getZoneParcelIndex).mockClear();
+    vi.mocked(getBuildings).mockClear();
+    vi.mocked(getZones).mockResolvedValue({ zones: [{ id: 'z1', code: 'Z1', name: 'North', color: '#336699' }] } as never);
+    const form = await mount({}, known('buildings'));
+    await waitMs(0);
+    expect(getZones).not.toHaveBeenCalled();
+    expect(getZoneParcelIndex).not.toHaveBeenCalled();
+    expect(form.container.querySelector('#building-zone'), 'the sector select').toBeNull();
+
+    await typeInto(form.container.querySelector('#building-parcel') as HTMLInputElement, '90300');
+    await waitMs(450);
+    expect(getBuildings).toHaveBeenCalledWith('t', 'tok', { parcelNumber: '90300', limit: 100 });
+    // no sector was read, so the parcel's sector is not looked up: the code's sector part stays what the register says of a parcel in none
+    expect(getZoneParcelIndex).not.toHaveBeenCalled();
+  });
+
+  it('asks for them while the answer is unknown, as an API that predates the field would be asked', async () => {
+    vi.mocked(getZones).mockClear();
+    vi.mocked(getZoneParcelIndex).mockClear();
+    await mount({}, { state: 'unknown' });
+    await waitMs(0);
+    expect(getZones).toHaveBeenCalled();
+    expect(getZoneParcelIndex).toHaveBeenCalled();
+  });
+
+  it('asks for them with Cadastre on', async () => {
+    vi.mocked(getZones).mockClear();
+    vi.mocked(getZoneParcelIndex).mockClear();
+    await mount({}, known('buildings', 'cadastre'));
+    await waitMs(0);
+    expect(getZones).toHaveBeenCalled();
+    expect(getZoneParcelIndex).toHaveBeenCalled();
+  });
+
+  it('asks for nothing while the shell is still learning which features are on', async () => {
+    vi.mocked(getZones).mockClear();
+    vi.mocked(getZoneParcelIndex).mockClear();
+    await mount({}, { state: 'loading' });
+    await waitMs(0);
+    expect(getZones).not.toHaveBeenCalled();
+    expect(getZoneParcelIndex).not.toHaveBeenCalled();
   });
 });
