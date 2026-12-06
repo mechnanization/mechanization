@@ -50,6 +50,8 @@ describe('OFF_SIDEBAR_PAGES', () => {
   it('names exactly those pages, in both languages, with an icon each', () => {
     expect(OFF_SIDEBAR_PAGES.map((page) => page.path)).toEqual([
       ...GONE.slice(0, 2),
+      '/fees/fines',
+      '/fees/violation-types',
       '/news/categories',
       '/news/publishers',
       '/complaints/stats',

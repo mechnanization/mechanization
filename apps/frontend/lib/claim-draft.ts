@@ -1,5 +1,5 @@
-import { CITIZEN_RESIDENCE, chargeCitizenSchema } from '@mechanization/shared-schemas';
-import type { ChargeCitizen } from '@mechanization/shared-schemas';
+import { CITIZEN_RESIDENCE, chargeCitizenSchema, recordViolationFineSchema } from '@mechanization/shared-schemas';
+import type { ChargeCitizen, RecordViolationFineInput } from '@mechanization/shared-schemas';
 import type { KeyScope } from '@/lib/request-id';
 import {
   defaultCategories,
@@ -24,11 +24,8 @@ import {
   Nothing here reads the DOM, the clock or the network.
 */
 
-/**
- * What the flow can raise. «غرامة مخالفة» joins this list with BF-41 (D3-483), which
- * brings the fine's server schema and its retry key; until then it has no door.
- */
-const CLAIM_KINDS = ['fee', 'charge'] as const;
+/** What the flow can raise: a fee, a direct charge, and «غرامة مخالفة» (BF-41), which owes nothing until the manager approves it. */
+const CLAIM_KINDS = ['fee', 'charge', 'fine'] as const;
 export type ClaimKind = (typeof CLAIM_KINDS)[number];
 
 /** `?kind=` as the address carries it. Anything else, or nothing, is the fee: the flow's front door. */
@@ -45,7 +42,31 @@ export interface ChargeDraft {
   dueDate: string;
 }
 
-export type ClaimDraft = { kind: 'fee'; notice: NoticeDraft } | { kind: 'charge'; charge: ChargeDraft };
+/**
+ * «غرامة مخالفة»'s fields, as typed (BF-41): one fine on one citizen, from a «محضر ضبط» or a decision. Recorded, it owes
+ * nothing; the manager approves it. The property is optional and either one of his units or a رقم العقار, never both.
+ */
+export interface FineDraft {
+  citizenId: string;
+  violationTypeId: string;
+  /** As typed, like a charge's. */
+  amount: string;
+  /** رقم محضر الضبط or the decision's number. */
+  referenceNumber: string;
+  /** The reference's date; '' is none. */
+  referenceDate: string;
+  violationDate: string;
+  reason: string;
+  /** One of his units, by the id `GET fees/citizens/:id/units` gives; '' is none. */
+  unitId: string;
+  /** A رقم العقار he holds, typed; '' is none. */
+  propertyNumber: string;
+}
+
+export type ClaimDraft =
+  | { kind: 'fee'; notice: NoticeDraft }
+  | { kind: 'charge'; charge: ChargeDraft }
+  | { kind: 'fine'; fine: FineDraft };
 
 /** A fee's draft before anything is typed. */
 export function emptyNotice(): NoticeDraft {
@@ -94,9 +115,22 @@ export function emptyNotice(): NoticeDraft {
 }
 
 export function emptyClaim(kind: ClaimKind): ClaimDraft {
-  return kind === 'fee'
-    ? { kind, notice: emptyNotice() }
-    : { kind, charge: { citizenId: '', title: '', amount: '', dueDate: '' } };
+  if (kind === 'fee') return { kind, notice: emptyNotice() };
+  if (kind === 'charge') return { kind, charge: { citizenId: '', title: '', amount: '', dueDate: '' } };
+  return {
+    kind,
+    fine: {
+      citizenId: '',
+      violationTypeId: '',
+      amount: '',
+      referenceNumber: '',
+      referenceDate: '',
+      violationDate: '',
+      reason: '',
+      unitId: '',
+      propertyNumber: '',
+    },
+  };
 }
 
 /**
@@ -106,6 +140,7 @@ export function emptyClaim(kind: ClaimKind): ClaimDraft {
 export const CLAIM_KEY_SCOPE = {
   fee: 'fee-notice:new',
   charge: 'charge:new',
+  fine: 'violation-fine:new',
 } as const satisfies Record<ClaimKind, KeyScope>;
 
 /** The fee's fields whose change makes the scope's warnings, and so their confirmation, another question. */
@@ -125,6 +160,7 @@ const SCOPE_INPUTS = [
 export type ClaimAction =
   | { type: 'notice'; patch: Partial<NoticeDraft> }
   | { type: 'charge'; patch: Partial<ChargeDraft> }
+  | { type: 'fine'; patch: Partial<FineDraft> }
   /** «التالي» was refused on the bracket table: every bracket shows its problems now. */
   | { type: 'touchBrackets' };
 
@@ -135,6 +171,19 @@ export type ClaimAction =
 export function claimReducer(draft: ClaimDraft, action: ClaimAction): ClaimDraft {
   if (action.type === 'charge') {
     return draft.kind === 'charge' ? { kind: 'charge', charge: { ...draft.charge, ...action.patch } } : draft;
+  }
+  if (action.type === 'fine') {
+    if (draft.kind !== 'fine') return draft;
+    const next = { ...draft.fine, ...action.patch };
+    // Another person is another file: the property chosen from the last one's is not carried over (BF-41).
+    if (action.patch.citizenId !== undefined && action.patch.citizenId !== draft.fine.citizenId) {
+      next.unitId = '';
+      next.propertyNumber = '';
+    }
+    // A unit and a رقم العقار are two ways of naming one property: choosing one clears the other.
+    if (action.patch.unitId) next.propertyNumber = '';
+    else if (action.patch.propertyNumber) next.unitId = '';
+    return { kind: 'fine', fine: next };
   }
   if (draft.kind !== 'fee') return draft;
   if (action.type === 'touchBrackets') {
@@ -157,31 +206,58 @@ export function claimReducer(draft: ClaimDraft, action: ClaimAction): ClaimDraft
 }
 
 /** The wizard's steps. «جدول الفئات» is a step of the fee only under TIERED_AREA, where the table is its money. */
-export type ClaimStep = 'details' | 'brackets' | 'target' | 'charge' | 'review';
+export type ClaimStep = 'details' | 'brackets' | 'target' | 'charge' | 'fine' | 'review';
 
 /** The steps a draft walks, in order: derived from its kind and, for a fee, its basis. */
 export function claimSteps(draft: ClaimDraft): ClaimStep[] {
   if (draft.kind === 'charge') return ['charge', 'review'];
+  if (draft.kind === 'fine') return ['fine', 'review'];
   return draft.notice.basis === 'TIERED_AREA' ? ['details', 'brackets', 'target', 'review'] : ['details', 'target', 'review'];
 }
 
 /** A step «التالي» checks: every step but the review, which only reads back. */
-export type CheckedClaimStep = CheckedStep | 'charge';
+export type CheckedClaimStep = CheckedStep | 'charge' | 'fine';
 
 export type ChargeField = 'citizenId' | 'title' | 'amount' | 'dueDate';
 const CHARGE_FIELDS: readonly ChargeField[] = ['citizenId', 'title', 'amount', 'dueDate'];
 
-/** A field the schema can refuse, whichever kind the draft is. A charge's are prefixed: its `title` is not a fee's. */
-export type ClaimField = NoticeField | `charge.${ChargeField}`;
+export type FineField =
+  | 'citizenId'
+  | 'violationTypeId'
+  | 'amount'
+  | 'referenceNumber'
+  | 'referenceDate'
+  | 'violationDate'
+  | 'reason'
+  | 'unitId'
+  | 'propertyNumber';
+const FINE_FIELDS: readonly FineField[] = [
+  'citizenId',
+  'violationTypeId',
+  'amount',
+  'referenceNumber',
+  'referenceDate',
+  'violationDate',
+  'reason',
+  'unitId',
+  'propertyNumber',
+];
+
+/** A field the schema can refuse, whichever kind the draft is. A charge's and a fine's are prefixed: their `amount` is not a fee's. */
+export type ClaimField = NoticeField | `charge.${ChargeField}` | `fine.${FineField}`;
 
 /** The fields each checked step asks for, in the order the screen shows them. */
 export function claimStepFields(step: CheckedClaimStep): readonly ClaimField[] {
-  return step === 'charge' ? CHARGE_FIELDS.map((field) => `charge.${field}` as const) : STEP_FIELDS[step];
+  if (step === 'charge') return CHARGE_FIELDS.map((field) => `charge.${field}` as const);
+  if (step === 'fine') return FINE_FIELDS.map((field) => `fine.${field}` as const);
+  return STEP_FIELDS[step];
 }
 
 /** The step that asks for a field. */
 export function claimStepOf(field: ClaimField): CheckedClaimStep {
-  return field.startsWith('charge.') ? 'charge' : stepOf(field as NoticeField);
+  if (field.startsWith('charge.')) return 'charge';
+  if (field.startsWith('fine.')) return 'fine';
+  return stepOf(field as NoticeField);
 }
 
 /** «تكليف مباشر» as the API takes it, less the retry key the act is sent under. */
@@ -202,6 +278,32 @@ export function chargeRefusals(charge: ChargeDraft): ChargeField[] {
   return CHARGE_FIELDS.filter((field) => refused.has(field));
 }
 
+/** The retry key the schema needs and the form does not hold until it sends: a placeholder, checked and never sent. */
+const PLACEHOLDER_KEY = '00000000-0000-4000-8000-000000000000';
+
+/** «غرامة مخالفة» as the API takes it, less the retry key the act is sent under. */
+export function finePayload(fine: FineDraft): Omit<RecordViolationFineInput, 'clientRequestId'> {
+  return {
+    citizenId: fine.citizenId,
+    violationTypeId: fine.violationTypeId,
+    amount: typedAmount(fine.amount),
+    referenceNumber: fine.referenceNumber,
+    referenceDate: fine.referenceDate || undefined,
+    violationDate: fine.violationDate,
+    reason: fine.reason.trim() || undefined,
+    unitId: fine.unitId || undefined,
+    propertyNumber: fine.propertyNumber.trim() || undefined,
+  };
+}
+
+/** Which of a fine's fields the server's own schema refuses (`recordViolationFineSchema`), in the screen's order. */
+export function fineRefusals(fine: FineDraft): FineField[] {
+  const parsed = recordViolationFineSchema.safeParse({ ...finePayload(fine), clientRequestId: PLACEHOLDER_KEY });
+  if (parsed.success) return [];
+  const refused = new Set(parsed.error.issues.map((issue) => issue.path[0]));
+  return FINE_FIELDS.filter((field) => refused.has(field));
+}
+
 /**
  * What the server would refuse in this draft, by field. A fee is refused in the
  * schema's own words (`noticeIssues`); a charge's fields are worded by the caller
@@ -210,9 +312,14 @@ export function chargeRefusals(charge: ChargeDraft): ChargeField[] {
 export function claimIssues(
   draft: ClaimDraft,
   chargeWords: Record<ChargeField, string>,
+  fineWords?: Record<FineField, string>,
 ): Partial<Record<ClaimField, string>> {
   if (draft.kind === 'fee') return noticeIssues(draft.notice);
   const issues: Partial<Record<ClaimField, string>> = {};
+  if (draft.kind === 'fine') {
+    for (const field of fineRefusals(draft.fine)) issues[`fine.${field}`] = fineWords?.[field] ?? field;
+    return issues;
+  }
   for (const field of chargeRefusals(draft.charge)) issues[`charge.${field}`] = chargeWords[field];
   return issues;
 }
