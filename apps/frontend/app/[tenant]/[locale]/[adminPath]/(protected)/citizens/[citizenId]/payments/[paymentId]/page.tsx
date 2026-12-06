@@ -1,7 +1,7 @@
 'use client';
 
 import { use, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -147,7 +147,9 @@ export default function SettleCashPage({
     [citizen, paymentId],
   );
 
-  const payer = useSharedBillPayer({ payment, tenant, paymentId, base, token, citizenId, citizen });
+  // `?payer=`: opened from the owner's file on a previous holder's debt (D15), who pays it and is named on the receipt.
+  const payerParam = useSearchParams().get('payer');
+  const payer = useSharedBillPayer({ payment, tenant, paymentId, base, token, citizenId, citizen, payerParam });
   const { receiptCitizen, payerBlocked } = payer;
 
   const tender = useCashTender({ settings, payment, today, finance, locale });
@@ -446,6 +448,8 @@ export default function SettleCashPage({
             locale={locale}
             // The payer's file on a shared unit bill (`receiptCitizen`), loaded before the press could be made.
             citizen={receiptCitizen ?? citizen}
+            // A previous holder's debt paid by the owner: the money is received from him, on the debtor's account (D15).
+            paidBy={payer.thirdParty?.file.data ? { name: payer.thirdParty.file.data.fullName, phone: payer.thirdParty.file.data.phone } : null}
             payment={receipt ? { ...payment, remaining: receipt.remaining } : null}
             recorded={receipt}
             municipalityName={municipalityName}

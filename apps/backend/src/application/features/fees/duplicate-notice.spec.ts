@@ -1,4 +1,5 @@
 import { sameMonth, sameTarget, unconfirmed } from './duplicate-notice';
+import { indexTypeTargets } from './unit-type-targets';
 
 /** The pure parts of the duplicate notice guard (finding F11); the register's half is the integration spec. */
 describe('sameTarget', () => {
@@ -52,5 +53,42 @@ describe('unconfirmed', () => {
 
   it('leaves them all when nothing was confirmed', () => {
     expect(unconfirmed(duplicates)).toEqual(duplicates);
+  });
+});
+
+describe('sameTarget by unit type (BF-24)', () => {
+  const MOSQUE = '11111111-1111-4111-8111-111111111111';
+  const SCHOOL = '22222222-2222-4222-8222-222222222222';
+  const OFFICE = '33333333-3333-4333-8333-333333333333';
+  const SHOP = '44444444-4444-4444-8444-444444444444';
+  const types = indexTypeTargets([
+    { id: MOSQUE, baseType: 'OFFICE', isSystem: false },
+    { id: SCHOOL, baseType: 'OFFICE', isSystem: false },
+    { id: OFFICE, baseType: 'OFFICE', isSystem: true },
+    { id: SHOP, baseType: 'SHOP', isSystem: true },
+  ]);
+  const on = (...categories: string[]) => ({ targetType: 'BUILDING_CATEGORY', categories });
+
+  it('sees an old notice on the base «مكاتب» and a notice on «مسجد» as the same people: the mosque is on that base', () => {
+    expect(sameTarget(on('OFFICE'), on(MOSQUE), types)).toBe(true);
+    expect(sameTarget(on(MOSQUE), on('OFFICE'), types)).toBe(true);
+  });
+
+  it('does not see two types of one base as the same: each means exactly its own units', () => {
+    expect(sameTarget(on(MOSQUE), on(SCHOOL), types)).toBe(false);
+    expect(sameTarget(on(MOSQUE), on(OFFICE), types)).toBe(false);
+  });
+
+  it('sees the same type twice, whatever the case of its id, and a type against an unrelated base as apart', () => {
+    expect(sameTarget(on(MOSQUE), on(MOSQUE.toUpperCase()), types)).toBe(true);
+    expect(sameTarget(on('SHOP'), on(MOSQUE), types)).toBe(false);
+  });
+
+  it('reads a type it does not know as itself alone, never as a base', () => {
+    expect(sameTarget(on('OFFICE'), on('99999999-9999-4999-8999-999999999999'), types)).toBe(false);
+  });
+
+  it('sees a property kind and a type as apart: the kinds are not bases', () => {
+    expect(sameTarget(on('BUILDING'), on(MOSQUE), types)).toBe(false);
   });
 });

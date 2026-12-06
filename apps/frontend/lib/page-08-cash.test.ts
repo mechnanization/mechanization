@@ -47,13 +47,13 @@ vi.mock('react', async (importOriginal) => {
 const nav = vi.hoisted(() => {
   const push = vi.fn();
   const replace = vi.fn();
-  return { push, replace, router: { push, replace, back: () => {}, prefetch: () => {} }, locale: 'ar' };
+  return { push, replace, router: { push, replace, back: () => {}, prefetch: () => {} }, locale: 'ar', search: new URLSearchParams() };
 });
 vi.mock('next/navigation', () => ({
   useRouter: () => nav.router,
   useParams: () => ({ tenant: 't', locale: nav.locale, adminPath: 'a', citizenId: 'c1', paymentId: 'b1' }),
   usePathname: () => `/t/${nav.locale}/a/citizens/c1/payments/b1`,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => nav.search,
 }));
 const MANAGER = { token: 'tok', user: { id: 'me', role: 'SUPER_ADMIN', name: 'Rima' } };
 const ACCOUNTANT = { token: 'tok', user: { id: 'me', role: 'ACCOUNTANT', name: 'Rima' } };
@@ -208,6 +208,7 @@ beforeEach(() => {
   session.value = ACCOUNTANT;
   nav.push.mockReset();
   nav.replace.mockReset();
+  nav.search = new URLSearchParams();
   vi.mocked(getCitizenProfile).mockReset().mockResolvedValue(fileWith(bill()));
   vi.mocked(getTenantConfig).mockReset().mockResolvedValue({ name: 'Bazourieh', nameAr: 'البازورية' } as never);
   vi.mocked(getMunicipalitySettings).mockReset().mockResolvedValue(SETTINGS as never);
@@ -385,6 +386,59 @@ describe('the cash page\'s press (the net)', () => {
   The page contract (PAGE-08 part 3). It fails on the page before it, which read the municipality's name in an effect
   on every visit, under no key.
 */
+describe('a previous holder debt paid by the owner today (?payer=, D15)', () => {
+  const OWNER = '22222222-2222-4222-8222-222222222222';
+  const ownerFile = { id: OWNER, fullName: 'المالك الحالي', phone: '03999999', payments: [] } as unknown as CitizenProfile;
+  const asOwner = () => {
+    nav.search = new URLSearchParams({ payer: OWNER });
+    vi.mocked(getCitizenProfile).mockImplementation(async (_t, _k, id) => (id === OWNER ? ownerFile : fileWith(bill())));
+  };
+
+  it('names the debtor and the payer, and records the payment as the owner own', async () => {
+    asOwner();
+    vi.mocked(settlePayment).mockResolvedValue({
+      receiptNumber: 'RCP-2612-0007', occurredAt: '2026-12-02T09:00:00.000Z', received: 200_000, remaining: 0, changeGiven: 0,
+    } as never);
+    await mount('en');
+    expect(document.body.textContent).toContain('Debtor');
+    expect(document.body.textContent).toContain('محمد أحمد خليل');
+    expect(document.body.textContent).toContain('Payer');
+    expect(document.body.textContent).toContain('المالك الحالي');
+    expect(vi.mocked(getCitizenProfile).mock.calls.map((call) => call[2])).toContain(OWNER);
+
+    await type('tender-lbp', '200000');
+    await act(async () => button('Record payment')!.click());
+    await settle();
+    expect(settlePayment).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(settlePayment).mock.calls[0]![3]).toMatchObject({ method: 'CASH', paidByCitizenId: OWNER });
+  });
+
+  it('holds the press until the payer file is read', async () => {
+    asOwner();
+    // The owner's file never answers: nothing may be recorded without knowing who is named on the receipt.
+    vi.mocked(getCitizenProfile).mockImplementation((_t, _k, id) =>
+      id === OWNER ? (new Promise(() => {}) as never) : (Promise.resolve(fileWith(bill())) as never),
+    );
+    await mount('en');
+    await type('tender-lbp', '200000');
+    expect(button('Record payment')).toHaveProperty('disabled', true);
+    expect(document.body.textContent).toContain('Reading the payer');
+  });
+
+  it('ignores a payer that is the bill own citizen', async () => {
+    nav.search = new URLSearchParams({ payer: 'c1' });
+    vi.mocked(settlePayment).mockResolvedValue({
+      receiptNumber: 'RCP-2612-0008', occurredAt: '2026-12-02T09:00:00.000Z', received: 200_000, remaining: 0, changeGiven: 0,
+    } as never);
+    await mount('en');
+    expect(document.body.textContent).not.toContain('Payer');
+    await type('tender-lbp', '200000');
+    await act(async () => button('Record payment')!.click());
+    await settle();
+    expect(vi.mocked(settlePayment).mock.calls[0]![3]).not.toHaveProperty('paidByCitizenId');
+  });
+});
+
 describe('the cash page reads through the cache (the contract)', () => {
   it("takes the municipality's name from the key the register and the citizen file share", async () => {
     vi.mocked(settlePayment).mockResolvedValue({

@@ -2,6 +2,7 @@ import type { Prisma } from '../../../generated/tenant-client';
 import { allocateDocumentNumber } from '../../common/document-number';
 import { ConflictError, NotFoundError } from '../../common/exceptions';
 import { assertNotMergedAway } from '../citizens/merged-away';
+import { writeDirectCharges, type DirectChargeInput } from './direct-charge';
 
 /**
  * Raises one bill against one citizen with no fee notice behind it, inside the
@@ -32,6 +33,11 @@ export async function raiseOneOffBill(
     issuedById: string | null;
     /** «تكليف مالي»'s retry key (0102); the caller has already answered a retry from it. */
     clientRequestId?: string | null;
+    /**
+     * What raised it, for the bill's `DIRECT` charge (BF-14): a request's fee names the request and its property where it has one;
+     * «تكليف مباشر», the default, names nothing. The bill is one person-level charge either way.
+     */
+    charge?: Partial<Pick<DirectChargeInput, 'source' | 'reference' | 'properties'>>;
   },
 ): Promise<{ id: string; invoiceNumber: string; currency: string }> {
   const citizen = await tx.user.findFirst({
@@ -64,5 +70,18 @@ export async function raiseOneOffBill(
     },
     select: { id: true, currency: true },
   });
+  await writeDirectCharges(tx, [
+    {
+      billId: created.id,
+      citizenId: citizen.id,
+      periodKey: 'ONCE',
+      amount: input.amount,
+      currency: created.currency,
+      raisedById: input.issuedById,
+      source: input.charge?.source ?? 'DIRECT',
+      reference: input.charge?.reference ?? null,
+      properties: input.charge?.properties ?? [],
+    },
+  ]);
   return { id: created.id, invoiceNumber, currency: created.currency };
 }

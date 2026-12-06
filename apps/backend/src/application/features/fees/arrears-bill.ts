@@ -8,6 +8,7 @@ import {
   type StoredArrearsLine,
 } from '../arrears/arrears-approval.plan';
 import { assertNotMergedAway } from '../citizens/merged-away';
+import { writeDirectCharges } from './direct-charge';
 
 /** A kept line with its citizen: what becomes a bill. */
 export type ArrearsBillLine = StoredArrearsLine & { citizenId: string };
@@ -70,6 +71,24 @@ export async function raiseArrearsBills(
     })),
     select: { id: true, arrearsLineId: true, citizenId: true, invoiceNumber: true, amount: true },
   });
+  // Each old debt is one person-level charge on its bill, on its property (BF-14): paid, written off, cancelled and merged like any.
+  const byLine = new Map(lines.map((line) => [line.id, line]));
+  await writeDirectCharges(
+    tx,
+    created.map((bill) => {
+      const line = byLine.get(bill.arrearsLineId!)!;
+      return {
+        billId: bill.id,
+        citizenId: line.citizenId,
+        periodKey: String(line.year),
+        amount: Number(bill.amount),
+        raisedById: issuedById,
+        source: 'ARREARS' as const,
+        reference: line.id,
+        properties: [{ propertyNumber: line.propertyNumber, unitCode: line.unitCode ?? null }],
+      };
+    }),
+  );
   if (created.length !== lines.length) {
     throw new ConflictError({
       code: 'ARREARS_LINE_DUPLICATE',

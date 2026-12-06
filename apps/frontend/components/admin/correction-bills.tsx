@@ -123,6 +123,7 @@ export function CorrectionBillCard({
           {bill.paidAmount > 0 ? (
             <dd className="text-xs text-muted-foreground">{t('paidSoFar', { amount: formatLbp(bill.paidAmount, locale) })}</dd>
           ) : null}
+          {bill.status === 'PAID' ? <dd className="text-xs text-muted-foreground">{t('paidNote')}</dd> : null}
         </div>
         <div className="space-y-0.5">
           <dt className="text-xs text-muted-foreground">{t('ifToday')}</dt>

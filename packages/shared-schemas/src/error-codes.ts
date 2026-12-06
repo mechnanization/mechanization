@@ -250,6 +250,7 @@ export const ERROR_CODES = [
   // (`params.name`); a name another type has (`params.name`); a system type's base, which never
   // changes; a custom type's base while units are filed under it (`params.count`).
   'UNIT_TYPE_NOT_FOUND',
+  'UNIT_NOT_HELD_BY_CITIZEN',
   'UNIT_TYPE_INACTIVE',
   'UNIT_TYPE_NAME_TAKEN',
   'UNIT_TYPE_SYSTEM_BASE',

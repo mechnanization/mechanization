@@ -5,7 +5,7 @@ late penalty kept nightly — the deadline, the months, the unpaid amount by the
 a receipt dated before a month it counted, the job, its audit rows and event (BF-42, §8, §11), 2026-12-06;
 `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): a supplementary
 bill's due date, the period's own grace from the day it is raised (BF-76, §3.5, §9, §11), 2026-12-06;
-`feat/billing-owed-reports` (on `feat/billing-charge-screens`): the invariant across
+Last verified against the code: `feat/billing-corrections-by-charge` (BF-14, items 3 and 4): a previous holder's debt paid from the owner's file with the payer recorded (§3.1), and an old debt, a request's fee and a «تكليف مباشر» each written as one person-level `DIRECT` charge (§2.3), 2026-12-06; `feat/billing-corrections-by-charge` (on `feat/billing-owed-reports`, with `feat/billing-place-filters` merged in; BF-14, the rest): «فواتير تأثّرت بتصحيحات» judging TIERED and paid bills by charge, and the registers' rows opening onto their bill's charges (§2.3), 2026-12-06; `feat/billing-place-filters` (on `feat/billing-one-person-scope`, BF-26): §5.1's `zoneIds` and `propertyNumbers` built, 2026-12-06; `feat/billing-one-person-scope` (on `feat/billing-unit-type-targets`, BF-25): §5.1's `unitIds` built, one person's units and kinds, 2026-12-05; `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the invariant across
 the readers of what is owed and the printed receipt's «تفصيل الفاتورة» (BF-14 part 4, §2.3), the BF-13 finding on a
 charge's «شطب» in the reports checked (§11), 2026-12-06; `feat/billing-charge-screens` (on `feat/billing-bill-charge-lines`): the screens of
 part 2 — a bill's lines on the citizen file, the cash and settle pages and the portal, «ديون على الوحدة من مالك سابق» on
@@ -264,9 +264,11 @@ receipt's «تفصيل الفاتورة» (`ReceiptChargeLines` in `apps/fronten
 `apps/frontend/lib/receipt-charge-rows.ts`) lists the bill's charges in Arabic whatever the screen's language, as the
 rest of the receipt is: the drawn receipt in its financial section, the scanned booklet under the scan (outside the
 frame its overlays are placed in); nothing for a bill with no charges. Test: `apps/frontend/lib/receipt-charges.test.ts`.
-Still to come in BF-14: the registers (`listAllPayments`, the fees register) listing a bill's charges, and the
-corrections list («فواتير تأثّرت بتصحيحات») judging TIERED and paid bills by charge, which waits for #352–#354
-(BF-24/25/26 rework `figuresFor` in `correction-bills.service.ts`).
+**A previous holder's debt, paid by the owner (BF-14, D15).** The debt stays the previous holder's and its bill stays on his file; the owner who holds the unit today pays it from his own file: a row of «ديون على الوحدة من مالك سابق» opens the debtor's cash page (the counter settle page for a collector) with `?payer=<owner id>` (`priorDebtPayHref`, `lib/third-party-payer.ts`). The page names both, the debtor and the payer, waits for the payer's file, sends `paidByCitizenId` (the ledger's third-party payer: `assertThirdPartyPayer`, nothing new on the server) and the receipt prints the money as received from the payer «عن ذمة» the debtor, with the payer's phone (`receiptPayerLines`); the receipts under the bill already name who paid (`paidByName`). A `?payer=` that is the bill's own citizen, or not an id, is ignored. The receipt of a payment reprinted later from the receipts list is the debtor's, as before.
+
+**Old debts, requests and direct charges as charges (BF-14, item 8).** Every bill raised after this carries one `DIRECT` charge (`fees/direct-charge.ts`, `writeDirectCharges`): an «ARR-» bill (`raiseArrearsBills`, the year as its `periodKey`, its رقم العقار on the line), a municipal request's fee and «تكليف مباشر» (`raiseOneOffBill`, `periodKey` `ONCE`; a request names its card's رقم العقار where it has one). No new kind and no migration: the charge's `line` says where it came from (`source` `ARREARS` / `REQUEST` / `DIRECT`, `reference` the arrears line's id or the request's number) and the property as `units`, so «المستحق على عقار» reads the debt by its charge, a payment allocates to it, and a «شطب», a cancel and «دمج ملفين» treat it as any charge. The `DIRECT` kind has no unique key (0129's keys are for PERIODIC and SUPPLEMENTARY). **No backfill:** a bill raised before this has no charge and is read by its `assessment` and lines, as before (production holds none, the ticket's note).
+
+**The registers and the corrections list (BF-14, the rest).** `listAllPayments` loads each page bill's charges (`BILL_CHARGES_SELECT`, only the page's) and answers `charges: billChargeLines(row)`; the fees register and «سجل العمليات» open a row onto them (`BillChargesToggle`, `renderBillCharges`, `components/admin/fees/bill-charges-row.tsx`), a bill with none (before 0129, «ARR-», a request's fee) offering nothing to open. «فواتير تأثّرت بتصحيحات» (`CorrectionBillsService`) now lists **a TIERED_AREA bill that has charges** and **a paid bill**: the TIERED bill's figure is the notice planned again for its period (`tieredFigures`: `planNotice` with nothing yet charged, once per notice and period, the same scope, places and bracket table the run reads), so a shared unit no longer needs a shared bill to be priced; a person the plan refuses is unassessable, one it no longer reaches is billed for nothing today, and the bill's breakdown is the one the issue rebuilt from its charges, so the lines' difference reads as for any other basis. Left out as before: a TIERED bill from before 0129 (no charges) and one whose person also has a supplementary charge for the same notice and period (the plan covers both bills, so neither alone compares with it). A paid bill is **listed with the difference and nothing more**: the card says so (`paidNote`), and paying the citizen back waits for credits (S7, BF-74); a cancelled or written-off bill is still not listed.
 
 ## 3. The rules, with worked examples
 
@@ -478,10 +480,41 @@ occupancy**: a flat has one occupant-fee bearer, and the rule does not choose wh
 
 | Key | Type | Meaning |
 |---|---|---|
-| `unitTypeIds` | uuid[] | real unit types (D1); replaces the base types in `categories` for new notices |
-| `zoneIds` | uuid[] | sectors (D12) |
-| `propertyNumbers` | string[] | أرقام عقارات, saved in Latin digits (`normalizeDigits`) |
-| `unitIds` | uuid[] | one person's chosen units (D4); only with `INDIVIDUAL_CITIZEN` |
+| `unitTypeIds` | uuid[] | real unit types (D1), **built (BF-24)**; beside `categories`, which an old notice keeps in its wide meaning |
+| `zoneIds` | uuid[] | sectors (D12); **built (BF-26)** |
+| `propertyNumbers` | string[] | أرقام عقارات, saved in Latin digits (`normalizeDigits`); **built (BF-26)** |
+| `unitIds` | uuid[] | one person's chosen units (D4); only with `INDIVIDUAL_CITIZEN`; **built (BF-25)** |
+
+**What a unit's type is (BF-24, built).** The census unit's `unitTypeId`, else its card line's or its card's (0128), else the
+system type of its base. Ticking a type charges units of **exactly that type**: «مسجد» charges mosques and no office, «مكتب»
+charges the offices and the offices nobody typed, a card-only shop is a «محل». A switched-off type stays targetable while units
+hold it; an unknown id is refused `UNIT_TYPE_NOT_FOUND`. The duplicate guard sees a type and its base as the same people and
+two types of one base as apart. A منزل's census flat is read with its type and area and wins over its card's (finding 9).
+
+**The place (BF-26, built).** A notice to building categories may name sectors (`zoneIds`) and/or a pasted list of أرقام عقارات
+(`propertyNumbers`), alone or beside categories and types. The two make one **place**, the parcels the sectors list plus those
+typed, and a unit is in it when its parcel is: its **building's** رقم العقار, and for a card-only unit its card's
+(`BillableUnit.parcelNumber`, `parcelOf`). Unlike categories and types, which are a union, the place **intersects** them and
+the states: «محل» in this sector, rented. A parcel is compared in its key form, trimmed and in Latin digits (`parcelNumberKey`),
+so a card typed «٦٠٠» is in a place that lists «600». A parcel in two sectors is one parcel. The sectors are read **as they stand
+each period** (`FeesService.resolvePlace`), by the preview, the issue and the nightly run alike, so a sector that gains a parcel
+is billed for it from the next period, and the periods already billed stand. A sector that does not exist is refused
+`ZONE_NOT_FOUND` (the run fails that notice by the code instead of billing nobody in silence; «فواتير تأثّرت بتصحيحات» counts its
+bills out with the unreadable ones). A pasted parcel that no building and no card has is **not refused**: the preview lists it
+(`notCharged.parcelsWithNothing`). The duplicate guard calls two notices the same only when their places share a parcel. The
+sector's rule that a parcel is in one sector at a time is the zones service's, so a parcel found in two is still billed once. Suites:
+`fee-place-targets.integration.spec.ts`, `place-plan.spec.ts`. The preview's count by sector is BF-33's; the screens that pick the place are BF-32's.
+
+**One person's units (BF-25, built).** A notice to one named person may charge only some of what he holds: `targetCategory` /
+`targetCategories` (his shops) and `unitTypeIds` narrow his units by kind, `unitIds` picks them one by one, and a unit is
+charged when it passes every filter the notice names. A unit is chosen by the census unit's id, its card line's, or, for a card
+with neither, the card's. The kind of file (`residences`) is not read for one person. `resolveTargets` still answers that one
+person; the planner (`planCharges`, `flatBearing`) narrows his units, so the preview, the issue and the nightly run agree, and
+a FLAT notice charges him once if he bears at least one chosen unit (BF-21). The preview and the issue refuse a unit he holds no
+current claim on (`UNIT_NOT_HELD_BY_CITIZEN`, read through `holdingsOf`, so «holds» means «would be charged»); the nightly run
+does not refuse, it charges what he holds that night, so a unit he sold is simply not charged in the next period (D14). The
+duplicate guard sees two notices to one person as the same thing only when a unit and a kind are common to both. Suites:
+`fee-one-person-scope.integration.spec.ts`, `one-person-plan.spec.ts`. The screens that choose the units are BF-32's.
 
 **The rollback rule** (BF-02, built): the stored scope's reader is strict, so a build that meets one of these keys
 refuses the notice (`FEE_NOTICE_SCOPE_UNREADABLE`) and the run records it FAILED, billing nobody. The strict reader is

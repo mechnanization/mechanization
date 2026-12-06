@@ -482,6 +482,12 @@ describeIfDb('requests on a form', () => {
         expect(bill).toMatchObject({ amount: 75_000, existed: false });
         const payment = await db.citizenPayment.findUniqueOrThrow({ where: { id: bill.citizenPaymentId } });
         expect(payment.title).toBe('رسم إفادة بالأوراق');
+        // The fee is one person-level DIRECT charge that names the request (BF-14).
+        const charges = await db.feeCharge.findMany({ where: { billId: bill.citizenPaymentId } });
+        const request = await db.citizenRequest.findUniqueOrThrow({ where: { id: filed.id } });
+        expect(charges).toHaveLength(1);
+        expect(charges[0]).toMatchObject({ kind: 'DIRECT', status: 'OPEN', feeNoticeId: null, unitKey: null, liableCitizenId: person.id, periodKey: 'ONCE', line: { source: 'REQUEST', reference: request.requestNumber, units: [] } });
+        expect(Number(charges[0]!.amount)).toBe(75_000);
       });
 
       it('charges what the form charges now, not what it charged when the request was filed (D1)', async () => {

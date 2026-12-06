@@ -1,4 +1,4 @@
-import { citizenDisplayName, isOverdueOn, municipalToday } from '@mechanization/shared-schemas';
+import { citizenDisplayName, feeMatrixSchema, isOverdueOn, municipalToday } from '@mechanization/shared-schemas';
 import { Inject, Injectable } from '@nestjs/common';
 import type { FeeAssessment, FeeAssessmentLine, FeeBasis, FeeBearer } from '@mechanization/shared-schemas';
 import { AuditLogEntry } from '../../../domain/entities/audit-log-entry.entity';
@@ -19,12 +19,57 @@ import {
   type BillFigure,
   type ChangeKind,
 } from './bill-corrections';
-import { assessCitizen, FeesService, flatCategoryCharge, readableScopeOf, type CitizenHoldings } from './fees.service';
+import type { Place } from './place-targets';
+import { FeeNoticesService } from './fee-notices.service';
+import { assessCitizen, FeesService, flatCategoryCharge, readableScopeOf, scopeTargets, type CitizenHoldings } from './fees.service';
 import { billingDayOfPeriod } from '../buildings/fee-exemption';
 import { StaffActor } from '../../common/actor';
 
 /** Owed and not yet settled. PENDING_REVIEW is money claimed, not money received. */
 const OPEN_STATUSES = ['UNPAID', 'OVERDUE', 'PENDING_REVIEW'] as const;
+
+/**
+ * What the list reads: the open bills, and the paid ones (BF-14). A paid bill whose figure now differs is listed with the
+ * difference and nothing more: paying the citizen back waits for credits (S7, BF-74), and the accountant decides.
+ */
+const LISTED_STATUSES = [...OPEN_STATUSES, 'PAID'] as const;
+
+/**
+ * A bill whose amount depends on the register, whichever basis (the filter of `openBills`).
+ *
+ * A flat charge to everyone, or to one person, is the same whatever the register says. A flat charge to a category is not:
+ * whether the citizen is on it turns on what they hold. A TIERED_AREA bill is read apart, by its charges.
+ */
+const BILL_BASIS_READ_FROM_REGISTER = {
+  basis: { not: 'TIERED_AREA' as const },
+  OR: [{ basis: { not: 'FLAT' as const } }, { targetType: 'BUILDING_CATEGORY' as const }],
+};
+
+const OPEN_BILL_SELECT = {
+  id: true,
+  citizenId: true,
+  title: true,
+  amount: true,
+  paidAmount: true,
+  currency: true,
+  dueDate: true,
+  periodKey: true,
+  paymentStatus: true,
+  createdAt: true,
+  assessment: true,
+  feeNotice: {
+    select: {
+      id: true,
+      amount: true,
+      basis: true,
+      bearer: true,
+      targetType: true,
+      targetCategory: true,
+      scope: true,
+      matrixBrackets: true,
+    },
+  },
+} as const;
 
 /** How many ids one audit read binds at a time. */
 const AUDIT_BATCH_SIZE = 500;
@@ -96,6 +141,8 @@ interface OpenBill {
     targetCategory: string | null;
     /** «من يشمل الإشعار» (0100), read through `readableScopeOf`. */
     scope: unknown;
+    /** The bracket table a TIERED_AREA notice was issued with, read back through `feeMatrixSchema`. */
+    matrixBrackets: unknown;
   } | null;
 }
 
@@ -116,6 +163,7 @@ export class CorrectionBillsService {
   constructor(
     private readonly tenantContext: TenantContextService,
     private readonly fees: FeesService,
+    private readonly notices: FeeNoticesService,
     @Inject(AUDIT_REPOSITORY) private readonly audit: AuditRepository,
   ) {}
 
@@ -297,57 +345,49 @@ export class CorrectionBillsService {
 
   /** Open bills whose amount depends on the register. One, when `id` is given. */
   private async openBills(id?: string): Promise<OpenBill[]> {
-    return withConnectionRetry(() =>
+    const rows = (await withConnectionRetry(() =>
       this.db.citizenPayment.findMany({
         where: {
           ...(id ? { id } : {}),
-          paymentStatus: { in: [...OPEN_STATUSES] as never },
-          /*
-            A flat charge to everyone, or to one person, is the same whatever
-            the register says. A flat charge to a category is not: whether the
-            citizen is on it turns on what they hold.
-
-            Not TIERED_AREA (0098/0099), yet. Its figure is not one citizen's:
-            which units are shared bills is decided across everyone charged
-            for them (`splitSharedUnitBills`), and today's figure has to be
-            worked out the same way before a bill can be said to differ. Read
-            here one citizen at a time, an own bill would be listed for the
-            shared units it never carried, and a shared bill has no citizen to
-            read. docs/fees-system-rearchitecture-specification.md, Phase 6.
-          */
-          feeNotice: {
-            is: {
-              basis: { not: 'TIERED_AREA' },
-              OR: [{ basis: { not: 'FLAT' } }, { targetType: 'BUILDING_CATEGORY' }],
-            },
-          },
+          paymentStatus: { in: [...LISTED_STATUSES] as never },
+          OR: [
+            { feeNotice: { is: BILL_BASIS_READ_FROM_REGISTER } },
+            /*
+              A TIERED_AREA bill that has charges (0129, BF-14): its figure is read per charge, by planning its notice and
+              period again, which is how the run that raised it split every shared unit between its holders. One that was
+              raised before 0129 (no charges) is still left out: its shared bill needs everyone charged for the unit.
+              Only the period's own charges: a supplementary charge beside them is another act (below).
+            */
+            { feeNotice: { is: { basis: 'TIERED_AREA' } }, charges: { some: {}, every: { kind: 'PERIODIC' } } },
+          ],
         },
-        select: {
-          id: true,
-          citizenId: true,
-          title: true,
-          amount: true,
-          paidAmount: true,
-          currency: true,
-          dueDate: true,
-          periodKey: true,
-          paymentStatus: true,
-          createdAt: true,
-          assessment: true,
-          feeNotice: {
-            select: {
-              id: true,
-              amount: true,
-              basis: true,
-              bearer: true,
-              targetType: true,
-              targetCategory: true,
-              scope: true,
-            },
-          },
-        },
+        select: OPEN_BILL_SELECT,
       }),
-    ) as Promise<OpenBill[]>;
+    )) as OpenBill[];
+    return this.withoutSupplemented(rows);
+  }
+
+  /**
+   * A TIERED bill whose person also has a supplementary charge for the same notice and period is left out: the plan for the
+   * period covers both bills, so neither alone can be compared with it.
+   */
+  private async withoutSupplemented(rows: OpenBill[]): Promise<OpenBill[]> {
+    const tiered = rows.filter((bill) => bill.feeNotice?.basis === 'TIERED_AREA');
+    if (tiered.length === 0) return rows;
+    const supplements = await withConnectionRetry(() =>
+      this.db.feeCharge.findMany({
+        where: {
+          kind: 'SUPPLEMENTARY',
+          feeNoticeId: { in: [...new Set(tiered.map((bill) => bill.feeNotice!.id))] },
+          periodKey: { in: [...new Set(tiered.map((bill) => bill.periodKey))] },
+        },
+        select: { feeNoticeId: true, periodKey: true, liableCitizenId: true },
+      }),
+    );
+    const skip = new Set(supplements.map((row) => `${row.feeNoticeId}|${row.periodKey}|${row.liableCitizenId}`));
+    return rows.filter(
+      (bill) => bill.feeNotice?.basis !== 'TIERED_AREA' || !skip.has(`${bill.feeNotice.id}|${bill.periodKey}|${bill.citizenId}`),
+    );
   }
 
   private async holdings(citizenIds: readonly string[], exemptOn: string): Promise<Map<string, CitizenHoldings>> {
@@ -370,8 +410,28 @@ export class CorrectionBillsService {
       rather than failing the whole list or being figured unfiltered.
     */
     const unreadable = new Set([...scopes].filter(([, scope]) => scope === null).map(([id]) => id));
+    /*
+      The place a notice was aimed at (BF-26), as its sectors stand now, read once per distinct place. A sector since deleted
+      leaves no one to say whom the notice reaches: its bills are counted out with the unreadable ones, never figured as if
+      the notice charged nobody.
+    */
+    const places = new Map<string, Place | undefined>();
+    const placeKeyOf = (scope: { zoneIds?: readonly string[]; propertyNumbers?: readonly string[] }) =>
+      JSON.stringify([scope.zoneIds, scope.propertyNumbers]);
+    for (const bill of bills) {
+      const scope = scopes.get(bill.id);
+      if (!scope || places.has(placeKeyOf(scope))) continue;
+      try {
+        places.set(placeKeyOf(scope), await this.fees.resolvePlace(scope));
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'ZONE_NOT_FOUND') throw error;
+        unreadable.add(bill.id);
+      }
+    }
     const readable = bills.filter((bill) => bill.feeNotice && !unreadable.has(bill.id));
-    const rated = readable.filter((bill) => bill.feeNotice!.basis !== 'FLAT');
+    // A TIERED_AREA bill is figured by its charges, below: its shared units are split between holders by the planner.
+    const tiered = readable.filter((bill) => bill.feeNotice!.basis === 'TIERED_AREA');
+    const rated = readable.filter((bill) => bill.feeNotice!.basis !== 'FLAT' && bill.feeNotice!.basis !== 'TIERED_AREA');
     const flat = readable.filter((bill) => bill.feeNotice!.basis === 'FLAT');
     const figures = new Map<string, BillFigure>();
 
@@ -382,7 +442,16 @@ export class CorrectionBillsService {
       pay, or none held at all (BF-21) — owes nothing for it
       (`flatCategoryCharge`, the rule the run reads).
     */
-    const flatByCategory = flat.filter((bill) => scopes.get(bill.id)!.categories);
+    // A notice to one person that chose units reads the register too (BF-25), whatever else it names.
+    const aimedFlat = (scope: {
+      categories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      unitIds?: readonly string[];
+      zoneIds?: readonly string[];
+      propertyNumbers?: readonly string[];
+    }) =>
+      Boolean(scopeTargets(scope)) || Boolean(scope.unitIds?.length) || placeKeyOf(scope) !== placeKeyOf({});
+    const flatByCategory = flat.filter((bill) => aimedFlat(scopes.get(bill.id)!));
     /*
       Read once per billing day: a unit's exemption is judged on the first day
       of the bill's own period (0104, `billingDayOfPeriod`), as the run that
@@ -391,7 +460,7 @@ export class CorrectionBillsService {
     */
     const dayOf = (bill: OpenBill) => billingDayOfPeriod(bill.periodKey, municipalToday(bill.createdAt));
     const citizensByDay = new Map<string, Set<string>>();
-    for (const bill of [...rated, ...flatByCategory]) {
+    for (const bill of [...rated, ...flatByCategory, ...tiered]) {
       const day = dayOf(bill);
       citizensByDay.set(day, (citizensByDay.get(day) ?? new Set()).add(bill.citizenId));
     }
@@ -405,6 +474,8 @@ export class CorrectionBillsService {
     }
     // What a duplex weighs *now* — the figure a correction is judged against (0095).
     const levelFactors = rated.length > 0 ? await this.fees.levelFactors() : undefined;
+    // What a unit type id in a scope means (BF-24); a handful of rows, read once.
+    const unitTypes = await this.fees.loadUnitTypeTargets();
     for (const bill of rated) {
       const holding = holdingOf(bill);
       if (!holding) continue;
@@ -413,7 +484,10 @@ export class CorrectionBillsService {
       const outcome = assessCitizen(holding.entries, {
         amount: Number(notice.amount),
         basis: notice.basis as FeeBasis,
-        targetCategories: scope.categories,
+        targetCategories: scopeTargets(scope),
+        unitTypes,
+        unitIds: scope.unitIds,
+        places: places.get(placeKeyOf(scope)),
         bearer: notice.bearer as FeeBearer,
         unitStates: scope.unitStates,
         levelFactors,
@@ -426,20 +500,29 @@ export class CorrectionBillsService {
       );
     }
 
+    await this.tieredFigures(tiered, scopes, dayOf, figures);
+
     // Who each FLAT notice's categories and kinds of file reach today, read once per distinct pair.
     const holders = new Map<string, Set<string>>();
-    const keyOf = (scope: { categories?: readonly string[]; residences?: readonly string[] }) =>
-      JSON.stringify([scope.categories, scope.residences]);
+    const keyOf = (scope: {
+      categories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      residences?: readonly string[];
+      zoneIds?: readonly string[];
+      propertyNumbers?: readonly string[];
+    }) => JSON.stringify([scopeTargets(scope), scope.residences, placeKeyOf(scope)]);
     for (const bill of flatByCategory) {
       const scope = scopes.get(bill.id)!;
+      // Units alone name no category or place to ask the register about: the bill's own person is the holder (BF-25).
+      if (!scopeTargets(scope) && !places.get(placeKeyOf(scope))) continue;
       const key = keyOf(scope);
-      if (!holders.has(key)) holders.set(key, await this.fees.categoryHolders(scope.categories!, scope.residences));
+      if (!holders.has(key)) holders.set(key, await this.fees.categoryHolders(scopeTargets(scope), scope.residences, scope));
     }
     for (const bill of flat) {
       const notice = bill.feeNotice!;
       const scope = scopes.get(bill.id)!;
-      if (!scope.categories) continue;
-      if (!holders.get(keyOf(scope))?.has(bill.citizenId)) {
+      if (!aimedFlat(scope)) continue;
+      if ((scopeTargets(scope) || places.get(placeKeyOf(scope))) && !holders.get(keyOf(scope))?.has(bill.citizenId)) {
         figures.set(bill.id, { kind: 'NOT_TARGETED' });
         continue;
       }
@@ -447,7 +530,10 @@ export class CorrectionBillsService {
       const charge = holding
         ? flatCategoryCharge(holding.entries, {
             amount: Math.round(Number(notice.amount)),
-            targetCategories: scope.categories,
+            targetCategories: scopeTargets(scope),
+            unitTypes,
+            unitIds: scope.unitIds,
+            places: places.get(placeKeyOf(scope)),
             // Who bears it (BF-21): the payer table under the notice's bearer, as the run reads it.
             bearer: notice.bearer as FeeBearer,
             unitStates: scope.unitStates,
@@ -456,6 +542,69 @@ export class CorrectionBillsService {
       figures.set(bill.id, { kind: 'ASSESSED', amount: charge.amount, assessment: charge.assessment });
     }
     return { figures, holdings, scopeUnreadable: unreadable.size };
+  }
+
+  /**
+   * A TIERED_AREA bill's figure if its period were billed today (BF-14, audit finding 4's listing half).
+   *
+   * The notice is planned again for the period, once per notice and period, as the run that raised the bill planned it
+   * (`planNotice`, with nothing yet charged): each unit goes to its holders in parts, so a shared unit no longer needs a
+   * shared bill to be priced. A person who comes out of the plan with charges is figured at their total; one the plan
+   * refuses is unassessable; one it no longer reaches is billed for nothing today. The bill's own breakdown is the one the
+   * issue rebuilt from its charges (`assessmentOf`), so the lines' difference reads as for any other basis.
+   */
+  private async tieredFigures(
+    tiered: readonly OpenBill[],
+    scopes: ReadonlyMap<string, ReturnType<typeof readableScopeOf>>,
+    dayOf: (bill: OpenBill) => string,
+    figures: Map<string, BillFigure>,
+  ): Promise<void> {
+    const groups = new Map<string, OpenBill[]>();
+    for (const bill of tiered) {
+      const key = `${bill.feeNotice!.id}|${bill.periodKey}`;
+      groups.set(key, [...(groups.get(key) ?? []), bill]);
+    }
+    for (const group of groups.values()) {
+      const first = group[0]!;
+      const notice = first.feeNotice!;
+      const scope = scopes.get(first.id)!;
+      // A stored table that no longer parses cannot price anything: said as unassessable, never guessed.
+      const table = feeMatrixSchema.safeParse(notice.matrixBrackets);
+      if (!table.success) {
+        for (const bill of group) figures.set(bill.id, { kind: 'UNASSESSABLE', reason: 'جدول فئات هذا الإشعار محفوظ بصيغة لا يقرؤها هذا الإصدار، فلا يُحتسب رسمه' });
+        continue;
+      }
+      const planned = await this.notices.planNotice(
+        {
+          amount: Number(notice.amount),
+          basis: 'TIERED_AREA',
+          targetCategories: scope.categories,
+          unitTypeIds: scope.unitTypeIds,
+          unitIds: scope.unitIds,
+          zoneIds: scope.zoneIds,
+          propertyNumbers: scope.propertyNumbers,
+          bearer: notice.bearer as FeeBearer,
+          unitStates: scope.unitStates,
+          matrixBrackets: table.data,
+        },
+        [...new Set(group.map((bill) => bill.citizenId))],
+        dayOf(first),
+      );
+      const billed = new Map(planned.bills.map((bill) => [bill.citizenId, bill]));
+      const refused = new Map(planned.unassessable.map((person) => [person.citizenId, person]));
+      for (const bill of group) {
+        const plan = billed.get(bill.citizenId);
+        const refusal = refused.get(bill.citizenId);
+        figures.set(
+          bill.id,
+          plan
+            ? { kind: 'ASSESSED', amount: Math.round(plan.amount * 100) / 100, assessment: plan.assessment }
+            : refusal
+              ? { kind: 'UNASSESSABLE', reason: refusal.reason }
+              : { kind: 'NOT_TARGETED' },
+        );
+      }
+    }
   }
 
   /**

@@ -1383,6 +1383,7 @@
     "BUILDING_TYPE_NAME_TAKEN": "Another type is already called “{name}”",
     "BUILDING_TYPE_SYSTEM_STRUCTURE": "A system type keeps its structure. Add a new type instead of changing it",
     "UNIT_TYPE_NOT_FOUND": "This unit type does not exist",
+    "UNIT_NOT_HELD_BY_CITIZEN": "One or more of the chosen units are not held by this person now: choose among their units only",
     "UNIT_TYPE_INACTIVE": "The type “{name}” is switched off and cannot be chosen for a new unit. Choose another, or switch it back on under Unit types",
     "UNIT_TYPE_NAME_TAKEN": "Another type is already called “{name}”",
     "UNIT_TYPE_SYSTEM_BASE": "A system type keeps its base. Add a new type instead of changing it",
@@ -3091,6 +3092,7 @@
         "raised": "Raised {date}",
         "onBill": "On the bill",
         "paidSoFar": "Paid so far {amount}",
+      "paidNote": "Paid in full. A difference is listed but not returned: credits are not built yet.",
         "ifToday": "If raised today",
         "difference": "Difference",
         "asksMore": "The bill asks for more than the corrected record supports.",
@@ -3464,6 +3466,9 @@
       "loadFailed": "Could not load the fees and payments register.",
       "filtersLoadFailed": "Could not load the filter options.",
       "contextLoadFailed": "Could not load the fee figures.",
+      "charges": {
+        "toggle": "Bill lines ({count})"
+      },
       "columns": {
         "citizen": "Citizen",
         "title": "Fee / Demand",
@@ -5975,6 +5980,13 @@
     "payerResponsible": "{name} — responsible owner",
     "payersFailed": "Could not load the people registered on the unit, so the payer cannot be chosen.",
     "payerFileFailed": "Could not load the payer's file, which the receipt is printed from.",
+    "thirdParty": {
+      "title": "A previous holder's debt, paid by the owner today",
+      "debtor": "Debtor (the bill's citizen)",
+      "payer": "Payer",
+      "reading": "Reading the payer's file…",
+      "note": "The debt stays the debtor's and the bill stays on his file. The payment is recorded as paid by the payer, and the receipt names both."
+    },
     "payerRetry": "Try again",
     "noCollectors": "There are no staff accounts to choose a collector from.",
     "amount": "Amount received (LBP)",

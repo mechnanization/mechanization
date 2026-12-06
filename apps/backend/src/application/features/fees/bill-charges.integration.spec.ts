@@ -207,6 +207,9 @@ describeIfDb('a bill’s charges, and a previous holder’s debts on a unit (BF-
     // The portal's list and the staff bill page read the same lines.
     expect((await within(() => fees.listForCitizen(people.samir))).find((bill) => bill.id === samirBill)!.charges).toEqual(expected);
     expect((await within(() => fees.getPaymentById(samirBill))).charges).toEqual(expected);
+    // The registers' page carries them too (BF-14), the same lines as the bill's own read, so a row can open onto them.
+    const register = await within(() => fees.listAllPayments({ citizenId: people.samir }));
+    expect(register.items.find((bill) => bill.id === samirBill)!.charges).toEqual(expected);
   });
 
   it('shows the owner what earlier holders still owe on the units they own, and whose it is', async () => {

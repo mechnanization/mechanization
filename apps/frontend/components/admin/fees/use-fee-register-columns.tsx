@@ -17,6 +17,7 @@ import { CellTag } from '@/components/ui/cell-tag';
 import { Money } from '@/components/ui/money';
 import { BillCheckbox } from '@/components/admin/bulk-settle/bill-checkbox';
 import { ArrearsBillMark } from '@/components/arrears-bill-mark';
+import { BillChargesToggle } from '@/components/admin/fees/bill-charges-row';
 
 /** Two letters for a citizen's avatar: the first and last names' initials. */
 function initials(fullName: string): string {
@@ -296,6 +297,7 @@ export function useFeeRegisterColumns({
 
           return (
             <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+              <BillChargesToggle row={row} />
               {isPendingReview && canDecide ? (
                 <>
                   <Button
