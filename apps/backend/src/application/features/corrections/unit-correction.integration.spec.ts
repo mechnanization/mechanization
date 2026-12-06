@@ -9,7 +9,7 @@ import { PrismaAuditRepository } from '../../../infrastructure/repositories/audi
 import type { AuditLogEntry } from '../../../domain/entities/audit-log-entry.entity';
 import { ConflictError, ValidationError } from '../../../domain/errors/domain-error';
 import { UnitCorrectionService } from './unit-correction.service';
-import { chargeUnit } from '../fees/charged-units.testing';
+import { chargeUnit, fineUnit } from '../fees/charged-units.testing';
 import { StaffActor } from '../../common/actor';
 
 /**
@@ -404,6 +404,21 @@ describeIfDb('UnitCorrectionService', () => {
     });
     expect(await picture(fixture)).toEqual(before);
     expect((await db.feeCharge.findUniqueOrThrow({ where: { id: chargeId } })).unitId).toBe(fixture.units.b101.id);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('refuses a unit named by a violation fine, even a cancelled one, and changes nothing (BF-81)', async () => {
+    const fixture = await seed();
+    const { fineId } = await fineUnit(db, fixture.units.b101.id, fixture.citizens.owner, adminId, adminId);
+    const preview = await within(() => service.preview(fixture.units.b101.id));
+    const before = await picture(fixture);
+
+    await expect(within(() => service.apply(fixture.units.b101.id, input(preview.fingerprint), admin))).rejects.toMatchObject({
+      code: 'UNIT_HAS_VIOLATION_FINES',
+      params: { unitCode: 'B101' },
+    });
+    expect(await picture(fixture)).toEqual(before);
+    expect((await db.violationFine.findUniqueOrThrow({ where: { id: fineId } })).unitId).toBe(fixture.units.b101.id);
     expect(events.emit).not.toHaveBeenCalled();
   });
 

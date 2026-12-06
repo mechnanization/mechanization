@@ -32,7 +32,7 @@ import {
 } from './unit-correction.plan';
 import { planDuplexMerge, type DuplexMergeState, type MergeFlat } from './duplex-merge.plan';
 import { assertNoFeeExemptionHistory } from '../buildings/fee-exemption';
-import { assertNoCharges } from '../fees/charged-units';
+import { assertNoCharges, assertNoViolationFines } from '../fees/charged-units';
 import { StaffActor } from '../../common/actor';
 import { setLocalLockTimeout } from '../../common/lock-timeout';
 import { EVENTS, publish } from '../../common/events';
@@ -236,10 +236,11 @@ export class UnitCorrectionService {
     }
 
     const { upperState: state, upperPlan: removal, lower, upper } = merge;
-    // The upper flat is deleted: its fee exemption history (0104) and its charges (0129) key onto it with RESTRICT.
-    // Its charges are not moved to the lower flat (BF-75, decision of 2026-12-06).
+    // The upper flat is deleted: its fee exemption history (0104), its charges (0129) and its violation fines (0130)
+    // key onto it with RESTRICT. Neither is moved to the lower flat (BF-75, BF-81, decision of 2026-12-06).
     await assertNoFeeExemptionHistory(this.db, { unitIds: [upper.id] });
     await assertNoCharges(this.db, { unitIds: [upper.id] });
+    await assertNoViolationFines(this.db, { unitIds: [upper.id] });
     const snapshot = await this.snapshot(state, removal);
     const lowerBefore = await this.db.unit.findUnique({ where: { id: lower.id } });
     const now = new Date();
@@ -477,9 +478,11 @@ export class UnitCorrectionService {
     if (plan.blockers.length > 0) {
       throw refusedBy(unitCorrectionBlockerRefusal(plan.blockers[0]!), { reason: 'BLOCKED', blockers: plan.blockers });
     }
-    // A unit with a fee exemption history (0104) or charges (0129) is corrected, not deleted: they key onto it.
+    // A unit with a fee exemption history (0104), charges (0129) or violation fines (0130) is corrected, not deleted:
+    // they key onto it.
     await assertNoFeeExemptionHistory(this.db, { unitIds: [unitId] });
     await assertNoCharges(this.db, { unitIds: [unitId] });
+    await assertNoViolationFines(this.db, { unitIds: [unitId] });
     if (input.confirmCode.trim() !== state.unit.unitCode) {
       throw new ValidationError({
         code: 'UNIT_CONFIRM_CODE_MISMATCH',

@@ -1,6 +1,8 @@
 # apps/backend — the NestJS API
 
-Last verified against the code: `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): a citizen's cards
+Last verified against the code: `fix/billing-unit-delete-fines` (on `fix/billing-card-census-add-type`): every path that
+deletes a unit or a building asks `assertNoViolationFines` beside `assertNoCharges` (`UNIT_HAS_VIOLATION_FINES`; BF-81),
+2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): a citizen's cards
 filed by unit type — `resolveCardUnitTypes` (`citizens/card-unit-types.ts`) in `RegistrationService.submit` and
 `CitizensService.update`, `unitTypeId` written and read on `property_entries` and `building_units`, the import reading a
 type by name (`CitizenImportService` takes `TenantContextService`, as `RegistrationService` now does; BF-23), 2026-12-06;
@@ -335,7 +337,9 @@ Data access for new code (decided):
   `unit_fee_exemptions` keys onto `units` with RESTRICT, so every path that deletes a unit or a building
   asks `assertNoFeeExemptionHistory` first (`UNIT_HAS_FEE_EXEMPTION_HISTORY`), and `assertNoCharges`
   (`fees/charged-units.ts`, `UNIT_HAS_CHARGES`) for `fee_charges.unitId`, also RESTRICT (0129; BF-75): the unit and
-  building deletes, «حذف تصحيحي» and «دمج كدوبلكس», which refuses a charged upper flat rather than move its charges. «ملاحظات الجودة» lists an
+  building deletes, «حذف تصحيحي» and «دمج كدوبلكس», which refuses a charged upper flat rather than move its charges;
+  and `assertNoViolationFines` (same file, `UNIT_HAS_VIOLATION_FINES`) for `violation_fines.unitId`, RESTRICT too (0130;
+  BF-81): a fine names its unit from the moment it is recorded, before it is approved into a charge, on the same four paths. «ملاحظات الجودة» lists an
   exemption past its last day and never lifted (`FEE_EXEMPTION_ENDED`, `feeExemptionsEnded`). Neither changes a bill. The profile carries `heldUnits` for cards with no
   current unit lines (a منزل's flat, a مبنى card's census flats), the cards chosen by `billedBareCards`
   (latest registration, current cards and lines, `attachOccupancies`), so the exemption and the owners'

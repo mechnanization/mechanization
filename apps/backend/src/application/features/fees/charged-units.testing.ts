@@ -37,3 +37,37 @@ export async function chargeUnit(
   });
   return { chargeId: charge.id, billId: bill.id };
 }
+
+/**
+ * A violation fine tied to a unit (0130), for the same suites (BF-81): recorded and waiting for the manager's
+ * approval, so no charge and no bill exist — the case `assertNoCharges` cannot see. `cancelledById` writes it
+ * as cancelled before approval. Its violation type is made on the first call and reused.
+ */
+export async function fineUnit(
+  db: TenantPrismaClient,
+  unitId: string,
+  citizenId: string,
+  recordedById: string,
+  cancelledById?: string,
+): Promise<{ fineId: string }> {
+  const type = await db.violationType.upsert({
+    where: { nameAr: 'مخالفة للتجربة' },
+    create: { nameAr: 'مخالفة للتجربة' },
+    update: {},
+  });
+  const fine = await db.violationFine.create({
+    data: {
+      citizenId,
+      violationTypeId: type.id,
+      amount: 100_000,
+      referenceNumber: 'م/1/2026',
+      violationDate: new Date('2026-11-01T00:00:00.000Z'),
+      unitId,
+      recordedById,
+      ...(cancelledById
+        ? { status: 'CANCELLED' as never, cancelledById, cancelledAt: new Date(), cancellationReason: 'سُجّلت خطأً' }
+        : {}),
+    },
+  });
+  return { fineId: fine.id };
+}

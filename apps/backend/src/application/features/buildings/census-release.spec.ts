@@ -334,9 +334,11 @@ describe('deleteUnit — what it refuses', () => {
       unitVacancyConfirmation: {
         count: jest.fn().mockResolvedValue(counts.vacancies ?? 0),
       },
-      // No fee exemption history (0104) and no charges (0129): the integration suites cover both refusals.
+      // No fee exemption history (0104), no charges (0129) and no violation fines (0130): the integration suites
+      // cover the refusals.
       unitFeeExemption: { findFirst: jest.fn().mockResolvedValue(null) },
       feeCharge: { findFirst: jest.fn().mockResolvedValue(null) },
+      violationFine: { findFirst: jest.fn().mockResolvedValue(null) },
       building: { update: jest.fn() },
     };
 
