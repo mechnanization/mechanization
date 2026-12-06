@@ -13,6 +13,7 @@ import { FeeTypesService } from '../../application/features/fees/fee-types.servi
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
+import { Feature } from '../decorators/feature.decorator';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
 
@@ -24,6 +25,7 @@ import { UuidPipe } from '../pipes/uuid.pipe';
  * (`FEE_TYPE_ADMIN_ROLES`), Tier 1. There is no delete: a type is switched off,
  * and one a notice was issued for keeps its frequency.
  */
+@Feature('fees')
 @Controller('t/:tenantSlug/fee-types')
 export class FeeTypesController {
   constructor(private readonly types: FeeTypesService) {}

@@ -15,6 +15,7 @@ import type { FeatureKey } from '@mechanization/shared-schemas';
 export const JOB_FEATURES = {
   OtpCleanupJob: 'core',
   RecurringBillingJob: 'fees',
+  LatePenaltyJob: 'fees',
   StaffRefreshTokenCleanupJob: 'core',
   ProvisioningJob: 'core',
 } as const satisfies Record<string, FeatureKey | 'core'>;
