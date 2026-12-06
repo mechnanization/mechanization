@@ -3092,6 +3092,7 @@
         "raised": "Raised {date}",
         "onBill": "On the bill",
         "paidSoFar": "Paid so far {amount}",
+      "paidNote": "Paid in full. A difference is listed but not returned: credits are not built yet.",
         "ifToday": "If raised today",
         "difference": "Difference",
         "asksMore": "The bill asks for more than the corrected record supports.",
@@ -3465,6 +3466,9 @@
       "loadFailed": "Could not load the fees and payments register.",
       "filtersLoadFailed": "Could not load the filter options.",
       "contextLoadFailed": "Could not load the fee figures.",
+      "charges": {
+        "toggle": "Bill lines ({count})"
+      },
       "columns": {
         "citizen": "Citizen",
         "title": "Fee / Demand",

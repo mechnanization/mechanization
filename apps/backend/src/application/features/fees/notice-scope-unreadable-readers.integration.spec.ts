@@ -99,7 +99,7 @@ describeIfDb('a notice whose stored scope this build cannot read, in the readers
       audit,
     );
     ({ feeNotices, recurringBilling } = services);
-    corrections = new CorrectionBillsService(context, services.fees, new PrismaAuditRepository(context));
+    corrections = new CorrectionBillsService(context, services.fees, services.feeNotices, new PrismaAuditRepository(context));
 
     await db.user.create({
       data: {

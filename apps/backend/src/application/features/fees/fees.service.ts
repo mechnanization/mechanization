@@ -3458,7 +3458,9 @@ export class FeesService {
             : [{ paymentStatus: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }],
           take,
           skip,
-          include: this.ADMIN_PAYMENT_INCLUDE,
+          // The page's bills with their charges (BF-14): a row opens onto them. Only this page's, so a register of
+          // thousands reads no more than its page.
+          include: { ...this.ADMIN_PAYMENT_INCLUDE, ...BILL_CHARGES_SELECT },
         }),
         await this.db.citizenPayment.count({ where: scoped(where) }),
         /**
@@ -3487,7 +3489,7 @@ export class FeesService {
     );
 
     // The same `now` the tab predicate used — see the note above `where`.
-    const items = rows.map((row) => this.toAdminPaymentItem(row, now));
+    const items = rows.map((row) => ({ ...this.toAdminPaymentItem(row, now), charges: billChargeLines(row) }));
 
     const methodCount = (method: string) =>
       byMethod.find((group) => group.paymentMethod === method)?._count._all ?? 0;

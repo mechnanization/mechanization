@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { ColumnDef } from '@tanstack/react-table';
+import { BillChargesToggle } from '@/components/admin/fees/bill-charges-row';
 import { Banknote, CheckCircle2, Clock, Copy, CreditCard, Loader2, Receipt, UserCheck } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
 import type { AdminPaymentItem } from '@/lib/api-client';
@@ -237,6 +238,13 @@ export function useTransactionColumns({
             </Button>
           );
         },
+      },
+      {
+        id: 'charges',
+        header: '',
+        enableSorting: false,
+        meta: { align: 'end', mobile: 'actions' },
+        cell: ({ row }) => <BillChargesToggle row={row} />,
       },
       {
         id: 'stamp',

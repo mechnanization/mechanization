@@ -740,6 +740,8 @@ export interface AdminPaymentItem {
   writeOff?: BillWriteOffView | null;
   /** «متأخرات سنوات سابقة»: the line behind an «ARR-» bill, with the old books' reference (staff only); null on any other bill. */
   arrears?: BillArrearsView | null;
+  /** The bill's charges (0129, BF-14): a register row opens onto them. Absent from an older API and from one bill's own read. */
+  charges?: BillChargeLine[];
   /**
    * Last write to the row. Stands in for the payment time on a *partial*
    * settlement, which never gets a `paidAt` — see the note on the server.
