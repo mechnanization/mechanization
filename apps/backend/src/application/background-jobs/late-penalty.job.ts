@@ -4,6 +4,7 @@ import { TENANT_REPOSITORY } from '../../domain/interfaces/base-repository.inter
 import { TenantRepository } from '../../domain/interfaces/tenant-repository.interface';
 import { TenantRunner } from '../../infrastructure/context/tenant-runner';
 import { LatePenaltyService } from '../features/fees/late-penalty.service';
+import { JOB_FEATURES } from './job-features';
 
 /**
  * Keeps art. 109's late penalty for every municipality, once a night (BF-42).
@@ -42,6 +43,11 @@ export class LatePenaltyJob {
     let failures = 0;
 
     for (const tenant of tenants) {
+      // Fees switched off for this municipality: there is nothing to keep, and it is said (docs/open-decisions.md §33, P8).
+      if (!tenant.hasFeature(JOB_FEATURES.LatePenaltyJob)) {
+        this.logger.warn(`Late penalties skipped for '${tenant.slug}': the fees feature is switched off`);
+        continue;
+      }
       try {
         const result = await this.runner.runAsTenant(tenant, () => this.penalties.run(now));
         penaltiesWritten += result.penaltiesRaised + result.penaltiesGrown + result.penaltiesLowered;
