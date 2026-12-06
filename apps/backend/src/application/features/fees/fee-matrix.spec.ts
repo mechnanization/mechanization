@@ -203,15 +203,32 @@ describe('a notice’s category (D13)', () => {
     clientRequestId: '6f1c1f0e-8d4b-4a8e-9a43-1f0f7c9d2a11',
   } as const;
 
-  it('refuses a category on a notice to all citizens or to one: it would narrow what is charged to that category', () => {
+  it('refuses a category on a notice to all citizens: it would narrow what is charged to that category', () => {
     expect(issues(createFeeNoticeSchema.safeParse({ ...flat, targetType: 'ALL_CITIZENS', targetCategory: 'SHOP' }))).toEqual([
-      { path: 'targetCategory', message: 'الفئة للرسم الموجّه إلى فئة عقارات وحده' },
-    ]);
-    const citizen = { targetType: 'INDIVIDUAL_CITIZEN', targetCitizenId: '0c5a7a65-58a3-4a54-9b0c-c4f0d81b6a0e' } as const;
-    expect(issues(createFeeNoticeSchema.safeParse({ ...flat, ...citizen, targetCategory: 'SHOP' })).map((issue) => issue.path)).toEqual([
-      'targetCategory',
+      { path: 'targetCategory', message: 'الفئة للرسم الموجّه إلى فئة عقارات أو إلى مواطن بعينه وحده' },
     ]);
     expect(createFeeNoticeSchema.safeParse({ ...flat, targetType: 'ALL_CITIZENS' }).success).toBe(true);
+  });
+
+  it('takes a category, a list of kinds, types and chosen units on a notice to one person (BF-25), and on no other', () => {
+    const citizen = { targetType: 'INDIVIDUAL_CITIZEN', targetCitizenId: '0c5a7a65-58a3-4a54-9b0c-c4f0d81b6a0e' } as const;
+    const unit = '1c5a7a65-58a3-4a54-9b0c-c4f0d81b6a0f';
+    expect(createFeeNoticeSchema.safeParse({ ...flat, ...citizen, targetCategory: 'SHOP' }).success).toBe(true);
+    expect(createFeeNoticeSchema.safeParse({ ...flat, ...citizen, targetCategories: ['SHOP', 'OFFICE'] }).success).toBe(true);
+    expect(createFeeNoticeSchema.safeParse({ ...flat, ...citizen, unitIds: [unit] }).success).toBe(true);
+    expect(createFeeNoticeSchema.safeParse({ ...flat, ...citizen, targetCategory: 'SHOP', unitIds: [unit] }).success).toBe(true);
+    // Chosen units name one person's flats: any other target refuses them.
+    expect(issues(createFeeNoticeSchema.safeParse({ ...flat, targetType: 'ALL_CITIZENS', unitIds: [unit] })).map((issue) => issue.path)).toEqual([
+      'unitIds',
+    ]);
+    expect(
+      issues(createFeeNoticeSchema.safeParse({ ...flat, targetType: 'BUILDING_CATEGORY', targetCategory: 'SHOP', unitIds: [unit] })).map(
+        (issue) => issue.path,
+      ),
+    ).toEqual(['unitIds']);
+    // The person is still required, and the list may not repeat a unit.
+    expect(createFeeNoticeSchema.safeParse({ ...flat, targetType: 'INDIVIDUAL_CITIZEN', unitIds: [unit] }).success).toBe(false);
+    expect(createFeeNoticeSchema.safeParse({ ...flat, ...citizen, unitIds: [unit, unit.toUpperCase()] }).success).toBe(false);
   });
 
   it('still takes, and still asks for, the category of a notice aimed at one', () => {

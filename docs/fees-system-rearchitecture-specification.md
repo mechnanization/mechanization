@@ -73,7 +73,7 @@ recommendations. D12 amends D6.
 
 | # | Question | Until decided |
 |---|---|---|
-| O1 | Fixed amounts for designated entities (a school, a gas station): which unit field identifies them? | Not built. No `designatedOverrides`. |
+| O1 | Fixed amounts for designated entities (a school, a gas station): which unit field identifies them? | **Answered (BF-24, 2026-12-05): the unit's type** (`units.unitTypeId`, a school and a gas station being types); a notice aimed at a type bills exactly its units. The fixed amount itself is still not built: no `designatedOverrides`. |
 | O2 | On the citizen portal, does a shared unit bill show the **names** of the other people it is shared with, or only "shared with N others"? Names expose one citizen's holdings to another. | Show the count only. |
 | O3 | May a debtor pay a shared unit bill online, or report a Whish transfer for it? Either needs the bill to remember which debtor made the claim (a new nullable column, its own migration), so the clerk's confirmation can name the payer. | **Decided 2026-10-23, for now:** paid at the municipal office only (`SHARED_BILL_PAY_AT_OFFICE`); no migration until online payment for shared bills is wanted. **2026-10-26:** stays so while online payment is paused (`docs/open-decisions.md` §21). When it reopens, the payer is recorded on the Whish checkout the signed-in debtor opens (a nullable column on `whish_checkouts`, in its own migration PR), and the success callback names it as `paidByCitizenId`. |
 
