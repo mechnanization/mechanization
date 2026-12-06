@@ -49,6 +49,48 @@ describe('the art. 107 deadline', () => {
   });
 });
 
+/*
+  BF-80: a public holiday the municipality lists closes the office as a weekend does. 22 March 2027 is a Monday,
+  26 March a Friday, 31 March a Wednesday.
+*/
+describe('a listed public holiday', () => {
+  const listed = (...days: string[]) => new Set(days);
+
+  it('moves a deadline that falls on it to the next working day', () => {
+    expect(paymentDeadline('2027-01-22')).toBe('2027-03-22');
+    expect(isNonWorkingDay('2027-03-22', listed('2027-03-22'))).toBe(true);
+    expect(paymentDeadline('2027-01-22', listed('2027-03-22'))).toBe('2027-03-23');
+  });
+
+  it('runs on past the weekend that follows it', () => {
+    expect(paymentDeadline('2027-01-26', listed('2027-03-26'))).toBe('2027-03-29'); // Friday → Monday
+  });
+
+  it('runs on past two listed days in a row', () => {
+    expect(paymentDeadline('2027-01-22', listed('2027-03-22', '2027-03-23'))).toBe('2027-03-24');
+  });
+
+  it('changes nothing when it is not the deadline', () => {
+    expect(paymentDeadline('2027-01-31', listed('2027-03-30', '2027-04-01'))).toBe('2027-03-31');
+    expect(paymentDeadline('2026-12-31', listed('2027-02-28'))).toBe('2027-03-01'); // already a Sunday
+  });
+
+  it('delays the first late month only; the next stays on the due day', () => {
+    const holidays = listed('2027-03-31');
+    expect(lateMonthStarts('2027-01-31', '2027-04-01', holidays)).toEqual([]);
+    expect(lateMonthStarts('2027-01-31', '2027-05-01', holidays)).toEqual(['2027-04-02', '2027-05-01']);
+  });
+
+  it('is read by the penalty: the deadline it gives, and a payment on the moved day is in time', () => {
+    const holidays = listed('2027-03-31');
+    const onTheDay = [paid('2027-04-01T09:00:00+03:00', 100_000)];
+    // Without the holiday, 1 April began unpaid: 2%. With it, 1 April is the last day to pay.
+    expect(penaltyOn('2027-06-15', onTheDay).amount).toBe(2_000);
+    const verdict = latePenaltyOf(charge(), onTheDay, '2027-06-15', holidays);
+    expect(verdict).toMatchObject({ applies: true, deadline: '2027-04-01', amount: 0 });
+  });
+});
+
 describe('the months late, across a year', () => {
   // Due 31 January 2027: month k begins the day after the date k + 1 months after the due day.
   const table: Array<[string, number]> = [

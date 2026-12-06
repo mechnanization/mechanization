@@ -9,7 +9,7 @@ import { withConnectionRetry } from '../../../infrastructure/prisma/with-connect
 import { APP_CONFIG } from '../../common/app.config';
 import { EVENTS, publish } from '../../common/events';
 import { AuditService, type AuditEntryInput } from '../audit/audit.service';
-import { addDaysToDay, latePenaltyOf, PENALISED_CHARGE_KINDS, type ChargePayment } from './late-penalty';
+import { addDaysToDay, latePenaltyOf, PENALISED_CHARGE_KINDS, type ChargePayment, type PublicHolidays } from './late-penalty';
 import { PaymentLedgerService } from './payment-ledger.service';
 
 /** What one night's run did in one municipality. */
@@ -67,6 +67,11 @@ interface CandidateRow {
  * (`PaymentLedgerService.settleIfCovered`). Without this, the whole town's last-week collection, entered after
  * the 1st, would owe a month's 2% it paid in time.
  *
+ * **Reads the holiday list** («العطل الرسمية», 0132, BF-80) once per run: art. 107's deadline moves past a listed
+ * day as past a weekend. A day listed after a month was counted moves the deadline, so the figure is lowered by
+ * the same history rule as an earlier-dated receipt; a day taken off the list raises it again the next night on a
+ * bill still owed (a settled bill, or a penalty no longer open, is never reopened).
+ *
  * **Frozen**: once the fee is paid (no later month starts unpaid), once it is written off on its own («شطب» of
  * the charge), and once its fee type's `lateFeeApplies` is switched off; the last two neither grow nor lower. A
  * cancelled bill cancels its penalty with its other open charges (`cancelChargesOfBills`). A bill waiting for a
@@ -104,6 +109,7 @@ export class LatePenaltyService {
   /** One night in the current municipality: `now` decides the municipal day judged. */
   async run(now = new Date()): Promise<LatePenaltyRunResult> {
     const day = municipalToday(now);
+    const holidays = await withConnectionRetry(() => this.publicHolidays());
     const billIds = await withConnectionRetry(() => this.billsPastDeadline(day));
     const result: LatePenaltyRunResult = {
       day,
@@ -118,7 +124,7 @@ export class LatePenaltyService {
     const size = APP_CONFIG.latePenalty.billsPerTransaction;
     for (let start = 0; start < billIds.length; start += size) {
       const batch = billIds.slice(start, start + size);
-      const done = await runInTenantTransaction(this.tenantContext, () => this.penaliseBatch(batch, day, now));
+      const done = await runInTenantTransaction(this.tenantContext, () => this.penaliseBatch(batch, day, now, holidays));
       result.penaltiesRaised += done.raised;
       result.penaltiesGrown += done.grown;
       result.penaltiesLowered += done.lowered;
@@ -154,11 +160,18 @@ export class LatePenaltyService {
     return result;
   }
 
+  /** The municipality's public holidays (0132), as the rule reads them: `YYYY-MM-DD`. A short list, read whole. */
+  private async publicHolidays(): Promise<PublicHolidays> {
+    const rows = await this.db.publicHoliday.findMany({ select: { day: true } });
+    return new Set(rows.map((row) => row.day.toISOString().slice(0, 10)));
+  }
+
   /**
    * The bills holding a fee whose due day is at least 59 days back, open or paid with its penalty still owed (a
    * receipt dated earlier may lower it): art. 107's two months are never fewer (31 January → 31 March,
-   * 31 December → 28 February), so no bill past its deadline is missed. The exact deadline is the rule's. Read
-   * without a lock; each batch reads again under one, by the same conditions (`CHARGE_TO_JUDGE`).
+   * 31 December → 28 February; a holiday only moves it later), so no bill past its deadline is missed. The exact
+   * deadline is the rule's. Read without a lock; each batch reads again under one, by the same conditions
+   * (`CHARGE_TO_JUDGE`).
    */
   private async billsPastDeadline(day: string): Promise<string[]> {
     const dueBefore = dueDayStart(addDaysToDay(day, -58));
@@ -182,6 +195,7 @@ export class LatePenaltyService {
     billIds: readonly string[],
     day: string,
     now: Date,
+    holidays: PublicHolidays,
   ): Promise<{ raised: number; grown: number; lowered: number; billsChanged: number; billsSettled: number }> {
     const tx = this.db as Prisma.TransactionClient;
     // Every allocation and every change of a bill's amount takes the bill's row first.
@@ -241,6 +255,7 @@ export class LatePenaltyService {
         },
         paymentsOf.get(row.id) ?? [],
         day,
+        holidays,
       );
       if (!verdict.applies) continue;
       const held = row.penaltyAmount === null ? 0 : Number(row.penaltyAmount);

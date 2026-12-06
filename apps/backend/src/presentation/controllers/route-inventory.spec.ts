@@ -669,6 +669,33 @@ describe('the fee type routes', () => {
 });
 
 /*
+  «العطل الرسمية» (migration 0132, BF-80): the days art. 107's deadline moves past. Read
+  by every staff role (a date and a name, nobody's data); added, corrected and deleted by
+  the manager alone, as the fee types are kept.
+*/
+describe('the public holiday routes', () => {
+  const EVERY = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'FIELD_INSPECTOR', 'SUPER_ADMIN', 'VIEWER'];
+  const expected: Record<string, string[]> = {
+    'PublicHolidaysController.list': EVERY,
+    'PublicHolidaysController.create': ['SUPER_ADMIN'],
+    'PublicHolidaysController.update': ['SUPER_ADMIN'],
+    'PublicHolidaysController.remove': ['SUPER_ADMIN'],
+  };
+  const all = routes();
+
+  it.each(Object.entries(expected))('%s admits exactly its roles', (name, roles) => {
+    const route = all.find((candidate) => candidate.name === name);
+    expect(route).toBeDefined();
+    expect([...(route?.roles ?? [])].sort()).toEqual([...roles].sort());
+  });
+
+  it('knows every public holiday handler', () => {
+    const handlers = all.filter((route) => route.name.startsWith('PublicHolidaysController.'));
+    expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
+  });
+});
+
+/*
   Old debts («متأخرات سنوات سابقة», docs/old-debts-plan.md §9): the accountant and the
   manager prepare, and only the manager approves, returns, reads the review and sets the
   cutoff. Approving raises bills on citizens' files, so it is pinned by name.
@@ -1032,7 +1059,7 @@ describe('the feature each route belongs to', () => {
       CitizenLandlordLinksController: 'buildings', BuildingsController: 'buildings', BuildingTypesController: 'buildings',
       UnitTypesController: 'buildings', CorrectionsController: 'buildings',
       CadastreController: 'cadastre', ZonesController: 'cadastre',
-      FeesController: 'fees', FeeTypesController: 'fees', FeeExemptionsController: 'fees', ArrearsController: 'arrears',
+      FeesController: 'fees', FeeTypesController: 'fees', PublicHolidaysController: 'fees', FeeExemptionsController: 'fees', ArrearsController: 'arrears',
       TreasuryController: 'treasury', TreasuryClosingController: 'treasury', IncomeController: 'treasury',
       ExpensesController: 'treasury', TransfersController: 'treasury',
       CitizenRequestsController: 'requests', RequestFormsController: 'requests',

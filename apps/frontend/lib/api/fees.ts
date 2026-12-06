@@ -1,6 +1,6 @@
 import type { AuditEntry } from '../api-client';
 import type { BillChargeLine, ParcelDues } from '@mechanization/shared-schemas';
-import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type FeeTypeRevenue, type CreateFeeTypeInput, type UpdateFeeTypeInput } from '@mechanization/shared-schemas';
+import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type FeeTypeRevenue, type CreateFeeTypeInput, type UpdateFeeTypeInput, type PublicHolidayView, type CreatePublicHolidayInput, type UpdatePublicHolidayInput } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
 
@@ -1167,4 +1167,42 @@ export async function updateFeeType(
     body: JSON.stringify(input),
     signal,
   });
+}
+
+// ─────────────────────────  «العطل الرسمية» (0132, BF-80)  ─────────────────────────
+
+/** The days the office is closed, which art. 107's deadline moves past; oldest first. Every staff role reads them. */
+export async function getPublicHolidays(tenant: string, token: string, signal?: AbortSignal): Promise<PublicHolidayView[]> {
+  return apiFetch<PublicHolidayView[]>(tenant, '/public-holidays', { token, signal });
+}
+
+/** Lists a day. The manager's (`FEE_TYPE_ADMIN_ROLES`); a day already listed is `PUBLIC_HOLIDAY_DAY_TAKEN`. */
+export async function createPublicHoliday(
+  tenant: string,
+  token: string,
+  input: CreatePublicHolidayInput,
+  signal?: AbortSignal,
+): Promise<PublicHolidayView> {
+  return apiFetch<PublicHolidayView>(tenant, '/public-holidays', { token, method: 'POST', body: JSON.stringify(input), signal });
+}
+
+/** Corrects a listed day or its names. The manager's. */
+export async function updatePublicHoliday(
+  tenant: string,
+  token: string,
+  id: string,
+  input: UpdatePublicHolidayInput,
+  signal?: AbortSignal,
+): Promise<PublicHolidayView> {
+  return apiFetch<PublicHolidayView>(tenant, `/public-holidays/${encodeURIComponent(id)}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+/** Takes a day off the list. The manager's. */
+export async function deletePublicHoliday(tenant: string, token: string, id: string): Promise<void> {
+  return apiFetch<void>(tenant, `/public-holidays/${encodeURIComponent(id)}`, { token, method: 'DELETE' });
 }
