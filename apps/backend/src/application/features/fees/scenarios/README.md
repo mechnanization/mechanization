@@ -1,6 +1,7 @@
 # Billing scenarios: the test town
 
-Last verified against the code: `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the owed invariant
+Last verified against the code: `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): the case for a
+supplementary bill's due date (BF-76), 2026-12-06; `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the owed invariant
 across the readers (BF-14 part 4), 2026-12-06; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`): no shared unit
 bill since BF-12, the cases BF-12, BF-21 and BF-29 added (parts under TIERED, the FLAT payer, once per fee type, the
 race, the supplementary charge, an archived file), 2026-12-04; `feat/billing-foundation` (on `develop@e503633c`),

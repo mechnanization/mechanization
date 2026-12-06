@@ -38,6 +38,7 @@ import {
   periodYearOf,
   readableScopeOf,
   scopeOf,
+  supplementaryDueDate,
 } from './fees.service';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
@@ -901,7 +902,9 @@ export class FeeNoticesService {
    *
    * **A later bill of the period** gets the next `billSequence` (0129): a
    * supplementary charge goes on a bill of its own, the period's first bill
-   * untouched. A `SUPPLEMENTARY` charge carries its cause (`supplementaryCauses`).
+   * untouched. A `SUPPLEMENTARY` charge carries its cause (`supplementaryCauses`),
+   * and its bill the period's grace counted from the day it is raised
+   * (`supplementaryDueDate`, BF-76), never the period's due date already past.
    */
   async writeCharges(
     tx: Prisma.TransactionClient,
@@ -914,7 +917,7 @@ export class FeeNoticesService {
       /** PERIODIC: the period's first bills; SUPPLEMENTARY: units found billable after them (D7). */
       kind: 'PERIODIC' | 'SUPPLEMENTARY';
       bills: readonly PlannedBill[];
-      /** The municipal day the run judges, for a supplementary charge's months. */
+      /** The municipal day the run judges, for a supplementary charge's months and its bill's due date. */
       today?: string;
     },
   ): Promise<{ bills: number; charges: number; units: number }> {
@@ -949,8 +952,9 @@ export class FeeNoticesService {
       if (next.amount > 0) kept.push(next);
     }
 
+    const today = args.today ?? municipalToday();
     if (args.kind === 'SUPPLEMENTARY') {
-      const causes = await this.supplementaryCauses(tx, kept, periodKey, args.today ?? municipalToday());
+      const causes = await this.supplementaryCauses(tx, kept, periodKey, today);
       kept = kept
         .map((bill) => rebuilt(bill, bill.charges.map((charge): CausedCharge => ({ ...charge, ...causes.get(charge)! })), notice))
         .filter((bill) => bill.amount > 0);
@@ -970,6 +974,7 @@ export class FeeNoticesService {
       ).map((row) => [row.citizenId, row.sequence]),
     );
     const rows = kept.map((bill) => ({ id: randomUUID(), bill }));
+    const dueDate = args.kind === 'SUPPLEMENTARY' ? supplementaryDueDate(args.dueDate, periodKey, today) : args.dueDate;
 
     // Taken before the insert; see `numberInvoices`.
     const raisedAt = new Date();
@@ -987,7 +992,7 @@ export class FeeNoticesService {
         */
         amount: bill.amount,
         assessment: (bill.assessment ?? undefined) as never,
-        dueDate: args.dueDate,
+        dueDate,
         periodKey,
         billSequence: (sequences.get(bill.citizenId) ?? 0) + 1,
         issuedById: args.issuedById,
