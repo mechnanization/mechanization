@@ -12,6 +12,7 @@ import { TreasuryLedgerService } from '../treasury/treasury-ledger.service';
 import { TreasuryService } from '../treasury/treasury.service';
 import { PaymentLedgerService, type LedgerAudit } from './payment-ledger.service';
 import { CitizenCreditsService } from './citizen-credits.service';
+import { ParcelDuesService } from './parcel-dues.service';
 
 /**
  * Credits on a person's file (0131, BF-74; docs/billing-charges-plan.md §2.4),
@@ -357,6 +358,52 @@ describeIfDb('credits on a file (BF-74)', () => {
           ),
         ),
       ).rejects.toMatchObject({ code: 'EXPENSE_CATEGORY_RESERVED' });
+    });
+  });
+  describe('the credit on «المستحق على عقار»', () => {
+    it("names the credit of a bill's holder beside the parcel's dues, and never takes it off them", async () => {
+      const PARCEL = '4207';
+      /** A bill of one charge on the parcel, as the issue writes its line. */
+      const parcelBill = async (citizenId: string, amount: number, periodKey: string) => {
+        const { id: billId } = await db.citizenPayment.create({
+          data: {
+            citizenId,
+            title: 'رسم القيمة التأجيرية',
+            amount,
+            periodKey,
+            dueDate: new Date('2027-03-31T00:00:00.000Z'),
+            createdAt: new Date('2027-01-01T08:00:00.000Z'),
+          },
+          select: { id: true },
+        });
+        const { id: chargeId } = await db.feeCharge.create({
+          data: {
+            kind: 'DIRECT',
+            periodKey,
+            liableCitizenId: citizenId,
+            amount,
+            billId,
+            line: { propertyNumber: PARCEL },
+            raisedAt: new Date('2027-01-01T08:00:00.000Z'),
+          },
+          select: { id: true },
+        });
+        return { billId, chargeId };
+      };
+
+      const holder = await citizen('سمير');
+      const neighbour = await citizen('نديم');
+      // Samir paid 2026 in full, then it was lowered: 150,000 is his credit. His 2027 bill and Nadim's are open.
+      const paid = await parcelBill(holder, 500_000, '2026');
+      await cash(paid.billId, 500_000);
+      await lower(paid.chargeId, 350_000);
+      await parcelBill(holder, 300_000, '2027');
+      await parcelBill(neighbour, 200_000, '2027');
+
+      const dues = await scoped(() => new ParcelDuesService(context).dues(PARCEL));
+
+      expect(dues.total).toBe(500_000);
+      expect(dues.openCredits).toEqual([{ citizenId: holder, citizenName: 'سمير خليل', currency: 'LBP', balance: 150_000 }]);
     });
   });
 });

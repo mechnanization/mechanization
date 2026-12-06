@@ -50,6 +50,11 @@ export type KeyScope =
   | `visit:${string}`
   | `damage:${string}`
   | `commission:${string}`
+  /**
+   * Credits on a file (0131, BF-74): `credit:apply:<billId>`, one use of a person's credits on one bill, and
+   * `credit:refund:<creditId>`, the manager's voucher paying one credit out.
+   */
+  | `credit:${string}`
   | `custody:${string}`
   | 'expense:pay'
   /** «تكليف مالي», a one-off charge raised on one citizen (0102). */
@@ -151,6 +156,7 @@ const ACT_RECORDED = new Set<string>([
   'TRANSACTION_ALREADY_REVERSED',
   'PAYMENT_IDEMPOTENCY_KEY_REUSED',
   'BULK_SETTLE_REQUEST_REUSED',
+  'CREDIT_REQUEST_REUSED',
   'FEE_NOTICE_REQUEST_REUSED',
   'FEE_CHARGE_REQUEST_REUSED',
   'REQUEST_KEY_REUSED',

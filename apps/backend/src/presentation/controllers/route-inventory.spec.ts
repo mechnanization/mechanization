@@ -45,6 +45,7 @@ const SELF_SERVICE = [
   'CitizenController.mySummary',
   'FeesController.getSettings',
   'FeesController.mine',
+  'FeesController.myCredits',
   'FeesController.whishCheckout',
   'FeesController.declare',
   'CitizenRequestsController.mine',

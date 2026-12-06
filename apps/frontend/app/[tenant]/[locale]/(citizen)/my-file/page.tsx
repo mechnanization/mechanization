@@ -23,6 +23,7 @@ import { MyRequests } from '@/components/citizen/my-requests';
 import { PaymentList } from '@/components/citizen/my-file/payment-list';
 import { ProfileCard } from '@/components/citizen/my-file/profile-card';
 import { PropertyRow } from '@/components/citizen/my-file/property-row';
+import { MyCredits } from '@/components/citizen/my-file/my-credits';
 import { PriorHolderDebtList } from '@/components/prior-holder-debts';
 import { signOutCitizen } from '@/lib/citizen-sign-out';
 
@@ -326,6 +327,9 @@ export default function MyFilePage({
           </CardContent>
         </Card>
       ) : null}
+
+      {/* ── «رصيدك الدائن» (0131, BF-74): what the municipality holds for them after a paid charge was lowered. ── */}
+      <MyCredits tenant={tenant} token={token} onSignedOut={endIfSignedOut} />
 
       {/* ── Bills settled ── */}
       <PaymentList

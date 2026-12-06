@@ -637,6 +637,24 @@ export class FeesController {
    * asking for "my payments" is a bug, and answering it with an empty list
    * would hide that rather than surface it.
    */
+  /**
+   * «رصيدي الدائن» (BF-74): the signed-in citizen's own credits and their open
+   * balance, without the staff member who lowered the charge. Refuses a staff
+   * token, as `payments/mine` does.
+   */
+  @SelfService("a citizen's own credits; refuses staff")
+  @Get('credits/mine')
+  async myCredits(@CurrentUser() user: SessionClaims) {
+    if (user.kind !== 'CITIZEN') {
+      throw new ForbiddenError({
+        code: 'CITIZENS_ONLY',
+        message: 'This is available to citizens only.',
+      });
+    }
+    const [credits, balance] = await Promise.all([this.credits.list(user.sub, 'CITIZEN'), this.credits.balance(user.sub)]);
+    return { credits, balance };
+  }
+
   @SelfService("a citizen's own bills; refuses staff")
   @Get('payments/mine')
   async mine(@CurrentUser() user: SessionClaims) {

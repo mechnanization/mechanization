@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ArrowLeftRight, CheckCircle2, ClipboardCheck, History, Info, Loader2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeftRight, CheckCircle2, ClipboardCheck, History, Info, Loader2 } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
 import type { FeeAssessmentLine } from '@mechanization/shared-schemas';
 import type { BillFigure, CorrectionAffectedBill } from '@/lib/api-client';
@@ -71,13 +71,20 @@ export function CorrectionBillCard({
   base,
   canReview,
   onReview,
+  onLower,
 }: {
   bill: CorrectionAffectedBill;
   locale: string;
   base: string;
   canReview: boolean;
   onReview: (bill: CorrectionAffectedBill) => void;
+  /**
+   * «تخفيض البند» (0131, BF-74), the manager's: lower one of the bill's charges; what was paid above it becomes a
+   * credit on the person's file. Absent for any other role. Not offered on a bill under a citizen's claim.
+   */
+  onLower?: (bill: CorrectionAffectedBill) => void;
 }) {
+  const tCredit = useTranslations('credits.lower');
   const t = useTranslations('fees.corrections.card');
   const words: CardWords = (key, values) => t(key as never, values as never);
   const labels = getLabels(locale);
@@ -217,12 +224,20 @@ export function CorrectionBillCard({
         ) : (
           <p className="text-sm text-muted-foreground">{t('notReviewed')}</p>
         )}
-        {canReview && !bill.review?.current ? (
-          <Button size="sm" variant="outline" onClick={() => onReview(bill)}>
-            <ClipboardCheck className="size-4" aria-hidden />
-            {t('record')}
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {onLower && bill.status !== 'PENDING_REVIEW' ? (
+            <Button size="sm" variant="outline" onClick={() => onLower(bill)}>
+              <ArrowDownToLine className="size-4" aria-hidden />
+              {tCredit('action')}
+            </Button>
+          ) : null}
+          {canReview && !bill.review?.current ? (
+            <Button size="sm" variant="outline" onClick={() => onReview(bill)}>
+              <ClipboardCheck className="size-4" aria-hidden />
+              {t('record')}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </li>
   );

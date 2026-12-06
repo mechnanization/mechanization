@@ -3102,7 +3102,7 @@
         "raised": "Raised {date}",
         "onBill": "On the bill",
         "paidSoFar": "Paid so far {amount}",
-      "paidNote": "Paid in full. A difference is listed but not returned: credits are not built yet.",
+        "paidNote": "Paid in full. A difference is not returned on its own: «Lower the charge» moves what was overpaid into a credit on the citizen's file.",
         "ifToday": "If raised today",
         "difference": "Difference",
         "asksMore": "The bill asks for more than the corrected record supports.",
@@ -8226,5 +8226,98 @@
     "narrowTo": "Show only {name}’s units",
     "openMatrix": "Open the units to confirm",
     "openMatrixFor": "Open the building’s units to confirm {name}"
+  },
+  "credits": {
+    "loadFailed": "Could not load the credit.",
+    "list": {
+      "fromBill": "From bill <code>{number}</code>",
+      "fromBillUnnumbered": "From an unnumbered bill",
+      "lowered": "Charge lowered from",
+      "to": "to",
+      "by": "by {name}",
+      "reason": "Reason:",
+      "left": "Left",
+      "of": "of",
+      "usesLabel": "What became of the credit",
+      "useApplied": "Used on bill {invoice}",
+      "useRefunded": "Paid out by voucher {voucher}",
+      "useReturned": "Returned when voucher {voucher} was cancelled"
+    },
+    "file": {
+      "title": "Credit",
+      "open": "Available:",
+      "noneOpen": "Nothing available",
+      "hint": "Money the citizen overpaid after a charge was lowered. It is used on their bills at the counter, or paid out in cash by the manager's voucher. It never blocks a clearance.",
+      "refund": "Pay out credit",
+      "refunded": "Paid out by voucher {voucher}."
+    },
+    "refund": {
+      "title": "Pay out a credit",
+      "description": "A «credit refund» payment voucher is written in the citizen's name, and the money leaves the wallet you choose. This credit holds {balance}.",
+      "amount": "Amount paid out",
+      "aboveBalance": "More than the credit holds ({balance}).",
+      "wallet": "Paid from",
+      "walletPlaceholder": "Choose a wallet",
+      "walletsFailed": "Could not load the wallets.",
+      "noWallet": "No active wallet in the credit's currency ({unit}).",
+      "treasuryOff": "The treasury is not active yet, so no money can leave it.",
+      "voucherNote": "Cancelling the voucher later puts the amount back on the citizen's credit.",
+      "confirm": "Pay out",
+      "keep": "Back",
+      "busy": "Paying out…"
+    },
+    "apply": {
+      "title": "The citizen has a credit",
+      "body": "{balance} available. {uses} of it can pay this bill before any money is taken.",
+      "action": "Use the credit ({amount})",
+      "confirmTitle": "Use the credit",
+      "confirmBody": "{amount} of the citizen's credit pays this bill's charges. No receipt is written and no money enters the safe.",
+      "confirm": "Use the credit",
+      "keep": "Back",
+      "busy": "Using…",
+      "done": "{amount} paid from the credit."
+    },
+    "bulk": {
+      "title": "The citizen has a credit",
+      "body": "{amount} of it can pay the selected bills, oldest first, before the money is counted.",
+      "action": "Use the credit ({amount})",
+      "busy": "Using…",
+      "failed": "The credit could not be used on one of the bills."
+    },
+    "lower": {
+      "action": "Lower a charge",
+      "title": "Lower a charge",
+      "description": "The charge takes a new, lower amount and the bill drops by the difference. Whatever was paid on the charge above its new amount moves into a credit on the citizen's file; no money leaves the safe.",
+      "loading": "Loading the bill's charges…",
+      "billFailed": "Could not load the bill's charges.",
+      "noCharges": "This bill has no charge that can be lowered.",
+      "charge": "Charge",
+      "period": "Period {period}",
+      "paid": "Paid {amount}",
+      "newAmount": "New amount",
+      "notBelow": "Must be below the charge's current amount ({amount}).",
+      "reason": "Reason (at least {min} characters)",
+      "reasonTooShort": "Write at least {min} characters.",
+      "reasonPlaceholder": "For example: the unit's area corrected after inspection",
+      "outcomeTitle": "What happens",
+      "outcomeBill": "The bill becomes {amount}.",
+      "outcomeCredit": "{amount} moves into a credit on the citizen's file.",
+      "outcomeNoCredit": "Nothing was paid on the charge above its new amount, so no credit is raised.",
+      "confirm": "Lower the charge",
+      "keep": "Back",
+      "busy": "Lowering…",
+      "done": "The charge was lowered.",
+      "doneWithCredit": "The charge was lowered, and {amount} was added to the citizen's credit."
+    },
+    "portal": {
+      "title": "Your credit",
+      "hint": "Money you overpaid after one of your charges was lowered. It is used on your next bills at the municipality, or paid back to you in cash on the manager's decision.",
+      "open": "Available:",
+      "loadFailed": "Could not load your credit."
+    },
+    "parcel": {
+      "title": "Credits held by the people on these bills",
+      "hint": "Money the municipality holds for them, usable on their bills at the counter. It is not taken off what is owed above, and never blocks a clearance."
+    }
   }
 }

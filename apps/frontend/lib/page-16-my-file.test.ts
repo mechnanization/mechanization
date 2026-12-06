@@ -65,6 +65,8 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   getMySummary: vi.fn(),
   getMyPayments: vi.fn(),
   startWhishCheckout: vi.fn(),
+  // No credit on these files (BF-74): the card draws nothing, as for anyone who never had one.
+  getMyCredits: vi.fn(async () => ({ credits: [], balance: [] })),
 }));
 
 const FIXTURE = join(__dirname, '__fixtures__', 'page-16-my-file.json');

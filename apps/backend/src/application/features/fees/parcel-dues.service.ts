@@ -14,6 +14,7 @@ import { TenantContextService } from '../../../infrastructure/context/tenant-con
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { parcelChargesOf, parcelShareOf, type ParcelChargeRow } from './parcel-dues';
+import { openCreditBalances } from './citizen-credit-balance';
 
 interface OpenBillRow {
   id: string;
@@ -221,12 +222,23 @@ export class ParcelDuesService {
     const found = new Set(linked.map((row) => row.id));
     const unlinked = unlinkedRows.filter((row) => !found.has(row.id)).map(base);
 
+    // A credit is the person's, not the parcel's (BF-74): shown beside what they owe, never netted off it.
+    const names = new Map<string, string>();
+    for (const bill of [...bills, ...unlinked]) {
+      if (bill.citizenId && bill.citizenName) names.set(bill.citizenId, bill.citizenName);
+    }
+    const credits = await openCreditBalances(this.db, S, [...names.keys()]);
+    const openCredits = [...credits].flatMap(([citizenId, balances]) =>
+      balances.map((entry) => ({ citizenId, citizenName: names.get(citizenId)!, ...entry })),
+    );
+
     return {
       propertyNumber,
       total: bills.reduce((sum, bill) => sum + bill.onParcel, 0),
       bills,
       unlinked,
       unlinkedTotal: unlinked.reduce((sum, bill) => sum + bill.remaining, 0),
+      openCredits,
     };
   }
 }

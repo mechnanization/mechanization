@@ -40,6 +40,7 @@ export default function ParcelDuesPage({
   const { tenant, locale, adminPath } = use(params);
   const base = `/${tenant}/${locale}/${adminPath}`;
   const t = useTranslations('parcelDues');
+  const tCredit = useTranslations('credits.parcel');
   const inputId = useId();
 
   const { token } = useStaffSession(tenant, base);
@@ -140,6 +141,30 @@ export default function ParcelDuesPage({
                   className="font-semibold"
                 />
               </FactRow>
+            </section>
+          ) : null}
+
+          {/*
+            Credits on the files of these bills' people (0131, BF-74): theirs, not the parcel's, so shown apart and
+            never taken off the totals above. An older API sends none.
+          */}
+          {(data.openCredits ?? []).length > 0 ? (
+            <section className="space-y-2">
+              <h2 className="text-sm font-semibold">{tCredit('title')}</h2>
+              <p className="text-xs text-muted-foreground">{tCredit('hint')}</p>
+              <ul className="divide-y rounded-lg border">
+                {data.openCredits.map((entry) => (
+                  <li
+                    key={`${entry.citizenId}:${entry.currency}`}
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-3 text-sm"
+                  >
+                    <Link href={`${base}/citizens/${encodeURIComponent(entry.citizenId)}`} className="font-medium hover:underline">
+                      {entry.citizenName}
+                    </Link>
+                    <Money amount={entry.balance} currency={entry.currency} locale={locale} exact className="font-semibold text-success" />
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
         </div>

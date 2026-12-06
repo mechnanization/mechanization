@@ -49,6 +49,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
 import { BulkBillsTable } from './bulk-bills-table';
 import { MoneyList } from './money-list';
+import { BulkCreditOffer } from '@/components/admin/fees/credits/bulk-credit-offer';
 
 /** The three ways money reaches the municipality, in the single settle page's order and with its icons (UX-1). */
 const METHODS = [
@@ -396,6 +397,17 @@ export function BulkSettleDialog({
           <fieldset disabled={busy || done} className="m-0 min-w-0 space-y-4 border-0 p-0">
             {/* The bills, as the server will settle them: oldest first. */}
             <BulkBillsTable bills={ordered} due={due} locale={locale} onRemove={onRemove} />
+
+            {/* «استعمال الرصيد الدائن» (0131, BF-74): the citizen's credit, offered before the notes are counted. */}
+            <BulkCreditOffer
+              tenant={tenant}
+              base={base}
+              token={token}
+              locale={locale}
+              ordered={ordered}
+              disabled={busy || done || retrying}
+              onApplied={onStale}
+            />
 
             <Field label={t('method')} htmlFor="bulk-settle-method" required>
               <div className="grid gap-2 sm:grid-cols-3">

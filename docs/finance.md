@@ -2,7 +2,7 @@
 
 Status: **DESIGN, with stages 1 to 5 built, settling several bills at once (§3.7), «شطب» a bill's
 remainder (§3.8, 2026-11-21), payments settling unit charges and «شطب» of one charge (§3.8, §3.9, BF-13,
-2026-12-05, `feat/billing-payments-settle`), credits on a file (§3.10, BF-74 part 1, 2026-12-06,
+2026-12-05, `feat/billing-payments-settle`), credits on a file (§3.10, BF-74 part 1, and part 2's screens on `feat/billing-credits-screens`, 2026-12-06,
 `feat/billing-credits`, migration 0131), and one
 register for income and expenses with its own recording page (§4.6, 2026-10-12) (see section 14).** It records the design agreed in discussion, 2026-10-06. The §7.2 adjustment
 entry, an opening balance for a wallet added after go-live, and transfer write-offs are not
@@ -590,6 +590,12 @@ wallet of the credit's currency, the wallet debited like any voucher, and a REFU
 transaction; cancelling the voucher puts the money back in the wallet and the credit back on the file (an opposing
 use). A receipt that paid a charge lowered into a credit since cannot be reversed
 (`PAYMENT_REVERSAL_CHARGE_CREDITED`). Rules and figures: [billing-charges-plan.md](billing-charges-plan.md) §2.4.
+
+The screens (BF-74 part 2, `feat/billing-credits-screens`): «صرف رصيد دائن» is a button on each credit of the
+person's file, for the manager alone (`RefundCreditDialog`): a wallet in the credit's currency, its balance on each
+option and the balance after under it, the amount up to what the credit holds, and a retry key per credit
+(`credit:refund:<creditId>`). The credit is used at the counter (the cash and settle pages) and in
+«تسديد الفواتير المحددة» before the notes are counted, so the cash taken is what is left after it.
 
 ---
 

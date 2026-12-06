@@ -23,6 +23,7 @@ import { ExpensesService } from '../treasury/expenses.service';
 import { PaymentLedgerService } from './payment-ledger.service';
 import { planAllocation, settleChargeStatuses, type AllocatableCharge } from './charge-allocation';
 import { pairCredits } from './citizen-credit.plan';
+import { openCreditBalances } from './citizen-credit-balance';
 
 /**
  * Credits on a person's file (0131, S7 of 2026-12-03, BF-74;
@@ -461,17 +462,7 @@ export class CitizenCreditsService {
 
   /** What a person's open credits hold, per currency; empty when none is open. */
   async balance(citizenId: string): Promise<CitizenCreditBalance> {
-    const rows = await this.db.$queryRaw<Array<{ currency: string; balance: string }>>`
-      SELECT c."currency", SUM(c."amount" - COALESCE(u."used", 0))::text AS "balance"
-        FROM ${this.S}citizen_credits c
-        LEFT JOIN (SELECT "creditId", SUM("amount") AS "used" FROM ${this.S}citizen_credit_uses GROUP BY "creditId") u
-          ON u."creditId" = c."id"
-       WHERE c."citizenId" = ${citizenId}::uuid
-       GROUP BY c."currency"
-      HAVING SUM(c."amount" - COALESCE(u."used", 0)) > 0
-       ORDER BY c."currency"
-    `;
-    return rows.map((row) => ({ currency: row.currency, balance: Number(row.balance) }));
+    return (await openCreditBalances(this.db, this.S, [citizenId])).get(citizenId) ?? [];
   }
 
   // ─────────────────────────────  internals  ─────────────────────────────

@@ -43,6 +43,7 @@ import { BillReceipts } from '@/components/admin/finance/bill-receipts';
 import { WriteOffBillDialog } from '@/components/admin/fees/write-off-bill-dialog';
 import { ArrearsBillMark, useArrearsPropertyText } from '@/components/arrears-bill-mark';
 import { BillChargeLines } from '@/components/bill-charge-lines';
+import { ApplyCreditOffer } from '@/components/admin/fees/credits/apply-credit-offer';
 import {
   BILL_CANCEL_ROLES,
   BILL_WRITE_OFF_ROLES,
@@ -184,6 +185,7 @@ export default function SettleCashPage({
   const [writeOffOpen, setWriteOffOpen] = useState(false);
   const tWriteOff = useTranslations('counterPayment.writeOff');
   const tCancel = useTranslations('counterPayment.cancelBill');
+  const tCredit = useTranslations('credits.apply');
   const arrearsPropertyText = useArrearsPropertyText();
   /*
     The shared contract decides the reason (`cancelBillSchema`, as the route
@@ -352,6 +354,24 @@ export default function SettleCashPage({
 
       {/* What the cash settles, line by line (0129, BF-14): the fees before the penalties, the oldest period first. */}
       <BillChargeLines charges={payment?.charges} className="rounded-lg border bg-card p-3" />
+
+      {/* «استعمال الرصيد الدائن» (0131, BF-74): the citizen's credit offered before any cash is counted. */}
+      {payment && !notice ? (
+        <ApplyCreditOffer
+          tenant={tenant}
+          base={base}
+          token={token}
+          locale={locale}
+          citizenId={citizenId}
+          bill={{ ...payment, shared: Boolean(payment.sharedUnit) }}
+          disabled={busy || Boolean(receipt)}
+          onApplied={async (result) => {
+            toast.success(tCredit('done', { amount: formatLbp(result.applied, locale) }));
+            void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
+            await queryClient.invalidateQueries({ queryKey: ['citizen-profile', tenant, citizenId] });
+          }}
+        />
+      ) : null}
 
       {canCancel || canWriteOff ? (
         <div className="flex flex-wrap justify-end gap-2">

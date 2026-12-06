@@ -2019,4 +2019,10 @@ export interface ParcelDues {
    */
   unlinked: Array<Omit<ParcelDuesBill, 'onParcel' | 'unitCodes' | 'wholeBill' | 'charges'>>;
   unlinkedTotal: number;
+  /**
+   * Credits on the files of the people these bills are on (0131, BF-74), per currency: money the municipality holds
+   * for them, usable against their bills at the counter. Never subtracted from `total`, and never a reason to refuse
+   * «براءة ذمة». Empty when none of them holds one.
+   */
+  openCredits: Array<{ citizenId: string; citizenName: string; currency: string; balance: number }>;
 }
