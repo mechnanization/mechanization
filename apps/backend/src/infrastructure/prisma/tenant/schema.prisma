@@ -410,9 +410,14 @@ model User {
   /// Charges this person is liable for (0129, D15: never moved to another person).
   feeChargesOwed              FeeCharge[]        @relation("FeeChargeLiable")
   /// Charges this staff member raised (0129); the nightly run's carry none.
-  feeChargesRaised            FeeCharge[]        @relation("FeeChargeRaisedBy")
+  feeChargesRaised             FeeCharge[]                @relation("FeeChargeRaisedBy")
+  creditsHeld                  CitizenCredit[]            @relation("CitizenCreditHolder")
+  creditsRaised                CitizenCredit[]            @relation("CitizenCreditRaisedBy")
+  creditUsesRecorded           CitizenCreditUse[]         @relation("CitizenCreditUseRecordedBy")
   /// Violation types this staff member added (0130).
   violationTypesCreated       ViolationType[]    @relation("ViolationTypeCreatedBy")
+  /// Public holidays this staff member entered (0132).
+  publicHolidaysCreated       PublicHoliday[]    @relation("PublicHolidayCreatedBy")
   /// Fines on this person (0130), and the fines this staff member recorded, approved or cancelled.
   violationFines              ViolationFine[]    @relation("ViolationFineCitizen")
   violationFinesRecorded      ViolationFine[]    @relation("ViolationFineRecordedBy")
@@ -2953,7 +2958,11 @@ model FeeCharge {
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
-  allocations PaymentAllocation[]
+  allocations   PaymentAllocation[]
+  /// Credits raised by lowering this charge after it was paid (0131, BF-74).
+  creditsRaised CitizenCredit[]
+  /// Credit applied to this charge (0131).
+  creditUses    CitizenCreditUse[]
 
   @@index([billId])
   @@index([liableCitizenId, status])
@@ -3001,6 +3010,25 @@ model ViolationType {
 
   @@index([createdById])
   @@map("violation_types")
+}
+
+/// «العطل الرسمية» (0132, BF-80; plan §8): a day the municipality's office is
+/// closed. Art. 107's deadline moves past it as past a weekend
+/// (`paymentDeadline`). Kept by the manager, Tier 1; edited and deleted freely.
+model PublicHoliday {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// Listed once (public_holidays_day_key).
+  day         DateTime @unique @db.Date
+  /// Trimmed and not empty (CHECK public_holidays_names_trimmed).
+  nameAr      String
+  nameEn      String?
+  createdById String?  @db.Uuid
+  createdBy   User?    @relation("PublicHolidayCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([createdById])
+  @@map("public_holidays")
 }
 
 /// «غرامة مخالفة» (0130, BF-40; D9–D10, plan §7): recorded by a clerk on a
@@ -3070,23 +3098,100 @@ model ViolationFine {
 /// reversal is an opposing row (`reversalOfId`, negative), never an edit. A
 /// charge's paid amount is the sum of its rows.
 model PaymentAllocation {
-  id                   String             @id @default(uuid()) @db.Uuid
-  paymentTransactionId String             @db.Uuid
-  paymentTransaction   PaymentTransaction @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
-  chargeId             String             @db.Uuid
-  charge               FeeCharge          @relation(fields: [chargeId], references: [id], onDelete: Restrict)
-  /// In the charge's currency. Money in is > 0 with no reversal; a reversal is
-  /// < 0 (CHECK payment_allocations_sign).
-  amount               Decimal            @db.Decimal(14, 2)
+  id                   String              @id @default(uuid()) @db.Uuid
+  /// The receipt, or null for the two rows a credit writes (0131): exactly one of
+  /// this, `creditId` and `creditUseId` (CHECK payment_allocations_source).
+  paymentTransactionId String?             @db.Uuid
+  paymentTransaction   PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+  chargeId             String              @db.Uuid
+  charge               FeeCharge           @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  /// In the charge's currency. A receipt's is > 0 with no reversal and a reversal
+  /// < 0; the move of paid money off a lowered charge into a credit is < 0; a
+  /// credit use's follows its use's sign (CHECK payment_allocations_sign, 0131).
+  amount               Decimal             @db.Decimal(14, 2)
   /// The allocation this row reverses; unique, so one is reversed once.
-  reversalOfId         String?            @unique @db.Uuid
-  reversalOf           PaymentAllocation? @relation("AllocationReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
-  reversedBy           PaymentAllocation? @relation("AllocationReversal")
-  createdAt            DateTime           @default(now())
+  reversalOfId         String?             @unique @db.Uuid
+  reversalOf           PaymentAllocation?  @relation("AllocationReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy           PaymentAllocation?  @relation("AllocationReversal")
+  /// The credit this row moved paid money into (a lowered charge, BF-74).
+  creditId             String?             @unique @db.Uuid
+  credit               CitizenCredit?      @relation(fields: [creditId], references: [id], onDelete: Restrict)
+  /// The credit use this row paid the charge from.
+  creditUseId          String?             @unique @db.Uuid
+  creditUse            CitizenCreditUse?   @relation(fields: [creditUseId], references: [id], onDelete: Restrict)
+  createdAt            DateTime            @default(now())
 
   @@unique([paymentTransactionId, chargeId])
   @@index([chargeId])
   @@map("payment_allocations")
+}
+
+/// What became of (part of) a credit (0131, BF-74).
+enum CitizenCreditUseKind {
+  /// Applied to a later charge of the person's: an allocation with no receipt.
+  APPLIED
+  /// Paid out in cash by the manager's voucher, «ردّ رصيد دائن».
+  REFUNDED
+}
+
+/// A credit on a person's file (0131; S7, BF-74): money paid on a charge that was
+/// lowered afterwards. It stays in the safe and is owed back: used against the
+/// person's next charges, or paid out by a voucher the manager approves. Append-only;
+/// its balance is `amount` less its live uses.
+model CitizenCredit {
+  id                 String    @id @default(uuid()) @db.Uuid
+  citizenId          String    @db.Uuid
+  citizen            User      @relation("CitizenCreditHolder", fields: [citizenId], references: [id], onDelete: Restrict)
+  /// > 0, never more than the charge lost (CHECK citizen_credits_lowered).
+  amount             Decimal   @db.Decimal(14, 2)
+  currency           String    @default("LBP")
+  sourceChargeId     String    @db.Uuid
+  sourceCharge       FeeCharge @relation(fields: [sourceChargeId], references: [id], onDelete: Restrict)
+  chargeAmountBefore Decimal   @db.Decimal(14, 2)
+  chargeAmountAfter  Decimal   @db.Decimal(14, 2)
+  reason             String
+  raisedById         String    @db.Uuid
+  raisedBy           User      @relation("CitizenCreditRaisedBy", fields: [raisedById], references: [id], onDelete: Restrict)
+  createdAt          DateTime  @default(now())
+
+  uses       CitizenCreditUse[]
+  /// The negative allocation that moved the paid money off the lowered charge.
+  allocation PaymentAllocation?
+
+  @@index([citizenId])
+  @@index([sourceChargeId])
+  @@index([raisedById])
+  @@map("citizen_credits")
+}
+
+/// What became of part of a credit (0131): APPLIED to a charge, or REFUNDED by a
+/// voucher. A use taken back is an opposing row (`reversalOfId`, negative).
+model CitizenCreditUse {
+  id               String               @id @default(uuid()) @db.Uuid
+  creditId         String               @db.Uuid
+  credit           CitizenCredit        @relation(fields: [creditId], references: [id], onDelete: Restrict)
+  kind             CitizenCreditUseKind
+  amount           Decimal              @db.Decimal(14, 2)
+  chargeId         String?              @db.Uuid
+  charge           FeeCharge?           @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  expenseVoucherId String?              @db.Uuid
+  expenseVoucher   ExpenseVoucher?      @relation(fields: [expenseVoucherId], references: [id], onDelete: Restrict)
+  reversalOfId     String?              @unique @db.Uuid
+  reversalOf       CitizenCreditUse?    @relation("CreditUseReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy       CitizenCreditUse?    @relation("CreditUseReversal")
+  clientRequestId  String?              @unique
+  recordedById     String?              @db.Uuid
+  recordedBy       User?                @relation("CitizenCreditUseRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  createdAt        DateTime             @default(now())
+
+  /// The allocation that paid the charge from this use.
+  allocation PaymentAllocation?
+
+  @@index([creditId])
+  @@index([chargeId])
+  @@index([expenseVoucherId])
+  @@index([recordedById])
+  @@map("citizen_credit_uses")
 }
 
 enum BloodType {
@@ -3398,7 +3503,9 @@ model ExpenseVoucher {
   /// The inspector payout this voucher paid, when it paid one (0086).
   inspectorPayout InspectorPayout?
   /// The transfer whose fee this voucher books, when it books one (0084).
-  transferFeeOf   TreasuryTransfer? @relation("TransferFee")
+  transferFeeOf   TreasuryTransfer?  @relation("TransferFee")
+  /// The credits this voucher paid out in cash, «ردّ رصيد دائن» (0131, BF-74).
+  creditRefunds   CitizenCreditUse[]
 
   /// One id per press of «سجّل النفقة», so a retry finds the first voucher
   /// instead of paying twice.
