@@ -8,6 +8,7 @@ import { IdCard, Phone, Signpost, Users } from 'lucide-react';
 import { getLabels, isNonPersonRecord, isOwnerRecord } from '@mechanization/shared-schemas';
 import { getCitizenProfile, getMunicipalitySettings, getTenantConfig } from '@/lib/api-client';
 import { useStaffSession } from '@/lib/use-staff-session';
+import { useFeatureShown } from '@/lib/tenant-features';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { readView } from '@/lib/read-view';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
@@ -64,6 +65,8 @@ export default function CitizenProfilePage({
   const base = `/${tenant}/${locale}/${adminPath}`;
   const tKind = useTranslations('citizenKind');
   const t = useTranslations('citizenFile');
+  // The bills panel is the Fees feature's: a municipality without it never sees one, nor what pays one (D3-201).
+  const feesShown = useFeatureShown('fees');
 
   const { token, user: staffUser } = useStaffSession(tenant, base);
   const role = staffUser?.role || undefined;
@@ -450,21 +453,23 @@ export default function CitizenProfilePage({
 
         {/* ── Main: what the record says ──────────────────────────── */}
         <div className="space-y-5">
-          <FeesPanel
-            citizen={citizen}
-            payments={citizen.payments}
-            fees={citizen.fees}
-            canManage={canManage}
-            canTakeCash={canTakeCash}
-            selection={canBulkSettle ? bulkSelection : null}
-            municipalityName={municipalityName}
-            governorate={settings?.governorate}
-            councilDecisionRef={settings?.councilDecisionRef}
-            district={settings?.district}
-            contactPhone={settings?.contactPhone}
-            officeWhatsapp={settings?.whatsappNumber}
-            locale={locale}
-          />
+          {feesShown ? (
+            <FeesPanel
+              citizen={citizen}
+              payments={citizen.payments}
+              fees={citizen.fees}
+              canManage={canManage}
+              canTakeCash={canTakeCash}
+              selection={canBulkSettle ? bulkSelection : null}
+              municipalityName={municipalityName}
+              governorate={settings?.governorate}
+              councilDecisionRef={settings?.councilDecisionRef}
+              district={settings?.district}
+              contactPhone={settings?.contactPhone}
+              officeWhatsapp={settings?.whatsappNumber}
+              locale={locale}
+            />
+          ) : null}
 
           {/*
             «العقارات» lives on its own page now — the button in the header —

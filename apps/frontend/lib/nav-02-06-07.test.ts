@@ -141,8 +141,9 @@ describe('the command palette', () => {
   });
 
   it('is read from the palette, and the header from pageNavItem', () => {
-    expect(read('components/admin/command-palette.tsx')).toMatch(/\.\.\.paletteOnlyItems\(role\)/);
-    expect(read('components/admin/admin-header.tsx')).toMatch(/pageNavItem\(pathname, base, role\)/);
+    // With the enabled features too (D3-201): a page of a feature the platform has switched off is not offered or named.
+    expect(read('components/admin/command-palette.tsx')).toMatch(/\.\.\.paletteOnlyItems\(role, features\)/);
+    expect(read('components/admin/admin-header.tsx')).toMatch(/pageNavItem\(pathname, base, role, features\)/);
   });
 });
 

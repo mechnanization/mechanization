@@ -27,12 +27,14 @@ import {
   TO_REVIEW,
   type ReviewState,
 } from '../../application/features/quality/record-review.service';
-import { CurrentUser } from '../decorators/current-user.decorator';
+import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
+import { maskFindings } from '../../application/common/feature-masks';
 import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { APP_CONFIG } from '../../application/common/app.config';
+import { Feature } from '../decorators/feature.decorator';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -60,6 +62,7 @@ function optionalUuid(value: string | undefined, name: string): string | undefin
  * formality. An officer does see their own returned records, the checks they
  * can do, and their own figures.
  */
+@Feature('quality')
 @Controller('t/:tenantSlug/quality')
 export class QualityController {
   constructor(
@@ -117,13 +120,16 @@ export class QualityController {
   @Roles(...QUALITY_REVIEWER_ROLES)
   @Get('findings')
   async findings(
+    @CurrentTenant('features') features: readonly string[],
     @Query('includeDismissed') includeDismissed?: string,
     @Query('officerId') officerId?: string,
   ) {
-    return this.dataQuality.findings({
+    const result = await this.dataQuality.findings({
       includeDismissed: includeDismissed === 'true',
       officerId: optionalUuid(officerId, 'الموظف'),
     });
+    // A finding about a feature that is off is neither listed nor counted (plan §5.4).
+    return maskFindings(result, features);
   }
 
   @Roles(...QUALITY_REVIEWER_ROLES)

@@ -67,7 +67,15 @@ export type KeyScope =
   | `request:mine:${string}`
   | `salary:${string}`
   | `settle:${string}`
-  | 'transfer:new';
+  | 'transfer:new'
+  /**
+   * The System Admin console's subscription writes (D3-200), one scope per act and municipality: a plan version
+   * (`platform-plan:<tenantId>`), a payment (`platform-payment:<tenantId>`) and the reversal of one entry
+   * (`platform-reverse:<entryId>`). They are held under the tenant name `platform`, never a municipality's.
+   */
+  | `platform-plan:${string}`
+  | `platform-payment:${string}`
+  | `platform-reverse:${string}`;
 
 /** The key held for this act, minted the first time it is asked for. */
 export function heldKey(tenant: string, scope: KeyScope): string {
@@ -154,6 +162,8 @@ const ACT_RECORDED = new Set<string>([
   'FEE_NOTICE_REQUEST_REUSED',
   'FEE_CHARGE_REQUEST_REUSED',
   'REQUEST_KEY_REUSED',
+  // The console's: an earlier attempt of the same form was recorded with other details.
+  'PLATFORM_REQUEST_KEY_REUSED',
   'CASE_REQUEST_KEY_REUSED',
   'VISIT_REQUEST_KEY_REUSED',
   'DAMAGE_REQUEST_KEY_REUSED',

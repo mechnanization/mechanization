@@ -21,6 +21,7 @@ import { Roles } from '../decorators/roles.decorator';
 import { NewsEditorGuard } from '../guards/news-editor.guard';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { optionalOneOf } from './query-params';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «الأخبار» on Day3ati: the categories an article is filed under and the
@@ -33,6 +34,7 @@ import { optionalOneOf } from './query-params';
  * route takes a village or a tenant from the client. `?lang=` is the language
  * Day3ati writes its own messages in (Arabic by default).
  */
+@Feature('news_complaints')
 @Controller('t/:tenantSlug/news')
 export class NewsController {
   constructor(

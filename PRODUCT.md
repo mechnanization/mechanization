@@ -16,7 +16,23 @@ Arabic receipts. The visual system is in [DESIGN.md](DESIGN.md); the binding UI 
 
 Staff hold one of seven roles (`STAFF_ROLE` in `packages/shared-schemas/src/enums.ts`).
 Citizens are not a role: they are the other user kind (`kind` = `CITIZEN`) in the same
-`users` table.
+`users` table. A third kind lives **outside every municipality**: the platform operator
+(below), who is not a staff role and holds no municipality's data.
+
+- **Platform operators (مشغّلو المنصة)**: the few people at the company that runs the platform. They
+  sign in to the System Admin console at `/platform/<locale>` with a password and an authenticator
+  code (their own realm: their token is accepted nowhere else, and a staff or citizen token is refused
+  there), and are made only on the server's terminal. From the console they:
+  - create a municipality, watch its schema being built and retry a failed set-up (its first
+    administrator is still made on the server);
+  - turn a municipality's features on and off, seeing what a switch-off would hide before they confirm
+    it (the data is kept and hidden, never deleted), and see which municipalities have which;
+  - deactivate a municipality, with a reason, and reactivate it;
+  - record a municipality's subscription: a plan, what it paid, a reversal, and a statement derived
+    from them (shown to nobody but operators);
+  - read the log of every one of those changes.
+  A municipality whose feature is off never sees a trace of it: no row, no link, no section, and its
+  addresses are not found. Subscription tiers and their prices are not decided yet.
 
 - **Citizens (المواطنون والمكلفون)**:
   - Check outstanding fees and charges without visiting the municipal hall. A bill paid in part

@@ -207,6 +207,34 @@ describe('readMigrationState', () => {
     assert.deepEqual(state.registryPending, ['0002_x']);
   });
 
+  // 0002_platform_admin is the first registry migration since 0001_init. The two
+  // cases above have a second folder that failed or was rolled back; these are the
+  // clean ones a deploy meets: the new folder pending, then applied.
+  const twoRegistryFolders = { ...FOLDERS, registry: ['0001_init', '0002_platform_admin'] };
+
+  test('a second registry migration after 0001_init is exactly what is pending, in order', async () => {
+    const state = await readMigrationState(intact(), twoRegistryFolders);
+
+    assert.deepEqual(state.registryPending, ['0002_platform_admin']);
+    assert.deepEqual(state.registryOutOfOrder, []);
+    assert.deepEqual(state.tenantPendingUnion, []);
+    assert.equal(isUpToDate(state), false);
+  });
+
+  test('both registry migrations applied is up to date', async () => {
+    const state = await readMigrationState(
+      database({
+        registry: [finished('0001_init'), finished('0002_platform_admin')],
+        tenants: [albazourieh],
+        ledgers: { tenant_albazourieh: [...FOLDERS.tenant] },
+      }),
+      twoRegistryFolders,
+    );
+
+    assert.deepEqual(state.registryPending, []);
+    assert.equal(isUpToDate(state), true);
+  });
+
   describe('a read that fails stops the deploy instead of reading as empty', () => {
     test('the list of municipalities', async () => {
       const db = database({
