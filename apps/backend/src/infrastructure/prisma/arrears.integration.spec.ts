@@ -339,7 +339,9 @@ describeIfDb('migrations 0107 and 0108: old debts', () => {
         `UPDATE arrears_lines SET "citizenId" = $2, "linkedAt" = now(), "linkedById" = $3 WHERE "id" = $1`,
         [waitingId, citizenId, accountantId],
       );
-      expect(await refusal(`UPDATE arrears_lines SET "linkedAt" = now() WHERE "id" = $1`, [waitingId])).toBe(CHECK_VIOLATION);
+      // A different stamp by construction: `linkedAt` is millisecond-precise, and `now()` a moment after the link can be the same one.
+      expect(await refusal(`UPDATE arrears_lines SET "linkedAt" = "linkedAt" + interval '1 second' WHERE "id" = $1`, [waitingId]))
+        .toBe(CHECK_VIOLATION);
       expect(await refusal(`UPDATE arrears_lines SET "citizenId" = NULL, "linkedAt" = NULL, "linkedById" = NULL WHERE "id" = $1`, [waitingId]))
         .toBe(CHECK_VIOLATION);
     });

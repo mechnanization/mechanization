@@ -7,9 +7,11 @@ import {
 import { BuildingsService } from '../../application/features/buildings/buildings.service';
 import { ReportingService } from '../../application/features/reporting/reporting.service';
 import { CurrentTenant } from '../decorators/current-user.decorator';
+import { maskAnalytics } from '../../application/common/feature-masks';
 import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
+import { CoreFeature, Feature } from '../decorators/feature.decorator';
 
 /**
  * The register's overview, and only for the roles accountable for the register.
@@ -21,6 +23,7 @@ import { Roles } from '../decorators/roles.decorator';
  * and neither job is improved by a municipality-wide view of who is on the
  * register. A role that cannot act on a total does not need to be shown it.
  */
+@Feature('reporting')
 @Controller('t/:tenantSlug/dashboard')
 export class DashboardController {
   constructor(
@@ -58,12 +61,14 @@ export class DashboardController {
    */
   @Roles(...DASHBOARD_READ_ROLES)
   @Get('analytics')
-  async analytics() {
-    return this.reporting.getAnalytics();
+  async analytics(@CurrentTenant('features') features: readonly string[]) {
+    // Masked after the cache (plan §5.4): the collection widgets go with fees, the census stock with the census.
+    return maskAnalytics(await this.reporting.getAnalytics(), features);
   }
 
   /** Marker coordinates for the MapLibre panel. */
   @Roles(...MAP_READ_ROLES)
+  @Feature('cadastre')
   @Get('map')
   async spatial() {
     return { features: await this.reporting.getSpatialData() };
@@ -83,6 +88,7 @@ export class DashboardController {
    * TTL there reads as "the survey did not save".
    */
   @Roles(...MAP_READ_ROLES)
+  @Feature('cadastre')
   @Get('map/buildings')
   @Header('Cache-Control', 'no-store')
   async buildingPins() {
@@ -98,6 +104,7 @@ export class DashboardController {
    * means there is a citizen record behind it.
    */
   @Roles(...MAP_READ_ROLES)
+  @Feature('cadastre')
   @Get('map/parcels')
   async registeredParcels() {
     return { parcels: await this.reporting.getRegisteredParcels() };
@@ -111,6 +118,7 @@ export class DashboardController {
    * itself is recorded with its row count.
    */
   @Roles(...REGISTER_EXPORT_ROLES)
+  @CoreFeature()
   @Get('export.csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="registrations.csv"')

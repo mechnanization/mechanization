@@ -24,6 +24,8 @@ export interface RequestTenant {
   slug: string;
   schemaName: string;
   adminPathSegment: string;
+  /** The features the platform has switched on for the municipality (`FeatureGuard` reads the same list). */
+  features: readonly string[];
 }
 
 /**
@@ -37,7 +39,7 @@ export interface RequestTenant {
  */
 export const CurrentTenant = createParamDecorator(
   /** With a field (`@CurrentTenant('slug')`), that field alone; without one, the whole tenant. */
-  (field: keyof RequestTenant | undefined, context: ExecutionContext): RequestTenant | string => {
+  (field: keyof RequestTenant | undefined, context: ExecutionContext): RequestTenant | RequestTenant[keyof RequestTenant] => {
     const request = context.switchToHttp().getRequest<Request>();
     if (!request.tenant) {
       throw new Error('CurrentTenant used on a route that is not behind TenantMiddleware');

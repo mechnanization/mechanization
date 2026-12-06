@@ -13,6 +13,7 @@ import { AuditService } from '../../application/features/audit/audit.service';
 import { Roles } from '../decorators/roles.decorator';
 import { parseDate, queryLimit, queryOffset } from './query-params';
 import { APP_CONFIG } from '../../application/common/app.config';
+import { CoreFeature } from '../decorators/feature.decorator';
 
 /**
  * Only a zone Postgres will accept.
@@ -94,6 +95,7 @@ function parseActions(action: string | undefined): string[] | undefined {
  * A FIELD_INSPECTOR who could read it would be able to see how closely their own
  * work is being reviewed.
  */
+@CoreFeature()
 @Controller('t/:tenantSlug/audit')
 export class AuditController {
   constructor(private readonly audit: AuditService) {}

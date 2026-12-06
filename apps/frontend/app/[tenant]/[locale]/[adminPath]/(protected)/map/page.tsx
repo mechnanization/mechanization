@@ -4,6 +4,7 @@ import { use, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useFeatureShown } from '@/lib/tenant-features';
 import { getRegisteredParcels } from '@/lib/api-client';
 import type { RegisteredParcel } from '@/lib/api-client';
 import { prefetchCadastreAssets } from '@/lib/cadastre-assets';
@@ -45,6 +46,7 @@ export default function FullscreenMapPage({
   const { tenant, locale, adminPath } = use(params);
   const router = useRouter();
   const t = useTranslations('mapScreen');
+  const reportingShown = useFeatureShown('reporting');
   const base = `/${tenant}/${locale}/${adminPath}`;
 
   const { token } = useStaffSession(tenant, base);
@@ -115,9 +117,12 @@ export default function FullscreenMapPage({
         ) : failed ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2">
             <ErrorState description={failed} offline={parcelsQuery.offline} onRetry={parcelsQuery.refetch} />
-            <Button variant="outline" onClick={() => router.push(`${base}/dashboard`)}>
-              {t('backToDashboard')}
-            </Button>
+            {/* The dashboard is the Reporting feature's: without it there is no page to go back to (D3-201). */}
+            {reportingShown ? (
+              <Button variant="outline" onClick={() => router.push(`${base}/dashboard`)}>
+                {t('backToDashboard')}
+              </Button>
+            ) : null}
           </div>
         ) : (
           <FullscreenMap
