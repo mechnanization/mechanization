@@ -39,6 +39,13 @@ import { ZonesController } from './controllers/zones.controller';
 import { QualityController } from './controllers/quality.controller';
 import { DomainExceptionFilter } from './filters/domain-exception.filter';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { PlatformAuthGuard } from './guards/platform-auth.guard';
+import { FeatureGuard } from './guards/feature.guard';
+import { PlatformAuthController } from './controllers/platform-auth.controller';
+import { PlatformTenantsController } from './controllers/platform-tenants.controller';
+import { PlatformAuditController } from './controllers/platform-audit.controller';
+import { PlatformFeaturesController } from './controllers/platform-features.controller';
+import { PlatformSubscriptionsController } from './controllers/platform-subscriptions.controller';
 import { RolesGuard } from './guards/roles.guard';
 import { ViewerCredentialMaskInterceptor } from './interceptors/viewer-credential-mask.interceptor';
 import { CorrelationIdMiddleware } from './middleware/correlation-id.middleware';
@@ -85,6 +92,12 @@ import { SingleQueryValuePipe } from './pipes/single-query-value.pipe';
     RequestFormsController,
     TransfersController,
     TreasuryClosingController,
+    // The platform operator realm (`/api/v1/platform/…`), outside TenantMiddleware.
+    PlatformAuthController,
+    PlatformTenantsController,
+    PlatformAuditController,
+    PlatformFeaturesController,
+    PlatformSubscriptionsController,
   ],
   providers: [
     { provide: APP_FILTER, useClass: DomainExceptionFilter },
@@ -110,8 +123,12 @@ import { SingleQueryValuePipe } from './pipes/single-query-value.pipe';
      * protected by default — the failure mode of forgetting is a locked door,
      * not an open one.
      */
+    // First of all, so a switched-off feature answers as a route that does not exist, with or without a token (plan §5.1).
+    { provide: APP_GUARD, useClass: FeatureGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // After JwtAuthGuard, before RolesGuard: a platform route is its, every other route passes it.
+    { provide: APP_GUARD, useClass: PlatformAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     /**
      * «مشاهد فقط» reads every citizen's data and never their login

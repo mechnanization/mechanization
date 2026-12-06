@@ -6,6 +6,7 @@ import { OtpCleanupJob } from './background-jobs/otp-cleanup.job';
 import { LatePenaltyJob } from './background-jobs/late-penalty.job';
 import { RecurringBillingJob } from './background-jobs/recurring-billing.job';
 import { StaffRefreshTokenCleanupJob } from './background-jobs/staff-refresh-token-cleanup.job';
+import { ProvisioningJob } from './background-jobs/provisioning.job';
 import { AuditService } from './features/audit/audit.service';
 import { CadastreAssetsService } from './features/cadastre/cadastre-assets.service';
 import { CadastreImportService } from './features/cadastre/cadastre-import.service';
@@ -41,6 +42,15 @@ import { OtpService } from './features/identity/otp.service';
 import { SessionRevocationService } from './features/identity/session-revocation.service';
 import { StaffPresenceService } from './features/identity/staff-presence.service';
 import { StaffRefreshTokenService } from './features/identity/staff-refresh-token.service';
+import { PlatformAuthService } from './features/platform/platform-auth.service';
+import { PlatformRefreshTokenService } from './features/platform/platform-refresh-token.service';
+import { PlatformTenantsService } from './features/platform/platform-tenants.service';
+import { PlatformAuditService } from './features/platform/platform-audit.service';
+import { TenantProvisioningService } from './features/platform/tenant-provisioning.service';
+import { PlatformFeaturesService } from './features/platform/platform-features.service';
+import { OpenWorkReader } from './features/platform/open-work';
+import { PlatformSubscriptionsService } from './features/platform/platform-subscriptions.service';
+import { PLATFORM_JWT, createPlatformJwt } from './features/platform/platform-session-token';
 import { RegistrationService } from './features/registration/registration.service';
 import { CarryForwardService } from './features/citizens/carry-forward.service';
 import { ReportingService } from './features/reporting/reporting.service';
@@ -111,6 +121,21 @@ import { RecordReviewService } from './features/quality/record-review.service';
     SessionRevocationService,
     StaffPresenceService,
     StaffRefreshTokenService,
+    // The platform operator realm. Its JwtService is its own, built for PLATFORM_JWT_SECRET and never the
+    // module's: null while the realm is not configured (platform-session-token.ts).
+    {
+      provide: PLATFORM_JWT,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => createPlatformJwt(config.get<string>('PLATFORM_JWT_SECRET')),
+    },
+    PlatformRefreshTokenService,
+    PlatformAuthService,
+    PlatformTenantsService,
+    PlatformAuditService,
+    TenantProvisioningService,
+    PlatformFeaturesService,
+    OpenWorkReader,
+    PlatformSubscriptionsService,
     RegistrationService,
     CarryForwardService,
     DocumentService,
@@ -185,8 +210,15 @@ import { RecordReviewService } from './features/quality/record-review.service';
     RecurringBillingJob,
     LatePenaltyJob,
     StaffRefreshTokenCleanupJob,
+    ProvisioningJob,
   ],
   exports: [
+    PlatformAuthService,
+    PlatformTenantsService,
+    PlatformAuditService,
+    TenantProvisioningService,
+    PlatformFeaturesService,
+    PlatformSubscriptionsService,
     TenantService,
     CadastreAssetsService,
     IdentityService,
@@ -267,6 +299,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     RecurringBillingJob,
     LatePenaltyJob,
     StaffRefreshTokenCleanupJob,
+    ProvisioningJob,
     JwtModule,
   ],
 })

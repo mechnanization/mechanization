@@ -15,7 +15,11 @@ type TenantRow = {
   config: unknown;
   isActive: boolean;
   provisionedAt: Date | null;
+  features: { featureKey: string }[];
 };
+
+/** The enabled features come with the municipality, in the same query (plan §5.3). */
+const WITH_FEATURES = { features: { where: { enabled: true }, select: { featureKey: true } } } as const;
 
 /**
  * Reads the shared registry in `public`. This is the one repository that does
@@ -33,14 +37,14 @@ export class PrismaTenantRepository implements TenantRepository {
    */
   async findBySlug(slug: string): Promise<Tenant | null> {
     const row = await withConnectionRetry(() =>
-      this.registry.tenant.findUnique({ where: { slug } }),
+      this.registry.tenant.findUnique({ where: { slug }, include: WITH_FEATURES }),
     );
     return row ? this.toDomain(row) : null;
   }
 
   async findById(id: string): Promise<Tenant | null> {
     const row = await withConnectionRetry(() =>
-      this.registry.tenant.findUnique({ where: { id } }),
+      this.registry.tenant.findUnique({ where: { id }, include: WITH_FEATURES }),
     );
     return row ? this.toDomain(row) : null;
   }
@@ -49,6 +53,7 @@ export class PrismaTenantRepository implements TenantRepository {
     const rows = await this.registry.tenant.findMany({
       where: { isActive: true, provisionedAt: { not: null } },
       orderBy: { slug: 'asc' },
+      include: WITH_FEATURES,
     });
     return rows.map((row) => this.toDomain(row));
   }
@@ -65,6 +70,7 @@ export class PrismaTenantRepository implements TenantRepository {
       config: (row.config as TenantConfig | null) ?? null,
       isActive: row.isActive,
       provisionedAt: row.provisionedAt,
+      features: row.features.map((feature) => feature.featureKey).sort(),
     });
   }
 }
