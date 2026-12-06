@@ -877,6 +877,7 @@ with `vitest.setup.ts` stubbing `navigator.onLine` and `window`, and `oxc.jsx.ru
 the header and the two toolbars PRIM-2 names draw a `BackLink`; `print-pages.test.ts` and `payout-hosts.test.ts` read every
 print page and every payout-dialog host, `transfer-screens.test.ts` the transfer screens,
 `commission-payout.test.ts` the payout dialog, `bulk-settle.test.ts` the bulk dialog's gate,
+`credit-screens.test.ts` the credit screens rendered for a person who holds one (BF-74: the file's section by role, a spent credit, the portal's card naming no staff, and when the counter's offer is withheld),
 `bill-receipts-screens.test.ts` the bill page, the citizen file's bill rows, «وصولات الفاتورة» and
 the reversal dialog, `citizen-payments.test.ts` the portal's pay dialog, «ملفّي» and payments page,
 and `inspector-payouts.test.ts` the payout history page. `bill-receipts-screens.test.ts` parses
