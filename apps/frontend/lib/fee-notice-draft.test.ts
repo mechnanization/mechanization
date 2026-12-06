@@ -20,6 +20,7 @@ import {
   PRICED_UNIT_TYPES,
   PROPERTY_KINDS,
   standardBrackets,
+  statesApplyTo,
   toMatrix,
   wholeMetres,
   UNIT_TYPE_PRESETS,
@@ -202,11 +203,30 @@ describe('noticePayload', () => {
     expect(noticePayload(draft({ unitStates: ['OWNER_OCCUPIED', 'RENTED', 'FREE_OCCUPIED', 'SEASONAL'] })).unitStates).toBeUndefined();
   });
 
-  it('sends the unit states only where they differ from the bearer’s, and never under FLAT', () => {
+  it('sends the unit states only where they differ from the bearer’s, and under FLAT only for a notice aimed at units (BF-77)', () => {
     const all = ['OWNER_OCCUPIED', 'RENTED', 'FREE_OCCUPIED', 'SEASONAL', 'VACANT', 'UNDER_CONSTRUCTION'] as const;
     expect(noticePayload(draft({ unitStates: [...all] })).unitStates).toEqual([...all]);
     expect(noticePayload(draft({ bearer: 'OWNER', unitStates: [...all] })).unitStates).toBeUndefined();
+    // A FLAT notice to everyone (every kind, no type, no place) has no unit to judge.
     expect(noticePayload(draft({ basis: 'FLAT', unitStates: ['VACANT'] })).unitStates).toBeUndefined();
+    // Aimed at a kind, a type, a place or one person's chosen units, the payer table decides who is liable: sent.
+    const aimed = { basis: 'FLAT' as const, bearer: 'OWNER' as const, unitStates: ['VACANT' as const] };
+    expect(noticePayload(draft({ ...aimed, categories: ['LAND'] })).unitStates).toEqual(['VACANT']);
+    expect(noticePayload(draft({ ...aimed, unitTypeIds: ['5b0f6d2e-1c3a-4e1f-9a52-0d7f3c9e8a11'] })).unitStates).toEqual(['VACANT']);
+    expect(noticePayload(draft({ ...aimed, zoneIds: ['6c1a7e3f-2d4b-4f20-8b63-1e8a4dae9b22'] })).unitStates).toEqual(['VACANT']);
+    expect(noticePayload(draft({ ...aimed, parcels: '1204' })).unitStates).toEqual(['VACANT']);
+    // The bearer's own states are never sent, as under any basis.
+    expect(noticePayload(draft({ basis: 'FLAT', bearer: 'OWNER', categories: ['LAND'] })).unitStates).toBeUndefined();
+  });
+
+  it('knows when «من يدفع» decides anything: every rate-based basis, and a FLAT notice aimed at units (BF-77)', () => {
+    expect(statesApplyTo(draft())).toBe(true);
+    expect(statesApplyTo(draft({ basis: 'FLAT' }))).toBe(false);
+    expect(statesApplyTo(draft({ basis: 'FLAT', categories: ['LAND'] }))).toBe(true);
+    expect(statesApplyTo(draft({ basis: 'FLAT', parcels: '1204' }))).toBe(true);
+    // One person: nothing aims it until he is narrowed to a kind, a type or chosen units.
+    expect(statesApplyTo(draft({ basis: 'FLAT', audience: 'INDIVIDUAL' }))).toBe(false);
+    expect(statesApplyTo(draft({ basis: 'FLAT', audience: 'INDIVIDUAL', unitIds: ['7d2b8f40-3e5c-4a31-9c74-2f9b5ebfac33'] }))).toBe(true);
   });
 
   it('sends the kinds of file only when one is left out, and never for one citizen', () => {
@@ -386,8 +406,11 @@ describe('the scope’s warnings (0100)', () => {
     expect(noticeWarnings(draft({ unitStates: [...unoccupied] }))).toEqual(['UNOCCUPIED_CHARGED']);
     expect(noticeWarnings(draft({ unitStates: ['OWNER_OCCUPIED'] }))).toEqual(['STATE_LEFT_OUT']);
     expect(noticeWarnings(draft({ residences: ['RESIDENT'] }))).toEqual(['RESIDENCE_LEFT_OUT']);
-    // Under FLAT the statuses decide nothing, so they warn of nothing.
+    // Under a FLAT notice to everyone the statuses decide nothing, so they warn of nothing; aimed at units they do (BF-77).
     expect(noticeWarnings(draft({ basis: 'FLAT', unitStates: ['VACANT'] }))).toEqual([]);
+    expect(noticeWarnings(draft({ basis: 'FLAT', bearer: 'OWNER', categories: ['LAND'], unitStates: ['VACANT'] }))).toEqual([
+      'STATE_LEFT_OUT',
+    ]);
   });
 
   it('sends the warnings only once confirmed — and the server refuses the notice without them', () => {

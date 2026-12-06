@@ -13,7 +13,7 @@ import { downloadCsv } from '@/lib/csv';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { emptyNotice } from '@/lib/claim-draft';
-import type { NoticeDraft } from '@/lib/fee-notice-draft';
+import { PROPERTY_KINDS, type NoticeDraft } from '@/lib/fee-notice-draft';
 
 /*
   «المراجعة» (BF-34, D3-479), mounted with the preview's three answers stood in for: the sentence, the figures, the
@@ -259,6 +259,22 @@ describe.each(['en', 'ar'] as const)('the review step, in %s', (locale) => {
     expect(labels.filter((label) => label === messages[locale].fees.issueForm.payer.label)).toHaveLength(1);
     // The row that said it a second time, «الرسم مترتّب على», is gone.
     expect(text()).not.toContain(messages[locale].fees.issueForm.review.bearer);
+  });
+
+  it('reads who pays back under a flat fee aimed at units, and not under a flat fee to everyone (BF-77)', async () => {
+    const label = messages[locale].fees.issueForm.payer.label;
+    const said = () =>
+      [...document.body.querySelectorAll('dt, [data-summary-label], span, p')].filter((node) => node.textContent?.trim() === label).length;
+    // Aimed at a kind: the payer table decides who is liable, so the review says who pays.
+    await mount(locale, { ...NOTICE, basis: 'FLAT', bearer: 'OWNER', categories: ['LAND'] });
+    expect(said()).toBe(1);
+    expect(text()).toContain(getLabels(locale).feePayerPreset.OWNER);
+  });
+
+  it('says nothing of who pays under a flat fee to everyone', async () => {
+    const label = messages[locale].fees.issueForm.payer.label;
+    await mount(locale, { ...NOTICE, basis: 'FLAT', categories: [...PROPERTY_KINDS] });
+    expect([...document.body.querySelectorAll('dt, [data-summary-label], span, p')].filter((node) => node.textContent?.trim() === label)).toHaveLength(0);
   });
 
   it('isolates the bill’s name inside the sentence, so a name in the other script cannot reorder it', async () => {

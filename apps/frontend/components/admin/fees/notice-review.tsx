@@ -38,6 +38,7 @@ import {
   PROPERTY_KINDS,
   toMatrix,
   typedAmount,
+  statesApplyTo,
   unitStatesOf,
   type NoticeDraft,
 } from '@/lib/fee-notice-draft';
@@ -239,7 +240,7 @@ function ReviewBody({
             ) : null}
             {placeNames.length > 0 ? <SummaryRow label={t('review.place')}>{placeNames.join(separator)}</SummaryRow> : null}
             {/* «من يشمل الإشعار» read back: the statuses it charges, and for a notice to everyone the kinds of file. */}
-            {flat ? null : <SummaryRow label={t('payer.label')}>{payer}</SummaryRow>}
+            {statesApplyTo(values) ? <SummaryRow label={t('payer.label')}>{payer}</SummaryRow> : null}
             {bulk ? <SummaryRow label={t('review.residences')}>{residences}</SummaryRow> : null}
           </SummaryList>
           {parcelsWithNothing.length > 0 ? (

@@ -22,6 +22,7 @@ import {
   OFF_BY_DEFAULT_CATEGORIES,
   presetPatch,
   PROPERTY_KINDS,
+  statesApplyTo,
   unitStatesOf,
   type NoticeDraft,
   type NoticeField,
@@ -93,6 +94,8 @@ export function NoticeScopeFields({
   const tIssue = useTranslations('fees.issueForm');
   const labels = getLabels(locale);
   const flat = values.basis === 'FLAT';
+  /** «من يدفع»: asked wherever it decides something (BF-77), so under FLAT only for a notice aimed at units. */
+  const asksPayer = statesApplyTo(values);
   /** «من يدفع»: the preset the bearer and its statuses are, or null for a mix ticked box by box below. */
   const payerPreset = payerPresetOf(values.bearer, values.unitStates);
   const readout = feeReadout(values);
@@ -107,10 +110,10 @@ export function NoticeScopeFields({
   // Rows of the step's `divide-y` frame, beside «لمن يصدر الإشعار»: a fragment, so each is a direct child.
   return (
     <>
-      {flat ? null : (
+      {asksPayer ? (
         <FormSection
           title={tIssue('payer.label')}
-          description={t('states.hint')}
+          description={flat ? t('states.flatHint') : t('states.hint')}
           required
           action={
             values.unitStates !== null ? (
@@ -179,7 +182,7 @@ export function NoticeScopeFields({
           </div>
           <FieldError message={fieldError('unitStates')} id="fee-unit-states-error" />
         </FormSection>
-      )}
+      ) : null}
 
       {chosenUnits ? null : (
         <FormSection

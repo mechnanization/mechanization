@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { citizenDisplayName, FEE_PREVIEW_PAYERS_EXPORT_MAX, feeNoticeScopeSchema, municipalToday } from '@mechanization/shared-schemas';
+import { citizenDisplayName, FEE_PREVIEW_PAYERS_EXPORT_MAX, feeNoticeScopeSchema, feeStatesApply, municipalToday } from '@mechanization/shared-schemas';
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../../../generated/tenant-client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -68,10 +68,14 @@ import { EVENTS, publish } from '../../common/events';
  * The scope a notice is issued with, as stored in `fee_notices.scope`: only
  * what departs from the defaults, so a notice that names none of it stores
  * NULL and reads back exactly as before. One category is `targetCategory`'s;
- * a list goes here. The statuses are not stored under FLAT, which ignores them.
+ * a list goes here. The statuses are stored where they decide something (`feeStatesApply`): not under a FLAT notice to
+ * everyone, which has no unit to judge; a FLAT notice aimed at units keeps them (BF-77), so the recurring run reads
+ * what the preview and the issue did.
  */
 function storedScope(input: {
   basis: FeeBasis;
+  targetType?: string;
+  targetCategory?: string;
   targetCategories?: readonly string[];
   unitTypeIds?: readonly string[];
   unitIds?: readonly string[];
@@ -90,7 +94,7 @@ function storedScope(input: {
     // The place (BF-26): sectors by id, lower-cased, and pasted parcels already folded to Latin digits by the schema.
     ...(input.zoneIds?.length ? { zoneIds: input.zoneIds.map((id) => id.toLowerCase()) } : {}),
     ...(input.propertyNumbers?.length ? { propertyNumbers: input.propertyNumbers.map((number) => parcelNumberKey(number)) } : {}),
-    ...(input.unitStates && input.basis !== 'FLAT' ? { unitStates: [...input.unitStates] } : {}),
+    ...(input.unitStates && feeStatesApply(input) ? { unitStates: [...input.unitStates] } : {}),
     ...(input.residences ? { residences: [...input.residences] } : {}),
     ...(input.acknowledgedWarnings?.length ? { acknowledgedWarnings: [...input.acknowledgedWarnings] } : {}),
   };
@@ -1457,7 +1461,7 @@ export class FeeNoticesService {
       sameSet(stored.propertyNumbers, input.propertyNumbers?.length ? input.propertyNumbers.map((number) => parcelNumberKey(number)) : undefined) &&
       // The units one person is charged for (BF-25): a key that issued a notice on two flats does not answer for three.
       sameSet(stored.unitIds, input.unitIds?.length ? input.unitIds.map((id) => id.toLowerCase()) : undefined) &&
-      sameSet(stored.unitStates, input.basis === 'FLAT' ? undefined : input.unitStates) &&
+      sameSet(stored.unitStates, feeStatesApply(input) ? input.unitStates : undefined) &&
       sameSet(stored.residences, input.residences) &&
       notice.dueDate.getTime() === new Date(input.dueDate).getTime();
     if (!same) {

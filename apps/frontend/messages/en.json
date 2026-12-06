@@ -3707,6 +3707,7 @@
       "states": {
         "legend": "Unit status",
         "hint": "Only units in the ticked statuses are charged. The default is what the law levies on whoever pays under the choice above.",
+        "flatHint": "A flat fee falls once on each person who bears at least one of the targeted units by this choice.",
         "reset": "Default for the choice above",
         "ownerOccupied": "Owner-occupied (or status not recorded)",
         "payer": "Paid by {payer, select, tenant {the tenant, on their lease} freeOccupant {the rent-free occupant} other {the owner}}",

@@ -301,18 +301,52 @@ export function feeUnitState(unit: { occupancyType: string; unitStatus: string |
 }
 
 /**
+ * Whether a notice's «حالة الوحدة» decides anything (BF-77). Every rate-based basis reads it. A FLAT notice charges a
+ * person, and reads it only when it is aimed at units — a kind, a type, a place or chosen units — where the payer
+ * table decides which of the person's units make them liable (BF-21); a FLAT notice to everyone has no unit to judge.
+ */
+export function feeStatesApply(notice: {
+  basis: FeeBasis;
+  targetType?: string;
+  targetCategory?: string;
+  targetCategories?: readonly string[];
+  unitTypeIds?: readonly string[];
+  unitIds?: readonly string[];
+  zoneIds?: readonly string[];
+  propertyNumbers?: readonly string[];
+}): boolean {
+  if (notice.basis !== 'FLAT') return true;
+  if (notice.targetType === 'ALL_CITIZENS') return false;
+  return Boolean(
+    notice.targetCategory ||
+      notice.targetCategories?.length ||
+      notice.unitTypeIds?.length ||
+      notice.unitIds?.length ||
+      notice.zoneIds?.length ||
+      notice.propertyNumbers?.length,
+  );
+}
+
+/**
  * What the clerk must confirm before a notice with this scope is issued, in the
  * order the step asks: none for a notice that charges what the law charges.
- * Under FLAT only the residence is read, as the statuses decide nothing there.
+ * The statuses are read where they decide something (`feeStatesApply`): not under a FLAT notice to everyone.
  */
 export function feeScopeWarnings(notice: {
   basis: FeeBasis;
   bearer: FeeBearer;
   unitStates?: readonly string[];
   residences?: readonly string[];
+  targetType?: string;
+  targetCategory?: string;
+  targetCategories?: readonly string[];
+  unitTypeIds?: readonly string[];
+  unitIds?: readonly string[];
+  zoneIds?: readonly string[];
+  propertyNumbers?: readonly string[];
 }): FeeScopeWarning[] {
   const warnings: FeeScopeWarning[] = [];
-  if (notice.basis !== 'FLAT' && notice.unitStates) {
+  if (feeStatesApply(notice) && notice.unitStates) {
     const states = notice.unitStates;
     if (notice.bearer === 'OCCUPANT' && UNOCCUPIED_UNIT_STATUS.some((state) => states.includes(state))) {
       warnings.push('UNOCCUPIED_CHARGED');

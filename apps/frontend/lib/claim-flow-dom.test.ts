@@ -604,13 +604,20 @@ const payerCard = (value: (typeof FEE_PAYER_PRESET)[number]) =>
 describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: what each choice says, in %s', (locale) => {
   const readout = words(locale).issueForm.readout;
 
-  it('opens on a flat fee: one amount per person, and no question about who pays on this step or the next', async () => {
+  it('opens on a flat fee: one amount per person, with who pays asked on «على من» only for a notice aimed at units (BF-77)', async () => {
     await mount('fee', locale);
     expect(readoutOf('count')).toBe(readout.count.flat);
-    // A flat fee charges a person and asks the register nothing: who pays is not asked, and does not speak.
+    // This step never asks who pays, and the nature does not speak under a flat fee.
     expect(payerCard('OWNER')).toBeNull();
     expect(readoutOf('nature')).toBeNull();
     await toScope(locale);
+    // A new notice names built property, so a flat fee is aimed at units and the payer table decides who is liable.
+    expect(payerCard('OWNER')).not.toBeNull();
+    expect(text()).toContain(words(locale).issueForm.payer.label);
+    expect(text()).toContain(words(locale).scope.states.flatHint);
+    // Every kind with no place and no type is everyone: a flat fee to everyone has no unit to judge, so nothing is asked.
+    await click(categoryBox('LAND'));
+    await click(categoryBox('TENT'));
     expect(payerCard('OWNER')).toBeNull();
     expect(text()).not.toContain(words(locale).issueForm.payer.label);
   });
@@ -637,6 +644,14 @@ describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: what each
     expect(readoutOf('nature')).toBe(readout.nature.owner);
   });
 
+  it('lets the clerk choose any of the five presets under a flat fee aimed at units, «المستأجرون فقط» included (BF-77)', async () => {
+    await mount('fee', locale);
+    await toScope(locale);
+    expect(FEE_PAYER_PRESET.every((preset) => payerCard(preset) !== null)).toBe(true);
+    await click(payerCard('TENANTS_ONLY'));
+    expect((payerCard('TENANTS_ONLY') as HTMLInputElement).checked).toBe(true);
+  });
+
   it('keeps the preset when the basis goes flat and comes back', async () => {
     await mount('fee', locale);
     await chooseOption('fee-basis', 2);
@@ -646,7 +661,8 @@ describe.each(['en', 'ar'] as const)('the fee’s step «الرسم»: what each
 
     await chooseOption('fee-basis', 0);
     await click(buttonText(words(locale).issueForm.next));
-    expect(payerCard('OWNER')).toBeNull();
+    // Under a flat fee aimed at units the choice is asked and kept (BF-77).
+    expect((payerCard('OWNER') as HTMLInputElement).checked).toBe(true);
 
     await click(buttonText(words(locale).issueForm.back));
     await chooseOption('fee-basis', 2);

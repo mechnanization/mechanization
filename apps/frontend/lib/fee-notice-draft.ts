@@ -8,6 +8,7 @@ import {
   feeMatrixSchema,
   feeNoticePreviewSchema,
   feeScopeWarnings,
+  feeStatesApply,
   normalizeDigits,
   STRUCTURAL_UNIT_TYPE,
   UNIT_TYPE,
@@ -546,7 +547,7 @@ export function noticePayload(values: NoticeDraft): FeeNoticePreviewInput {
         : kinds;
   const states = unitStatesOf(values);
   const everyResidence = CITIZEN_RESIDENCE.every((kind) => values.residences.includes(kind));
-  return {
+  const payload: Omit<FeeNoticePreviewInput, 'unitStates'> = {
     feeTypeId: values.feeTypeId || undefined,
     title: values.title,
     amount: tiered ? 0 : typedAmount(values.amount),
@@ -560,14 +561,24 @@ export function noticePayload(values: NoticeDraft): FeeNoticePreviewInput {
     unitIds: chosenUnits ? values.unitIds! : undefined,
     zoneIds: zones.length > 0 ? zones : undefined,
     propertyNumbers: parcels.length > 0 ? parcels : undefined,
-    unitStates:
-      values.basis !== 'FLAT' && !sameStates(states, defaultUnitStates(values.bearer)) ? states : undefined,
     residences: !individual && !everyResidence ? inOrder(CITIZEN_RESIDENCE, values.residences) : undefined,
     targetCitizenId: individual ? values.targetCitizenId || undefined : undefined,
     dueDate: values.dueDate,
     instructions: values.instructions.trim() || undefined,
     matrixBrackets: tiered ? toMatrix(values.matrixBrackets) : undefined,
   };
+  // The statuses go where they decide something (BF-77): every rate-based basis, and a FLAT notice aimed at units.
+  const sendStates = feeStatesApply(payload) && !sameStates(states, defaultUnitStates(values.bearer));
+  return { ...payload, unitStates: sendStates ? states : undefined };
+}
+
+/**
+ * Whether «من يدفع» and the statuses decide anything for this draft (BF-77, `feeStatesApply`): not under a FLAT notice to
+ * everyone, which charges a person and has no unit to judge; yes under a FLAT notice aimed at a kind, a type, a place or
+ * chosen units, where the payer table says which of a person's units make them liable.
+ */
+export function statesApplyTo(values: NoticeDraft): boolean {
+  return feeStatesApply(noticePayload(values));
 }
 
 /** The unit states the draft charges: those ticked, or the bearer's own while none was touched. */
