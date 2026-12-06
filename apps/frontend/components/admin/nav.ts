@@ -48,6 +48,7 @@ import {
   TREASURY_WORK_ROLES,
   WORKING_STAFF_ROLES,
 } from '@mechanization/shared-schemas';
+import { featureAllows, type EnabledFeatures, type PageFeature } from '@/lib/feature-gate';
 import {
   CITIZEN_RECORD_EDIT_ROLES,
   FEE_READ_ROLES,
@@ -95,6 +96,9 @@ export type NavKey = keyof typeof ar.nav.items;
 /** The headings a group can have: `messages.nav.groups`. */
 type NavGroupKey = keyof typeof ar.nav.groups;
 
+/** The feature a row belongs to (D3-201); see `lib/feature-gate.ts`. */
+export type NavFeature = PageFeature;
+
 export interface NavItem {
   /** Appended to the tenant's admin base path. */
   path: string;
@@ -106,6 +110,12 @@ export interface NavItem {
    */
   key: NavKey;
   icon: LucideIcon;
+  /**
+   * The feature it belongs to. Required, like `roles`: a row that no switch hides says `'core'` instead of
+   * leaving it off, so a new row cannot ship without someone deciding (`lib/nav-features.test.ts` fails on a
+   * row without one). A page under the row, and a legacy path in `also`, belong to the same feature.
+   */
+  feature: NavFeature;
   /**
    * Who may see this row. Required — see `EVERY_STAFF_ROLE` for why a row that
    * is open to everybody says so rather than leaving it off.
@@ -251,6 +261,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/dashboard',
         key: 'dashboard',
+        feature: 'reporting',
         icon: LayoutDashboard,
         roles: DASHBOARD_READ_ROLES,
         keywords: ['مؤشرات', 'تحليلات', 'إحصاءات', 'dashboard', 'analytics'],
@@ -262,6 +273,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/inspector/profile',
         key: 'earnings',
+        feature: 'core',
         icon: BadgeDollarSign,
         roles: WORKING_STAFF_ROLES,
         keywords: ['أرباح', 'عمولة', 'مفتش', 'مسح', 'عقارات', 'inspector', 'earnings'],
@@ -282,6 +294,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/my-round',
         key: 'myRound',
+        feature: 'treasury',
         icon: Wallet,
         roles: WORKING_STAFF_ROLES,
         keywords: ['جولة', 'عهدة', 'جابي', 'تحصيل', 'نقدي', 'round', 'custody', 'collector'],
@@ -300,6 +313,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/citizens',
         key: 'citizens',
+        feature: 'core',
         icon: Users,
         roles: EVERY_STAFF_ROLE,
         keywords: ['سجل', 'مواطن', 'مواطنون', 'عقار', 'استيراد', 'citizens', 'registry'],
@@ -313,6 +327,7 @@ export const NAV_GROUPS: NavGroup[] = [
         path: '/citizens/review',
         // «ملفات ناقصة», not «يتطلب مراجعة» (NAV-11): the other queue, «اعتماد السجلات» in «الجودة», is the one that reviews.
         key: 'incompleteFiles',
+        feature: 'core',
         icon: FileQuestion,
         roles: EVERY_STAFF_ROLE,
         keywords: ['ناقص', 'ناقصة', 'استكمال', 'حقول', 'غير مؤكد', 'مراجعة', 'يتطلب مراجعة', 'review', 'incomplete', 'missing'],
@@ -330,6 +345,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/citizens/landlord-links',
         key: 'ownerLinks',
+        feature: 'buildings',
         icon: Link2,
         roles: EVERY_STAFF_ROLE,
         keywords: [
@@ -355,6 +371,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/requests',
         key: 'requests',
+        feature: 'requests',
         icon: FileCheck,
         roles: REQUEST_READ_ROLES,
         keywords: ['طلب', 'معاملة', 'إفادة', 'براءة ذمة', 'إفادة سكن', 'شغور', 'requests', 'certificate', 'clearance'],
@@ -374,6 +391,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/buildings',
         key: 'buildings',
+        feature: 'buildings',
         icon: Building2,
         roles: EVERY_STAFF_ROLE,
         keywords: ['مبنى', 'مباني', 'وحدات', 'شقق', 'مسح', 'ضرر', 'إحصاء', 'buildings', 'units', 'census', 'damage'],
@@ -381,6 +399,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/map',
         key: 'map',
+        feature: 'cadastre',
         icon: MapIcon,
         roles: MAP_READ_ROLES,
         keywords: ['عقارات', 'مواقع', 'مسح', 'map', 'cadastre'],
@@ -388,6 +407,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/zones',
         key: 'zones',
+        feature: 'cadastre',
         icon: Layers,
         roles: EVERY_STAFF_ROLE,
         keywords: ['قطاع', 'منطقة', 'حدود', 'zones', 'districts'],
@@ -417,6 +437,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/buildings/worklists',
         key: 'fieldWorklists',
+        feature: 'buildings',
         icon: ScanSearch,
         also: ['/buildings/unsurveyed', '/buildings/reinspections'],
         roles: WORKLIST_ROLES,
@@ -443,6 +464,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/cases',
         key: 'cases',
+        feature: 'cases',
         icon: DoorClosed,
         roles: EVERY_STAFF_ROLE,
         keywords: ['زيارة', 'لا أحد في المنزل', 'متابعة', 'cases', 'follow-up', 'visit'],
@@ -466,6 +488,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/fees',
         key: 'fees',
+        feature: 'fees',
         icon: ReceiptText,
         roles: FEE_READ_ROLES,
         keywords: ['رسم', 'مطالبة', 'فاتورة', 'دفع', 'fees', 'billing'],
@@ -477,6 +500,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/payments',
         key: 'payments',
+        feature: 'fees',
         icon: ArrowLeftRight,
         roles: FEE_READ_ROLES,
         keywords: ['قبض', 'إيصال', 'محصّل', 'نقد', 'payments', 'transactions'],
@@ -493,6 +517,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/fees/parcel',
         key: 'parcelDues',
+        feature: 'fees',
         icon: LandPlot,
         roles: FEE_READ_ROLES,
         keywords: ['براءة ذمة', 'براءة ذمّة', 'رقم العقار', 'مستحق', 'دين', 'clearance', 'parcel', 'owed'],
@@ -512,6 +537,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/finance/collectors',
         key: 'collectors',
+        feature: 'treasury',
         icon: HandCoins,
         roles: TREASURY_READ_ROLES,
         keywords: ['جباة', 'جابي', 'عهدة', 'تحصيل', 'تسليم', 'استلام', 'collectors', 'custody', 'handover'],
@@ -538,6 +564,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/finance',
         key: 'treasury',
+        feature: 'treasury',
         icon: Landmark,
         roles: TREASURY_READ_ROLES,
         keywords: ['خزينة', 'صندوق', 'رصيد', 'أرصدة', 'حساب', 'نقد', 'treasury', 'safe', 'balance', 'cash'],
@@ -554,6 +581,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/finance/movements',
         key: 'movements',
+        feature: 'treasury',
         icon: ArrowDownUp,
         roles: TREASURY_WORK_ROLES,
         keywords: [
@@ -592,6 +620,7 @@ export const NAV_GROUPS: NavGroup[] = [
         path: '/finance/transactions',
         also: ['/finance/income', '/finance/expenses'],
         key: 'transactions',
+        feature: 'treasury',
         icon: ScrollText,
         roles: TREASURY_READ_ROLES,
         keywords: [
@@ -623,6 +652,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/finance/transfers',
         key: 'transfers',
+        feature: 'treasury',
         icon: ArrowRightLeft,
         roles: TREASURY_READ_ROLES,
         keywords: ['مناقلة', 'تحويل', 'مصارفة', 'صرّاف', 'سعر الصرف', 'إيداع', 'سلفة', 'transfer', 'exchange', 'deposit', 'review'],
@@ -638,6 +668,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/finance/daily',
         key: 'dailyClose',
+        feature: 'treasury',
         icon: CalendarCheck,
         roles: TREASURY_READ_ROLES,
         keywords: ['جرد', 'إقفال', 'يومية', 'صندوق', 'عجز', 'فائض', 'تقرير يومي', 'count', 'close', 'daily', 'cash report'],
@@ -674,6 +705,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/quality',
         key: 'quality',
+        feature: 'quality',
         icon: ClipboardCheck,
         also: ['/quality/reviews', '/quality/findings', '/quality/checks', '/quality/officers'],
         roles: QUALITY_REVIEWER_ROLES,
@@ -705,6 +737,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/audit',
         key: 'audit',
+        feature: 'core',
         icon: ShieldCheck,
         // The two roles `AuditController` serves — the auditor is who the log is for.
         roles: AUDIT_READ_ROLES,
@@ -728,6 +761,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/complaints',
         key: 'complaints',
+        feature: 'news_complaints',
         icon: MessageSquareWarning,
         roles: COMPLAINTS_OFFICER_ROLES,
         keywords: ['شكاوى', 'شكوى', 'بلاغ', 'بلاغات', 'أهالي', 'دعيتي', 'complaints', 'complaint', 'reports'],
@@ -750,6 +784,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/news/articles',
         key: 'news',
+        feature: 'news_complaints',
         icon: Newspaper,
         also: ['/news/categories', '/news/publishers'],
         roles: NEWS_EDITOR_ROLES,
@@ -780,6 +815,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/settings',
         key: 'settings',
+        feature: 'core',
         icon: Settings,
         roles: SETTINGS_ROLES,
         keywords: ['ويش', 'واتساب', 'عنوان', 'دوام', 'settings', 'config'],
@@ -787,6 +823,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: '/staff',
         key: 'staff',
+        feature: 'core',
         icon: UsersRound,
         roles: STAFF_READ_ROLES,
         keywords: ['موظف', 'صلاحيات', 'حساب', 'staff', 'users'],
@@ -817,6 +854,7 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
   {
     path: '/citizens/new',
     key: 'registerCitizen',
+    feature: 'core',
     icon: UserPlus,
     // The roles `CitizenEditor` admits and `CitizenController.create` accepts, not a copy of them.
     roles: CITIZEN_RECORD_EDIT_ROLES,
@@ -826,6 +864,7 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
   {
     path: '/fees/corrections',
     key: 'feeCorrections',
+    feature: 'fees',
     icon: FileWarning,
     roles: PAYMENT_REVIEW_READ_ROLES,
     keywords: ['تصحيح', 'فاتورة', 'فرق', 'مراجعة', 'corrections', 'bills', 'difference'],
@@ -834,6 +873,7 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
   {
     path: '/news/categories',
     key: 'newsCategories',
+    feature: 'news_complaints',
     icon: Tags,
     roles: NEWS_EDITOR_ROLES,
     keywords: ['أخبار', 'قسم', 'تصنيف', 'news', 'category', 'categories'],
@@ -842,6 +882,7 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
   {
     path: '/news/publishers',
     key: 'newsPublishers',
+    feature: 'news_complaints',
     icon: Megaphone,
     roles: NEWS_EDITOR_ROLES,
     keywords: ['أخبار', 'ناشر', 'جهة', 'news', 'publisher', 'publishers'],
@@ -850,6 +891,7 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
   {
     path: '/complaints/stats',
     key: 'complaintStats',
+    feature: 'news_complaints',
     icon: ChartColumn,
     roles: COMPLAINTS_OFFICER_ROLES,
     keywords: ['شكاوى', 'إحصاءات', 'complaints', 'statistics'],
@@ -858,6 +900,7 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
   {
     path: '/complaints/settings',
     key: 'complaintSettings',
+    feature: 'news_complaints',
     icon: SlidersHorizontal,
     roles: COMPLAINTS_OFFICER_ROLES,
     keywords: ['شكاوى', 'تصنيف', 'حالة', 'فريق', 'إعدادات', 'complaints', 'settings', 'categories', 'teams'],
@@ -866,6 +909,7 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
   {
     path: '/account',
     key: 'account',
+    feature: 'core',
     icon: KeyRound,
     // Everyone has a password to change and a second factor to enrol, and it is their own.
     roles: EVERY_STAFF_ROLE,
@@ -875,13 +919,13 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
 ];
 
 /** The off-sidebar pages this role is for. */
-function offSidebarFor(role: string | undefined): ReadonlyArray<NavItem & { inPalette: boolean }> {
-  return role ? OFF_SIDEBAR_PAGES.filter((page) => page.roles.includes(role)) : [];
+function offSidebarFor(role: string | undefined, features?: EnabledFeatures): ReadonlyArray<NavItem & { inPalette: boolean }> {
+  return role ? OFF_SIDEBAR_PAGES.filter((page) => page.roles.includes(role) && featureAllows(page.feature, features)) : [];
 }
 
 /** The off-sidebar pages the command palette offers this role, beside the sidebar's rows. */
-export function paletteOnlyItems(role: string | undefined): NavItem[] {
-  return offSidebarFor(role).filter((page) => page.inPalette);
+export function paletteOnlyItems(role: string | undefined, features?: EnabledFeatures): NavItem[] {
+  return offSidebarFor(role, features).filter((page) => page.inPalette);
 }
 
 /**
@@ -889,10 +933,10 @@ export function paletteOnlyItems(role: string | undefined): NavItem[] {
  * off-sidebar page when its address is the longer match (`/citizens/new` under
  * `/citizens`, `/account` under no row at all).
  */
-export function pageNavItem(pathname: string | null, base: string, role: string | undefined): NavItem | undefined {
-  const row = activeNavItem(pathname, base, role);
+export function pageNavItem(pathname: string | null, base: string, role: string | undefined, features?: EnabledFeatures): NavItem | undefined {
+  const row = activeNavItem(pathname, base, role, features);
   if (!pathname) return row;
-  const page = offSidebarFor(role)
+  const page = offSidebarFor(role, features)
     .map((candidate) => ({ candidate, length: matchLength(candidate, pathname, base) }))
     .filter((match) => match.length >= 0)
     .sort((a, b) => b.length - a.length)[0];
@@ -911,7 +955,7 @@ export function pageNavItem(pathname: string | null, base: string, role: string 
  */
 export function visibleGroups(
   role: string | undefined,
-  options: { newsEnabled?: boolean; complaintsEnabled?: boolean } = {},
+  options: { newsEnabled?: boolean; complaintsEnabled?: boolean; features?: EnabledFeatures } = {},
 ): NavGroup[] {
   if (!role) return [];
   return NAV_GROUPS
@@ -921,6 +965,9 @@ export function visibleGroups(
       items: group.items.filter(
         (item) =>
           item.roles.includes(role) &&
+          // A feature the platform has switched off is not a row at all (D3-201). Absent, as the access check calls
+          // it, only the role decides: the page guard is what answers a disabled path (`featureOffForPath`).
+          featureAllows(item.feature, options.features) &&
           // News is hidden from a municipality Day3ati has not said has it: the shell passes `false` until
           // the answer is yes (`newsRowsShown`). Absent, as the access check calls it, the role alone decides.
           !(options.newsEnabled === false && item.path.startsWith('/news')) &&
@@ -949,11 +996,12 @@ export function visibleGroups(
  * a role the nav has never heard of, where landing somewhere harmless beats
  * landing nowhere.
  */
-export function defaultPathFor(role: string | undefined): string {
+export function defaultPathFor(role: string | undefined, features?: EnabledFeatures): string {
   if (role === 'FIELD_INSPECTOR') {
     return '/inspector/profile';
   }
-  const groups = visibleGroups(role);
+  // A landing page of a feature the platform has switched off would greet the reader with a 404 (D3-201).
+  const groups = visibleGroups(role, { features });
   return groups[0]?.items[0]?.path ?? '/citizens';
 }
 
@@ -989,6 +1037,50 @@ export function canAccessPath(pathname: string, base: string, role: string | und
 }
 
 /**
+ * Whether a path belongs to a feature the platform has switched off (D3-201): the row or off-sidebar page that
+ * claims it (longest match, its `also` paths included), whatever the role, has a feature that is not enabled. The
+ * page guard answers it with the admin's own not-found, the same page an unknown address gets, never a redirect:
+ * a disabled feature leaves no trace, and no landing page to be sent to. A path no row claims is not a feature's.
+ */
+export function featureOffForPath(pathname: string, base: string, features: EnabledFeatures | undefined): boolean {
+  const feature = featureOfPath(pathname, base);
+  return feature === null ? false : !featureAllows(feature, features);
+}
+
+/**
+ * Addresses whose feature is not their row's (D3-201). A row's feature covers every page under it, and these are the
+ * pages that sit under one row and belong to another feature: «المتأخرات» lives under «الرسوم والجباية» (`/fees`)
+ * and is the Arrears feature's, so a municipality with Fees and not Arrears must not reach it. Longest match wins,
+ * against the rows' paths too.
+ */
+export const FEATURE_PAGES: ReadonlyArray<{ path: string; feature: NavFeature }> = [{ path: '/fees/arrears', feature: 'arrears' }];
+
+/**
+ * Addresses a row's prefix cannot say (D3-201): a page whose address has an id in the middle and belongs to another feature
+ * than the core row it sits under. The counter's cash page, `/citizens/:id/payments/:paymentId`, is Fees's although the
+ * register is core; an inspector's payout pages, `/inspector/profile/:staffId/payouts`, are Treasury's. Tested against
+ * the path under the admin base, and they win over a row: they are the more specific claim.
+ */
+export const FEATURE_PATTERNS: ReadonlyArray<{ pattern: RegExp; feature: NavFeature }> = [
+  { pattern: /^\/citizens\/[^/]+\/payments(\/|$)/, feature: 'fees' },
+  { pattern: /^\/inspector\/profile\/[^/]+\/payouts(\/|$)/, feature: 'treasury' },
+];
+
+/** The feature of the row or off-sidebar page that claims a path (longest match, `also` included), or null when none does. */
+export function featureOfPath(pathname: string, base: string): NavFeature | null {
+  const relative = pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
+  const pattern = FEATURE_PATTERNS.find((entry) => entry.pattern.test(relative));
+  if (pattern) return pattern.feature;
+  const claims = [
+    ...[...NAV_GROUPS.flatMap((group) => group.items), ...OFF_SIDEBAR_PAGES].map((item) => ({ feature: item.feature, length: matchLength(item, pathname, base) })),
+    ...FEATURE_PAGES.map((page) => ({ feature: page.feature, length: matchLength({ path: page.path } as NavItem, pathname, base) })),
+  ]
+    .filter((claim) => claim.length >= 0)
+    .sort((x, y) => y.length - x.length);
+  return claims[0]?.feature ?? null;
+}
+
+/**
  * How long a prefix of `pathname` a row claims: the longest of its `path` and
  * its `also` paths that the pathname is, or sits under; -1 for none.
  */
@@ -1020,9 +1112,10 @@ export function activeNavItem(
   pathname: string | null,
   base: string,
   role: string | undefined,
+  features?: EnabledFeatures,
 ): NavItem | undefined {
   if (!pathname) return undefined;
-  const candidates = visibleGroups(role)
+  const candidates = visibleGroups(role, { features })
     .flatMap((group) => group.items)
     .map((item) => ({ item, length: matchLength(item, pathname, base) }))
     .filter((candidate) => candidate.length >= 0)

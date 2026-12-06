@@ -18,6 +18,7 @@ import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { optionalListOf, optionalOneOf, parseDate, queryLimit, queryOffset } from './query-params';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * Sits under `t/:tenantSlug` like every other tenant-scoped controller — that
@@ -29,6 +30,7 @@ import { UuidPipe } from '../pipes/uuid.pipe';
  * same people. AUDITOR and ACCOUNTANT keep read access, matching every other
  * read-only surface in the register.
  */
+@Feature('cases')
 @Controller('t/:tenantSlug/cases')
 export class CasesController {
   constructor(private readonly cases: CasesService) {}

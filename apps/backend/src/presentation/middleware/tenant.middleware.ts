@@ -50,6 +50,7 @@ export class TenantMiddleware implements NestMiddleware {
         slug: tenant.slug,
         schemaName: tenant.schemaName,
         adminPathSegment: tenant.adminPathSegment,
+        features: tenant.features,
       };
 
       this.runner.runAsTenant(tenant, () => next());

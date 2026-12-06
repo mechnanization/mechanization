@@ -119,6 +119,7 @@ import { UnitAreaPanel } from './unit-area-panel';
 import { FeeExemptionPanel } from './fee-exemption-panel';
 import { showsOwnerBilling } from '@/lib/owner-billing';
 import { CENSUS_WRITE_ROLES, FEE_EXEMPTION_GRANT_ROLES, FEE_EXEMPTION_READ_ROLES, hasRole } from '@/lib/staff-roles';
+import { useFeatureShown } from '@/lib/tenant-features';
 import { DamageForm } from './damage/damage-form';
 import { DamageHistory } from './damage/damage-history';
 import { DamageReadFailed } from './damage/damage-read-failed';
@@ -188,6 +189,9 @@ export function BuildingUnitMatrixView({
   const toast = useToast();
   const en = locale === 'en';
   const tVacancy = useTranslations('vacancyRenewal');
+  // D3-201: a follow-up case is Cases', the exemption and the owners' split of a bill are Fees'.
+  const casesShown = useFeatureShown('cases');
+  const feesShown = useFeatureShown('fees');
   const tOwnerBilling = useTranslations('ownerBilling');
   const tFeeExemption = useTranslations('feeExemption');
   const labels = getLabels(locale);
@@ -1520,19 +1524,21 @@ export function BuildingUnitMatrixView({
                           <ShieldAlert className="size-4" aria-hidden />
                           {en ? 'Assess this unit' : 'كشف ضرر على الوحدة'}
                         </Button>
-                        <Button
-                          size="sm"
-                          className="w-full"
-                          variant={action === 'case' ? 'default' : 'outline'}
-                          disabled={busy}
-                          onClick={() => {
-                            setActionError(null);
-                            setAction(action === 'case' ? null : 'case');
-                          }}
-                        >
-                          <ClipboardList className="size-4" aria-hidden />
-                          {en ? 'Open a follow-up case' : 'فتح حالة متابعة'}
-                        </Button>
+                        {casesShown ? (
+                          <Button
+                            size="sm"
+                            className="w-full"
+                            variant={action === 'case' ? 'default' : 'outline'}
+                            disabled={busy}
+                            onClick={() => {
+                              setActionError(null);
+                              setAction(action === 'case' ? null : 'case');
+                            }}
+                          >
+                            <ClipboardList className="size-4" aria-hidden />
+                            {en ? 'Open a follow-up case' : 'فتح حالة متابعة'}
+                          </Button>
+                        ) : null}
                       </>
                     ) : null}
                     <Button
@@ -1673,7 +1679,7 @@ export function BuildingUnitMatrixView({
                 />
               ) : null}
 
-              {action === 'case' ? (
+              {casesShown && action === 'case' ? (
                 <CaseForm
                   busy={busy}
                   locale={locale}
@@ -1831,17 +1837,19 @@ export function BuildingUnitMatrixView({
               />
 
               {/* «معفاة من الرسوم» — shown to all; granted and lifted by a SUPER_ADMIN. */}
-              <FeeExemptionPanel
-                unit={selectedUnit}
-                locale={locale}
-                busy={busy}
-                canGrant={hasRole(FEE_EXEMPTION_GRANT_ROLES, role)}
-                whitelistHref={hasRole(FEE_EXEMPTION_READ_ROLES, role) ? `${base}/fees/exemptions` : undefined}
-                onSave={(input) => void saveFeeExemption(selectedUnit, input)}
-              />
+              {feesShown ? (
+                <FeeExemptionPanel
+                  unit={selectedUnit}
+                  locale={locale}
+                  busy={busy}
+                  canGrant={hasRole(FEE_EXEMPTION_GRANT_ROLES, role)}
+                  whitelistHref={hasRole(FEE_EXEMPTION_READ_ROLES, role) ? `${base}/fees/exemptions` : undefined}
+                  onSave={(input) => void saveFeeExemption(selectedUnit, input)}
+                />
+              ) : null}
 
               {/* «توزيع الرسم على المالكين» — a flat several people own. */}
-              {showsOwnerBilling(selectedUnit) ? (
+              {feesShown && showsOwnerBilling(selectedUnit) ? (
                 <OwnerBillingPanel
                   unit={selectedUnit}
                   locale={locale}

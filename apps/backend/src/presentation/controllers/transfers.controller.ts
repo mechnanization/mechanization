@@ -25,6 +25,7 @@ import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { optionalInt } from './query-params';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * المناقلات — money between the municipality's own wallets (docs/finance.md §6).
@@ -36,6 +37,7 @@ import { UuidPipe } from '../pipes/uuid.pipe';
  * A collector has none of them — he takes cash at a door, and the person who
  * receives it from him is someone else, which is the control.
  */
+@Feature('treasury')
 @Controller('t/:tenantSlug/treasury/transfers')
 export class TransfersController {
   constructor(private readonly transfers: TransfersService) {}
