@@ -824,6 +824,11 @@ describe('the routes that raise a bill', () => {
     expect(charges).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/payers/:citizenId', isPublic: false });
     expect([...(payers?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
     expect([...(charges?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    // BF-33a: the export is the page's twin, and is declared before ':citizenId', which would otherwise take 'export'.
+    const exported = all.find((candidate) => candidate.name === 'FeesController.previewPayersExport');
+    expect(exported).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/payers/export', isPublic: false });
+    expect([...(exported?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    expect(all.indexOf(exported!)).toBeLessThan(all.indexOf(charges!));
     const leftOut = all.find((candidate) => candidate.name === 'FeesController.previewLeftOut');
     expect(leftOut).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/left-out', isPublic: false });
     expect([...(leftOut?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());

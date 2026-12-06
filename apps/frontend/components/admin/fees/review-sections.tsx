@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/data-table';
 import { Money } from '@/components/ui/money';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { previewFeeLeftOut, previewFeePayerCharges, previewFeePayers } from '@/lib/api-client';
+import { ApiRequestError, previewFeeLeftOut, previewFeePayerCharges, previewFeePayers, previewFeePayersExport } from '@/lib/api-client';
 import { downloadCsv } from '@/lib/csv';
 import { formatDay } from '@/lib/dates';
 import { reviewSentence, partText, payersCsv } from '@/lib/fee-review';
@@ -43,7 +43,6 @@ const count = (value: number) => value.toLocaleString('en-US');
 /** The payer list's page sizes: it grows with the town, so it pages on the server. */
 const PAYER_PAGE_SIZES = [15, 25, 50] as const;
 /** The export reads the list a hundred at a time, the server's own page limit. */
-const EXPORT_PAGE = 100;
 
 // ───────────────────────────────────────────────────────────── the sentence
 
@@ -271,24 +270,18 @@ export function ReviewPayers({
     [t, tRoles, locale],
   );
 
-  // The export reads the whole list, a hundred at a time, and keeps it in this tab: nothing is stored or sent on.
+  // The export reads the whole list in one call (BF-33a) and keeps it in this tab: nothing is stored or sent on.
   const [exporting, setExporting] = useState(false);
-  const [exportFailed, setExportFailed] = useState(false);
+  // Why it failed: the server's own words for a refusal it gave a code for (too many people), else null for the generic line.
+  const [exportFailed, setExportFailed] = useState<{ refusal: string | null } | null>(null);
   const exportingRef = useRef(false);
   const exportAll = async () => {
     if (exportingRef.current || !token) return;
     exportingRef.current = true;
     setExporting(true);
-    setExportFailed(false);
+    setExportFailed(null);
     try {
-      const rows: FeePreviewPayerRow[] = [];
-      let total = Infinity;
-      while (rows.length < total) {
-        const page = await previewFeePayers(tenant, token, { notice: input, search: search || undefined, limit: EXPORT_PAGE, offset: rows.length });
-        rows.push(...page.items);
-        total = page.total;
-        if (page.items.length === 0) break;
-      }
+      const { items: rows } = await previewFeePayersExport(tenant, token, { notice: input, search: search || undefined });
       downloadCsv(
         `${t('fileName')}.csv`,
         payersCsv(rows, {
@@ -300,8 +293,8 @@ export function ReviewPayers({
           separator: ' / ',
         }),
       );
-    } catch {
-      setExportFailed(true);
+    } catch (caught) {
+      setExportFailed({ refusal: caught instanceof ApiRequestError && caught.code === 'FEE_PREVIEW_EXPORT_TOO_LARGE' ? caught.message : null });
     } finally {
       exportingRef.current = false;
       setExporting(false);
@@ -320,7 +313,7 @@ export function ReviewPayers({
       }
     >
       <div data-review="payers" className="space-y-2">
-        {exportFailed ? <Alert variant="warning">{t('exportFailed')}</Alert> : null}
+        {exportFailed ? <Alert variant="warning">{exportFailed.refusal ?? t('exportFailed')}</Alert> : null}
         {view.state === 'ready' && view.refreshFailed ? (
           <RefreshFailedAlert message={t('refreshFailed')} onRetry={query.refetch} />
         ) : null}

@@ -8,7 +8,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getLabels } from '@mechanization/shared-schemas';
 import type { FeeNoticePreviewResult, FeePreviewChargeRow, FeePreviewLeftOutRow, FeePreviewPayerRow } from '@mechanization/shared-schemas';
-import { previewFeeLeftOut, previewFeeNotice, previewFeePayerCharges, previewFeePayers } from '@/lib/api-client';
+import { ApiRequestError, previewFeeLeftOut, previewFeeNotice, previewFeePayerCharges, previewFeePayers, previewFeePayersExport } from '@/lib/api-client';
 import { downloadCsv } from '@/lib/csv';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -28,6 +28,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-client')>()),
   previewFeeNotice: vi.fn(),
   previewFeePayers: vi.fn(),
+  previewFeePayersExport: vi.fn(),
   previewFeePayerCharges: vi.fn(),
   previewFeeLeftOut: vi.fn(),
   logApiError: vi.fn(),
@@ -212,6 +213,11 @@ beforeEach(() => {
     const matching = query.search ? all.filter((row) => row.name.toLowerCase().includes(query.search!.toLowerCase())) : all;
     return { items: matching.slice(query.offset, query.offset + query.limit), total: matching.length };
   });
+  vi.mocked(previewFeePayersExport).mockReset().mockImplementation(async (_t, _k, query) => {
+    const all = Array.from({ length: 150 }, (_, index) => payer(index + 1, index === 0 ? { name: '=SUM(A1)' } : {}));
+    const matching = query.search ? all.filter((row) => row.name.toLowerCase().includes(query.search!.toLowerCase())) : all;
+    return { items: matching, total: matching.length };
+  });
   vi.mocked(previewFeePayerCharges).mockReset().mockResolvedValue({ items: [chargeRow(), chargeRow({ unitCode: '0102', part: { numerator: 1, denominator: 1 }, role: 'owner', state: 'VACANT', amount: 50_000 })] });
   vi.mocked(previewFeeLeftOut).mockReset().mockImplementation(async (_t, _k, query) => {
     const total = query.reason === 'OUT_OF_SCOPE' ? 40 : query.reason === 'NOT_BORNE' ? 12 : 4;
@@ -384,15 +390,12 @@ describe.each(['en', 'ar'] as const)('the review step, in %s', (locale) => {
     expect(text()).toContain('Payer 1');
   });
 
-  it('exports every payer as a file, a hundred at a time, safe from a formula', async () => {
-    vi.mocked(previewFeePayers).mockImplementation(async (_t, _k, query) => {
-      const all = Array.from({ length: 150 }, (_, index) => payer(index + 1, index === 0 ? { name: '=SUM(A1)' } : {}));
-      return { items: all.slice(query.offset, query.offset + query.limit), total: all.length };
-    });
+  it('exports every payer as a file in one call, safe from a formula (BF-33a)', async () => {
     await mount(locale);
     await click(buttonByLabel(w().payers.export));
-    const pages = vi.mocked(previewFeePayers).mock.calls.filter(([, , query]) => query.limit === 100);
-    expect(pages.map(([, , query]) => query.offset)).toEqual([0, 100]);
+    expect(previewFeePayersExport).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(previewFeePayers).mock.calls.filter(([, , query]) => query.limit === 100)).toEqual([]);
+    expect(vi.mocked(previewFeePayersExport).mock.calls[0]![2]).toMatchObject({ search: undefined });
     expect(downloadCsv).toHaveBeenCalledTimes(1);
     const [fileName, content] = vi.mocked(downloadCsv).mock.calls[0]!;
     expect(fileName).toBe(`${w().payers.fileName}.csv`);
@@ -401,11 +404,22 @@ describe.each(['en', 'ar'] as const)('the review step, in %s', (locale) => {
     expect(content).not.toMatch(/(^|\n)"=SUM/);
   });
 
-  it('says the file could not be prepared when a page fails, and downloads nothing', async () => {
+  it('says the file could not be prepared when the call fails, and downloads nothing', async () => {
     await mount(locale);
-    vi.mocked(previewFeePayers).mockRejectedValueOnce(new Error('down'));
+    vi.mocked(previewFeePayersExport).mockRejectedValueOnce(new Error('down'));
     await click(buttonByLabel(w().payers.export));
     expect(text()).toContain(w().payers.exportFailed);
+    expect(downloadCsv).not.toHaveBeenCalled();
+  });
+
+  it('says in the refusal own words that the list is too long for one file, and downloads nothing', async () => {
+    await mount(locale);
+    vi.mocked(previewFeePayersExport).mockRejectedValueOnce(
+      new ApiRequestError(422, { code: 'FEE_PREVIEW_EXPORT_TOO_LARGE', message: 'x', params: { total: 25_000, max: 20_000 } } as never),
+    );
+    await click(buttonByLabel(w().payers.export));
+    expect(text()).toMatch(/25[,.]?000/);
+    expect(text()).not.toContain(w().payers.exportFailed);
     expect(downloadCsv).not.toHaveBeenCalled();
   });
 

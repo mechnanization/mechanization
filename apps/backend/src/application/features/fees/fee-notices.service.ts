@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { citizenDisplayName, feeNoticeScopeSchema, municipalToday } from '@mechanization/shared-schemas';
+import { citizenDisplayName, FEE_PREVIEW_PAYERS_EXPORT_MAX, feeNoticeScopeSchema, municipalToday } from '@mechanization/shared-schemas';
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../../../generated/tenant-client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -17,6 +17,8 @@ import type {
   FeePreviewLeftOutPage,
   FeePreviewLeftOutQuery,
   FeePreviewPayerChargesInput,
+  FeePreviewPayersExport,
+  FeePreviewPayersExportQuery,
   FeePreviewPayersPage,
   FeePreviewPayersQuery,
 } from '@mechanization/shared-schemas';
@@ -34,6 +36,7 @@ import { sameMonth, sameTarget, unconfirmed } from './duplicate-notice';
 import {
   leftOutPage,
   payerCharges,
+  payersMatching,
   payersPage,
   summariseBreakdowns,
   summariseLeftOut,
@@ -593,6 +596,24 @@ export class FeeNoticesService {
   async previewPayers(input: FeePreviewPayersQuery): Promise<FeePreviewPayersPage> {
     const { notice } = await this.readPreview(input.notice);
     return payersPage(notice.bills, notice.names, { search: input.search, limit: input.limit, offset: input.offset });
+  }
+
+  /**
+   * Every person the previewed notice would bill, in one answer (BF-33a): the page's rows in the page's order, for the review's
+   * «تصدير CSV». The preview is read once, where a hundred-row page read it again each time. At most
+   * `FEE_PREVIEW_PAYERS_EXPORT_MAX` people; more is refused, never cut, so a file is whole or not made.
+   */
+  async previewPayersExport(input: FeePreviewPayersExportQuery): Promise<FeePreviewPayersExport> {
+    const { notice } = await this.readPreview(input.notice);
+    const items = payersMatching(notice.bills, notice.names, input.search);
+    if (items.length > FEE_PREVIEW_PAYERS_EXPORT_MAX) {
+      throw new ValidationError({
+        code: 'FEE_PREVIEW_EXPORT_TOO_LARGE',
+        message: 'The export would hold more people than one file may; narrow the notice or the search.',
+        params: { total: items.length, max: FEE_PREVIEW_PAYERS_EXPORT_MAX },
+      });
+    }
+    return { items, total: items.length };
   }
 
   /** One person's charges unit by unit: code, رقم العقار, type, area or bracket, part, amount, and why (BF-33). */

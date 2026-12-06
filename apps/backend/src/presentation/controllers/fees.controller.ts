@@ -29,6 +29,7 @@ import {
   feeNoticePreviewSchema,
   feePreviewLeftOutQuerySchema,
   feePreviewPayerChargesSchema,
+  feePreviewPayersExportSchema,
   feePreviewPayersQuerySchema,
   noticeActiveSchema,
   PAYMENT_METHOD,
@@ -55,6 +56,8 @@ import {
   type FeePreviewLeftOutPage,
   type FeePreviewLeftOutQuery,
   type FeePreviewPayerChargesInput,
+  type FeePreviewPayersExport,
+  type FeePreviewPayersExportQuery,
   type FeePreviewPayersPage,
   type FeePreviewPayersQuery,
   type ParcelDuesQuery,
@@ -248,6 +251,20 @@ export class FeesController {
     @Body(new ZodValidationPipe(feePreviewPayersQuerySchema)) body: FeePreviewPayersQuery,
   ): Promise<FeePreviewPayersPage> {
     return this.notices.previewPayers(body);
+  }
+
+  /**
+   * Every person the previewed notice would bill, in one answer (BF-33a), for the review's CSV: a hundred-row page read the
+   * preview again each time, 50 calls and about 85 s at 5,000 people. At most `FEE_PREVIEW_PAYERS_EXPORT_MAX`, else refused. The
+   * same roles and the same row as the page: names only, never a رقم مرجعي. Declared before `:citizenId`, which would take it.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Post('notices/preview/payers/export')
+  @HttpCode(200)
+  async previewPayersExport(
+    @Body(new ZodValidationPipe(feePreviewPayersExportSchema)) body: FeePreviewPayersExportQuery,
+  ): Promise<FeePreviewPayersExport> {
+    return this.notices.previewPayersExport(body);
   }
 
   /**
