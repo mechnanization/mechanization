@@ -21,6 +21,7 @@ import { AuditService } from '../audit/audit.service';
 import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 import { TreasuryLedgerService } from '../treasury/treasury-ledger.service';
 import { ARREARS_LINE_SELECT, arrearsView } from './bill-arrears';
+import { VIOLATION_FINE_SELECT, fineView } from './bill-fine';
 import { officialRateFor } from './fees.service';
 import { assertLiveCollector } from './live-collector';
 import { PaymentLedgerService, type Tender } from './payment-ledger.service';
@@ -166,6 +167,7 @@ export class PaymentSettlementService {
                 dueDate: true,
                 assessment: true,
                 arrearsLine: ARREARS_LINE_SELECT,
+                violationFine: VIOLATION_FINE_SELECT,
               },
             },
           },
@@ -190,6 +192,7 @@ export class PaymentSettlementService {
       properties: propertiesOf(tx.payment.assessment as FeeAssessment | null),
       // The receipt goes to the citizen: the old books' reference stays with the municipality.
       arrears: arrearsView(tx.payment, 'CITIZEN'),
+      fine: fineView(tx.payment),
       amount: Number(tx.amount),
       currency: tx.currency,
       reversed: tx.reversedBy !== null,

@@ -255,6 +255,19 @@ export const ERROR_CODES = [
   'FEE_TYPE_FREQUENCY_IN_USE',
   'FEE_TYPE_INACTIVE',
   'FEE_TYPE_FREQUENCY_MISMATCH',
+  // «غرامة مخالفة» (migration 0130, BF-41): a fine or a violation type that does not exist; a name taken
+  // (`params.name`); a type switched off; a fine already approved or cancelled (`params.status`); the person who
+  // recorded a fine approving it (when the switch is on); a property the person does not hold; a retry key another
+  // fine used (`details.fineId`); a fine cancelled while money is on its bill.
+  'VIOLATION_TYPE_NOT_FOUND',
+  'VIOLATION_TYPE_NAME_TAKEN',
+  'VIOLATION_TYPE_INACTIVE',
+  'VIOLATION_FINE_NOT_FOUND',
+  'VIOLATION_FINE_NOT_PENDING',
+  'VIOLATION_FINE_ALREADY_CANCELLED',
+  'VIOLATION_FINE_SELF_APPROVAL',
+  'VIOLATION_FINE_PROPERTY_NOT_HELD',
+  'VIOLATION_FINE_REQUEST_REUSED',
   /** A filing attached to a file conflicts with a card on its earlier filing (BF-62): `reason` ROLE, LINK or TOO_MANY. */
   'FILING_EARLIER_CARDS_CONFLICT',
   // «تركة (ورثة المرحوم)» (migration 0076)

@@ -1568,7 +1568,16 @@
     "STAFF_DAY3ATI_ROLE_NOT_OFFERED": "Day3ati does not offer the role “{role}” for this municipality. Choose one from the list.",
     "STAFF_DAY3ATI_NOT_CONNECTED": "This municipality is not linked to Day3ati, so no role can be given there. Save the account without Day3ati.",
     "STAFF_DAY3ATI_ROLES_UNAVAILABLE": "Could not reach Day3ati to check the role. Save the account without Day3ati or try later.",
-    "NEWS_NOT_AN_EDITOR": "Your Day3ati role does not manage News. The municipality’s administrator changes it on the “Staff” page."
+    "NEWS_NOT_AN_EDITOR": "Your Day3ati role does not manage News. The municipality’s administrator changes it on the “Staff” page.",
+    "VIOLATION_TYPE_NOT_FOUND": "This violation type does not exist",
+    "VIOLATION_TYPE_NAME_TAKEN": "Another violation type is already called “{name}”",
+    "VIOLATION_TYPE_INACTIVE": "The violation type “{name}” is switched off: no fine is recorded under it",
+    "VIOLATION_FINE_NOT_FOUND": "This fine does not exist",
+    "VIOLATION_FINE_NOT_PENDING": "Only a fine waiting for approval can be approved: this one is {status, select, APPROVED {approved} CANCELLED {cancelled} other {not pending}}",
+    "VIOLATION_FINE_ALREADY_CANCELLED": "This fine has already been cancelled",
+    "VIOLATION_FINE_SELF_APPROVAL": "Whoever recorded a fine does not approve it: another manager does",
+    "VIOLATION_FINE_PROPERTY_NOT_HELD": "The property or unit chosen is not one this person holds now",
+    "VIOLATION_FINE_REQUEST_REUSED": "This request id was already used to record another fine; reopen the form and record it again"
   },
   "damage": {
     "readFailed": {
@@ -4234,7 +4243,12 @@
     "COMPLAINT_REPLIED": "Complaint replied to",
     "COMPLAINT_MERGED": "Complaint merged",
     "COMPLAINT_PHOTO_ADDED": "“After” photo added to a complaint",
-    "STAFF_DAY3ATI_SYNCED": "Staff account synced with Day3ati"
+    "STAFF_DAY3ATI_SYNCED": "Staff account synced with Day3ati",
+    "VIOLATION_TYPE_CREATED": "Violation type added",
+    "VIOLATION_TYPE_UPDATED": "Violation type changed",
+    "VIOLATION_FINE_RECORDED": "Violation fine recorded",
+    "VIOLATION_FINE_APPROVED": "Violation fine approved",
+    "VIOLATION_FINE_CANCELLED": "Violation fine cancelled"
   },
   "auditEntities": {
     "User": "Citizen or staff",
@@ -4274,7 +4288,9 @@
     "ComplaintStatus": "Complaint status",
     "ComplaintTeam": "Complaints team",
     "ComplaintSettings": "Complaint settings",
-    "ComplaintReport": "Complaint"
+    "ComplaintReport": "Complaint",
+    "ViolationType": "Violation type",
+    "ViolationFine": "Violation fine"
   },
   "censusReplay": {
     "caseOpened": "This case was already opened by an earlier save; nothing new was added.",

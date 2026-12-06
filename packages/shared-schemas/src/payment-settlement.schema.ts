@@ -5,6 +5,7 @@ import { paymentMethodSchema, type PaymentMethod } from './fee.schema';
 import { hasAtMostTwoDecimals } from './money-amount';
 import { roundRate } from './cash-policy';
 import type { BillArrearsView } from './arrears.schema';
+import type { BillFineView } from './violation-fine.schema';
 
 /**
  * «تسديد الفواتير المحددة» — one citizen settling several bills in one act.
@@ -372,6 +373,8 @@ export interface SettlementReceiptItem {
    * other bill.
    */
   arrears: BillArrearsView | null;
+  /** «غرامة مخالفة» (BF-41): the fine behind the bill, or null. */
+  fine: BillFineView | null;
   /** The credit applied to the bill, in its currency. */
   amount: number;
   currency: string;

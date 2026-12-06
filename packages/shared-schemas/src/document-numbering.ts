@@ -51,6 +51,11 @@ export const DOCUMENT_PREFIX = {
    * own year is on the bill.
    */
   ARREARS: 'ARR',
+  /**
+   * غرامة مخالفة — a violation fine's bill (0130, BF-41, S4). Its own book, never «INV-»: a fine is decided, not billed
+   * by a notice, and is reported apart from fees.
+   */
+  FINE: 'FIN',
 } as const;
 
 export type DocumentKind = keyof typeof DOCUMENT_PREFIX;

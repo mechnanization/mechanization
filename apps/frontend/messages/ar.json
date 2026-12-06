@@ -1568,7 +1568,16 @@
     "STAFF_DAY3ATI_ROLE_NOT_OFFERED": "لا يتيح دعيتي الدور «{role}» لهذه البلدية. اختر دوراً من القائمة.",
     "STAFF_DAY3ATI_NOT_CONNECTED": "هذه البلدية غير مربوطة بدعيتي، فلا يمكن إعطاء دور فيه. احفظ الحساب دون دعيتي.",
     "STAFF_DAY3ATI_ROLES_UNAVAILABLE": "تعذّر الوصول إلى دعيتي للتحقق من الدور. احفظ الحساب دون دعيتي أو حاول لاحقاً.",
-    "NEWS_NOT_AN_EDITOR": "دورك في دعيتي لا يتيح إدارة الأخبار. يغيّره مدير البلدية من صفحة «الموظفون»."
+    "NEWS_NOT_AN_EDITOR": "دورك في دعيتي لا يتيح إدارة الأخبار. يغيّره مدير البلدية من صفحة «الموظفون».",
+    "VIOLATION_TYPE_NOT_FOUND": "نوع المخالفة هذا غير موجود",
+    "VIOLATION_TYPE_NAME_TAKEN": "يوجد نوع مخالفة آخر باسم «{name}»",
+    "VIOLATION_TYPE_INACTIVE": "نوع المخالفة «{name}» معطَّل: لا تُسجَّل غرامة عليه",
+    "VIOLATION_FINE_NOT_FOUND": "هذه الغرامة غير موجودة",
+    "VIOLATION_FINE_NOT_PENDING": "لا تُعتمد إلا غرامة بانتظار الاعتماد: حالة هذه الغرامة {status, select, APPROVED {معتمدة} CANCELLED {ملغاة} other {غير ذلك}}",
+    "VIOLATION_FINE_ALREADY_CANCELLED": "أُلغيت هذه الغرامة من قبل",
+    "VIOLATION_FINE_SELF_APPROVAL": "من سجّل الغرامة لا يعتمدها: يعتمدها مدير آخر",
+    "VIOLATION_FINE_PROPERTY_NOT_HELD": "العقار أو الوحدة المختارة ليست على هذا المواطن حالياً",
+    "VIOLATION_FINE_REQUEST_REUSED": "استُعمل رقم الطلب هذا لتسجيل غرامة أخرى؛ أعد فتح النموذج وسجّلها من جديد"
   },
   "damage": {
     "readFailed": {
@@ -4234,7 +4243,12 @@
     "COMPLAINT_REPLIED": "رد على شكوى",
     "COMPLAINT_MERGED": "دمج شكوى",
     "COMPLAINT_PHOTO_ADDED": "رفع صورة معالجة لشكوى",
-    "STAFF_DAY3ATI_SYNCED": "مزامنة حساب موظف مع دعيتي"
+    "STAFF_DAY3ATI_SYNCED": "مزامنة حساب موظف مع دعيتي",
+    "VIOLATION_TYPE_CREATED": "إضافة نوع مخالفة",
+    "VIOLATION_TYPE_UPDATED": "تعديل نوع مخالفة",
+    "VIOLATION_FINE_RECORDED": "تسجيل غرامة مخالفة",
+    "VIOLATION_FINE_APPROVED": "اعتماد غرامة مخالفة",
+    "VIOLATION_FINE_CANCELLED": "إلغاء غرامة مخالفة"
   },
   "auditEntities": {
     "User": "مواطن أو موظف",
@@ -4274,7 +4288,9 @@
     "ComplaintStatus": "حالة شكاوى",
     "ComplaintTeam": "فريق شكاوى",
     "ComplaintSettings": "إعدادات الشكاوى",
-    "ComplaintReport": "شكوى"
+    "ComplaintReport": "شكوى",
+    "ViolationType": "نوع مخالفة",
+    "ViolationFine": "غرامة مخالفة"
   },
   "censusReplay": {
     "caseOpened": "فُتحت هذه الحالة بحفظ سابق، ولم يُضَف شيء جديد.",
