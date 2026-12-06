@@ -132,7 +132,7 @@ const ROWS = [
     paymentStatus: 'UNPAID', sharedUnit: { buildingCode: 'B-12', unitCode: 'U-3', debtorCount: 2 }, lastPaidByCitizenId: 'c4',
   },
 ];
-const SUMMARY = { paidTotal: 1_500_000, paidCount: 1, unpaidTotal: 3_900_000, unpaidCount: 3, pendingReviewCount: 1 };
+const SUMMARY = { paidTotal: 1_500_000, paidCount: 1, unpaidTotal: 3_900_000, unpaidCount: 3, pendingReviewCount: 1, penaltyOwedTotal: 80_000, penaltyOwedCount: 2 };
 
 let container: HTMLDivElement;
 let root: Root;
@@ -208,7 +208,7 @@ const WORDS = {
   ar: {
     page: [
       'سجل الرسوم والمطالبات', 'المواطن', 'الرسم / المطالبة', 'تاريخ الاستحقاق', 'قيمة الرسم', 'المسدد', 'الرصيد المستحق',
-      'الحالة', 'الإجراءات', 'الكل', 'Ali Nour', 'Waste fee', 'REF-1', '4 مطالبة',
+      'الحالة', 'الإجراءات', 'الكل', 'Ali Nour', 'Waste fee', 'REF-1', '4 مطالبة', 'منها غرامات تأخير',
     ],
     named: ['تصفية حسب الحالة', 'بحث في الرسوم والمطالبات', 'ابحث باسم المواطن أو الرسم أو الرقم المرجعي…'],
     confirm: 'تأكيد',
@@ -219,7 +219,7 @@ const WORDS = {
   en: {
     page: [
       'Fees & Billing Register', 'Citizen', 'Fee / Demand', 'Due Date', 'Fee Amount', 'Paid', 'Balance Due', 'Status',
-      'Actions', 'All', 'Ali Nour', 'Waste fee', 'REF-1', '4 demands',
+      'Actions', 'All', 'Ali Nour', 'Waste fee', 'REF-1', '4 demands', 'Of which late penalties',
     ],
     named: ['Filter by status', 'Search fees and demands', 'Search by citizen name, fee title, or reference code…'],
     confirm: 'Confirm',

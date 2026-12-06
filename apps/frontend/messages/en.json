@@ -3500,6 +3500,7 @@
         "paidInFull": "Bills paid in full",
         "outstanding": "Unpaid balance",
         "open": "Open bills, due and overdue",
+        "penalties": "Of which late penalties",
         "pendingReview": "Payments awaiting verification",
         "failedTitle": "The fee figures could not be loaded",
         "failedBody": "The register below is not affected."
@@ -6069,7 +6070,12 @@
       "doneWithRequest": "What was left on the bill was written off, and request {number} moved to «In review».",
       "writtenOffTitle": "What was left on this bill was written off",
       "writtenOffBody": "It was written off by a council decision; nothing is owed on it.",
-      "writtenOffDetail": "{amount} written off by council decision {decisionRef} of {decisionDate}. Reason: {reason}"
+      "writtenOffDetail": "{amount} written off by council decision {decisionRef} of {decisionDate}. Reason: {reason}",
+      "penaltyTitle": "Write off the late penalty?",
+      "penaltyDescription": "A write-off forgives the late penalty alone, by a council decision. The bill’s other charges stay owed, and what was paid on the penalty stays paid. Your name, the date, the decision and the reason are kept on the citizen’s file.",
+      "penaltyAmount": "{amount} will be written off: what is left of the late penalty.",
+      "penaltyConfirm": "Write off the penalty",
+      "penaltyDone": "The late penalty was written off."
     }
   },
   "bulkSettle": {
@@ -6773,7 +6779,13 @@
     "period": "Period",
     "part": "Share",
     "remaining": "Remaining",
-    "receiptTitle": "Bill details"
+    "receiptTitle": "Bill details",
+    "writeOffPenalty": "Write off the penalty",
+    "penaltyReading": "{months, plural, =0 {No months} one {1 month} other {# months}} late at {rate}% a month",
+    "penaltyGrowing": "still growing",
+    "penaltyFrozen": "frozen: it will not grow",
+    "penaltyDeadline": "Last day without a penalty",
+    "penaltyLaw": "Late penalty of {rate}% for each month, under article 109 of the Municipal Fees Law."
   },
   "priorHolderDebts": {
     "title": "Debts on the unit from a previous holder",

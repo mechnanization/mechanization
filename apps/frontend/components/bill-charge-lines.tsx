@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { getLabels, type BillChargeLine } from "@mechanization/shared-schemas";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Money } from "@/components/ui/money";
 
 /**
@@ -22,9 +23,15 @@ import { Money } from "@/components/ui/money";
 export function BillChargeLines({
   charges,
   className,
+  explainPenalty = false,
+  onWriteOffPenalty,
 }: {
   charges: readonly BillChargeLine[] | null | undefined;
   className?: string;
+  /** The portal: one sentence under the lines citing the law behind a late penalty (BF-44). */
+  explainPenalty?: boolean;
+  /** Staff who may «شطب»: a button on a late penalty that still owes, handing the line back (BF-44). */
+  onWriteOffPenalty?: (charge: BillChargeLine) => void;
 }): React.JSX.Element | null {
   const t = useTranslations("billCharges");
   const tCommon = useTranslations("common");
@@ -77,11 +84,41 @@ export function BillChargeLines({
                   {labels.feeChargeStatus[charge.status]}
                 </span>
               ) : null}
+              {onWriteOffPenalty && charge.kind === "LATE_PENALTY" && charge.status === "OPEN" && charge.owed > 0 ? (
+                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => onWriteOffPenalty(charge)}>
+                  {t("writeOffPenalty")}
+                </Button>
+              ) : null}
             </span>
+            {charge.penalty ? <PenaltyReading penalty={charge.penalty} /> : null}
           </li>
         );
       })}
+      {explainPenalty && charges.some((charge) => charge.penalty) ? (
+        <li className="text-xs text-muted-foreground">
+          {t("penaltyLaw", { rate: charges.find((charge) => charge.penalty)!.penalty!.ratePercent })}
+        </li>
+      ) : null}
     </ul>
+  );
+}
+
+/** Under a late penalty: its months and rate, the last day without one, and whether it still grows (art. 109, BF-44). */
+function PenaltyReading({ penalty }: { penalty: NonNullable<BillChargeLine["penalty"]> }): React.JSX.Element {
+  const t = useTranslations("billCharges");
+  return (
+    <span className="basis-full space-x-2 text-xs text-muted-foreground rtl:space-x-reverse">
+      <span>{t("penaltyReading", { months: penalty.months, rate: penalty.ratePercent })}</span>
+      <span>
+        {t("penaltyDeadline")}{" "}
+        <bdi dir="ltr" className="tabular-nums">
+          {penalty.deadline}
+        </bdi>
+      </span>
+      <span className={penalty.frozen ? "text-success" : "text-destructive"}>
+        {penalty.frozen ? t("penaltyFrozen") : t("penaltyGrowing")}
+      </span>
+    </span>
   );
 }
 

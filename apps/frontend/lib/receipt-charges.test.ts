@@ -39,6 +39,7 @@ function charge(over: Partial<BillChargeLine>): BillChargeLine {
     units: [],
     part: { numerator: 1, denominator: 1 },
     penaltyOfChargeId: null,
+    penalty: null,
     amount: 100_000,
     paid: 0,
     owed: 100_000,
@@ -65,6 +66,7 @@ describe('receiptChargeRows', () => {
         amount: 100_000,
         remaining: null,
         status: null,
+        penaltyNote: null,
       },
     ]);
   });
@@ -118,6 +120,23 @@ describe('ReceiptChargeLines', () => {
         'رسم تكميلي وحدة B1-0201 · عقار 1240 فترة 2027 100,000 ل.ل',
     );
     expect(text('en', createElement(ReceiptChargeLines, { payment: { charges: lines, currency: 'LBP' } }))).toBe(ar);
+  });
+
+  it('prints a late penalty with its months and whether it still grows, in Arabic on every screen', () => {
+    const penalty = charge({
+      chargeId: 'p1',
+      kind: 'LATE_PENALTY',
+      amount: 4_000,
+      owed: 4_000,
+      penaltyOfChargeId: 'c1',
+      penalty: { months: 2, ratePercent: 2, deadline: '2027-03-01', frozen: false },
+    });
+    const ar = text('ar', createElement(ReceiptChargeLines, { payment: { charges: [penalty], currency: 'LBP' } }));
+    expect(ar).toContain('غرامة تأخير');
+    expect(ar).toContain('تأخير شهران بنسبة 2% عن كل شهر · ما زالت تزداد');
+    expect(text('en', createElement(ReceiptChargeLines, { payment: { charges: [penalty], currency: 'LBP' } }))).toBe(ar);
+    const frozen = text('ar', createElement(ReceiptChargeLines, { payment: { charges: [{ ...penalty, penalty: { ...penalty.penalty!, frozen: true } }], currency: 'LBP' } }));
+    expect(frozen).toContain('متوقفة: لن تزداد');
   });
 
   it("prints a dollar bill's charges in dollars", () => {

@@ -33,7 +33,7 @@ import { municipalDayStart } from '@mechanization/shared-schemas';
 /** Art. 107: the months a notified charge may be paid in without a penalty. */
 const ART_107_GRACE_MONTHS = 2;
 /** Art. 109: the percentage added for each month, or part of a month, of delay. */
-const ART_109_PERCENT_PER_MONTH = 2;
+export const ART_109_PERCENT_PER_MONTH = 2;
 
 /** The kinds art. 109 reaches: a fee, however it was raised. Never a fine (D11) or a penalty. */
 export const PENALISED_CHARGE_KINDS = ['PERIODIC', 'SUPPLEMENTARY', 'DIRECT'] as const;

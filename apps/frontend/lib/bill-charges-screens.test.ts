@@ -41,6 +41,7 @@ function charge(over: Partial<BillChargeLine>): BillChargeLine {
     units: [],
     part: { numerator: 1, denominator: 1 },
     penaltyOfChargeId: null,
+    penalty: null,
     amount: 100_000,
     paid: 0,
     owed: 100_000,
@@ -111,6 +112,61 @@ describe('BillChargeLines', () => {
     expect(lines).toContain('Late penalty');
     expect(lines).toContain('Paid');
     expect(lines).toContain('2 units: Unit B1-0101 · Property 1234, Property 88');
+  });
+});
+
+describe('a late penalty on a bill (BF-44)', () => {
+  const growing = charge({
+    chargeId: 'p1',
+    kind: 'LATE_PENALTY',
+    amount: 4_000,
+    owed: 4_000,
+    penaltyOfChargeId: 'c1',
+    penalty: { months: 2, ratePercent: 2, deadline: '2027-03-01', frozen: false },
+  });
+  const frozen = { ...growing, chargeId: 'p2', penalty: { months: 1, ratePercent: 2, deadline: '2027-03-01', frozen: true } };
+
+  it('says its months, its rate, the last day without one, and that it still grows', () => {
+    const en = text('en', createElement(BillChargeLines, { charges: [growing] }));
+    expect(en).toContain('2 months late at 2% a month');
+    expect(en).toContain('Last day without a penalty 2027-03-01');
+    expect(en).toContain('still growing');
+    const ar = text('ar', createElement(BillChargeLines, { charges: [growing] }));
+    expect(ar).toContain('تأخير شهران بنسبة 2% عن كل شهر');
+    expect(ar).toContain('ما زالت تزداد');
+  });
+
+  it('says a penalty that has stopped growing is frozen, in both languages', () => {
+    const en = text('en', createElement(BillChargeLines, { charges: [frozen] }));
+    expect(en).toContain('1 month late at 2% a month');
+    expect(en).toContain('frozen: it will not grow');
+    expect(en).not.toContain('still growing');
+    expect(text('ar', createElement(BillChargeLines, { charges: [frozen] }))).toContain('متوقفة: لن تزداد');
+  });
+
+  it('draws nothing extra on a line that is not a penalty', () => {
+    expect(text('en', createElement(BillChargeLines, { charges: [charge({})] }))).not.toContain('late at');
+  });
+
+  it('offers «شطب» on a penalty that still owes, for staff only, and on nothing else', () => {
+    const paidPenalty = { ...growing, chargeId: 'p3', status: 'PAID' as const, owed: 0, paid: 4_000 };
+    const withButton = (charges: BillChargeLine[]) =>
+      text('ar', createElement(BillChargeLines, { charges, onWriteOffPenalty: () => undefined }));
+    expect(withButton([growing, charge({})])).toContain('شطب الغرامة');
+    expect(withButton([growing, charge({})]).split('شطب الغرامة')).toHaveLength(2);
+    expect(withButton([charge({}), paidPenalty])).not.toContain('شطب الغرامة');
+    expect(text('ar', createElement(BillChargeLines, { charges: [growing] }))).not.toContain('شطب الغرامة');
+  });
+
+  it('cites the law once, on the portal only', () => {
+    const portal = text('ar', createElement(BillChargeLines, { charges: [growing, frozen], explainPenalty: true }));
+    expect(portal).toContain('غرامة تأخير 2% عن كل شهر وفق المادة 109 من قانون الرسوم البلدية.');
+    expect(portal.split('المادة 109')).toHaveLength(2);
+    expect(text('ar', createElement(BillChargeLines, { charges: [growing] }))).not.toContain('المادة 109');
+    expect(text('en', createElement(BillChargeLines, { charges: [charge({})], explainPenalty: true }))).not.toContain('article 109');
+    expect(text('en', createElement(BillChargeLines, { charges: [growing], explainPenalty: true }))).toContain(
+      'Late penalty of 2% for each month, under article 109 of the Municipal Fees Law.',
+    );
   });
 });
 

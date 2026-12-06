@@ -1092,6 +1092,7 @@ export function ReceiptChargeLines({
               ) : null}
               {row.status ? <span>{row.status}</span> : null}
             </span>
+            {row.penaltyNote ? <span className="basis-full text-xs">{row.penaltyNote}</span> : null}
           </li>
         ))}
       </ul>

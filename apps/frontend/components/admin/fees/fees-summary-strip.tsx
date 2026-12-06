@@ -61,6 +61,7 @@ export function FeesSummaryStrip({
         a larger number on the same screen.
       */}
       <StatItem label={t('open')} value={figure((data) => count(data.unpaidCount))} />
+      <StatItem label={t('penalties')} value={figure((data) => money(data.penaltyOwedTotal))} />
       <StatItem
         label={t('pendingReview')}
         value={figure((data) => count(data.pendingReviewCount))}

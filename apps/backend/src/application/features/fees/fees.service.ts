@@ -3843,10 +3843,16 @@ export class FeesService {
       pendingReviewCount: number;
       paidTotal: number;
       paidCount: number;
+      penaltyOwedTotal: number;
+      penaltyOwedCount: number;
     }>(key);
     if (cached) return cached;
 
-    const [unpaid, pending, collected, settledCount] = await Promise.all([
+    // Art. 109's penalties still owed, on their own line (BF-44): an OPEN «غرامة تأخير» charge on an unpaid bill,
+    // less what its allocations have taken. They are already inside `unpaidTotal` (the nightly job raises the bill's
+    // amount), so this is the part of it, never an addition.
+    const openPenalties = { kind: 'LATE_PENALTY', status: 'OPEN', bill: { paymentStatus: 'UNPAID' } } as const;
+    const [unpaid, pending, collected, settledCount, penalties, penaltiesTaken] = await Promise.all([
       this.db.citizenPayment.aggregate({
         where: { paymentStatus: 'UNPAID' },
         // Both sums, because a part-paid invoice owes its *balance*, not its
@@ -3861,6 +3867,8 @@ export class FeesService {
       // it out of "collected" entirely.
       this.db.citizenPayment.aggregate({ _sum: { paidAmount: true } }),
       this.db.citizenPayment.count({ where: { paymentStatus: 'PAID' } }),
+      this.db.feeCharge.aggregate({ where: openPenalties, _sum: { amount: true }, _count: { _all: true } }),
+      this.db.paymentAllocation.aggregate({ where: { charge: openPenalties }, _sum: { amount: true } }),
     ]);
 
     const result = {
@@ -3870,6 +3878,8 @@ export class FeesService {
       pendingReviewCount: pending,
       paidTotal: Number(collected._sum.paidAmount ?? 0),
       paidCount: settledCount,
+      penaltyOwedTotal: Math.max(Number(penalties._sum.amount ?? 0) - Number(penaltiesTaken._sum.amount ?? 0), 0),
+      penaltyOwedCount: penalties._count._all,
     };
     await this.cache.set(key, result, APP_CONFIG.cache.feeSummaryTtlSeconds);
     return result;

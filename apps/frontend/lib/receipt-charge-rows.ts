@@ -25,6 +25,11 @@ export const RECEIPT_CHARGE_WORDS = {
   remaining: t('billCharges.remaining'),
   separator: t('common.listSeparator'),
   units: (count: number) => t('billCharges.units', { count }),
+  /** «تأخير شهران بنسبة 2% عن كل شهر · ما زالت تزداد» under a late penalty. */
+  penalty: (penalty: NonNullable<BillChargeLine['penalty']>) =>
+    `${t('billCharges.penaltyReading', { months: penalty.months, rate: penalty.ratePercent })} · ${
+      penalty.frozen ? t('billCharges.penaltyFrozen') : t('billCharges.penaltyGrowing')
+    }`,
 };
 
 /** Where a charge falls: a unit and its رقم العقار. */
@@ -49,6 +54,8 @@ export interface ReceiptChargeRow {
   remaining: number | null;
   /** «مسدَّد», «مشطوب», «ملغى» once the charge is not owed; null while it is. */
   status: string | null;
+  /** On a late penalty: its months, rate and whether it still grows; null on any other line. */
+  penaltyNote: string | null;
 }
 
 /**
@@ -70,5 +77,6 @@ export function receiptChargeRows(charges: readonly BillChargeLine[] | null | un
     amount: charge.amount,
     remaining: charge.status === 'OPEN' && charge.paid > 0 ? charge.owed : null,
     status: charge.status === 'OPEN' ? null : arLabels.feeChargeStatus[charge.status],
+    penaltyNote: charge.penalty ? RECEIPT_CHARGE_WORDS.penalty(charge.penalty) : null,
   }));
 }

@@ -3500,6 +3500,7 @@
         "paidInFull": "مطالبات مسددة بالكامل",
         "outstanding": "المستحقات غير المسددة",
         "open": "مطالبات قائمة، مستحقة ومتأخرة",
+        "penalties": "منها غرامات تأخير",
         "pendingReview": "دفعات بانتظار التحقق",
         "failedTitle": "تعذّر تحميل أرقام الرسوم",
         "failedBody": "سجل المطالبات أدناه غير متأثر."
@@ -6069,7 +6070,12 @@
       "doneWithRequest": "شُطب ما تبقّى على الفاتورة، وانتقل الطلب {number} إلى «قيد المعالجة».",
       "writtenOffTitle": "شُطب ما تبقّى على هذه الفاتورة",
       "writtenOffBody": "شُطب بقرار من المجلس البلدي، ولا مبلغ مستحقاً عليها.",
-      "writtenOffDetail": "شُطب {amount} بقرار المجلس رقم {decisionRef} تاريخ {decisionDate}. السبب: {reason}"
+      "writtenOffDetail": "شُطب {amount} بقرار المجلس رقم {decisionRef} تاريخ {decisionDate}. السبب: {reason}",
+      "penaltyTitle": "شطب غرامة التأخير؟",
+      "penaltyDescription": "يُسقط الشطب غرامة التأخير وحدها بقرار من المجلس البلدي، ويبقى على الفاتورة ما عداها مستحقًا. لا يُلغى ما سُدّد منها. يُسجَّل اسمك والتاريخ والقرار والسبب على ملف المواطن.",
+      "penaltyAmount": "سيُشطب {amount}: ما تبقّى من غرامة التأخير.",
+      "penaltyConfirm": "شطب الغرامة",
+      "penaltyDone": "شُطبت غرامة التأخير."
     }
   },
   "bulkSettle": {
@@ -6773,7 +6779,13 @@
     "period": "فترة",
     "part": "حصة",
     "remaining": "المتبقي",
-    "receiptTitle": "تفصيل الفاتورة"
+    "receiptTitle": "تفصيل الفاتورة",
+    "writeOffPenalty": "شطب الغرامة",
+    "penaltyReading": "تأخير {months, plural, =0 {بلا أشهر} one {شهر واحد} two {شهران} few {{months} أشهر} many {{months} شهرًا} other {{months} شهر}} بنسبة {rate}% عن كل شهر",
+    "penaltyGrowing": "ما زالت تزداد",
+    "penaltyFrozen": "متوقفة: لن تزداد",
+    "penaltyDeadline": "آخر مهلة بلا غرامة",
+    "penaltyLaw": "غرامة تأخير {rate}% عن كل شهر وفق المادة 109 من قانون الرسوم البلدية."
   },
   "priorHolderDebts": {
     "title": "ديون على الوحدة من مالك سابق",

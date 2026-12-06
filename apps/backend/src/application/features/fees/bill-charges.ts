@@ -1,5 +1,7 @@
 import type { BillChargeLine, FeeChargeKindValue, FeeChargeStatusValue } from '@mechanization/shared-schemas';
+import { municipalToday } from '@mechanization/shared-schemas';
 import type { Prisma } from '../../../generated/tenant-client';
+import { ART_109_PERCENT_PER_MONTH, latePenaltyOf } from './late-penalty';
 
 /**
  * A bill's charges (0129) as every reader of a bill shows them (BF-14): one line per
@@ -21,7 +23,11 @@ export const BILL_CHARGES_SELECT = {
       partDenominator: true,
       penaltyOfChargeId: true,
       amount: true,
-      allocations: { select: { amount: true } },
+      currency: true,
+      // What a penalty reads of the charge it penalises: its bill's due day and its type's switch (BF-44).
+      bill: { select: { dueDate: true } },
+      feeType: { select: { lateFeeApplies: true } },
+      allocations: { select: { amount: true, paymentTransaction: { select: { occurredAt: true } } } },
     },
     orderBy: [{ periodKey: 'asc' }, { raisedAt: 'asc' }, { id: 'asc' }],
   },
@@ -42,8 +48,42 @@ const asLine = (value: unknown): LineLike | null =>
 /** Money in cents and back, so a charge's parts never drift by a piastre. */
 const cents = (value: unknown): number => Math.round(Number(value) * 100);
 
+/**
+ * How a late penalty was reached, by the rule the nightly job runs (`latePenaltyOf`) on the charge it
+ * penalises and that charge's receipts by their own moments. A month with nothing unpaid at its start
+ * added nothing, so it is not counted. Null when the penalised charge is not on this bill's lines or
+ * art. 109 does not reach it.
+ */
+function penaltyReading(parent: ChargeRow | undefined, now: Date): BillChargeLine['penalty'] {
+  if (!parent) return null;
+  const payments = parent.allocations.map((allocation) => ({
+    at: allocation.paymentTransaction.occurredAt,
+    amount: Number(allocation.amount),
+  }));
+  const verdict = latePenaltyOf(
+    {
+      kind: parent.kind,
+      status: parent.status,
+      lateFeeApplies: parent.feeType?.lateFeeApplies ?? true,
+      amount: Number(parent.amount),
+      currency: parent.currency,
+      dueDate: parent.bill.dueDate,
+    },
+    payments,
+    municipalToday(now),
+  );
+  if (!verdict.applies) return null;
+  const unpaidNow = cents(parent.amount) - payments.reduce((sum, payment) => sum + cents(payment.amount), 0);
+  return {
+    months: verdict.months.filter((month) => month.unpaid > 0).length,
+    ratePercent: ART_109_PERCENT_PER_MONTH,
+    deadline: verdict.deadline,
+    frozen: parent.status !== 'OPEN' || unpaidNow <= 0,
+  };
+}
+
 /** One charge as a bill line: its unit (or a person-level charge's units), part, and what is paid and owed. */
-function billChargeLine(charge: ChargeRow): BillChargeLine {
+function billChargeLine(charge: ChargeRow, penalty: BillChargeLine['penalty']): BillChargeLine {
   const line = asLine(charge.line);
   const units = Array.isArray(line?.units)
     ? line.units.map(asLine).map((unit) => ({ propertyNumber: text(unit?.propertyNumber), unitCode: text(unit?.unitCode) }))
@@ -60,6 +100,7 @@ function billChargeLine(charge: ChargeRow): BillChargeLine {
     units,
     part: { numerator: charge.partNumerator, denominator: charge.partDenominator },
     penaltyOfChargeId: charge.penaltyOfChargeId,
+    penalty,
     amount: amount / 100,
     paid: paid / 100,
     owed: charge.status === 'OPEN' ? Math.max(amount - paid, 0) / 100 : 0,
@@ -70,8 +111,12 @@ function billChargeLine(charge: ChargeRow): BillChargeLine {
  * A bill's lines. A penalty takes its charge's unit when it has none of its own, so the
  * line reads «غرامة تأخير — 0101» rather than a line with no place.
  */
-export function billChargeLines(row: { charges?: readonly ChargeRow[] }): BillChargeLine[] {
-  const lines = (row.charges ?? []).map(billChargeLine);
+export function billChargeLines(row: { charges?: readonly ChargeRow[] }, now: Date = new Date()): BillChargeLine[] {
+  const charges = row.charges ?? [];
+  const chargeById = new Map(charges.map((charge) => [charge.id, charge]));
+  const lines = charges.map((charge) =>
+    billChargeLine(charge, charge.penaltyOfChargeId ? penaltyReading(chargeById.get(charge.penaltyOfChargeId), now) : null),
+  );
   const byId = new Map(lines.map((line) => [line.chargeId, line]));
   return lines.map((line) => {
     const of = line.penaltyOfChargeId ? byId.get(line.penaltyOfChargeId) : undefined;

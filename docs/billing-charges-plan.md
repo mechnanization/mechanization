@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the art. 109
+Last verified against the code: `feat/billing-late-penalty-screens` (on `feat/billing-late-penalty`, BF-44, §8): the penalty on every screen and its read-time figures (months, rate, deadline, frozen) and the summary's penalty line, 2026-12-06; `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the art. 109
 late penalty kept nightly — the deadline, the months, the unpaid amount by the receipts' own dates, a penalty lowered by
 a receipt dated before a month it counted, the job, its audit rows and event (BF-42, §8, §11), 2026-12-06;
 `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): a supplementary

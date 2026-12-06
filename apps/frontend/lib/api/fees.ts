@@ -451,6 +451,9 @@ export interface FeeSummary {
   pendingReviewCount: number;
   paidTotal: number;
   paidCount: number;
+  /** Art. 109's penalties still owed — part of `unpaidTotal`, never added to it (BF-44). */
+  penaltyOwedTotal: number;
+  penaltyOwedCount: number;
 }
 
 export function getFeeSummary(tenant: string, token: string) {
@@ -975,6 +978,20 @@ export interface WriteOffBillResult extends AdminPaymentItem {
 
 export async function writeOffBill(tenant: string, token: string, id: string, input: WriteOffBillInput) {
   const result = await apiFetch<WriteOffBillResult>(tenant, `/fees/payments/${encodeURIComponent(id)}/write-off`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  invalidateRequests(`fee-summary:${tenant}`);
+  return result;
+}
+
+/**
+ * «شطب» of one charge on a council decision (BF-13, BF-44): the penalty alone, the bill's other charges still owed.
+ * Answers the bill as it now stands, like the bill's own write-off.
+ */
+export async function writeOffCharge(tenant: string, token: string, chargeId: string, input: WriteOffBillInput) {
+  const result = await apiFetch<WriteOffBillResult>(tenant, `/fees/charges/${encodeURIComponent(chargeId)}/write-off`, {
     token,
     method: 'POST',
     body: JSON.stringify(input),

@@ -182,6 +182,8 @@ export default function SettleCashPage({
   const [cancelReason, setCancelReason] = useState('');
   /** «شطب» (0107): the manager's, on a bill with something left on it. */
   const [writeOffOpen, setWriteOffOpen] = useState(false);
+  /** The late penalty the manager is writing off on its own (BF-44), while its dialog is open. */
+  const [penaltyToWriteOff, setPenaltyToWriteOff] = useState<{ chargeId: string; remaining: number } | null>(null);
   const tWriteOff = useTranslations('counterPayment.writeOff');
   const tCancel = useTranslations('counterPayment.cancelBill');
   const arrearsPropertyText = useArrearsPropertyText();
@@ -351,7 +353,11 @@ export default function SettleCashPage({
       ) : null}
 
       {/* What the cash settles, line by line (0129, BF-14): the fees before the penalties, the oldest period first. */}
-      <BillChargeLines charges={payment?.charges} className="rounded-lg border bg-card p-3" />
+      <BillChargeLines
+        charges={payment?.charges}
+        className="rounded-lg border bg-card p-3"
+        onWriteOffPenalty={canWriteOff ? (charge) => setPenaltyToWriteOff({ chargeId: charge.chargeId, remaining: charge.owed }) : undefined}
+      />
 
       {canCancel || canWriteOff ? (
         <div className="flex flex-wrap justify-end gap-2">
@@ -384,6 +390,26 @@ export default function SettleCashPage({
             );
             // The queue and its panel move the request on now, not when their cache next goes stale.
             void queryClient.invalidateQueries({ queryKey: ['requests', tenant] });
+            void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
+            await queryClient.invalidateQueries({ queryKey: ['citizen-profile', tenant, citizenId] });
+          }}
+        />
+      ) : null}
+      {payment && canWriteOff ? (
+        <WriteOffBillDialog
+          open={penaltyToWriteOff !== null}
+          onOpenChange={(open) => {
+            if (!open) setPenaltyToWriteOff(null);
+          }}
+          tenant={tenant}
+          token={token}
+          locale={locale}
+          bill={payment}
+          requestNumber={null}
+          penalty={penaltyToWriteOff}
+          onWrittenOff={async () => {
+            toast.success(tWriteOff('penaltyDone'));
+            setPenaltyToWriteOff(null);
             void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
             await queryClient.invalidateQueries({ queryKey: ['citizen-profile', tenant, citizenId] });
           }}

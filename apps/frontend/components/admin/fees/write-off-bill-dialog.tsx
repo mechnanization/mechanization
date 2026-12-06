@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ADJUSTMENT_REASON_MIN, municipalToday, writeOffBillSchema } from '@mechanization/shared-schemas';
-import { logApiError, writeOffBill, type WriteOffBillResult } from '@/lib/api-client';
+import { logApiError, writeOffBill, writeOffCharge, type WriteOffBillResult } from '@/lib/api-client';
 import { formatLbp } from '@/lib/currency';
 import { Alert } from '@/components/ui/alert';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -31,6 +31,7 @@ export function WriteOffBillDialog({
   locale,
   bill,
   requestNumber,
+  penalty,
   onWrittenOff,
 }: {
   open: boolean;
@@ -41,6 +42,11 @@ export function WriteOffBillDialog({
   bill: { id: string; remaining: number; paidAmount: number; currency: string };
   /** The municipal request this bill is the fee of, when it is one: writing it off sends that request to review. */
   requestNumber: string | null;
+  /**
+   * «شطب» of one late penalty, not the bill's rest (BF-44): the charge to forgive and what it still owes. The
+   * decision, its date and the reason are asked the same; the server forgives what is left of that charge alone.
+   */
+  penalty?: { chargeId: string; remaining: number } | null;
   /** Called once the server has written it off, with the request it moved on: the page re-reads the bill. */
   onWrittenOff: (settledRequest: WriteOffBillResult['settledRequest']) => Promise<void> | void;
 }) {
@@ -58,7 +64,9 @@ export function WriteOffBillDialog({
     if (!token || !input.success || !ready) return;
     let result: WriteOffBillResult;
     try {
-      result = await writeOffBill(tenant, token, bill.id, input.data);
+      result = penalty
+        ? await writeOffCharge(tenant, token, penalty.chargeId, input.data)
+        : await writeOffBill(tenant, token, bill.id, input.data);
     } catch (caught) {
       logApiError(caught);
       throw caught;
@@ -69,15 +77,16 @@ export function WriteOffBillDialog({
     await onWrittenOff(result.settledRequest);
   };
 
-  const amount = bill.currency === 'LBP' ? formatLbp(bill.remaining, locale) : `${bill.remaining} ${bill.currency}`;
+  const left = penalty ? penalty.remaining : bill.remaining;
+  const amount = bill.currency === 'LBP' ? formatLbp(left, locale) : `${left} ${bill.currency}`;
 
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t('title')}
-      description={t('description')}
-      confirmLabel={t('confirm')}
+      title={penalty ? t('penaltyTitle') : t('title')}
+      description={penalty ? t('penaltyDescription') : t('description')}
+      confirmLabel={penalty ? t('penaltyConfirm') : t('confirm')}
       cancelLabel={t('keep')}
       busyLabel={t('busy')}
       destructive
@@ -85,9 +94,9 @@ export function WriteOffBillDialog({
       onConfirm={confirm}
     >
       <Alert variant="warning">
-        {bill.paidAmount > 0 ? t('amountPartPaid', { amount }) : t('amount', { amount })}
+        {penalty ? t('penaltyAmount', { amount }) : bill.paidAmount > 0 ? t('amountPartPaid', { amount }) : t('amount', { amount })}
       </Alert>
-      {requestNumber ? (
+      {requestNumber && !penalty ? (
         <Alert variant="info">
           {t.rich('requestNote', {
             number: requestNumber,
