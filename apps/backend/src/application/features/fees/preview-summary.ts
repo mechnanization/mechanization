@@ -40,6 +40,11 @@ const REASON_ORDER: Array<[FeeNotBilledReason, (notes: PersonNotes) => boolean]>
   ['NOT_BORNE', (notes) => notes.notBorne > 0],
   ['OUTSIDE_TABLE', (notes) => notes.outsideTable > 0],
   ['CONFLICT', (notes) => notes.conflicting > 0],
+  // What the notice does not aim at: after every rule that judged a unit it does (BF-33).
+  ['OUTSIDE_PLACE', (notes) => notes.outsidePlace > 0],
+  ['NOT_CHOSEN', (notes) => notes.notChosen > 0],
+  ['UNCONFIRMED_TYPE', (notes) => notes.unconfirmedType > 0],
+  ['NOT_TICKED', (notes) => notes.notTicked > 0],
 ];
 
 /** Why one reached person is billed nothing. `UNASSESSABLE` first: their record stopped the issue before any rule. */
@@ -205,6 +210,10 @@ const LEFT_OUT_REASON: Record<keyof ChargePlanCounts, FeeUnitLeftOutReason> = {
   alreadyCharged: 'ALREADY_CHARGED',
   outsideTable: 'OUTSIDE_TABLE',
   conflicting: 'CONFLICT',
+  notTicked: 'NOT_TICKED',
+  unconfirmedType: 'UNCONFIRMED_TYPE',
+  outsidePlace: 'OUTSIDE_PLACE',
+  notChosen: 'NOT_CHOSEN',
 };
 
 /** The units left out under each reason, in the contract's order, those with none left off. */
