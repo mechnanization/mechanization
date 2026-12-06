@@ -18,8 +18,9 @@
 --
 -- The nightly job (`LatePenaltyService`) reads the whole list once per run. A
 -- day added after a month was counted lowers the penalty by the history rule
--- the job already uses for a receipt dated earlier; a day removed lets it grow
--- back. Neither moves money.
+-- the job already uses for a receipt dated earlier; a day removed raises it
+-- again on a bill still owed (a settled bill or a cancelled penalty is never
+-- reopened). Neither moves money.
 --
 -- == The rules, in the database ==========================================
 --
