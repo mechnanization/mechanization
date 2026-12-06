@@ -32,6 +32,7 @@ import { StaffActor } from '../../application/common/actor';
 import { SelfService } from '../decorators/self-service.decorator';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * A citizen filing and uploading through the portal. Counted per session, not
@@ -84,6 +85,7 @@ function requireFile(file: Express.Multer.File | undefined): { buffer: Buffer; s
  * (`REQUEST_*_ROLES`, pinned in `route-inventory.spec.ts`). Static paths come
  * before `:id`, which would otherwise read «mine» and «types» as ids.
  */
+@Feature('requests')
 @Controller('t/:tenantSlug/requests')
 export class CitizenRequestsController {
   constructor(

@@ -14,6 +14,7 @@
     "prisma:deploy:registry": "prisma migrate deploy --schema src/infrastructure/prisma/registry/schema.prisma",
     "tenant:provision": "ts-node -r tsconfig-paths/register src/scripts/provision-tenant.ts",
     "staff:create": "ts-node -r tsconfig-paths/register src/scripts/create-staff.ts",
+    "platform:create-operator": "ts-node -r tsconfig-paths/register src/scripts/create-platform-operator.ts",
     "tenant:migrate-all": "ts-node -r tsconfig-paths/register src/scripts/migrate-all-tenants.ts",
     "cadastre:import": "ts-node -r tsconfig-paths/register src/scripts/import-parcels.ts",
     "reissue-references": "ts-node -r tsconfig-paths/register src/scripts/reissue-references.ts",

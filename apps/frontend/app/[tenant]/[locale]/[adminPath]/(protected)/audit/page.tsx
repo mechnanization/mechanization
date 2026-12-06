@@ -95,7 +95,7 @@ export default function AuditTrailPage({
   const { view, actor: actorId, family, entity: entityType, from, to, page } = filters;
 
   useEffect(() => {
-    if (mayRead === false) router.replace(`${base}/dashboard`);
+    if (mayRead === false) router.replace(base);
   }, [mayRead, base, router]);
 
   const facets = useStaffQuery({

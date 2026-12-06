@@ -59,6 +59,7 @@ export function useStaffQuery<T>({
   reference = false,
   refreshMs,
   fresh = false,
+  enabled = true,
 }: {
   /**
    * Must contain the tenant and every parameter that changes the response.
@@ -134,6 +135,11 @@ export function useStaffQuery<T>({
    * `reference`; do not set both.
    */
   fresh?: boolean;
+  /**
+   * `false` makes no read at all: for a list that belongs to a feature the platform has not enabled (D3-201), whose
+   * API answers 404. Unlike a null token this says why, and the result stays an empty, never-loaded read.
+   */
+  enabled?: boolean;
 }): StaffQueryResult<T> {
   const router = useRouter();
 
@@ -142,7 +148,7 @@ export function useStaffQuery<T>({
     queryFn: ({ signal }) => queryFn(token as string, signal),
     // `token` is non-null inside `queryFn` by construction: the query does not
     // run until it is set.
-    enabled: Boolean(token),
+    enabled: Boolean(token) && enabled,
     placeholderData: keepPrevious ? keepPreviousData : undefined,
     ...(refreshMs ? { refetchInterval: refreshMs } : {}),
     ...(fresh ? { staleTime: 0, gcTime: 0 } : {}),

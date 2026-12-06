@@ -53,6 +53,7 @@ import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { CENSUS_WRITE_ROLES, hasRole } from '@/lib/staff-roles';
 import { useBuildingTypes } from '@/lib/building-types';
 import { navLabel } from '@/components/admin/nav';
+import { useFeatureShown } from '@/lib/tenant-features';
 
 /**
  * سجل المباني — the census ledger.
@@ -220,6 +221,8 @@ export default function BuildingsPage({
     it across screens, so خريطة البلدية and سجل الحالات, which ask for the same
     key, get it for free.
   */
+  // D3-201: the sectors are Cadastre's; without it the sector filter is not drawn and the list is not asked for.
+  const cadastreShown = useFeatureShown('cadastre');
   const zonesQuery = useStaffQuery({
     queryKey: ['zones', tenant],
     queryFn: (accessToken) => getZones(tenant, accessToken),
@@ -228,6 +231,7 @@ export default function BuildingsPage({
     token,
     errorMessage: t('zonesLoadFailed'),
     reference: true,
+    enabled: cadastreShown,
   });
   const zones: ZoneSummary[] = useMemo(() => zonesQuery.data?.zones ?? [], [zonesQuery.data]);
 
@@ -545,6 +549,7 @@ export default function BuildingsPage({
                 locale={locale}
                 values={{ zoneId, structureType, buildingTypeId, lifecycleStatus, surveyStatus, damageLevel, withoutEntrance, parcelInput }}
                 zones={zones}
+                sectorShown={cadastreShown}
                 filterOptions={filterOptionsQuery.data}
                 types={types}
                 activeFilters={activeFilters}
