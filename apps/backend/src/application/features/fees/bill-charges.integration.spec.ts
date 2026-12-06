@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
+import { FEATURE_KEYS } from '@mechanization/shared-schemas';
 import { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
 import { migrateTenantSchema } from '../../../infrastructure/prisma/tenant-migrator';
 import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-client';
@@ -258,7 +259,7 @@ describeIfDb('a bill’s charges, and a previous holder’s debts on a unit (BF-
       {} as never,
       {} as never,
     );
-    const summary = await within(() => controller.mySummary({ sub: people.nadim } as never));
+    const summary = await within(() => controller.mySummary({ sub: people.nadim } as never, [...FEATURE_KEYS]));
     expect(summary.priorHolderDebts).toHaveLength(3);
     for (const debt of summary.priorHolderDebts) expect(debt.liable).toBeNull();
     const sent = JSON.stringify(summary.priorHolderDebts);
