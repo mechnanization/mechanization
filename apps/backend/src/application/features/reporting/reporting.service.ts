@@ -1110,6 +1110,8 @@ export class ReportingService {
   @OnAppEvent(EVENTS.REQUEST_BILL_RAISED)
   /** An approved old-debts batch, or one linked line, raises bills on citizens' files (task 5). */
   @OnAppEvent(EVENTS.ARREARS_BILLS_RAISED)
+  /** A night's art. 109 penalties raise bills' amounts (BF-42). */
+  @OnAppEvent(EVENTS.LATE_PENALTIES_CHANGED)
   /**
    * The census moves the map, so the census has to clear the map's cache.
    *

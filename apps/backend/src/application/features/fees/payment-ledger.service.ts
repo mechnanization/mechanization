@@ -482,6 +482,24 @@ export class PaymentLedgerService {
    * Returns the rows found, in id order; the caller decides what a missing id
    * means.
    */
+  /**
+   * Settles a bill whose amount was lowered under its lock with no money moving, when what was paid now covers
+   * it: PAID by `recordIn`'s own rule (the currency's tolerance) and `paidAt` the moment of the last receipt that
+   * still stands. The one caller is the late-penalty job (BF-42), lowering a penalty a receipt dated earlier
+   * showed was never due. Writes nothing else; answers whether it settled.
+   */
+  async settleIfCovered(tx: Prisma.TransactionClient, billId: string): Promise<boolean> {
+    const bill = await tx.citizenPayment.findUnique({
+      where: { id: billId },
+      select: { amount: true, paidAmount: true, currency: true, paymentStatus: true },
+    });
+    if (!bill || (bill.paymentStatus !== 'UNPAID' && bill.paymentStatus !== 'OVERDUE')) return false;
+    if (Number(bill.paidAmount) < Number(bill.amount) - toleranceFor(bill.currency)) return false;
+    const paidAt = await lastStandingReceiptAt(tx, billId);
+    await tx.citizenPayment.update({ where: { id: billId }, data: { paymentStatus: 'PAID', paidAt } });
+    return true;
+  }
+
   async lockInvoices(tx: Prisma.TransactionClient, paymentIds: string[]): Promise<LockedInvoice[]> {
     const ids = [...new Set(paymentIds)].sort();
     if (ids.length === 0) return [];
@@ -884,14 +902,7 @@ export class PaymentLedgerService {
       not this entry's date when it is back-dated before an earlier instalment.
       Reversed movements and the reversals themselves do not count.
     */
-    const paidAt = fullySettled
-      ? ((
-          await tx.paymentTransaction.aggregate({
-            where: { paymentId: invoice.id, amount: { gt: 0 }, reversedBy: { is: null } },
-            _max: { occurredAt: true },
-          })
-        )._max.occurredAt ?? created.occurredAt)
-      : null;
+    const paidAt = fullySettled ? ((await lastStandingReceiptAt(tx, invoice.id)) ?? created.occurredAt) : null;
 
     await tx.citizenPayment.update({
       where: { id: invoice.id },
@@ -1069,6 +1080,18 @@ function claimUnderReview(): ConflictError {
     code: 'PAYMENT_CLAIM_UNDER_REVIEW',
     message: 'A citizen payment claim on this bill is under review; confirm or reject it first.',
   });
+}
+
+/**
+ * The day a bill was settled is the day the last of its money arrived — not a later entry's date when that one is
+ * back-dated before an earlier instalment. Reversed movements and the reversals themselves do not count.
+ */
+async function lastStandingReceiptAt(tx: Prisma.TransactionClient, billId: string): Promise<Date | null> {
+  const { _max } = await tx.paymentTransaction.aggregate({
+    where: { paymentId: billId, amount: { gt: 0 }, reversedBy: { is: null } },
+    _max: { occurredAt: true },
+  });
+  return _max.occurredAt;
 }
 
 /** Half a pound for ليرة; a tenth of a cent for dollars and euros alike. */

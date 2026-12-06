@@ -1,6 +1,7 @@
 # Billing scenarios: the test town
 
-Last verified against the code: `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): the case for a
+Last verified against the code: `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the late
+penalty's thirteen months (BF-42), 2026-12-06; `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): the case for a
 supplementary bill's due date (BF-76), 2026-12-06; `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the owed invariant
 across the readers (BF-14 part 4), 2026-12-06; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`): no shared unit
 bill since BF-12, the cases BF-12, BF-21 and BF-29 added (parts under TIERED, the FLAT payer, once per fee type, the
@@ -19,6 +20,7 @@ billing invariants. Synthetic data only: no name, number or place in the town be
 | `throwaway-database.testing.ts` | `throwawayDatabaseUrl`: refuses any database but a throwaway one on this machine |
 | `billing-scenarios.integration.spec.ts` | The cases |
 | `owed-invariant.integration.spec.ts` | BF-14: after payments, a charge's «شطب», a cancelled bill and a bill from before 0129, every reader of what is owed (the bill, the citizen's profile and bill list, the town's summary and dashboard, «المستحق على عقار») agrees with the charges |
+| `late-penalty.integration.spec.ts` | BF-42: eleven bills due 31 January 2027, one notice each, judged night by night from the deadline to February 2028 by the late-penalty job (paid, part-paid, unpaid, cancelled, written off, a fee type switched off, receipts dated before the night they were entered after, a reversed receipt entered again, a penalty waived), with the money tables untouched and every bill the sum of its standing charges. The clock is the night the job is given and the moment each receipt carries; the one reversal is moved to its story's moment with the append-only trigger lifted for that statement in its own schema |
 
 ## Running it
 
