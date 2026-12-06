@@ -34,6 +34,8 @@ export const FEE_NOTICES_PAGE_MAX = 200;
 /** The preview's list of payers (BF-33): a page of the people the notice would bill, never all of them at once. */
 export const FEE_PREVIEW_PAYERS_PAGE_DEFAULT = 25;
 export const FEE_PREVIEW_PAYERS_PAGE_MAX = 100;
+/** The most people one export of the payers list may hold (BF-33a): four times the 5,000 households measured; more is refused, never cut. */
+export const FEE_PREVIEW_PAYERS_EXPORT_MAX = 20_000;
 
 export const FEE_FREQUENCY = ['ONCE', 'MONTHLY', 'HALF_YEARLY', 'ANNUALLY'] as const;
 const feeFrequencySchema = z.enum(FEE_FREQUENCY, {
@@ -1361,6 +1363,13 @@ export const feePreviewPayersQuerySchema = z.object({
 });
 export type FeePreviewPayersQuery = z.infer<typeof feePreviewPayersQuerySchema>;
 
+/** `POST fees/notices/preview/payers/export` (BF-33a): the same notice and search, and every person it would bill in one answer. */
+export const feePreviewPayersExportSchema = z.object({
+  notice: feeNoticePreviewSchema,
+  search: z.string().trim().max(100).optional(),
+});
+export type FeePreviewPayersExportQuery = z.infer<typeof feePreviewPayersExportSchema>;
+
 /** `POST fees/notices/preview/payers/:citizenId`: the same notice, to read one person's charges unit by unit. */
 export const feePreviewPayerChargesSchema = z.object({ notice: feeNoticePreviewSchema });
 export type FeePreviewPayerChargesInput = z.infer<typeof feePreviewPayerChargesSchema>;
@@ -1376,6 +1385,12 @@ export interface FeePreviewPayerRow {
 export interface FeePreviewPayersPage {
   items: FeePreviewPayerRow[];
   /** Everyone the search matches, not the page. */
+  total: number;
+}
+
+/** Every person the search matches, in the list's order; at most `FEE_PREVIEW_PAYERS_EXPORT_MAX`, else the server refuses. */
+export interface FeePreviewPayersExport {
+  items: FeePreviewPayerRow[];
   total: number;
 }
 

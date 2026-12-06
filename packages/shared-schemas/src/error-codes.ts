@@ -48,6 +48,8 @@ export const ERROR_CODES = [
   // build) or a value out of shape. The notice is billed by nobody rather than unfiltered (BF-02). `params.noticeId`,
   // `params.keys` the unknown keys if any.
   'FEE_NOTICE_SCOPE_UNREADABLE',
+  // The payers' export would hold more people than `FEE_PREVIEW_PAYERS_EXPORT_MAX` (BF-33a). `params.total`, `params.max`.
+  'FEE_PREVIEW_EXPORT_TOO_LARGE',
   'PAYMENT_NOT_FOUND',
   'PAYMENT_ALREADY_PAID',
   'PAYMENT_ALREADY_UNDER_REVIEW',

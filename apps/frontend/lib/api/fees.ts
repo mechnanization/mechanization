@@ -1,6 +1,6 @@
 import type { AuditEntry } from '../api-client';
 import type { ParcelDues } from '@mechanization/shared-schemas';
-import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput, type FeePreviewChargeRow, type FeePreviewPayersPage, type FeePreviewLeftOutPage, type FeeUnitLeftOutReason, type FeeCitizenUnit, type CreateViolationTypeInput, type UpdateViolationTypeInput, type ViolationTypeView, type ViolationFineView, type ViolationFinesPage, type ViolationFineSummary, type RecordViolationFineInput, type BillFineView, type ListViolationFinesQuery } from '@mechanization/shared-schemas';
+import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput, type FeePreviewChargeRow, type FeePreviewPayersExport, type FeePreviewPayersPage, type FeePreviewLeftOutPage, type FeeUnitLeftOutReason, type FeeCitizenUnit, type CreateViolationTypeInput, type UpdateViolationTypeInput, type ViolationTypeView, type ViolationFineView, type ViolationFinesPage, type ViolationFineSummary, type RecordViolationFineInput, type BillFineView, type ListViolationFinesQuery } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
 
@@ -457,6 +457,25 @@ export function getCitizenFeeUnits(tenant: string, token: string, citizenId: str
  * The people the previewed notice would bill, a page of them (BF-33): the same notice the preview takes, so the list
  * is the register as the preview read it, plus a name search and a page. Names only, never a رقم مرجعي.
  */
+/**
+ * Every person the previewed notice would bill, in one call (BF-33a), for the review's «تصدير CSV»: the page's rows in the page's
+ * order and with the same search, read from one preview. A notice that would bill more than `FEE_PREVIEW_PAYERS_EXPORT_MAX` is
+ * refused (`FEE_PREVIEW_EXPORT_TOO_LARGE`), never cut.
+ */
+export function previewFeePayersExport(
+  tenant: string,
+  token: string,
+  query: { notice: FeeNoticePreviewInput; search?: string },
+  signal?: AbortSignal,
+) {
+  return apiFetch<FeePreviewPayersExport>(tenant, '/fees/notices/preview/payers/export', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(query),
+    signal,
+  });
+}
+
 export function previewFeePayers(
   tenant: string,
   token: string,

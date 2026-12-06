@@ -160,17 +160,26 @@ function payerRow(bill: PlannedBill, names: ReadonlyMap<string, string>): FeePre
 /** The fold a search compares under: Arabic spellings together, case ignored. */
 const fold = (text: string) => normalizeArabic(text).toLowerCase();
 
+/** Every payer the search matches, searchable by name, the largest bill first: the order of the page and of the export. */
+export function payersMatching(
+  bills: readonly PlannedBill[],
+  names: ReadonlyMap<string, string>,
+  search?: string,
+): FeePreviewPayerRow[] {
+  const needle = search ? fold(search) : '';
+  return bills
+    .map((bill) => payerRow(bill, names))
+    .filter((row) => !needle || fold(row.name).includes(needle))
+    .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'ar') || a.citizenId.localeCompare(b.citizenId));
+}
+
 /** A page of the payers, searchable by name, the largest bill first. `total` counts the search's matches. */
 export function payersPage(
   bills: readonly PlannedBill[],
   names: ReadonlyMap<string, string>,
   query: { search?: string; limit: number; offset: number },
 ): FeePreviewPayersPage {
-  const needle = query.search ? fold(query.search) : '';
-  const rows = bills
-    .map((bill) => payerRow(bill, names))
-    .filter((row) => !needle || fold(row.name).includes(needle))
-    .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'ar') || a.citizenId.localeCompare(b.citizenId));
+  const rows = payersMatching(bills, names, query.search);
   return { items: rows.slice(query.offset, query.offset + query.limit), total: rows.length };
 }
 
