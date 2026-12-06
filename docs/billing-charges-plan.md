@@ -1,6 +1,8 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the counter
+Last verified against the code: `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
+(`GET fee-types/revenue`, «الرسوم حسب النوع») and the once-per-type check reading every notice's bills from before 0129
+(BF-78, §3.6, §11), 2026-12-06; `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the counter
 pages offer «دفعها شخص آخر» and the cash page «شطب البند» on one charge (BF-79, §2.3, §11), 2026-12-06;
 `fix/billing-unit-delete-fines` (on `fix/billing-card-census-add-type`): a unit named by a
 violation fine, approved or not, is refused by every path that deletes it, `UNIT_HAS_VIOLATION_FINES` (BF-81, §11), 2026-12-06;
@@ -428,8 +430,17 @@ bill stands); a typeless notice reads only its own. The preview counts them (`no
 the other notices (`chargedElsewhere`); an issue that finds everything charged refuses with `FEE_NOTHING_TO_CHARGE`
 (`params.alreadyCharged`). The duplicate-notice check matches on the type when both notices have one. The wizard asks
 «نوع الرسم» first: picking one sets the frequency (which the form then fixes), the bearer and basis it suggests, and the
-name on the bill while none was typed. **Not built:** revenue reported by fee type (§11), and bills from before 0129 of
-another notice of the same type are not seen (only a period's own legacy bills are).
+name on the bill while none was typed. **Bills from before 0129 of another notice of the type** (BF-78) count too,
+until BF-15 retires them: a cancelled one does not; a FLAT one charged its holder; any other, the census units its
+lines (`unitId`, TIERED only, D8) and a shared unit bill name, listed in `chargedElsewhere`; one that names no unit
+leaves its holder charged nothing more of the type that period, as the notice's own legacy bills do. Harness case:
+«a bill from before 0129 of another notice of the same type…» in `billing-scenarios.integration.spec.ts`. **The fees by
+type** (BF-78): `GET fee-types/revenue` (`FeeTypesService.revenue`, `FEE_READ_ROLES`, `FeeTypeRevenue`) sums every
+charge that is not cancelled by its type — charged, collected (allocations), written off, owed, with charged =
+collected + written off + owed — the typeless last, then the bills with no charge by their own columns; together they
+are the dashboard's figures (billed = charged − written off), held by `owed-invariant.integration.spec.ts`. The fee
+screen shows it folded under its headline as «الرسوم حسب النوع» (`components/admin/fees/fee-type-revenue.tsx`, rows
+from `apps/frontend/lib/fee-type-revenue.ts`).
 
 ### 3.7 A second filing (S8, BF-62)
 
@@ -690,7 +701,7 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-12 | «دمج ملفين» moves the absorbed person's bills but not their charges (`fee_charges.liableCitizenId`), so a merged bill's charges name the absorbed file | Fixed in BF-14 part 1: the charges move with their bills |
 | BF-12 | A supplementary bill is due on the period's due date (`dueDateInCurrentPeriod`), so a charge raised late in the period may be overdue the day it is raised; art. 107's two months run from notification (§8) | Fixed in BF-76 (D3-659): due the day it is raised plus the period's own grace, never before the period's due date (§9) |
 | BF-21 | The wizard hides «من يدفع» under FLAT and sends no states, so the payer for a FLAT notice aimed at a type comes from the fee type's bearer alone | BF-77 (D3-660) |
-| BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | BF-78 (D3-661) |
+| BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | Fixed in BF-78 (D3-661): `GET fee-types/revenue` and «الرسوم حسب النوع»; `chargedInPeriod` reads every notice of the type's legacy bills (§3.6) |
 | BF-13 | «شطب» of one charge lowers the bill's `amount`, so until the reports read charges (BF-14) the forgiven part counts as never billed rather than written off, and the bill's `assessment` lines still list the forgiven unit (BF-15) | Checked in BF-14 part 4: the town's figures leave every write-off out of what was billed, a bill's `writeOffAmount` and a charge's alike, so the two agree (the invariant suite holds it); the `assessment` lines stay BF-15 |
 | BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | Fixed in BF-79 (D3-662): «دفعها شخص آخر» on the cash and settle pages, «شطب البند» on the cash page (§2.3) |
 | BF-42 | Art. 107's period runs to the next working day, and only Saturday and Sunday are known as non-working: a public holiday the deadline falls on is counted as a working day until the manager can keep a list of them | BF-80 (D3-663) |

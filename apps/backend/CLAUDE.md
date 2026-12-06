@@ -1,6 +1,6 @@
 # apps/backend — the NestJS API
 
-Last verified against the code: `fix/billing-unit-delete-fines` (on `fix/billing-card-census-add-type`): every path that
+Last verified against the code: `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): `GET fee-types/revenue` (`FeeTypesService.revenue`, `FEE_READ_ROLES`) and `chargedInPeriod` reading every notice of the type's bills from before 0129 (BF-78), 2026-12-06; `fix/billing-unit-delete-fines` (on `fix/billing-card-census-add-type`): every path that
 deletes a unit or a building asks `assertNoViolationFines` beside `assertNoCharges` (`UNIT_HAS_VIOLATION_FINES`; BF-81),
 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): a citizen's cards
 filed by unit type — `resolveCardUnitTypes` (`citizens/card-unit-types.ts`) in `RegistrationService.submit` and
@@ -597,6 +597,9 @@ Data access for new code (decided):
   manager; Tier 1 `FEE_TYPE_CREATED` / `FEE_TYPE_UPDATED` filed as `FeeType`; no delete), the unit types' pattern. A
   type's frequency is fixed once a notice names it (`FEE_TYPE_FREQUENCY_IN_USE`, under the type's row lock, and the
   `fee_types_guard` trigger behind it); a taken name is `FEE_TYPE_NAME_TAKEN`. A notice bills by its type since BF-29 (below).
+  `GET revenue` (BF-78, `FEE_READ_ROLES`: money figures, not the field inspector) sums the charges by type and the
+  bills with no charge (`FeeTypesService.revenue`); `chargedInPeriod` also reads the period's bills from before 0129 of
+  every notice of the type (docs/billing-charges-plan.md §3.6).
   **A second filing** (BF-62): `PrismaRegistrationRepository.submit` calls the filing's `onAttached` hook
   (`RegistrationRepository` port) inside its own transaction after the cards are written; `RegistrationService` passes
   `CarryForwardService.onAttached` (`citizens/carry-forward.service.ts`), which moves the person's earlier filings' open

@@ -1,6 +1,8 @@
 # Billing scenarios: the test town
 
-Last verified against the code: `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the late
+Last verified against the code: `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the case for a bill from before 0129 of
+another notice of the same type, and the fees by type on the owed-invariant town (BF-78), 2026-12-06;
+`feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the late
 penalty's thirteen months (BF-42), 2026-12-06; `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): the case for a
 supplementary bill's due date (BF-76), 2026-12-06; `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the owed invariant
 across the readers (BF-14 part 4), 2026-12-06; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`): no shared unit

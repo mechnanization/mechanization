@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import {
+  FEE_READ_ROLES,
   FEE_TYPE_ADMIN_ROLES,
   FEE_TYPE_READ_ROLES,
   createFeeTypeSchema,
@@ -32,6 +33,13 @@ export class FeeTypesController {
   @Get()
   list(@Query(new ZodValidationPipe(listFeeTypesQuerySchema)) query: ListFeeTypesQuery) {
     return this.types.list({ includeInactive: query.includeInactive });
+  }
+
+  /** The fees by type, money figures (BF-78): read by those who read the fee screen's headline (`FEE_READ_ROLES`). */
+  @Roles(...FEE_READ_ROLES)
+  @Get('revenue')
+  revenue() {
+    return this.types.revenue();
   }
 
   @Roles(...FEE_TYPE_ADMIN_ROLES)

@@ -236,6 +236,7 @@ export {
   getFeeNoticePeriods,
   previewFeeNotice,
   getFeeSummary,
+  getFeeTypeRevenue,
   getPendingPayments,
   markPaymentAsSeen,
   markAllPendingPaymentsAsSeen,

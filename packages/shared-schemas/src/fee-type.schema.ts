@@ -99,6 +99,33 @@ export interface FeeTypeView {
   noticeCount: number;
 }
 
+/**
+ * What one fee type brought in, from its charges (BF-78): every live charge of the type, whatever notice, fine
+ * or penalty raised it. `charged` is what the charges asked; it is `collected` (their allocations, reversals
+ * netted) plus `writtenOff` (what «شطب» forgave) plus `owed` (what the open ones still ask). A cancelled charge
+ * was withdrawn and is left out. `feeTypeId` null: charges raised before their notice had a type.
+ */
+export interface FeeTypeRevenueRow {
+  feeTypeId: string | null;
+  nameAr: string | null;
+  nameEn: string | null;
+  revenueArticle: string | null;
+  charges: number;
+  charged: number;
+  collected: number;
+  writtenOff: number;
+  owed: number;
+}
+
+/**
+ * `GET fee-types/revenue`: the fees by type, then the bills that carry no charge (raised before 0129, an «ARR-»
+ * old debt, a request's fee), read by their own columns, so the two together are the town's figures.
+ */
+export interface FeeTypeRevenue {
+  byType: FeeTypeRevenueRow[];
+  withoutCharges: { bills: number; charged: number; collected: number; writtenOff: number; owed: number };
+}
+
 /** A type's name in the page's language, the Arabic one when it has no English name. */
 export function feeTypeName(type: Pick<FeeTypeView, 'nameAr' | 'nameEn'>, locale: string): string {
   return locale === 'en' && type.nameEn ? type.nameEn : type.nameAr;

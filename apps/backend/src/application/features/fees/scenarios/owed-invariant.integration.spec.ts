@@ -12,6 +12,7 @@ import { CitizenProfileService } from '../../reporting/citizen-profile.service';
 import { ReportingService } from '../../reporting/reporting.service';
 import { TreasuryLedgerService } from '../../treasury/treasury-ledger.service';
 import { feeServices, feeServicesInTenantScope, type FeeServices } from '../fee-services.testing';
+import { FeeTypesService } from '../fee-types.service';
 import { ParcelDuesService } from '../parcel-dues.service';
 import { PaymentLedgerService, type LedgerAudit } from '../payment-ledger.service';
 import { buildTown, extendTown, type Town } from './town.testing';
@@ -71,6 +72,9 @@ describeIfDb('what is owed, read every way, is the sum of the open charges (BF-1
   let profiles: CitizenProfileService;
   let reporting: ReportingService;
   let parcelDues: ParcelDuesService;
+  let feeTypes: FeeTypesService;
+  /** The TIERED notice's fee type: its charges are one row of the report by type, the rest typeless (BF-78). */
+  let tieredTypeId: string;
   let town: Town;
   const scope = () => ({ tenantId: 'tenant-owed', tenantSlug: 'owed', schemaName: SCHEMA, prisma: db });
   const within = <T>(work: () => Promise<T>): Promise<T> => context.run(scope(), work);
@@ -94,6 +98,7 @@ describeIfDb('what is owed, read every way, is the sum of the open charges (BF-1
     amount: number;
     targetCategories: string[];
     matrixBrackets?: FeeMatrixBracket[];
+    feeTypeId?: string;
   }) => {
     const input = {
       title: `رسم ${randomUUID().slice(0, 8)}`,
@@ -104,6 +109,7 @@ describeIfDb('what is owed, read every way, is the sum of the open charges (BF-1
       targetType: 'BUILDING_CATEGORY',
       targetCategories: spec.targetCategories,
       ...(spec.matrixBrackets ? { matrixBrackets: spec.matrixBrackets } : {}),
+      ...(spec.feeTypeId ? { feeTypeId: spec.feeTypeId } : {}),
       acknowledgedWarnings: feeScopeWarnings({ basis: spec.basis, bearer: spec.bearer }),
       dueDate: '2026-03-31',
     } as unknown as CreateFeeNotice;
@@ -148,6 +154,7 @@ describeIfDb('what is owed, read every way, is the sum of the open charges (BF-1
     profiles = new CitizenProfileService(context, cache, { getOrThrow: () => 60 } as never);
     reporting = new ReportingService(context, events, cache, { getOrThrow: () => 60 } as never);
     parcelDues = new ParcelDuesService(context);
+    feeTypes = new FeeTypesService(context, auditService);
     await db.systemSettings.create({ data: { baseCurrency: 'LBP' } });
 
     town = await buildTown(db, 'owed');
@@ -186,7 +193,15 @@ describeIfDb('what is owed, read every way, is the sum of the open charges (BF-1
       ],
     });
 
-    const tiered = await issue({ basis: 'TIERED_AREA', bearer: 'OCCUPANT', amount: 0, targetCategories: ['BUILDING'], matrixBrackets: TABLE });
+    tieredTypeId = (await db.feeType.create({ data: { nameAr: 'رسم القيمة التأجيرية للتجربة', frequency: 'ANNUALLY' } })).id;
+    const tiered = await issue({
+      basis: 'TIERED_AREA',
+      bearer: 'OCCUPANT',
+      amount: 0,
+      targetCategories: ['BUILDING'],
+      matrixBrackets: TABLE,
+      feeTypeId: tieredTypeId,
+    });
     const perArea = await issue({ basis: 'PER_AREA', bearer: 'OWNER', amount: 1_000, targetCategories: ['BUILDING'] });
     await issue({ basis: 'FLAT', bearer: 'OCCUPANT', amount: 100_000, targetCategories: ['SHOP'] });
 
@@ -318,6 +333,56 @@ describeIfDb('what is owed, read every way, is the sum of the open charges (BF-1
     const analytics = await within(() => reporting.getAnalytics());
     expect({ summary: cents(summary.unpaidTotal), dashboard: cents(analytics.outstandingTotal) }).toEqual({ summary: want, dashboard: want });
     expect(cents(analytics.billedTotal)).toBe(cents(analytics.collectedTotal) + cents(analytics.outstandingTotal));
+  });
+
+  it('reports the fees by type from their charges, and with the bills that carry none adds up to the dashboard (BF-78)', async () => {
+    const charges = await db.feeCharge.findMany({
+      where: { status: { not: 'CANCELLED' } },
+      select: { feeTypeId: true, status: true, amount: true, allocations: { select: { amount: true } } },
+    });
+    const want = new Map<string | null, { charged: number; collected: number; writtenOff: number; owed: number }>();
+    for (const charge of charges) {
+      const paid = charge.allocations.reduce((sum, allocation) => sum + cents(allocation.amount), 0);
+      const row = want.get(charge.feeTypeId) ?? { charged: 0, collected: 0, writtenOff: 0, owed: 0 };
+      row.charged += cents(charge.amount);
+      row.collected += paid;
+      if (charge.status === 'WRITTEN_OFF') row.writtenOff += cents(charge.amount) - paid;
+      if (charge.status === 'OPEN') row.owed += cents(charge.amount) - paid;
+      want.set(charge.feeTypeId, row);
+    }
+
+    const revenue = await within(() => feeTypes.revenue());
+    const got = new Map(
+      revenue.byType.map((row) => [
+        row.feeTypeId,
+        { charged: cents(row.charged), collected: cents(row.collected), writtenOff: cents(row.writtenOff), owed: cents(row.owed) },
+      ]),
+    );
+    expect(got).toEqual(want);
+    // The typed notice's row names its type and carries the part payment and the «شطب»; the typeless row is last.
+    const typed = revenue.byType.find((row) => row.feeTypeId === tieredTypeId)!;
+    expect(typed.nameAr).toBe('رسم القيمة التأجيرية للتجربة');
+    expect(cents(typed.collected)).toBeGreaterThan(0);
+    expect(cents(typed.writtenOff)).toBeGreaterThan(0);
+    expect(revenue.byType.at(-1)!.feeTypeId).toBeNull();
+    for (const row of [...revenue.byType, revenue.withoutCharges]) {
+      expect(cents(row.charged)).toBe(cents(row.collected) + cents(row.writtenOff) + cents(row.owed));
+    }
+    // The bill from before 0129 is read by its own columns.
+    expect(revenue.withoutCharges.bills).toBeGreaterThan(0);
+
+    const analytics = await within(() => reporting.getAnalytics());
+    const total = (key: 'charged' | 'collected' | 'writtenOff' | 'owed') =>
+      revenue.byType.reduce((sum, row) => sum + cents(row[key]), 0) + cents(revenue.withoutCharges[key]);
+    expect({
+      collected: total('collected'),
+      outstanding: total('owed'),
+      billed: total('charged') - total('writtenOff'),
+    }).toEqual({
+      collected: cents(analytics.collectedTotal),
+      outstanding: cents(analytics.outstandingTotal),
+      billed: cents(analytics.billedTotal),
+    });
   });
 
   it('puts on each parcel exactly what its charges owe: two parcels of one bill, a duplex, a person-level charge', async () => {

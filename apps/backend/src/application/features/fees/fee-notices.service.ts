@@ -90,7 +90,9 @@ export interface ChargedInPeriod {
    * People holding a bill of this notice and period raised before charges
    * existed: their bill stands as it was raised, and nothing more is charged to
    * them this period — the rule the run kept before (one bill per person, notice
-   * and period). Their bill's units are in `units`.
+   * and period). Their bill's units are in `units`. So is the holder of such a
+   * bill of another notice of the type that names no unit the census knows
+   * (BF-78): which flat it charged cannot be told, and charging twice is the harm.
    */
   legacyPeople: Set<string>;
   /** Units charged by other notices of the same type, by notice: «محتسبة في إشعار آخر من النوع نفسه». */
@@ -357,7 +359,8 @@ export class FeeNoticesService {
   /**
    * What `periodKey` already holds for a notice (`ChargedInPeriod`): the live
    * charges of its fee type, or of the notice alone when it has none, and the
-   * bills of this notice and period raised before charges existed. `noticeId`
+   * bills of the period raised before charges existed — this notice's, and
+   * (BF-78) every other notice's of the type, until BF-15 retires them. `noticeId`
    * null is a notice not yet issued (the preview, and the issue before its row).
    */
   async chargedInPeriod(
@@ -391,29 +394,58 @@ export class FeeNoticesService {
         charged.elsewhere.set(row.noticeId, notice);
       }
     }
-    if (!key.noticeId) return charged;
-
     /*
-      The bills of this notice and period that carry no charge: raised before
-      0129. Their holders and units stand as they were billed (D8's rule, kept):
-      a shared unit bill's unit, and every line's census unit.
+      The bills of the period that carry no charge: raised before 0129.
+
+      This notice's own stand as they were billed (D8's rule, kept): their
+      holders are charged nothing more, and a shared unit bill's unit and every
+      line's census unit are taken.
+
+      Another notice's of the same type, not cancelled (as a cancelled charge of
+      another notice does not count either), are read by what they charged
+      (BF-78): a FLAT bill charged its holder; any other, the units its lines
+      and a shared unit bill name, shown as «محتسبة في إشعار آخر». A line names
+      its census unit only under TIERED_AREA (`unitId`, D8); a bill naming none
+      leaves which flat it charged unknown, so its holder is charged nothing
+      more of the type this period, as on the notice's own.
     */
-    const legacy = await client.$queryRaw<Array<{ citizenId: string | null; unitId: string | null; lineUnits: string[] | null }>>`
+    const ofType = key.feeTypeId
+      ? Prisma.sql`OR (n."feeTypeId" = ${key.feeTypeId}::uuid AND p."paymentStatus" <> 'CANCELLED')`
+      : Prisma.empty;
+    const legacy = await client.$queryRaw<
+      Array<{ citizenId: string | null; unitId: string | null; noticeId: string; title: string; basis: string; lineUnits: string[] | null }>
+    >`
       SELECT p."citizenId"::text AS "citizenId", p."unitId"::text AS "unitId",
+             p."feeNoticeId"::text AS "noticeId", n."title", n."basis"::text AS "basis",
              (SELECT array_agg(line ->> 'unitId')
                 FROM jsonb_array_elements(
                        CASE WHEN jsonb_typeof(p.assessment -> 'lines') = 'array' THEN p.assessment -> 'lines' ELSE '[]'::jsonb END
                      ) AS line
                WHERE line ->> 'unitId' IS NOT NULL) AS "lineUnits"
         FROM ${this.S}citizen_payments p
-       WHERE p."feeNoticeId" = ${key.noticeId}::uuid
-         AND p."periodKey" = ${key.periodKey}
+        JOIN ${this.S}fee_notices n ON n."id" = p."feeNoticeId"
+       WHERE p."periodKey" = ${key.periodKey}
+         AND (p."feeNoticeId" = ${key.noticeId}::uuid ${ofType})
          AND NOT EXISTS (SELECT 1 FROM ${this.S}fee_charges c WHERE c."billId" = p."id")
     `;
     for (const row of legacy) {
-      if (row.citizenId) charged.legacyPeople.add(row.citizenId);
-      if (row.unitId) charged.units.add(`unit:${row.unitId}`);
-      for (const unitId of row.lineUnits ?? []) charged.units.add(`unit:${unitId}`);
+      const units = [...(row.unitId ? [row.unitId] : []), ...(row.lineUnits ?? [])].map((unitId) => `unit:${unitId}`);
+      for (const unitKey of units) charged.units.add(unitKey);
+      if (row.noticeId === key.noticeId) {
+        if (row.citizenId) charged.legacyPeople.add(row.citizenId);
+        continue;
+      }
+      if (row.basis === 'FLAT') {
+        if (row.citizenId) charged.people.add(row.citizenId);
+        continue;
+      }
+      if (units.length === 0) {
+        if (row.citizenId) charged.legacyPeople.add(row.citizenId);
+        continue;
+      }
+      const notice = charged.elsewhere.get(row.noticeId) ?? { title: row.title, units: new Set<string>() };
+      for (const unitKey of units) notice.units.add(unitKey);
+      charged.elsewhere.set(row.noticeId, notice);
     }
     return charged;
   }

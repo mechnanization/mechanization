@@ -5,6 +5,8 @@ import {
   type FeeBasis,
   type FeeBearer,
   type FeeFrequency,
+  type FeeTypeRevenue,
+  type FeeTypeRevenueRow,
   type FeeTypeView,
   type UpdateFeeTypeInput,
 } from '@mechanization/shared-schemas';
@@ -126,6 +128,47 @@ export class FeeTypesService {
       select: TYPE_SELECT,
     })) as TypeRow[];
     return rows.map(toView).sort(compareFeeTypes);
+  }
+
+  /**
+   * The fees by type (BF-78, docs/billing-charges-plan.md §6): every charge that is not cancelled, by its type,
+   * what it asked, what its allocations paid, what «شطب» forgave and what is still owed; then the bills with no
+   * charge by their own columns. The rows add up to the dashboard's figures (billed = charged − written off),
+   * which `owed-invariant.integration.spec.ts` holds. Types with no charge are not listed; the typeless row last.
+   */
+  async revenue(): Promise<FeeTypeRevenue> {
+    const [rows, bare] = await Promise.all([
+      this.db.$queryRaw<FeeTypeRevenueRow[]>`
+        WITH paid AS (
+          SELECT a."chargeId", sum(a."amount") AS paid FROM ${this.S}payment_allocations a GROUP BY a."chargeId"
+        )
+        SELECT c."feeTypeId"::text AS "feeTypeId", t."nameAr", t."nameEn", t."revenueArticle",
+               count(*)::int AS charges,
+               COALESCE(sum(c."amount"), 0)::float8 AS charged,
+               COALESCE(sum(COALESCE(p.paid, 0)), 0)::float8 AS collected,
+               COALESCE(sum(c."amount" - COALESCE(p.paid, 0)) FILTER (WHERE c."status" = 'WRITTEN_OFF'), 0)::float8 AS "writtenOff",
+               COALESCE(sum(c."amount" - COALESCE(p.paid, 0)) FILTER (WHERE c."status" = 'OPEN'), 0)::float8 AS owed
+          FROM ${this.S}fee_charges c
+          LEFT JOIN paid p ON p."chargeId" = c."id"
+          LEFT JOIN ${this.S}fee_types t ON t."id" = c."feeTypeId"
+         WHERE c."status" <> 'CANCELLED'
+         GROUP BY c."feeTypeId", t."nameAr", t."nameEn", t."revenueArticle"
+      `,
+      this.db.$queryRaw<Array<FeeTypeRevenue['withoutCharges']>>`
+        SELECT count(*)::int AS bills,
+               COALESCE(sum(p."amount"), 0)::float8 AS charged,
+               COALESCE(sum(p."paidAmount"), 0)::float8 AS collected,
+               COALESCE(sum(COALESCE(p."writeOffAmount", 0)) FILTER (WHERE p."paymentStatus" = 'WRITTEN_OFF'), 0)::float8 AS "writtenOff",
+               COALESCE(sum(p."amount" - p."paidAmount") FILTER (WHERE p."paymentStatus" NOT IN ('PAID', 'WRITTEN_OFF')), 0)::float8 AS owed
+          FROM ${this.S}citizen_payments p
+         WHERE p."paymentStatus" <> 'CANCELLED'
+           AND NOT EXISTS (SELECT 1 FROM ${this.S}fee_charges c WHERE c."billId" = p."id")
+      `,
+    ]);
+    // The order every list of types is read in (`compareFeeTypes`), the typeless row last.
+    const order = new Map((await this.list({ includeInactive: true })).map((type, index) => [type.id, index]));
+    const rank = (row: FeeTypeRevenueRow) => (row.feeTypeId === null ? Number.MAX_SAFE_INTEGER : (order.get(row.feeTypeId) ?? order.size));
+    return { byType: rows.sort((a, b) => rank(a) - rank(b)), withoutCharges: bare[0]! };
   }
 
   async create(input: CreateFeeTypeInput, actor: StaffActor): Promise<FeeTypeView> {
