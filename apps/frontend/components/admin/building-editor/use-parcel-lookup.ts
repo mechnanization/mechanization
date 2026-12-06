@@ -14,6 +14,7 @@ import {
   type ZoneSummary,
 } from '@/lib/api-client';
 import { pointInGeometry } from '@/lib/map-geometry';
+import { useFeatureShown } from '@/lib/tenant-features';
 import {
   footprintOf,
   loadParcelOutlines,
@@ -112,6 +113,8 @@ export function useParcelLookup({
   setParcelNumber: React.Dispatch<React.SetStateAction<string>>;
   pin: [number, number] | null;
 }) {
+  // D3-201: the outlines and the sector index are Cadastre's API; without it a parcel is looked up by its number alone.
+  const cadastreShown = useFeatureShown('cadastre');
   /**
    * The parcels the chosen sector owns — the map's «where to look» layer.
    *
@@ -248,8 +251,8 @@ export function useParcelLookup({
 
     const timer = setTimeout(() => {
       void Promise.all([
-        loadParcelOutlines(tenant, token),
-        token
+        cadastreShown ? loadParcelOutlines(tenant, token) : Promise.resolve(null),
+        token && cadastreShown
           ? getZoneParcelIndex(tenant, token).catch(
               () => ({}) as Record<string, { code: string; name: string }>,
             )
@@ -352,7 +355,7 @@ export function useParcelLookup({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [trimmedParcel, tenant, token, editing, tEditor, setResolving, setOutline, setResolvedParcel, setFallbackCentre, setOutlineChecked, setZoneCode, setZoneName, setCadastreHint, setDuplicates, setAcknowledgedDuplicates, setParcelFromMap, setSuffix, setPin, setPinError, pinParcelRef]);
+  }, [cadastreShown, trimmedParcel, tenant, token, editing, tEditor, setResolving, setOutline, setResolvedParcel, setFallbackCentre, setOutlineChecked, setZoneCode, setZoneName, setCadastreHint, setDuplicates, setAcknowledgedDuplicates, setParcelFromMap, setSuffix, setPin, setPinError, pinParcelRef]);
 
   // Code preview derivation
   const codePreview = useMemo(

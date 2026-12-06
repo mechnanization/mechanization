@@ -15,6 +15,7 @@ import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «أنواع الوحدات» — the municipality's unit types (migration 0109).
@@ -25,6 +26,7 @@ import { UuidPipe } from '../pipes/uuid.pipe';
  * Tier 1. There is no delete: a type is switched off. A custom type bills as
  * its base type.
  */
+@Feature('buildings')
 @Controller('t/:tenantSlug/unit-types')
 export class UnitTypesController {
   constructor(private readonly types: UnitTypesService) {}

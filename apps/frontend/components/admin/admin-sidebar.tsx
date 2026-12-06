@@ -11,6 +11,7 @@ import {
   visibleGroups,
   type NavItem,
 } from '@/components/admin/nav';
+import { enabledFeaturesOf, useTenantFeatures } from '@/lib/tenant-features';
 import { cn } from '@/lib/utils';
 
 const COLLAPSE_STORAGE_KEY = 'mechanization.sidebar.collapsed';
@@ -228,8 +229,10 @@ export function SidebarNav({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const groups = visibleGroups(role, { newsEnabled, complaintsEnabled });
-  const active = activeNavItem(pathname, base, role);
+  // A feature the platform has switched off is no row (D3-201); the shell provides what it knows.
+  const features = enabledFeaturesOf(useTenantFeatures());
+  const groups = visibleGroups(role, { newsEnabled, complaintsEnabled, features });
+  const active = activeNavItem(pathname, base, role, features);
   const folded = useFoldedGroups();
 
   /*

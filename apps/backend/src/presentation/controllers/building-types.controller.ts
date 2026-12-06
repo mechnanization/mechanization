@@ -15,6 +15,7 @@ import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «أنواع المباني» — the municipality's building types (migration 0106).
@@ -25,6 +26,7 @@ import { UuidPipe } from '../pipes/uuid.pipe';
  * (`BUILDING_TYPE_ADMIN_ROLES`), Tier 1. There is no delete: a type is
  * switched off.
  */
+@Feature('buildings')
 @Controller('t/:tenantSlug/building-types')
 export class BuildingTypesController {
   constructor(private readonly types: BuildingTypesService) {}

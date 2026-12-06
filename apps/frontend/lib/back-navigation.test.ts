@@ -24,9 +24,10 @@ const sources = ['app', 'components']
       .map((file) => `${dir}/${file.split(sep).join('/')}`),
   );
 
-/** Where a `BackLink` is drawn on purpose: the header itself, and the two toolbars PRIM-2 names. */
+/** Where a `BackLink` is drawn on purpose: the two headers (the staff portal's and the System Admin console's), and the two toolbars PRIM-2 names. */
 const ALLOWED = [
   'components/admin/admin-header.tsx',
+  'components/platform/console-shell.tsx',
   'components/admin/building-editor.tsx',
   'components/admin/building-unit-matrix-view.tsx',
 ];

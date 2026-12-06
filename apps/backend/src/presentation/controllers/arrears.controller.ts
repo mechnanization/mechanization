@@ -38,6 +38,7 @@ import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { queryLimit, queryOffset } from './query-params';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * Old debts' bulk routes, export and import, counted per session
@@ -65,6 +66,7 @@ const ARREARS_BULK_THROTTLE = {
  * review and sets the cutoff (`ARREARS_APPROVE_ROLES`). Nothing here reaches
  * the portal until a batch is approved and its bills are raised.
  */
+@Feature('arrears')
 @Controller('t/:tenantSlug/arrears')
 export class ArrearsController {
   constructor(
