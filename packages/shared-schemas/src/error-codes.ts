@@ -639,6 +639,40 @@ export const ERROR_CODES = [
   'TENANT_REGISTRY_INCONSISTENT',
   'TENANT_SLUG_LENGTH',
   'TENANT_SLUG_CHARACTERS',
+  // The System Admin console: sign-in, municipalities, features, subscriptions (docs/platform-admin-plan.md §8.7).
+  // A wrong operator sign-in never says which part was wrong.
+  'PLATFORM_LOGIN_INVALID',
+  'PLATFORM_TENANT_NOT_FOUND',
+  // Another write changed the municipality since the screen loaded it (`params.updatedAt` is the current one).
+  'PLATFORM_TENANT_CHANGED_SINCE_LOADED',
+  // The slug typed to confirm a deactivation or reactivation is not the municipality's.
+  'PLATFORM_CONFIRMATION_MISMATCH',
+  // A retry of a provisioning that did not fail (`params.status`).
+  'PLATFORM_PROVISIONING_NOT_FAILED',
+  // A set of features in which one that is on needs one that is off (`details.problems`).
+  'PLATFORM_FEATURE_SET_INVALID',
+  // A municipality created by a tier whose features are not decided yet (`TIER_PRESETS` has no entry; `params.tier`).
+  'PLATFORM_TIER_NOT_DEFINED',
+  // A disable that hides open work the operator did not confirm, or whose counts moved since (`details.openWork`).
+  'PLATFORM_FEATURE_OPEN_WORK_UNCONFIRMED',
+  // The same retry key sent for a different body (`params.entity`).
+  'PLATFORM_REQUEST_KEY_REUSED',
+  'TENANT_SLUG_RESERVED',
+  'TENANT_SLUG_TAKEN',
+  'TENANT_REFERENCE_PREFIX_FROZEN',
+  'TENANT_ALREADY_INACTIVE',
+  'TENANT_ALREADY_ACTIVE',
+  'SUBSCRIPTION_CURRENCY_NOT_OFFERED',
+  // No plan is in force on the day a payment was received (`params.date`).
+  'SUBSCRIPTION_NO_PLAN_ON_DATE',
+  // A payment in another currency than the plan in force (`params.expected`, `params.sent`).
+  'SUBSCRIPTION_PAYMENT_CURRENCY_MISMATCH',
+  'SUBSCRIPTION_RECEIVED_IN_FUTURE',
+  'SUBSCRIPTION_ENTRY_NOT_FOUND',
+  // Only a payment is reversed, never a reversal.
+  'SUBSCRIPTION_ENTRY_NOT_A_PAYMENT',
+  // `params.reversalId`.
+  'SUBSCRIPTION_PAYMENT_ALREADY_REVERSED',
   // Sign-in, accounts and access (identity, staff, OTP)
   'LOGIN_CREDENTIALS_INVALID',
   'PASSWORD_RESET_LINK_INVALID',

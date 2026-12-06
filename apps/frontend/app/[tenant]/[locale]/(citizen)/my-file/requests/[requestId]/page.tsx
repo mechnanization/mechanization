@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -12,6 +12,7 @@ import {
   REQUEST_STATUSES_TAKING_ATTACHMENTS,
   type RequestAttachmentType,
 } from '@mechanization/shared-schemas';
+import { PortalFeatureGuard } from '@/lib/portal-features';
 import { ApiRequestError, logApiError, startWhishCheckout } from '@/lib/api-client';
 import { formatDate } from '@/lib/dates';
 import { compressPaper } from '@/lib/image-compression';
@@ -57,7 +58,7 @@ import { answerText, questionName } from '@/lib/request-form-display';
  * returned on its own (D5). The statement a paper certifies is the clerk's and
  * appears on the paper, not here.
  */
-export default function MyRequestPage({
+function MyRequestPage({
   params,
 }: {
   params: Promise<{ tenant: string; locale: string; requestId: string }>;
@@ -498,5 +499,17 @@ function Papers({
         </Alert>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * The page of a feature the platform may have switched off (D3-201): the app's own not-found when it is, drawn
+ * and read before nothing.
+ */
+export default function MyRequestPagePage(props: ComponentProps<typeof MyRequestPage>) {
+  return (
+    <PortalFeatureGuard feature="requests">
+      <MyRequestPage {...props} />
+    </PortalFeatureGuard>
   );
 }

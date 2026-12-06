@@ -11,7 +11,9 @@ import { StaffActor } from '../../application/common/actor';
 import { SelfService } from '../decorators/self-service.decorator';
 import { Roles } from '../decorators/roles.decorator';
 import { APP_CONFIG } from '../../application/common/app.config';
+import { Feature } from '../decorators/feature.decorator';
 
+@Feature('cadastre')
 @Controller('t/:tenantSlug/cadastre')
 export class CadastreController {
   constructor(

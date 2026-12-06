@@ -15,6 +15,7 @@ import { StaffActor } from '../../application/common/actor';
 import { CurrentActor } from '../decorators/current-actor.decorator';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «نماذج الإفادات» — the request forms the manager defines (migrations 0120, 0121; docs/request-forms-plan.md §5).
@@ -23,6 +24,7 @@ import { UuidPipe } from '../pipes/uuid.pipe';
  * manager alone (`REQUEST_SETTINGS_ROLES`, F5), every handler pinned in `route-inventory.spec.ts`. A form is deleted only while
  * nothing was filed on it (F7); otherwise it is archived. A citizen reaches a form through `requests/mine/forms`, never here.
  */
+@Feature('requests')
 @Controller('t/:tenantSlug/request-forms')
 export class RequestFormsController {
   constructor(private readonly forms: RequestFormsService) {}

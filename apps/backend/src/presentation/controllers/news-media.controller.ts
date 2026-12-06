@@ -17,6 +17,7 @@ import { Roles } from '../decorators/roles.decorator';
 import { NewsEditorGuard } from '../guards/news-editor.guard';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { optionalOneOf } from './query-params';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * One file per request, read into memory: the size is capped here, before the
@@ -37,6 +38,7 @@ const MEDIA_UPLOAD = FileInterceptor('file', {
  * it. `?lang=` is the language of Day3ati's own messages.
  */
 @UseGuards(NewsEditorGuard)
+@Feature('news_complaints')
 @Controller('t/:tenantSlug/news/articles/:id/media')
 export class NewsMediaController {
   constructor(private readonly media: NewsMediaService) {}
