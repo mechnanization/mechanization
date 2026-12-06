@@ -9,12 +9,11 @@ import type { NoticeDraft } from '@/lib/fee-notice-draft';
 */
 
 /**
- * The units the notice charges, each once: the sum of one grouping of the preview's breakdowns, since every unit sits
- * under exactly one key of each. Null under FLAT, whose charge is a person's and has no unit to count.
+ * The units the notice charges, each once, as the preview counted them. Null under FLAT, whose charge is a person's and
+ * has no unit to count. Read, never summed here (BF-34, acceptance 2).
  */
-export function chargedUnitsOf(result: Pick<FeeNoticePreviewResult, 'breakdowns'>): number | null {
-  const rows = result.breakdowns.byUnitType;
-  return rows.length === 0 ? null : rows.reduce((sum, row) => sum + row.units, 0);
+export function chargedUnitsOf(result: Pick<FeeNoticePreviewResult, 'chargedUnits'>): number | null {
+  return result.chargedUnits;
 }
 
 type ReviewSentenceVariant = 'units' | 'flat' | 'none';

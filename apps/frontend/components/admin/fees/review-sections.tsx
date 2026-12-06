@@ -122,14 +122,17 @@ export function ReviewDistribution({ breakdowns, locale }: { breakdowns: FeeNoti
                 <TableHeader className="bg-muted/40">
                   <TableRow>
                     <TableHead>{t('key')}</TableHead>
-                    <TableHead className="w-20 text-end">{t('units')}</TableHead>
-                    <TableHead className="w-32 text-end">{t('amount')}</TableHead>
+                    <TableHead className="w-16 text-end sm:w-20">{t('units')}</TableHead>
+                    <TableHead className="w-28 text-end sm:w-32">{t('amount')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {group.rows.map((row) => (
                     <TableRow key={row.key ?? 'none'}>
-                      <TableCell>{row.key === null ? t('unknown') : group.word(row.key, row.label)}</TableCell>
+                      {/* A name wraps inside its column: at 360px the two figures leave it a few words' width. */}
+                      <TableCell className="whitespace-normal break-words">
+                        {row.key === null ? t('unknown') : group.word(row.key, row.label)}
+                      </TableCell>
                       <TableCell className="text-end tabular-nums">{count(row.units)}</TableCell>
                       <TableCell className="text-end">
                         <Money amount={row.amount} locale={locale} />

@@ -661,6 +661,11 @@ export class FeeNoticesService {
       billedCitizens: notice.bills.length,
       // D16: a new notice raises no shared unit bill; co-owners are charged their parts.
       sharedBills: 0,
+      // Each unit once: a co-owned unit is several charges and one unit. Null under FLAT, which charges a person.
+      chargedUnits:
+        input.basis === 'FLAT'
+          ? null
+          : new Set(notice.bills.flatMap((bill) => bill.charges.flatMap((charge) => (charge.unitKey ? [charge.unitKey] : [])))).size,
       expectedRevenue: notice.bills.reduce((sum, bill) => sum + bill.amount, 0),
       // Every notice is issued in pounds: the notice form has no currency (`createFeeNoticeSchema`).
       currency: 'LBP',

@@ -53,6 +53,7 @@ const result = (over: Partial<FeeNoticePreviewResult> = {}): FeeNoticePreviewRes
     targetedCitizens: 1_300,
     billedCitizens: 1_240,
     sharedBills: 0,
+    chargedUnits: 1_612,
     expectedRevenue: 412_000_000,
     currency: 'LBP',
     brackets: [],
@@ -295,6 +296,21 @@ describe.each(['en', 'ar'] as const)('the review step, in %s', (locale) => {
     expect(words).toContain('112');
   });
 
+  it('lets a group’s name wrap in its column, so at 360px it never runs into the figures beside it', async () => {
+    await mount(locale);
+    const names = [...q('[data-review="distribution"]')!.querySelectorAll('tbody tr td:first-child')];
+    expect(names.length).toBeGreaterThan(0);
+    for (const cell of names) expect(cell.className).toContain('whitespace-normal');
+  });
+
+  it('says the units charged as the preview counted them, not as the screen adds them up', async () => {
+    // The breakdown rows add up to 1,612; the preview says 1,000, and that is what is shown.
+    vi.mocked(previewFeeNotice).mockResolvedValue(result({ chargedUnits: 1_000 }));
+    await mount(locale);
+    expect(q('[data-review="sentence"]')?.textContent).toContain('1,000');
+    expect(q('[data-review="sentence"]')?.textContent).not.toContain('1,612');
+  });
+
   it('lists the people left out by reason, with their number', async () => {
     await mount(locale);
     const list = q('[data-review="not-billed"]')!;
@@ -518,7 +534,7 @@ describe.each(['en', 'ar'] as const)('«ما لا يُحتسب»: the units left
 describe('the review of a flat notice', () => {
   it('says its sentence without units and draws no distribution, which has no unit to group', async () => {
     vi.mocked(previewFeeNotice).mockResolvedValue(
-      result({ breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [], byZone: [] } }),
+      result({ chargedUnits: null, breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [], byZone: [] } }),
     );
     await mount('en', { ...NOTICE, basis: 'FLAT' });
     expect(q('[data-review="sentence"]')?.textContent).not.toMatch(/unit/);

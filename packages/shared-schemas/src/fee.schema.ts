@@ -1433,6 +1433,11 @@ export const feeNoticePreviewResultSchema = z.object({
   billedCitizens: z.number().int().nonnegative(),
   /** Units billed once to everyone charged for them (TIERED_AREA, D5). */
   sharedBills: z.number().int().nonnegative(),
+  /**
+   * The units the notice charges, each once however many people pay a part of it (BF-34: the screen does no arithmetic of its
+   * own). Null under FLAT, whose charge is a person's and has no unit to count, and from a server that does not send it.
+   */
+  chargedUnits: z.number().int().nonnegative().nullable().default(null),
   expectedRevenue: z.number().nonnegative(),
   currency: z.string(),
   brackets: z.array(

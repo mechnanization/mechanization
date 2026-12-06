@@ -8,6 +8,7 @@ const result = (over: Partial<FeeNoticePreviewResult> = {}): FeeNoticePreviewRes
     targetedCitizens: 1_300,
     billedCitizens: 1_240,
     sharedBills: 0,
+    chargedUnits: 1_612,
     expectedRevenue: 412_000_000,
     currency: 'LBP',
     brackets: [],
@@ -35,12 +36,13 @@ const result = (over: Partial<FeeNoticePreviewResult> = {}): FeeNoticePreviewRes
 const draft = { ...emptyNotice(), title: ' النظافة ', dueDate: '2027-01-31', frequency: 'ANNUALLY' as const };
 
 describe('the units a notice charges', () => {
-  it('are each unit once: the sum of one grouping, since a unit sits under one key of each', () => {
+  it('are the preview’s own count, read and never summed on the screen: the breakdowns do not decide it', () => {
     expect(chargedUnitsOf(result())).toBe(1_612);
+    expect(chargedUnitsOf(result({ chargedUnits: 1_000 }))).toBe(1_000);
   });
 
   it('are unknown under FLAT, which charges a person and has no unit to count', () => {
-    expect(chargedUnitsOf(result({ breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [], byZone: [] } }))).toBeNull();
+    expect(chargedUnitsOf(result({ chargedUnits: null }))).toBeNull();
   });
 });
 
@@ -58,7 +60,7 @@ describe('the sentence that opens the review', () => {
   });
 
   it('leaves the units out under FLAT, and says nothing of repeating for a one-off notice', () => {
-    const flat = result({ breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [], byZone: [] } });
+    const flat = result({ chargedUnits: null, breakdowns: { byRole: [], byUnitType: [], byPropertyKind: [], byState: [], byZone: [] } });
     expect(reviewSentence({ ...draft, frequency: 'ONCE' }, flat)).toMatchObject({ variant: 'flat', repeats: null });
   });
 

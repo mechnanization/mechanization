@@ -126,8 +126,16 @@ describeIfDb('what a notice does not aim at, in the preview (BF-33)', () => {
   it('lists the units outside the place, and the ones of a kind not ticked within it', async () => {
     const result = await preview({ zoneIds: [zone], targetCategory: 'SHOP' });
     expect(result.billedCitizens).toBe(1);
+    // The units charged, each once, as the preview counts them (BF-34): the screen adds nothing up.
+    expect(result.chargedUnits).toBe(1);
     // Outside the sector: the flat on 200 and the shop on 300. Inside it, not a shop: the office on 100.
     expect(counts(result)).toEqual({ OUTSIDE_PLACE: 2, NOT_TICKED: 1 });
+  });
+
+  it('counts the units a notice charges once each, and none under FLAT, which charges a person', async () => {
+    expect((await preview({ zoneIds: [zone] })).chargedUnits).toBe(2);
+    expect((await preview({})).chargedUnits).toBe(5);
+    expect((await preview({ basis: 'FLAT', amount: 50_000, targetCategory: 'SHOP' })).chargedUnits).toBeNull();
   });
 
   it('lists each unit once under one reason, whatever the number of people who reach it', async () => {
