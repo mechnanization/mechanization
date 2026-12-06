@@ -23,6 +23,7 @@ import { Prisma, type $Enums } from '../../../generated/tenant-client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   BillArrearsView,
+  BillFineView,
   DeclarePayment,
   FeeAssessment,
   FeeBasis,
@@ -89,6 +90,7 @@ import { assertLiveCollector } from './live-collector';
 import { AuditService, type AuditEntryInput } from '../audit/audit.service';
 import { writeOffView } from './bill-write-off';
 import { ARREARS_LINE_SELECT, arrearsView } from './bill-arrears';
+import { VIOLATION_FINE_SELECT, fineView } from './bill-fine';
 import { APP_CONFIG } from '../../common/app.config';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
@@ -1072,6 +1074,8 @@ export interface PaymentSummary {
   invoiceNumber: string | null;
   /** The year, the fee and the رقم العقار of an old debt, without the old books' reference; null on any other bill. */
   arrears: BillArrearsView | null;
+  /** «غرامة مخالفة» (BF-41): the fine behind the bill, or null. */
+  fine: BillFineView | null;
 }
 
 /**
@@ -2458,7 +2462,7 @@ export class FeesService {
       this.db.citizenPayment.findMany({
         where: billsOwedBy(citizenId),
         orderBy: [{ paymentStatus: 'asc' }, { dueDate: 'asc' }],
-        include: { feeNotice: { select: { frequency: true } }, arrearsLine: ARREARS_LINE_SELECT, ...SHARED_BILL_INCLUDE },
+        include: { feeNotice: { select: { frequency: true } }, arrearsLine: ARREARS_LINE_SELECT, violationFine: VIOLATION_FINE_SELECT, ...SHARED_BILL_INCLUDE },
       }),
     );
 
@@ -2487,6 +2491,8 @@ export class FeesService {
       sharedUnit: sharedUnitView(row),
       // The portal's own list: the old books' reference stays with the municipality.
       arrears: arrearsView(row, 'CITIZEN'),
+      // «غرامة مخالفة» (BF-41): its type and reference, the property it is tied to.
+      fine: fineView(row),
     }));
   }
 
@@ -2895,7 +2901,8 @@ export class FeesService {
    * promises («لا رسوم جديدة»), and the biller and every notice for a group
    * already skip it. Each refusal says which it is.
    */
-  private async chargeableCitizen(citizenId: string | undefined): Promise<string> {
+  /** The person a fee may be raised on: a citizen whose file is open and not folded into another (the notice's, the charge's and a fine's rule). */
+  async chargeableCitizen(citizenId: string | undefined): Promise<string> {
     const citizen = await this.db.user.findFirst({
       where: { id: citizenId, kind: 'CITIZEN' },
       select: { id: true, isActive: true },
@@ -3057,6 +3064,8 @@ export class FeesService {
     feeNotice: { select: { frequency: true } },
     // An old debt's line (task 10): its year, fee and old ledger reference.
     arrearsLine: ARREARS_LINE_SELECT,
+    // «غرامة مخالفة» (BF-41).
+    violationFine: VIOLATION_FINE_SELECT,
     ...SHARED_BILL_INCLUDE,
     // On a shared unit bill (0099): the debtor who last paid on it, whose file the receipt is reprinted from.
     transactions: {
@@ -3097,6 +3106,8 @@ export class FeesService {
       writeOff: writeOffView(row),
       /** «متأخرات سنوات سابقة» (task 10): the line behind an «ARR-» bill, with the old ledger reference; null on any other bill. */
       arrears: arrearsView(row, 'STAFF'),
+      /** «غرامة مخالفة» (BF-41): the fine behind the bill; null on any other. */
+      fine: fineView(row),
       /**
        * Exposed because `paidAt` is not the whole answer.
        *

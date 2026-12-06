@@ -23,6 +23,8 @@ import { ArrearsService } from './features/arrears/arrears.service';
 import { BuildingTypesService } from './features/buildings/building-types.service';
 import { UnitTypesService } from './features/buildings/unit-types.service';
 import { FeeTypesService } from './features/fees/fee-types.service';
+import { ViolationFinesService } from './features/fees/violation-fines.service';
+import { ViolationTypesService } from './features/fees/violation-types.service';
 import { UnitCorrectionService } from './features/corrections/unit-correction.service';
 import { CasesService } from './features/cases/cases.service';
 import { CitizensService } from './features/citizens/citizens.service';
@@ -175,6 +177,8 @@ import { RecordReviewService } from './features/quality/record-review.service';
     BuildingTypesService,
     UnitTypesService,
     FeeTypesService,
+    ViolationTypesService,
+    ViolationFinesService,
     UnitCorrectionService,
     RecordReviewService,
     DataQualityService,
@@ -255,6 +259,8 @@ import { RecordReviewService } from './features/quality/record-review.service';
     BuildingTypesService,
     UnitTypesService,
     FeeTypesService,
+    ViolationTypesService,
+    ViolationFinesService,
     UnitCorrectionService,
     RecordReviewService,
     DataQualityService,
