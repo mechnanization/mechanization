@@ -649,6 +649,8 @@
       "staff": "Staff management",
       "registerCitizen": "Register a citizen",
       "feeCorrections": "Bills affected by corrections",
+      "violationFines": "Violation fines",
+      "violationTypes": "Violation types",
       "newsCategories": "News categories",
       "newsPublishers": "News publishers",
       "account": "Account security",

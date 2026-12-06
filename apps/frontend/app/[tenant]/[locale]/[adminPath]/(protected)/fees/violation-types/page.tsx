@@ -2,6 +2,7 @@
 
 import { use, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { navLabel } from '@/components/admin/nav';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Gavel, Pencil, Plus, Power } from 'lucide-react';
@@ -143,7 +144,7 @@ export default function ViolationTypesPage({
 
       <PageHeader
         icon={Gavel}
-        title={t('title')}
+        title={navLabel('violationTypes', locale)}
         actions={
           canEdit ? (
             <Button onClick={() => setEditing(null)}>

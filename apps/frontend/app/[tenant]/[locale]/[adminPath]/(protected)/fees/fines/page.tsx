@@ -3,6 +3,7 @@
 import { use, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { navLabel } from '@/components/admin/nav';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Ban, CheckCheck, Gavel, Plus, Tags } from 'lucide-react';
@@ -296,7 +297,7 @@ export default function ViolationFinesPage({
 
       <PageHeader
         icon={Gavel}
-        title={t('title')}
+        title={navLabel('violationFines', locale)}
         actions={
           <>
             {canRecord ? (
