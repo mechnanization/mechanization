@@ -1,6 +1,8 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the art. 109
+Last verified against the code: `fix/billing-unit-delete-charges` (on `feat/billing-late-penalty`): a unit with charges
+is refused by every path that deletes it, `UNIT_HAS_CHARGES` (BF-75, §11), and `violation_fines.unitId` found the same
+way (BF-81, §11), 2026-12-06; `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the art. 109
 late penalty kept nightly — the deadline, the months, the unpaid amount by the receipts' own dates, a penalty lowered by
 a receipt dated before a month it counted, the job, its audit rows and event (BF-42, §8, §11), 2026-12-06;
 `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): a supplementary
@@ -50,7 +52,8 @@ from its charges and «دمج ملفين» moving them (BF-14 part 1, §2.3); th
 previous holder's debts on the owner's file and a refused «براءة ذمة» naming its bills (BF-14 part 2, §2.3, §3.1),
 and the screens that show them (BF-14 part 3); then the invariant that every reader of what is owed agrees with the
 charges, and the printed receipt listing them (BF-14 part 4); then a supplementary bill's due date (BF-76, §9); then
-the late penalty of art. 107 and 109, kept by a nightly job (BF-42, §8). The rest of BF-14 (the registers listing
+the late penalty of art. 107 and 109, kept by a nightly job (BF-42, §8); then a charged unit refused by every path
+that deletes it (BF-75, §11). The rest of BF-14 (the registers listing
 charges, the corrections list judging TIERED and paid bills by charge), the
 JSON readers' retirement (BF-15), fines' routes, a manager's list of public holidays (§8) and scope v2 are still to
 come, and nothing here describes production.
@@ -665,7 +668,7 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-2A | A holding no census unit backs that states «شاغرة» could never carry a «تأكيد الشغور», and so stayed out of every occupancy fee on the card's word | Decided by the user (2026-12-03) and built in BF-2A: held as unproven relief |
 | BF-2A | Renewing a lapsed confirmation needed an end reason that is true of it (`RECORDED_IN_ERROR` and `NO_LONGER_VACANT` are not) | `RENEWED`, migration 0126, built in BF-2A |
 | BF-62 | Billing every filing's cards (S8) would charge cards the file, the edit form and the census sync do not read | Decided by the user (2026-12-03): carry the cards forward on attach (§3.7); its own PR |
-| BF-12 | A unit with charges cannot be deleted: `fee_charges.unitId` is RESTRICT, and the delete paths (`UnitsService.deleteUnit`, «حذف تصحيحي» and «دمج كدوبلكس» in `UnitCorrectionService`) do not ask first, so the delete fails on the foreign key rather than with a coded refusal | BF-75 (D3-658) |
+| BF-12 | A unit with charges cannot be deleted: `fee_charges.unitId` is RESTRICT, and the delete paths (`UnitsService.deleteUnit`, «حذف تصحيحي» and «دمج كدوبلكس» in `UnitCorrectionService`) do not ask first, so the delete fails on the foreign key rather than with a coded refusal | Fixed in BF-75 (D3-658): `assertNoCharges` (`fees/charged-units.ts`) refuses with `UNIT_HAS_CHARGES` on those three paths and on the building delete, whose cascade reaches the units; a charge in any status counts; «دمج كدوبلكس» refuses rather than moving the upper flat's charges (decision of 2026-12-06) |
 | BF-12 | «دمج ملفين» moves the absorbed person's bills but not their charges (`fee_charges.liableCitizenId`), so a merged bill's charges name the absorbed file | Fixed in BF-14 part 1: the charges move with their bills |
 | BF-12 | A supplementary bill is due on the period's due date (`dueDateInCurrentPeriod`), so a charge raised late in the period may be overdue the day it is raised; art. 107's two months run from notification (§8) | Fixed in BF-76 (D3-659): due the day it is raised plus the period's own grace, never before the period's due date (§9) |
 | BF-21 | The wizard hides «من يدفع» under FLAT and sends no states, so the payer for a FLAT notice aimed at a type comes from the fee type's bearer alone | BF-77 (D3-660) |
@@ -674,4 +677,5 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | BF-79 (D3-662) |
 | BF-42 | Art. 107's period runs to the next working day, and only Saturday and Sunday are known as non-working: a public holiday the deadline falls on is counted as a working day until the manager can keep a list of them | BF-80 (D3-663) |
 | BF-42 | One penalty per fee (0130's unique `penaltyOfChargeId`): «شطب» of a penalty on its own with a decision ends art. 109 on that fee, so later months add nothing while the fee stays unpaid. An amnesty that forgives the penalties accrued to a date and lets later ones run cannot be expressed | not filed: for the product owner to decide whether such an amnesty is wanted (raised in the BF-42 PR) |
+| BF-75 | `violation_fines.unitId` is RESTRICT too (0130): a fine recorded on a unit and not yet a charge (awaiting approval, or cancelled before it) would make the same four delete paths fail on the key. Nothing writes `violation_fines` yet; BF-41 is the first writer | BF-81 (D3-664) |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |

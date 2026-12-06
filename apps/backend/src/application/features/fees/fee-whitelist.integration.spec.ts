@@ -18,6 +18,7 @@ import { FeeExemptionService } from '../buildings/fee-exemption.service';
 import { DataQualityService } from '../quality/data-quality.service';
 import { assessCitizen, FeesService } from './fees.service';
 import { feeServices } from './fee-services.testing';
+import { chargeUnit } from './charged-units.testing';
 import type { FeeNoticesService } from './fee-notices.service';
 import { UnitsService } from '../buildings/units.service';
 
@@ -385,6 +386,28 @@ describeIfDb('the fee whitelist', () => {
     await expect(within(() => buildings.remove(building.id, admin))).rejects.toMatchObject({
       code: 'UNIT_HAS_FEE_EXEMPTION_HISTORY',
     });
+  });
+
+  it('refuses to delete a unit or a building whose unit has charges, even cancelled ones, with a code (BF-75)', async () => {
+    const { building, units } = await block(2);
+    const citizenId = (await db.user.create({ data: { kind: 'CITIZEN', tenantSlug: 'fw', firstName: 'مكلَّف', lastName: 'تجربة' } })).id;
+    const { chargeId } = await chargeUnit(db, units[0]!.id, citizenId, admin.id);
+
+    // `fee_charges.unitId` is RESTRICT (0129): refused with a code the screen words, never the key's 500.
+    await expect(within(() => unitsService.deleteUnit(units[0]!.id, admin))).rejects.toMatchObject({
+      code: 'UNIT_HAS_CHARGES',
+      params: { unitCode: units[0]!.unitCode },
+    });
+    await expect(within(() => buildings.remove(building.id, admin))).rejects.toMatchObject({
+      code: 'UNIT_HAS_CHARGES',
+      params: { unitCode: units[0]!.unitCode },
+    });
+    expect(await db.unit.count({ where: { buildingId: building.id } })).toBe(2);
+    expect((await db.feeCharge.findUniqueOrThrow({ where: { id: chargeId } })).unitId).toBe(units[0]!.id);
+
+    // Its neighbour, never charged, is still a unit an officer may remove.
+    await within(() => unitsService.deleteUnit(units[1]!.id, admin));
+    expect(await db.unit.count({ where: { buildingId: building.id } })).toBe(1);
   });
 
   it('closes a period the build before 0104 left open, and opens one it never wrote', async () => {

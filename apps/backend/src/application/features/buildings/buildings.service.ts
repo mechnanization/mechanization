@@ -25,6 +25,7 @@ import {
 import { worklistOwner, type WorklistViewer } from '../../common/worklist-viewer';
 import { reinspections, unsurveyedUnits, vacanciesToConfirm } from './census-worklists';
 import { assertNoFeeExemptionHistory } from './fee-exemption';
+import { assertNoCharges } from '../fees/charged-units';
 import { resolveBuildingType } from './building-types';
 import { buildingSuffixLockKey } from './suffix-lock-key';
 import { loadUnitTypes } from './unit-types';
@@ -1903,8 +1904,9 @@ export class BuildingsService {
       });
     }
 
-    // A unit's fee exemption history keys onto it with RESTRICT (0104): refused here, with a code.
+    // A unit's fee exemption history (0104) and its charges (0129) key onto it with RESTRICT: refused here, with a code.
     await assertNoFeeExemptionHistory(this.db, { buildingId: id });
+    await assertNoCharges(this.db, { buildingId: id });
 
     await this.db.building.delete({ where: { id } });
 
