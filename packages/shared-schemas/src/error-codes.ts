@@ -112,6 +112,25 @@ export const ERROR_CODES = [
   // BF-13: «شطب» of one charge — no such charge; or it is not open (`params.status`: PAID, CANCELLED, WRITTEN_OFF).
   'FEE_CHARGE_NOT_FOUND',
   'FEE_CHARGE_NOT_OPEN',
+  // BF-74 (S7): «تخفيض البند» — the new amount is not below the charge's (`params.amount`); the charge is
+  // cancelled or written off; the bill takes no change (cancelled, written off, awaiting a claim's review).
+  'FEE_CHARGE_LOWER_NOT_BELOW',
+  'FEE_CHARGE_LOWER_NOT_ALLOWED',
+  // BF-74: a credit — none open to use (`CREDIT_NONE_OPEN`); the bill owes nothing or takes no credit
+  // (`CREDIT_BILL_NOT_PAYABLE`: no charges, another currency, not the credit holder's own bill);
+  // a refund above the credit's balance (`params.balance`); no such credit; a retry key used for another act.
+  'CREDIT_NONE_OPEN',
+  'CREDIT_BILL_NOT_PAYABLE',
+  'CREDIT_REFUND_ABOVE_BALANCE',
+  'CREDIT_REFUND_CURRENCY_MISMATCH',
+  'CREDIT_NOT_FOUND',
+  'CREDIT_REQUEST_REUSED',
+  // BF-74: part of this receipt paid a charge lowered since into a credit; reversing it would take back money the
+  // credit already holds (`details.chargeId`).
+  'PAYMENT_REVERSAL_CHARGE_CREDITED',
+  // BF-74: «دمج ملفين» of a file that holds a credit. Credits are written once (0131) and stay on the file that
+  // raised them, so a merge would leave one on a merged-away file; refused until the merge carries credits.
+  'MERGE_ABSORBED_HAS_CREDIT',
   // Nothing is left on the bill to write off: it is paid.
   'BILL_WRITE_OFF_NOTHING_LEFT',
   // The council's decision is dated after today (`params.today`).

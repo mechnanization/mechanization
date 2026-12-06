@@ -307,6 +307,27 @@ export class CitizenMergeService {
       if (loaded.plan.blocks.length > 0) {
         throw refusedBy(loaded.plan.blocks[0]!.refusal, { blocks: loaded.plan.blocks });
       }
+      /*
+        A credit (0131, BF-74) is written once and stays on the file that raised
+        it; the merge moves the bills and their charges, so a credit left on the
+        absorbed file would be stranded on a file nobody opens. Refused here, at
+        confirm, until the merge carries credits (a block in the preview is the
+        follow-up, docs/billing-charges-plan.md §11). Only a credit with
+        something left: a spent one is history, as the absorbed file's audit is.
+      */
+      const [open] = await this.db.$queryRaw<Array<{ open: boolean }>>`
+        SELECT EXISTS (
+          SELECT 1 FROM ${this.S}citizen_credits c
+           WHERE c."citizenId" = ${input.absorbId}::uuid
+             AND c."amount" > COALESCE((SELECT SUM(u."amount") FROM ${this.S}citizen_credit_uses u WHERE u."creditId" = c."id"), 0)
+        ) AS "open"
+      `;
+      if (open?.open) {
+        throw new ConflictError({
+          code: 'MERGE_ABSORBED_HAS_CREDIT',
+          message: 'The file to be merged holds a credit; merging would leave it on a merged-away file.',
+        });
+      }
 
       const preview = this.describe(loaded, await this.payImpact(loaded), {
         keep: keepVersion,

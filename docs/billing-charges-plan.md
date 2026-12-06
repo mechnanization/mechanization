@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-corrections-by-charge` (BF-14, items 3 and 4): a previous holder's debt paid from the owner's file with the payer recorded (§3.1), and an old debt, a request's fee and a «تكليف مباشر» each written as one person-level `DIRECT` charge (§2.3), 2026-12-06; `feat/billing-corrections-by-charge` (on `feat/billing-owed-reports`, with `feat/billing-place-filters` merged in; BF-14, the rest): «فواتير تأثّرت بتصحيحات» judging TIERED and paid bills by charge, and the registers' rows opening onto their bill's charges (§2.3), 2026-12-06; `feat/billing-place-filters` (on `feat/billing-one-person-scope`, BF-26): §5.1's `zoneIds` and `propertyNumbers` built, 2026-12-06; `feat/billing-one-person-scope` (on `feat/billing-unit-type-targets`, BF-25): §5.1's `unitIds` built, one person's units and kinds, 2026-12-05; `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with; `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the invariant across
+Last verified against the code: `feat/billing-credits` (on `feat/billing-corrections-by-charge`, `chore/migration-0131` merged in): credits on a file, the server half — «تخفيض البند», «استعمال الرصيد الدائن», «صرف رصيد دائن» and the merge's refusal (§2.4, BF-74 part 1), 2026-12-06; `feat/billing-corrections-by-charge` (BF-14, items 3 and 4): a previous holder's debt paid from the owner's file with the payer recorded (§3.1), and an old debt, a request's fee and a «تكليف مباشر» each written as one person-level `DIRECT` charge (§2.3), 2026-12-06; `feat/billing-corrections-by-charge` (on `feat/billing-owed-reports`, with `feat/billing-place-filters` merged in; BF-14, the rest): «فواتير تأثّرت بتصحيحات» judging TIERED and paid bills by charge, and the registers' rows opening onto their bill's charges (§2.3), 2026-12-06; `feat/billing-place-filters` (on `feat/billing-one-person-scope`, BF-26): §5.1's `zoneIds` and `propertyNumbers` built, 2026-12-06; `feat/billing-one-person-scope` (on `feat/billing-unit-type-targets`, BF-25): §5.1's `unitIds` built, one person's units and kinds, 2026-12-05; `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`, with; `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the invariant across
 the readers of what is owed and the printed receipt's «تفصيل الفاتورة» (BF-14 part 4, §2.3), the BF-13 finding on a
 charge's «شطب» in the reports checked (§11), 2026-12-06; `feat/billing-charge-screens` (on `feat/billing-bill-charge-lines`): the screens of
 part 2 — a bill's lines on the citizen file, the cash and settle pages and the portal, «ديون على الوحدة من مالك سابق» on
@@ -121,9 +121,10 @@ decision number, required), the date, the amount, an optional property (`unitId`
 (`PENDING_APPROVAL`, `APPROVED`, `CANCELLED`), who recorded, approved or cancelled it and why. An approved fine raises
 one `FINE` charge.
 
-**`citizen_credits`** (S7; BF-74, D3-495). A credit on a person's file: the amount, the currency, why
-(a correction or an appeal on a paid charge), the charge it came from, and its uses (allocations of the credit to later
-charges) or its refund voucher.
+**`citizen_credits`** (S7; BF-74, D3-495; 0131). A credit on a person's file: the amount, the currency, why
+(a correction or an appeal on a paid charge), the charge it came from and its amount before and after, and its uses
+(`citizen_credit_uses`: APPLIED to a later charge, REFUNDED by a voucher). Both tables are written once. How a credit
+is raised, used and paid out: §2.4.
 
 ### 2.2 How a FLAT charge lives beside unit charges
 
@@ -262,7 +263,56 @@ frame its overlays are placed in); nothing for a bill with no charges. Test: `ap
 
 **Old debts, requests and direct charges as charges (BF-14, item 8).** Every bill raised after this carries one `DIRECT` charge (`fees/direct-charge.ts`, `writeDirectCharges`): an «ARR-» bill (`raiseArrearsBills`, the year as its `periodKey`, its رقم العقار on the line), a municipal request's fee and «تكليف مباشر» (`raiseOneOffBill`, `periodKey` `ONCE`; a request names its card's رقم العقار where it has one). No new kind and no migration: the charge's `line` says where it came from (`source` `ARREARS` / `REQUEST` / `DIRECT`, `reference` the arrears line's id or the request's number) and the property as `units`, so «المستحق على عقار» reads the debt by its charge, a payment allocates to it, and a «شطب», a cancel and «دمج ملفين» treat it as any charge. The `DIRECT` kind has no unique key (0129's keys are for PERIODIC and SUPPLEMENTARY). **No backfill:** a bill raised before this has no charge and is read by its `assessment` and lines, as before (production holds none, the ticket's note).
 
-**The registers and the corrections list (BF-14, the rest).** `listAllPayments` loads each page bill's charges (`BILL_CHARGES_SELECT`, only the page's) and answers `charges: billChargeLines(row)`; the fees register and «سجل العمليات» open a row onto them (`BillChargesToggle`, `renderBillCharges`, `components/admin/fees/bill-charges-row.tsx`), a bill with none (before 0129, «ARR-», a request's fee) offering nothing to open. «فواتير تأثّرت بتصحيحات» (`CorrectionBillsService`) now lists **a TIERED_AREA bill that has charges** and **a paid bill**: the TIERED bill's figure is the notice planned again for its period (`tieredFigures`: `planNotice` with nothing yet charged, once per notice and period, the same scope, places and bracket table the run reads), so a shared unit no longer needs a shared bill to be priced; a person the plan refuses is unassessable, one it no longer reaches is billed for nothing today, and the bill's breakdown is the one the issue rebuilt from its charges, so the lines' difference reads as for any other basis. Left out as before: a TIERED bill from before 0129 (no charges) and one whose person also has a supplementary charge for the same notice and period (the plan covers both bills, so neither alone compares with it). A paid bill is **listed with the difference and nothing more**: the card says so (`paidNote`), and paying the citizen back waits for credits (S7, BF-74); a cancelled or written-off bill is still not listed.
+**The registers and the corrections list (BF-14, the rest).** `listAllPayments` loads each page bill's charges (`BILL_CHARGES_SELECT`, only the page's) and answers `charges: billChargeLines(row)`; the fees register and «سجل العمليات» open a row onto them (`BillChargesToggle`, `renderBillCharges`, `components/admin/fees/bill-charges-row.tsx`), a bill with none (before 0129, «ARR-», a request's fee) offering nothing to open. «فواتير تأثّرت بتصحيحات» (`CorrectionBillsService`) now lists **a TIERED_AREA bill that has charges** and **a paid bill**: the TIERED bill's figure is the notice planned again for its period (`tieredFigures`: `planNotice` with nothing yet charged, once per notice and period, the same scope, places and bracket table the run reads), so a shared unit no longer needs a shared bill to be priced; a person the plan refuses is unassessable, one it no longer reaches is billed for nothing today, and the bill's breakdown is the one the issue rebuilt from its charges, so the lines' difference reads as for any other basis. Left out as before: a TIERED bill from before 0129 (no charges) and one whose person also has a supplementary charge for the same notice and period (the plan covers both bills, so neither alone compares with it). A paid bill is **listed with the difference and nothing more**: the card says so (`paidNote`), and paying the citizen back is a credit (§2.4: «تخفيض البند» on the charge, the screen in BF-74 part 2); a cancelled or written-off bill is still not listed.
+
+### 2.4 Credits on the file (S7, BF-74)
+
+Decided by the product owner on 2026-12-06: a paid charge that is lowered **moves the overpayment off the bill**,
+and lowering is the manager's, reached from «فواتير تأثّرت بتصحيحات».
+
+**«تخفيض البند»** (`POST fees/charges/:chargeId/lower`, `CHARGE_LOWER_ROLES`, the manager; `lowerChargeSchema`: the new
+amount, below the charge's, and a reason of at least `ADJUSTMENT_REASON_MIN`). `CitizenCreditsService.lowerCharge`, under
+the person's credit lock and the bill's row lock: on an OPEN or PAID charge of a bill that is UNPAID, OVERDUE or PAID
+(`FEE_CHARGE_LOWER_NOT_ALLOWED` otherwise, and on a shared bill, which has no one person to hold a credit), the charge
+takes its new amount; the bill's `amount` drops by the difference; what the charge had been paid above its new amount
+(`excess`) comes off the bill's `paidAmount` and becomes a `citizen_credits` row, with one **negative allocation tied to
+the credit** (`payment_allocations.creditId`) so the bill's allocations still sum to its `paidAmount` (BF-13). A bill
+the rest now covers turns PAID. The money stays in the safe: no receipt, no treasury entry. Tier 1
+`FEE_CHARGE_LOWERED` on the charge, with the figures before and after and the credit.
+
+| A charge of 600,000 on a bill of 1,000,000 | paid | lowered to | the bill | the credit |
+|---|---|---|---|---|
+| paid in full | 1,000,000 | 450,000 | 850,000, paid 850,000, PAID | 150,000 |
+| part paid, the charge 50,000 of 100,000 | 350,000 | 20,000 | 320,000, paid 320,000, PAID | 30,000 |
+| unpaid | 0 | 100,000 | 500,000, paid 0, UNPAID | none |
+
+**«استعمال الرصيد الدائن»** (`POST fees/payments/:id/apply-credit`, `FEE_SETTLE_ROLES`;
+`applyCreditSchema`: an optional cap and a required retry key). The bill's own citizen's open credits in its currency,
+oldest first, pay its open charges in the order a receipt would (`planAllocation`); each credit × charge pair
+(`pairCredits`, `citizen-credit.plan.ts`) is one APPLIED use and the allocation it writes (`creditUseId`). The bill's
+`paidAmount` rises by the total; no receipt is written. The retry key sits on the act's first use, and every use of one
+act carries one instant, so a retry is answered from the act (`replayed`); the key on another bill or by another clerk
+is `CREDIT_REQUEST_REUSED`. `CREDIT_NONE_OPEN`, `CREDIT_BILL_NOT_PAYABLE` (nothing owed, a claim under review, a shared
+bill). Tier 1 `CITIZEN_CREDIT_APPLIED` on the bill.
+
+**«صرف رصيد دائن»** (`POST fees/credits/:creditId/refund`, `CREDIT_REFUND_ROLES`, the manager; `refundCreditSchema`).
+`ExpensesService.recordCreditRefund` writes a «PV-» voucher under `CREDIT_REFUNDS` «ردّ رصيد دائن» (0131), a reserved
+category the expense form refuses (`EXPENSE_CATEGORY_RESERVED`), from a wallet in the credit's currency
+(`CREDIT_REFUND_CURRENCY_MISMATCH`), the payee the person's name; a REFUNDED use names the voucher, in the same
+transaction. Above the balance is `CREDIT_REFUND_ABOVE_BALANCE` (`params.balance`). Cancelling the voucher writes each
+of its uses' opposing row (`reversalOfId`), so the credit is the person's again. Tier 1 `CITIZEN_CREDIT_REFUNDED`.
+
+**Reads.** `GET fees/citizens/:citizenId/credits` (`FEE_READ_ROLES`): each credit with its balance and uses, and the open
+balance per currency (`CitizenCreditBalance`). The portal's view leaves out who lowered the charge (`list(…, 'CITIZEN')`).
+A credit never blocks «براءة ذمة».
+
+**Guards.** A receipt that paid a charge lowered into a credit since cannot be reversed
+(`PAYMENT_REVERSAL_CHARGE_CREDITED`). «دمج ملفين» of a file holding an open credit is refused at confirm
+(`MERGE_ABSORBED_HAS_CREDIT`; §11). Locks, every path: the person's credit lock
+(`<schema>:citizen-credit:<citizenId>`), then the bill's row or the voucher's own order.
+
+**Part 2 (screens, not built):** «تخفيض البند» on the corrections list, the credit offered at the counter and in bulk
+settlement, «صرف رصيد دائن», and the credit on the file, the portal and «المستحق على عقار».
 
 ## 3. The rules, with worked examples
 
@@ -621,5 +671,6 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-21 | The wizard hides «من يدفع» under FLAT and sends no states, so the payer for a FLAT notice aimed at a type comes from the fee type's bearer alone | BF-77 (D3-660) |
 | BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | BF-78 (D3-661) |
 | BF-13 | «شطب» of one charge lowers the bill's `amount`, so until the reports read charges (BF-14) the forgiven part counts as never billed rather than written off, and the bill's `assessment` lines still list the forgiven unit (BF-15) | Checked in BF-14 part 4: the town's figures leave every write-off out of what was billed, a bill's `writeOffAmount` and a charge's alike, so the two agree (the invariant suite holds it); the `assessment` lines stay BF-15 |
+| BF-74 | A credit is written once and stays on its file, but «دمج ملفين» moves the bills and charges: an open credit on the absorbed file would be stranded | Refused at confirm for now (`MERGE_ABSORBED_HAS_CREDIT`); carrying credits in the merge, and a block in its preview, is to be filed |
 | BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | BF-79 (D3-662) |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |

@@ -322,6 +322,8 @@ describe('the treasury routes (docs/finance.md §9)', () => {
     'FeesController.settle': ['ACCOUNTANT', 'COLLECTOR', 'SUPER_ADMIN'],
     'FeesController.review': WORK,
     'FeesController.reverseTransaction': ADMIN,
+    // «صرف رصيد دائن» (BF-74): a «PV-» voucher paying a credit out in cash, the manager's order.
+    'FeesController.refundCredit': ADMIN,
     // Whish's own callback: no session and no role — `@Public()`, checked by the HMAC over its body.
     'FeesController.whishCallback': [],
   };
@@ -336,6 +338,7 @@ describe('the treasury routes (docs/finance.md §9)', () => {
     'FeesController.review',
     'FeesController.reverseTransaction',
     'FeesController.whishCallback',
+    'FeesController.refundCredit',
   ];
   const treasury = routes().filter(
     (route) =>
@@ -734,6 +737,16 @@ describe('the routes that raise a bill', () => {
     const charge = all.find((candidate) => candidate.name === 'FeesController.writeOffCharge');
     expect(charge).toMatchObject({ method: RequestMethod.POST, path: 'charges/:chargeId/write-off', isPublic: false });
     expect(charge?.roles).toEqual(bill?.roles);
+  });
+
+  it('lets only the manager lower a charge into a credit, and the counter use one (BF-74)', () => {
+    const lower = all.find((candidate) => candidate.name === 'FeesController.lowerCharge');
+    const apply = all.find((candidate) => candidate.name === 'FeesController.applyCredit');
+    const settle = all.find((candidate) => candidate.name === 'FeesController.settle');
+    expect(lower).toMatchObject({ method: RequestMethod.POST, path: 'charges/:chargeId/lower', isPublic: false });
+    expect(lower?.roles).toEqual(['SUPER_ADMIN']);
+    expect(apply).toMatchObject({ method: RequestMethod.POST, path: 'payments/:id/apply-credit', isPublic: false });
+    expect([...(apply?.roles ?? [])].sort()).toEqual([...(settle?.roles ?? [])].sort());
   });
 
   it('shows a notice’s periods before the cancel to the same roles as the cancel itself (D12)', () => {

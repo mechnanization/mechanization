@@ -49,6 +49,7 @@ import { FeesService } from './features/fees/fees.service';
 import { FeeNoticesService } from './features/fees/fee-notices.service';
 import { RecurringBillingService } from './features/fees/recurring-billing.service';
 import { BillLifecycleService } from './features/fees/bill-lifecycle.service';
+import { CitizenCreditsService } from './features/fees/citizen-credits.service';
 import { WhishCheckoutService } from './features/fees/whish-checkout.service';
 import { CorrectionBillsService } from './features/fees/correction-bills.service';
 import { ParcelDuesService } from './features/fees/parcel-dues.service';
@@ -130,6 +131,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     FeeNoticesService,
     RecurringBillingService,
     BillLifecycleService,
+    CitizenCreditsService,
     WhishCheckoutService,
     CorrectionBillsService,
     ParcelDuesService,
@@ -210,6 +212,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     FeeNoticesService,
     RecurringBillingService,
     BillLifecycleService,
+    CitizenCreditsService,
     WhishCheckoutService,
     CorrectionBillsService,
     ParcelDuesService,

@@ -212,6 +212,14 @@ export const BILL_CANCEL_ROLES = ['SUPER_ADMIN'] as const satisfies readonly Sta
 export const BILL_WRITE_OFF_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
 
 /**
+ * Credits on a file (BF-74, S7; the product owner's choice of 2026-12-06). «تخفيض البند» on a paid charge, which
+ * raises a credit, and «صرف رصيد دائن», which pays one out from the treasury, are the manager's; using a credit on a
+ * bill is the counter's, `FEE_SETTLE_ROLES` itself; reading them is whoever reads a citizen's bills.
+ */
+export const CHARGE_LOWER_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+export const CREDIT_REFUND_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
+/**
  * Old debts, «متأخرات سنوات سابقة» (0108): export the template, import it, submit
  * the batch, enter a single line, link a «للمطابقة» line to a citizen file. The
  * accountant prepares, as decision 7 says; the manager may too.

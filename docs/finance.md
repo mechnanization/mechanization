@@ -2,7 +2,8 @@
 
 Status: **DESIGN, with stages 1 to 5 built, settling several bills at once (§3.7), «شطب» a bill's
 remainder (§3.8, 2026-11-21), payments settling unit charges and «شطب» of one charge (§3.8, §3.9, BF-13,
-2026-12-05, `feat/billing-payments-settle`), and one
+2026-12-05, `feat/billing-payments-settle`), credits on a file (§3.10, BF-74 part 1, 2026-12-06,
+`feat/billing-credits`, migration 0131), and one
 register for income and expenses with its own recording page (§4.6, 2026-10-12) (see section 14).** It records the design agreed in discussion, 2026-10-06. The §7.2 adjustment
 entry, an opening balance for a wallet added after go-live, and transfer write-offs are not
 built, and every table, column, enum value and error code for them is a *proposal* until its
@@ -576,6 +577,20 @@ the bill's citizen may pay it (D15): `paidByCitizenId` names them, an open citiz
 (`PAYMENT_PAYER_IS_BILL_CITIZEN`, `CITIZEN_NOT_FOUND`), and the charge stays the liable person's. Design:
 [billing-charges-plan.md](billing-charges-plan.md) §2.1, §2.3.
 
+### 3.10 Credits on a file (BF-74, 2026-12-06, `feat/billing-credits`, migration 0131)
+
+A paid charge lowered by the manager («تخفيض البند») moves what it was paid above its new amount **off the bill** into
+a credit on the person's file (the product owner's choice of 2026-12-06): the charge, the bill's `amount` and its
+`paidAmount` drop together, and a negative allocation tied to the credit keeps the allocations equal to `paidAmount`.
+**No money moves and no treasury entry is written**: the cash stays in the safe, owed back to the person. The credit
+leaves in one of two ways. Used on a later charge («استعمال الرصيد الدائن», the counter's roles): an APPLIED use and an
+allocation, no receipt, no wallet entry — the money already sits in the safe from the first receipt. Paid out
+(«صرف رصيد دائن», the manager): a «PV-» voucher under the reserved category `CREDIT_REFUNDS` «ردّ رصيد دائن» from a
+wallet of the credit's currency, the wallet debited like any voucher, and a REFUNDED use beside it in one
+transaction; cancelling the voucher puts the money back in the wallet and the credit back on the file (an opposing
+use). A receipt that paid a charge lowered into a credit since cannot be reversed
+(`PAYMENT_REVERSAL_CHARGE_CREDITED`). Rules and figures: [billing-charges-plan.md](billing-charges-plan.md) §2.4.
+
 ---
 
 ## 4. Income — manual vouchers (Step 2)
@@ -851,6 +866,8 @@ so is the one amount limit, the ceiling on the accountant's urgent path.)
 8. مساعدات اجتماعية وإغاثية (social and emergency relief)
 9. نفقات متفرقة (miscellaneous)
 10. رسوم تحويل ومصرفية (transfer and bank fees — used by transfer fees, Section 6)
+11. ردّ رصيد دائن (credit refunds, seeded by `0131` at sort order 95 — reserved to «صرف رصيد دائن», §3.10, like
+    «تعويضات المسح والجباية» to «صرف عمولة»)
 
 Managed by `SUPER_ADMIN`; deactivated, never deleted. Salaries are only a category
 here. A payroll module with a line per employee is **out of scope**; paying one

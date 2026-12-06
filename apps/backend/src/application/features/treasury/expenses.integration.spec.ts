@@ -110,7 +110,7 @@ describeIfDb('ExpensesService', () => {
   // ───────────────────────────────  the schema  ───────────────────────────────
 
   describe('the schema (migration 0074)', () => {
-    it('seeds the ten agreed categories, in their agreed order', async () => {
+    it('seeds the agreed categories in their agreed order: ten by 0074 and its followers, «ردّ رصيد دائن» by 0131', async () => {
       const rows = await db.expenseCategory.findMany({ orderBy: { sortOrder: 'asc' }, select: { key: true } });
       expect(rows.map((row) => row.key)).toEqual([
         'FUEL',
@@ -122,6 +122,7 @@ describeIfDb('ExpensesService', () => {
         'FIELD_COMMISSIONS',
         'SOCIAL_AID',
         'TRANSFER_FEES',
+        'CREDIT_REFUNDS',
         'MISC',
       ]);
     });

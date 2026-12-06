@@ -122,7 +122,7 @@ async function hasCharges(tx: Prisma.TransactionClient, billId: string): Promise
  * again every PAID one they no longer do (after a reversal). A charge of 0
  * (a part rounded to nothing) is covered from the start.
  */
-async function settleChargeStatuses(tx: Prisma.TransactionClient, S: Prisma.Sql, billId: string): Promise<void> {
+export async function settleChargeStatuses(tx: Prisma.TransactionClient, S: Prisma.Sql, billId: string): Promise<void> {
   await tx.$executeRaw`
     UPDATE ${S}fee_charges c
        SET "status" = CASE WHEN paid."sum" >= c."amount" THEN 'PAID'::${S}"FeeChargeStatus"
@@ -183,6 +183,23 @@ export async function assertReversibleAllocations(
       code: 'PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF',
       message: 'Part of this receipt paid a charge written off since; its receipts cannot be reversed while the write-off stands.',
       details: { chargeId: writtenOff.chargeId },
+    });
+  }
+  /*
+    A charge lowered since into a credit (BF-74, 0131): what it had been paid
+    above its new amount went to the person's credit, which may already be
+    spent. Taking the receipt back would leave the credit standing on money
+    that left the safe.
+  */
+  const credited = await tx.paymentAllocation.findFirst({
+    where: { paymentTransactionId: originalTransactionId, charge: { creditsRaised: { some: {} } } },
+    select: { chargeId: true },
+  });
+  if (credited) {
+    throw new ConflictError({
+      code: 'PAYMENT_REVERSAL_CHARGE_CREDITED',
+      message: 'Part of this receipt paid a charge lowered since into a credit; it cannot be reversed.',
+      details: { chargeId: credited.chargeId },
     });
   }
 }

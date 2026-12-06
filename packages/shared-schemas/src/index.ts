@@ -28,6 +28,7 @@ export * from './complaints.schema';
 export * from './day3ati-staff.schema';
 export * from './fee-exemption.schema';
 export * from './arrears.schema';
+export * from './citizen-credit.schema';
 export * from './unit-layout';
 export * from './unit-levels';
 export * from './cash-policy';
