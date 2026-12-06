@@ -42,6 +42,7 @@ import { PaymentReceipt, type RecordedMovement } from '@/components/admin/paymen
 import { BillReceipts } from '@/components/admin/finance/bill-receipts';
 import { WriteOffBillDialog } from '@/components/admin/fees/write-off-bill-dialog';
 import { ArrearsBillMark, useArrearsPropertyText } from '@/components/arrears-bill-mark';
+import { FineBillMark } from '@/components/fine-bill-mark';
 import {
   BILL_CANCEL_ROLES,
   BILL_WRITE_OFF_ROLES,
@@ -338,6 +339,13 @@ export default function SettleCashPage({
           ) : null
         }
       />
+
+      {payment?.fine ? (
+        // A violation fine (0130, BF-41): what it is for, the report it rests on and its «FIN-» number.
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <FineBillMark fine={payment.fine} invoiceNumber={payment.invoiceNumber} />
+        </div>
+      ) : null}
 
       {payment?.arrears ? (
         // An old debt (task 10): what it is for and where it is held, and the old books' reference the clerk may need to quote.

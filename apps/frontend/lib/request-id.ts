@@ -55,6 +55,8 @@ export type KeyScope =
   /** «تكليف مالي», a one-off charge raised on one citizen (0102). */
   | 'charge:new'
   | 'fee-notice:new'
+  /** «غرامة مخالفة», a violation fine recorded (0130, BF-41). */
+  | 'violation-fine:new'
   | 'expense:request'
   | 'income:new'
   /** A municipal request filed at the counter. */
@@ -153,6 +155,7 @@ const ACT_RECORDED = new Set<string>([
   'BULK_SETTLE_REQUEST_REUSED',
   'FEE_NOTICE_REQUEST_REUSED',
   'FEE_CHARGE_REQUEST_REUSED',
+  'VIOLATION_FINE_REQUEST_REUSED',
   'REQUEST_KEY_REUSED',
   'CASE_REQUEST_KEY_REUSED',
   'VISIT_REQUEST_KEY_REUSED',

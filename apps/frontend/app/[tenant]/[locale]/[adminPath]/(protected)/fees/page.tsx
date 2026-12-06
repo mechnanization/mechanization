@@ -9,6 +9,7 @@ import {
   FEE_EXEMPTION_READ_ROLES,
   PAYMENT_SETTLE_ROLES,
   REFERENCE_SEND_ROLES,
+  VIOLATION_FINE_READ_ROLES,
   hasRole,
 } from '@/lib/staff-roles';
 import { fromAdminPayment, isBulkSettleable } from '@/lib/bulk-settle';
@@ -180,6 +181,8 @@ export default function FeesPage({
   /** «المتأخرات» (old debts, task 7): the accountant and the manager prepare them. */
   const canPrepareArrears = hasRole(ARREARS_PREPARE_ROLES, role);
   const canReadArrearsReport = hasRole(ARREARS_REPORT_ROLES, role);
+  /** «غرامات المخالفات» (0130, BF-41): the manager, the administrative officer, the accountant and the auditor. */
+  const canReadFines = hasRole(VIOLATION_FINE_READ_ROLES, role);
   /** «تسجيل دفعة» — `PAYMENT_SETTLE_ROLES` (`SUPER_ADMIN`, `ACCOUNTANT`, `COLLECTOR`). */
   const canSettle = hasRole(PAYMENT_SETTLE_ROLES, role);
   /** «تسديد الفواتير المحددة» — `BULK_SETTLE_ROLES`, as the route's `@Roles`; the server is the enforcement. */
@@ -413,6 +416,7 @@ export default function FeesPage({
             canReadExemptions={canReadExemptions}
             canPrepareArrears={canPrepareArrears}
             canReadArrearsReport={canReadArrearsReport}
+            canReadFines={canReadFines}
           />
         }
       />

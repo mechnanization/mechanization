@@ -15,6 +15,9 @@ import {
 import { getLabels, feeTypeName, FEE_FREQUENCY, FEE_BASIS } from '@mechanization/shared-schemas';
 import type { FeeBasis, FeeFrequency, FeeNoticePreviewResult, FeeTypeView } from '@mechanization/shared-schemas';
 import { ChargeFields, ChargeReview, CHARGE_FIELD_ID } from '@/components/admin/fees/charge-claim';
+import { FineFields, FineReview, FINE_FIELD_ID } from '@/components/admin/fees/fine-claim';
+import { violationTypeName } from '@mechanization/shared-schemas';
+import { useViolationTypes } from '@/lib/violation-types';
 import { FormSection } from '@/components/admin/fees/form-section';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
 import { NoticeScopeFields, SCOPE_FIELD_ID, ScopeWarnings } from '@/components/admin/fees/notice-scope';
@@ -44,6 +47,8 @@ import {
   type CheckedClaimStep,
   type ChargeDraft,
   type ChargeField,
+  type FineDraft,
+  type FineField,
   type ClaimDraft,
   type ClaimField,
   type ClaimKind,
@@ -85,6 +90,15 @@ const FIELD_ID: Record<Exclude<ClaimField, 'matrixBrackets'>, string> = {
   'charge.title': CHARGE_FIELD_ID.title,
   'charge.amount': CHARGE_FIELD_ID.amount,
   'charge.dueDate': CHARGE_FIELD_ID.dueDate,
+  'fine.citizenId': FINE_FIELD_ID.citizenId,
+  'fine.violationTypeId': FINE_FIELD_ID.violationTypeId,
+  'fine.amount': FINE_FIELD_ID.amount,
+  'fine.referenceNumber': FINE_FIELD_ID.referenceNumber,
+  'fine.referenceDate': FINE_FIELD_ID.referenceDate,
+  'fine.violationDate': FINE_FIELD_ID.violationDate,
+  'fine.reason': FINE_FIELD_ID.reason,
+  'fine.unitId': FINE_FIELD_ID.unitId,
+  'fine.propertyNumber': FINE_FIELD_ID.propertyNumber,
 };
 
 /** What the fee's fields read while the flow is a charge, whose draft has none of them; they are never drawn then. */
@@ -173,6 +187,7 @@ export function ClaimForm({
   const tMatrix = useTranslations('fees.matrix');
   const tScope = useTranslations('fees.scope');
   const tCharge = useTranslations('fees.charge');
+  const tFine = useTranslations('fees.fine');
   const tCommon = useTranslations('common');
   const toast = useToast();
   /** The refusal the last toast said, and when: a second press of the same one is not stacked. */
@@ -203,6 +218,7 @@ export function ClaimForm({
     brackets: false,
     target: false,
     charge: false,
+    fine: false,
   });
   /** «لا يطال هذا الرسم أحداً»: issuing it anyway is asked once more (S7). */
   const [confirmZero, setConfirmZero] = useState(false);
@@ -233,9 +249,13 @@ export function ClaimForm({
     dispatch({ type: 'charge', patch });
     onEdit?.();
   };
+  const setFine = (patch: Partial<FineDraft>) => {
+    dispatch({ type: 'fine', patch });
+    onEdit?.();
+  };
 
   /** The picked file, while it is the one the draft names. */
-  const citizenId = draft.kind === 'fee' ? values.targetCitizenId : draft.charge.citizenId;
+  const citizenId = draft.kind === 'fee' ? values.targetCitizenId : draft.kind === 'fine' ? draft.fine.citizenId : draft.charge.citizenId;
   const chosen = picked && picked.id === citizenId ? picked : undefined;
   const chargeWords: Record<ChargeField, string> = {
     citizenId: tCharge('errors.citizenId'),
@@ -243,6 +263,27 @@ export function ClaimForm({
     amount: tCharge('errors.amount'),
     dueDate: tCharge('errors.dueDate'),
   };
+  const fineWords: Record<FineField, string> = {
+    citizenId: tFine('errors.citizenId'),
+    violationTypeId: tFine('errors.violationTypeId'),
+    amount: tFine('errors.amount'),
+    referenceNumber: tFine('errors.referenceNumber'),
+    referenceDate: tFine('errors.referenceDate'),
+    // A date that is set and refused is one that has not come yet: the words say that, not «choose a date».
+    violationDate: draft.kind === 'fine' && draft.fine.violationDate ? tFine('errors.violationDateAhead') : tFine('errors.violationDate'),
+    reason: tFine('errors.reason'),
+    unitId: tFine('errors.unitId'),
+    propertyNumber: tFine('errors.propertyNumber'),
+  };
+  // «أنواع المخالفات»: read for a fine only, to name the type the review reads back.
+  const fineTypes = useViolationTypes(tenant, base, draft.kind === 'fine' ? token : null, { errorMessage: tFine('typeFailed') });
+  const fineTypeName =
+    draft.kind === 'fine'
+      ? (() => {
+          const type = (fineTypes.data ?? []).find((candidate) => candidate.id === draft.fine.violationTypeId);
+          return type ? violationTypeName(type, locale) : null;
+        })()
+      : null;
   const recurring = values.frequency !== 'ONCE';
   /** The sentence under «طريقة الاحتساب», by the draft's basis. */
   const readout = feeReadout(values);
@@ -260,11 +301,12 @@ export function ClaimForm({
     else set(change.patch);
   };
 
-  const issues = claimIssues(draft, chargeWords);
+  const issues = claimIssues(draft, chargeWords, fineWords);
   const stepIssues = (step: CheckedClaimStep): ClaimField[] => claimStepIssues(draft, step, issues);
   /** A field's refusal, once its step has been checked. */
   const fieldError = (field: ClaimField): string | undefined => (checked[claimStepOf(field)] ? issues[field] : undefined);
   const fieldErrorOfCharge = (field: ChargeField): string | undefined => fieldError(`charge.${field}`);
+  const fieldErrorOfFine = (field: FineField): string | undefined => fieldError(`fine.${field}`);
 
   const current = steps[Math.min(stepIndex, lastStep)]!;
   const isLast = stepIndex === lastStep;
@@ -284,7 +326,7 @@ export function ClaimForm({
   const warnings = draft.kind === 'fee' ? noticeWarnings(values) : [];
   const scopeOk = warnings.length === 0 || values.scopeConfirmed;
   // An active notice that bills the same people for the same period (F11) is issued beside only once confirmed.
-  const duplicatesOk = draft.kind === 'charge' || (preview !== null && duplicatesConfirmed(values, preview.duplicates));
+  const duplicatesOk = draft.kind !== 'fee' || (preview !== null && duplicatesConfirmed(values, preview.duplicates));
   // A fee is issued only once the preview has answered for it: the clerk has seen what it raises.
   const canSubmit = stepsOk && scopeOk && duplicatesOk;
   const billsNobody = draft.kind === 'fee' && preview !== null && preview.billedCitizens === 0 && preview.sharedBills === 0;
@@ -633,6 +675,20 @@ export function ClaimForm({
             />
           ) : null}
 
+          {current === 'fine' && draft.kind === 'fine' ? (
+            <FineFields
+              fine={draft.fine}
+              set={setFine}
+              tenant={tenant}
+              base={base}
+              token={token}
+              locale={locale}
+              chosen={chosen ?? null}
+              onPick={setPicked}
+              fieldError={fieldErrorOfFine}
+            />
+          ) : null}
+
           {current === 'review' && draft.kind === 'fee' ? (
             // Read back as rows, with what it raises pinned over them and the confirmation last (`NoticeReview`).
             <NoticeReview
@@ -652,6 +708,10 @@ export function ClaimForm({
 
           {current === 'review' && draft.kind === 'charge' ? (
             <ChargeReview charge={draft.charge} chosen={chosen ?? null} onEdit={() => goTo(steps.indexOf('charge'))} />
+          ) : null}
+
+          {current === 'review' && draft.kind === 'fine' ? (
+            <FineReview fine={draft.fine} chosen={chosen ?? null} typeName={fineTypeName} onEdit={() => goTo(steps.indexOf('fine'))} />
           ) : null}
         </div>
       </div>
@@ -677,7 +737,7 @@ export function ClaimForm({
         {isLast ? (
           <Button disabled={!canSubmit || submitting} onClick={issue}>
             {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
-            {t('issue')}
+            {draft.kind === 'fine' ? tFine('record') : t('issue')}
           </Button>
         ) : (
           <Button onClick={advance}>

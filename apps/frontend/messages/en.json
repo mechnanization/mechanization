@@ -3476,7 +3476,8 @@
         "brackets": "Brackets",
         "target": "Scope",
         "charge": "Citizen and amount",
-        "review": "Review and issue"
+        "review": "Review and issue",
+        "fine": "Violation fine"
       },
       "stepHeading": "Step {step} of {total}: {title}",
       "sections": {
@@ -3782,6 +3783,56 @@
         "reading": "Counting who it reaches…",
         "stale": "Updating…",
         "failed": "Could not count right now; you can carry on"
+      }
+    },
+    "fine": {
+      "section": {
+        "title": "The violation",
+        "hint": "A violation fine is recorded against one citizen and waits for the manager’s approval; no bill is raised before it."
+      },
+      "citizen": "Citizen",
+      "type": "Violation type",
+      "typePlaceholder": "Choose the violation type…",
+      "typeNone": "There are no active violation types. The manager adds them under “Violation types”.",
+      "typeFailed": "The violation types could not be read.",
+      "amount": "Fine amount",
+      "violationDate": "Date of the violation",
+      "reference": {
+        "title": "The document",
+        "hint": "The report or decision the fine rests on.",
+        "number": "Report or decision number",
+        "placeholder": "e.g. 125/2026",
+        "date": "Date of the report or decision"
+      },
+      "reason": "Notes",
+      "property": {
+        "title": "The property",
+        "hint": "Optional: the property the violation was on, so the fine shows in its dues.",
+        "chooseCitizen": "Choose the citizen first to see their properties.",
+        "unit": "From the citizen’s properties",
+        "none": "No property",
+        "number": "Or the parcel number",
+        "blocks": "Choose a unit or type a parcel number, not both.",
+        "parcel": "Parcel {number}",
+        "area": "{area} m²",
+        "aUnit": "One of their units",
+        "failed": "The citizen’s properties could not be read."
+      },
+      "owesNothing": "Nothing is owed yet: a “FIN-” bill is raised when the manager approves the fine.",
+      "record": "Record the fine",
+      "recorded": "The fine is recorded and waits for the manager’s approval.",
+      "replayed": "This fine was already recorded ({reference}) and was not recorded again.",
+      "errors": {
+        "citizenId": "Choose the citizen.",
+        "violationTypeId": "Choose the violation type.",
+        "amount": "Enter an amount above zero, in whole pounds.",
+        "referenceNumber": "Enter the report or decision number.",
+        "referenceDate": "The date of the report or decision has not come yet.",
+        "violationDate": "Choose the date of the violation.",
+        "reason": "The notes are longer than allowed (500 characters).",
+        "unitId": "Choose one of the citizen’s units.",
+        "propertyNumber": "The parcel number is not valid, or a unit was chosen with it.",
+        "violationDateAhead": "The date of the violation has not come yet."
       }
     }
   },
@@ -8409,5 +8460,116 @@
     "narrowTo": "Show only {name}’s units",
     "openMatrix": "Open the units to confirm",
     "openMatrixFor": "Open the building’s units to confirm {name}"
+  },
+  "violationTypes": {
+    "link": "Violation types",
+    "title": "Violation types",
+    "back": "Violation fines",
+    "intro": "What a fine may be for: the violation’s name, the text it rests on and the amount the form starts at. A type is never deleted, only switched off; the fines recorded under it stay.",
+    "loadError": "The violation types could not be read.",
+    "empty": "There are no violation types yet.",
+    "columns": {
+      "name": "Violation",
+      "defaultAmount": "Default amount",
+      "state": "State",
+      "fines": "Fines",
+      "actions": "Actions"
+    },
+    "active": "Active",
+    "inactive": "Switched off",
+    "edit": "Edit",
+    "deactivate": "Switch off",
+    "activate": "Switch on",
+    "add": "Add a type",
+    "deactivated": "The violation type “{name}” is switched off.",
+    "activated": "The violation type “{name}” is switched on.",
+    "saveFailed": "It could not be saved. Try again.",
+    "deactivateTitle": "Switch off “{name}”?",
+    "deactivateBody": "This type is no longer offered when a fine is recorded. The fines already recorded under it stay as they are.",
+    "activateTitle": "Switch “{name}” on?",
+    "activateBody": "This type is offered again when a fine is recorded.",
+    "cancel": "Cancel",
+    "close": "Close",
+    "editTitle": "Edit a violation type",
+    "addTitle": "Add a violation type",
+    "dialogDescription": "The type says what a fine is for. It changes no fine already recorded.",
+    "nameAr": "Name in Arabic",
+    "nameEn": "Name in English",
+    "nameArPlaceholder": "e.g. Unlicensed construction",
+    "nameRequired": "Enter the violation’s name (two letters at least).",
+    "legalBasis": "Legal basis",
+    "legalBasisPlaceholder": "e.g. Legislative Decree 118/1977, art. 74",
+    "defaultAmount": "Default amount",
+    "defaultAmountHint": "Optional: the form starts at it and the clerk may change it. The most is LBP {max}.",
+    "amountInvalid": "Enter an amount above zero in whole pounds, or leave it empty.",
+    "lbp": "LBP",
+    "revenueArticle": "Budget chapter and item",
+    "sortOrder": "Order",
+    "saving": "Saving…",
+    "save": "Save"
+  },
+  "violationFines": {
+    "link": "Violation fines",
+    "title": "Violation fines",
+    "back": "Fees and collection",
+    "intro": "A violation fine is recorded against a citizen with a document, and nothing is owed until the manager approves it; then it takes its “FIN-” number and its bill is raised.",
+    "loadError": "The fines could not be read.",
+    "summaryFailed": "The fines’ figures could not be read.",
+    "empty": "There are no fines in this state.",
+    "emptyPending": "No fines are waiting for approval.",
+    "columns": {
+      "reference": "Document",
+      "citizen": "Citizen",
+      "type": "Violation",
+      "property": "Property",
+      "amount": "Amount",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "violationOn": "Violation on {date}",
+    "parcel": "Parcel {number}",
+    "paid": "Paid {amount}",
+    "status": {
+      "PENDING_APPROVAL": "Waiting for approval",
+      "APPROVED": "Approved",
+      "CANCELLED": "Cancelled"
+    },
+    "recordedBy": "Recorded by {name}",
+    "openBill": "The bill",
+    "approve": "Approve",
+    "cancel": "Cancel the fine",
+    "record": "Record a fine",
+    "types": "Violation types",
+    "notAllowedTitle": "Not available to your role",
+    "notAllowedBody": "Violation fines are read by the manager, the administrative officer, the accountant and the auditor.",
+    "summary": {
+      "pending": "Waiting for approval",
+      "approved": "Approved",
+      "collected": "Collected on them",
+      "owed": "Still owed on them",
+      "count": "{count, plural, one {# fine} other {# fines}}"
+    },
+    "statusLabel": "Fine status",
+    "tabCount": "{label} ({count})",
+    "all": "All",
+    "approved": "The fine is approved and its bill is raised ({number}).",
+    "approveFailed": "The fine could not be approved.",
+    "cancelled": "The fine is cancelled.",
+    "cancelFailed": "The fine could not be cancelled.",
+    "approveTitle": "Approve the fine?",
+    "approveBody": "A fine on {citizen} of LBP {amount} for “{type}”. It takes its “FIN-” number and its bill is raised, so it becomes owed.",
+    "keep": "Keep",
+    "approving": "Approving…",
+    "cancelTitle": "Cancel the fine?",
+    "cancelBody": "The fine on {citizen} is cancelled and its record stays; nothing is owed on it.",
+    "cancelBodyApproved": "Fine {number} on {citizen} is cancelled with its bill, and its record stays. A bill with money paid on it is not cancelled until its receipts are reversed.",
+    "cancelAction": "Cancel the fine",
+    "cancelling": "Cancelling…",
+    "reason": "Reason for cancelling"
+  },
+  "fineBill": {
+    "tag": "Violation fine",
+    "summary": "{type} · report {reference}",
+    "parcel": "Parcel {number}"
   }
 }

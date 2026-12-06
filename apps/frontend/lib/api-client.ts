@@ -266,6 +266,14 @@ export {
   getFeeTypes,
   createFeeType,
   updateFeeType,
+  getViolationTypes,
+  createViolationType,
+  updateViolationType,
+  getViolationFines,
+  getViolationFineSummary,
+  recordViolationFine,
+  approveViolationFine,
+  cancelViolationFine,
 } from './api/fees';
 export * from './api/fees';
 

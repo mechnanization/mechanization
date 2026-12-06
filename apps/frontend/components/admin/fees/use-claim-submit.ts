@@ -4,8 +4,8 @@ import { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { ApiRequestError, chargeCitizen, issueFeeNotice, logApiError } from '@/lib/api-client';
-import { CLAIM_KEY_SCOPE, chargePayload, type ClaimDraft } from '@/lib/claim-draft';
+import { ApiRequestError, chargeCitizen, issueFeeNotice, logApiError, recordViolationFine } from '@/lib/api-client';
+import { CLAIM_KEY_SCOPE, chargePayload, finePayload, type ClaimDraft } from '@/lib/claim-draft';
 import { issuePayload, type NoticeDraft } from '@/lib/fee-notice-draft';
 import { heldKey, keyIsSpent, spendKey } from '@/lib/request-id';
 import type { IssueFeeNoticeResult } from '@/components/admin/fees/issue-result-panel';
@@ -14,6 +14,8 @@ import { useToast } from '@/components/ui/toast';
 /** The keys of the reads a claim changes: the register's bills and its context, the notices, the titles in use (STA-3). */
 const FEE_READS = ['fee-filter-options', 'fee-notices', 'fees-payments', 'fees-context'] as const;
 const CHARGE_READS = ['fee-filter-options', 'fees-payments', 'fees-context'] as const;
+/** A recorded fine changes the queue and the summary of fines; it owes nothing yet, so no bill list changes. */
+const FINE_READS = ['violation-fines', 'violation-fine-summary'] as const;
 
 /**
  * The write behind «إصدار مطالبة»: what a press of «إصدار» sends for each kind, and
@@ -37,6 +39,7 @@ export function useClaimSubmit({
 }) {
   const t = useTranslations('fees.issuePage');
   const tCharge = useTranslations('fees.charge');
+  const tFine = useTranslations('fees.fine');
   const router = useRouter();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -120,6 +123,25 @@ export function useClaimSubmit({
     router.push(feesHref);
   };
 
+  const recordOne = async (token: string, draft: ClaimDraft & { kind: 'fine' }): Promise<void> => {
+    const recorded = await recordViolationFine(tenant, token, {
+      ...finePayload(draft.fine),
+      // Held for the act across every failure and edit, so a press repeated after a lost answer is answered with the first
+      // fine instead of recording it twice. Spent once the server confirms the fine exists.
+      clientRequestId: heldKey(tenant, CLAIM_KEY_SCOPE.fine),
+    });
+    spendKey(tenant, CLAIM_KEY_SCOPE.fine);
+    reread(FINE_READS);
+    if (recorded.replayed) {
+      // Answered from the first press: nothing new was recorded.
+      toast.warning(tFine('replayed', { reference: recorded.referenceNumber }));
+    } else {
+      toast.success(tFine('recorded'));
+    }
+    // The form stays locked from here: the page is leaving, for the queue the manager approves from.
+    router.push(`${feesHref}/fines`);
+  };
+
   const submit = async (draft: ClaimDraft): Promise<void> => {
     if (!token || inFlight.current) return;
     inFlight.current = true;
@@ -127,6 +149,7 @@ export function useClaimSubmit({
     setError(null);
     try {
       if (draft.kind === 'fee') await issueFee(token, draft.notice);
+      else if (draft.kind === 'fine') await recordOne(token, draft);
       else await chargeOne(token, draft);
     } catch (caught) {
       logApiError(caught);

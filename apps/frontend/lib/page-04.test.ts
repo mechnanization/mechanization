@@ -8,6 +8,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import {
   ARREARS_PREPARE_ROLES,
   ARREARS_REPORT_ROLES,
+  VIOLATION_FINE_READ_ROLES,
   FEE_EXEMPTION_READ_ROLES,
   FEE_ISSUE_ROLES,
   PAYMENT_REVIEW_READ_ROLES,
@@ -49,6 +50,7 @@ async function render(role: string, locale: 'ar' | 'en'): Promise<void> {
           canReadExemptions: has(FEE_EXEMPTION_READ_ROLES, role),
           canPrepareArrears: has(ARREARS_PREPARE_ROLES, role),
           canReadArrearsReport: has(ARREARS_REPORT_ROLES, role),
+          canReadFines: has(VIOLATION_FINE_READ_ROLES, role),
         }),
       }),
     );
@@ -111,6 +113,8 @@ describe('each link in the menu keeps its own role check', () => {
     '/t/ar/a/fees/notices',
     // «أنواع الرسوم» (BF-28): every staff role reads the list, as «إشعارات الرسوم».
     '/t/ar/a/fees/types',
+    // «غرامات المخالفات» (BF-41): the roles that read a fine, which names a person.
+    ...(has(VIOLATION_FINE_READ_ROLES, role) ? ['/t/ar/a/fees/fines'] : []),
     ...(has(FEE_EXEMPTION_READ_ROLES, role) ? ['/t/ar/a/fees/exemptions'] : []),
     ...(has(ARREARS_PREPARE_ROLES, role) ? ['/t/ar/a/fees/arrears'] : []),
     ...(has(ARREARS_REPORT_ROLES, role) ? ['/t/ar/a/fees/arrears/report'] : []),
@@ -144,7 +148,7 @@ describe('the page draws it, and no longer draws its own', () => {
   const page = read('app/[tenant]/[locale]/[adminPath]/(protected)/fees/page.tsx');
 
   it('hands the header to FeesHeaderActions, with the role checks it already computed', () => {
-    expect(page).toMatch(/<FeesHeaderActions[\s\S]*?canIssue=\{canIssue\}[\s\S]*?canReadCorrections=\{canReadCorrections\}[\s\S]*?canReadExemptions=\{canReadExemptions\}[\s\S]*?canPrepareArrears=\{canPrepareArrears\}[\s\S]*?canReadArrearsReport=\{canReadArrearsReport\}/);
+    expect(page).toMatch(/<FeesHeaderActions[\s\S]*?canIssue=\{canIssue\}[\s\S]*?canReadCorrections=\{canReadCorrections\}[\s\S]*?canReadExemptions=\{canReadExemptions\}[\s\S]*?canPrepareArrears=\{canPrepareArrears\}[\s\S]*?canReadArrearsReport=\{canReadArrearsReport\}[\s\S]*?canReadFines=\{canReadFines\}/);
     // The charge is a kind of `fees/new` since BF-30: the page keeps no dialog and no hook for it.
     expect(page).not.toMatch(/ChargeCitizenDialog|useDirectCharge|onDirectCharge/);
   });
