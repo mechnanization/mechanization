@@ -56,5 +56,7 @@ overrides:
   # Reached through jspdf (the PDF receipts), which declares `^3.3.1` and resolved
   # to 3.4.13: a critical SAFE_FOR_TEMPLATES bypass (GHSA-cg2g-xh64-v4q7) and a
   # high IN_PLACE one (GHSA-mrv2-3pqr-j5jr) land below 3.4.17. jspdf's own range
-  # admits it, so this raises the resolved version as fast-uri's pin does.
-  dompurify: ^3.4.17
+  # admits it, so this raises the resolved version as fast-uri's pin does. Raised again
+  # for a high SAFE_FOR_TEMPLATES bypass through a nested <form> (GHSA-hrxw-jjj6-2g2j),
+  # fixed in 3.5.0; nothing here calls `jsPDF.html()`, the one path that sanitises.
+  dompurify: ^3.5.1

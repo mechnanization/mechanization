@@ -23,6 +23,7 @@ import type { SessionClaims } from '../../application/features/identity/identity
 import type { StaffRole } from '../../domain/entities/user.entity';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { sameId } from '../../application/common/ids';
+import { CoreFeature, Feature } from '../decorators/feature.decorator';
 
 /**
  * Staff account administration.
@@ -34,6 +35,7 @@ import { sameId } from '../../application/common/ids';
  * field to accidentally include.
  */
 @Roles('SUPER_ADMIN')
+@CoreFeature()
 @Controller('t/:tenantSlug/staff')
 export class StaffController {
   constructor(
@@ -71,6 +73,7 @@ export class StaffController {
    * are none (`NOT_CONFIGURED`, `NOT_LINKED`, `UNAVAILABLE`). Read only; Day3ati's own
    * names and permissions, no person.
    */
+  @Feature('news_complaints')
   @Get('day3ati-roles')
   day3atiRolesList(@CurrentTenant('slug') tenantSlug: string) {
     return this.day3atiRoles.list(tenantSlug);
@@ -143,6 +146,7 @@ export class StaffController {
    * staff form, or none) and answers what happened, so an account that is not ready
    * says why. Day3ati's PUT and DELETE are safe to repeat.
    */
+  @Feature('news_complaints')
   @Post(':id/day3ati-sync')
   @HttpCode(200)
   syncDay3ati(
@@ -230,6 +234,7 @@ export class StaffController {
    * caller who may not read the profile above. Pinned in route-inventory.spec.ts.
    */
   @Roles(...TREASURY_WORK_ROLES)
+  @Feature('treasury')
   @Post('inspectors/:id/payouts')
   async recordPayout(
     @CurrentTenant('slug') tenantSlug: string,

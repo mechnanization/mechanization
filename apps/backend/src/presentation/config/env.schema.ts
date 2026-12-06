@@ -63,6 +63,17 @@ const DAY3ATI_VARIABLES = [
   'DAY3ATI_CLIENT_SECRET',
 ] as const;
 
+/** The platform operator realm's two secrets, which are configured together or not at all. */
+const PLATFORM_SECRETS = ['PLATFORM_JWT_SECRET', 'PLATFORM_TOTP_KEY'] as const;
+
+/** A lifetime as the platform settings write it: `10m`, `8h`, `7d`. */
+const DURATION = /^\d+[smhd]$/;
+
+/** 32 bytes, base64: an AES-256 key. */
+function isAes256KeyBase64(value: string): boolean {
+  return /^[A-Za-z0-9+/]+={0,2}$/.test(value) && Buffer.from(value, 'base64').length === 32;
+}
+
 /**
  * Boot fails on a missing or malformed secret rather than surfacing it as a 500
  * on the first request that needs it — a JWT secret that is silently `undefined`
@@ -261,6 +272,32 @@ const envSchema = z
     DAY3ATI_TOKEN_URL: optionalWhenBlank(z.string().url()),
     DAY3ATI_CLIENT_ID: optionalWhenBlank(z.string().min(1)),
     DAY3ATI_CLIENT_SECRET: optionalWhenBlank(z.string().min(1)),
+
+    /**
+     * The System Admin console's operator realm (docs/platform-admin-plan.md §4). Both secrets or
+     * neither, as the Day3ati group: unset, the realm is off and every `/platform` route answers as a
+     * route that does not exist, so a developer's machine and CI need neither. **Required in
+     * production** (plan §11.5, the superRefine below): a box that lost them would otherwise start with
+     * the console quietly gone, and the deploy's candidate check turns the refusal into a failed deploy
+     * rather than an outage. Set by a person in the server's `.env`, never in code or the repository.
+     *
+     * `PLATFORM_JWT_SECRET` signs the operator's tokens and must differ from `JWT_SECRET` (the superRefine
+     * below): one secret for both realms would make each realm's tokens one signature away from the
+     * other's. `PLATFORM_TOTP_KEY` (32 random bytes, base64) encrypts the operator's TOTP secret at rest.
+     */
+    PLATFORM_JWT_SECRET: optionalWhenBlank(z.string().min(32, 'PLATFORM_JWT_SECRET must be at least 32 characters')),
+    PLATFORM_TOTP_KEY: optionalWhenBlank(
+      z.string().refine(isAes256KeyBase64, 'PLATFORM_TOTP_KEY must be 32 random bytes, base64'),
+    ),
+    /** The operator's access token. Short: the console holds it in memory and refreshes. */
+    PLATFORM_JWT_TTL: z.string().regex(DURATION, 'PLATFORM_JWT_TTL is a number and s, m, h or d').default('10m'),
+    /** A console left untouched this long is signed out: its last refresh token is refused. */
+    PLATFORM_SESSION_IDLE_TTL: z
+      .string()
+      .regex(DURATION, 'PLATFORM_SESSION_IDLE_TTL is a number and s, m, h or d')
+      .default('15m'),
+    /** The session's cap, from sign-in, however often it is refreshed. No «تذكّرني». */
+    PLATFORM_SESSION_TTL: z.string().regex(DURATION, 'PLATFORM_SESSION_TTL is a number and s, m, h or d').default('8h'),
 
     SMS_PROVIDER_API_KEY: z.string().optional(),
     /** Second delivery route. See the OTP fallback requirement below. */
@@ -546,7 +583,41 @@ const envSchema = z
       }
     }
 
+    /** The platform realm's two secrets: both or neither, and its signing secret never the staff one. */
+    const platformSet = PLATFORM_SECRETS.filter((name) => env[name] !== undefined);
+    if (platformSet.length === 1) {
+      for (const name of PLATFORM_SECRETS) {
+        if (env[name] !== undefined) continue;
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [name],
+          message: `${name} is required because ${platformSet[0]} is set — the platform realm's secrets are configured together or not at all`,
+        });
+      }
+    }
+    if (env.PLATFORM_JWT_SECRET !== undefined && env.PLATFORM_JWT_SECRET === env.JWT_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['PLATFORM_JWT_SECRET'],
+        message: 'PLATFORM_JWT_SECRET must differ from JWT_SECRET',
+      });
+    }
+
     if (env.NODE_ENV !== 'production') return;
+
+    /**
+     * The operator realm is part of a production API (plan §11.5). Both are named when
+     * neither is set; one set alone is already refused above, by name.
+     */
+    if (platformSet.length === 0) {
+      for (const name of PLATFORM_SECRETS) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [name],
+          message: `${name} is required in production — the System Admin console's operator realm signs and encrypts with it (docs/platform-admin-plan.md §11.5)`,
+        });
+      }
+    }
 
     /**
      * The one guardrail on the flag above. Citizen records hold identity

@@ -1,3 +1,4 @@
+import { FEATURE_KEYS } from '@mechanization/shared-schemas';
 import type { CitizenProfileService } from '../../application/features/reporting/citizen-profile.service';
 import type { SessionClaims } from '../../application/features/identity/identity.service';
 import { CitizenController } from './citizen.controller';
@@ -47,7 +48,7 @@ describe('the citizen portal summary', () => {
       ],
       payments: [],
       fees: [],
-    }).mySummary({ sub: 'citizen-1' } as SessionClaims);
+    }).mySummary({ sub: 'citizen-1' } as SessionClaims, [...FEATURE_KEYS]);
 
     const [property] = summary.properties as Array<Record<string, unknown> & { units: Array<{ owners: unknown[] }> }>;
     expect(property).not.toHaveProperty('landlordCitizenId');
@@ -74,7 +75,7 @@ describe('the citizen portal summary', () => {
         ],
         payments: [],
         fees: [],
-      }).mySummary({ sub: 'citizen-1' } as SessionClaims);
+      }).mySummary({ sub: 'citizen-1' } as SessionClaims, [...FEATURE_KEYS]);
 
     const mine = await summaryFor('citizen-1');
     const [property] = mine.properties as Array<{ units: Array<{ ownerBilling: Record<string, unknown> }> }>;
@@ -127,7 +128,7 @@ describe('the citizen portal summary', () => {
       ],
       payments: [],
       fees: [],
-    }).mySummary({ sub: 'citizen-1' } as SessionClaims);
+    }).mySummary({ sub: 'citizen-1' } as SessionClaims, [...FEATURE_KEYS]);
 
     const [house, cached] = summary.properties as Array<{ heldUnits: Array<Record<string, unknown>> }>;
     expect(house!.heldUnits).toEqual([
