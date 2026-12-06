@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { getLabels, isOccupiableLifecycle } from '@mechanization/shared-schemas';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
+import { useFeatureShown } from '@/lib/tenant-features';
 
 /** The census facts the summary reads — a full building record satisfies it. */
 export interface BuildingCensusFacts {
@@ -62,6 +63,8 @@ export function BuildingCensusSummary({
 }) {
   const t = useTranslations('buildingSummary');
   const separator = useTranslations('common')('listSeparator');
+  // D3-201: a sector is Cadastre's; the row is drawn only while the platform has it on.
+  const cadastreShown = useFeatureShown('cadastre');
   const labels = getLabels(locale);
   const label = (map: Record<string, string>, value: string) => map[value] ?? value;
   const occupiable = isOccupiableLifecycle(building.lifecycleStatus as never);
@@ -146,7 +149,7 @@ export function BuildingCensusSummary({
         </SummaryRow>
       ) : null}
 
-      {building.zoneName ? (
+      {cadastreShown && building.zoneName ? (
         <SummaryRow label={t('sector')}>
           {building.zoneCode ? `${building.zoneCode} · ${building.zoneName}` : building.zoneName}
         </SummaryRow>
