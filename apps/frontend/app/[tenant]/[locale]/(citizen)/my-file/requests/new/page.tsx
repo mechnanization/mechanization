@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
@@ -13,6 +13,7 @@ import {
   type RequestAnswerIssueCode,
   type RequestAttachmentType,
 } from '@mechanization/shared-schemas';
+import { PortalFeatureGuard } from '@/lib/portal-features';
 import { ApiRequestError, getMySummary, logApiError, type CitizenProfileProperty } from '@/lib/api-client';
 import { compressPaper } from '@/lib/image-compression';
 import {
@@ -96,7 +97,7 @@ type Choice = { kind: 'form'; id: string } | null;
  * key is held under `request:mine:<citizenId>`, so a lost answer and a second press file
  * the request once.
  */
-export default function NewMyRequestPage({
+function NewMyRequestPage({
   params,
 }: {
   params: Promise<{ tenant: string; locale: string }>;
@@ -539,3 +540,14 @@ export default function NewMyRequestPage({
   );
 }
 
+/**
+ * The page of a feature the platform may have switched off (D3-201): the app's own not-found when it is, drawn
+ * and read before nothing.
+ */
+export default function NewMyRequestPagePage(props: ComponentProps<typeof NewMyRequestPage>) {
+  return (
+    <PortalFeatureGuard feature="requests">
+      <NewMyRequestPage {...props} />
+    </PortalFeatureGuard>
+  );
+}

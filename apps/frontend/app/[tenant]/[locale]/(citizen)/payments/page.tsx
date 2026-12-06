@@ -1,7 +1,7 @@
 'use client';
 
 import { billOwesNothing } from '@mechanization/shared-schemas';
-import { Fragment, use, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, use, useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
@@ -26,6 +26,7 @@ import {
   logApiError,
   startWhishCheckout,
 } from '@/lib/api-client';
+import { PortalFeatureGuard } from '@/lib/portal-features';
 import type { CitizenPaymentItem, CitizenPortalSettings } from '@/lib/api-client';
 import { useCitizenSession } from '@/lib/use-citizen-session';
 import { readView } from '@/lib/read-view';
@@ -69,7 +70,7 @@ const STATUS_ICON: Record<string, React.ComponentType<{ className?: string }>> =
   WRITTEN_OFF: Ban,
 };
 
-export default function CitizenPayments({
+function CitizenPayments({
   params,
 }: {
   params: Promise<{ tenant: string; locale: string }>;
@@ -475,5 +476,17 @@ function SummaryCard({
         <span className="rounded-lg bg-accent p-3 text-muted-foreground">{icon}</span>
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * The page of a feature the platform may have switched off (D3-201): the app's own not-found when it is, drawn
+ * and read before nothing.
+ */
+export default function CitizenPaymentsPage(props: ComponentProps<typeof CitizenPayments>) {
+  return (
+    <PortalFeatureGuard feature="fees">
+      <CitizenPayments {...props} />
+    </PortalFeatureGuard>
   );
 }

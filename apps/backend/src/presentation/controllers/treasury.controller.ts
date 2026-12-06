@@ -17,6 +17,7 @@ import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { optionalInt, requireRangeEnd, requireRangeStart } from './query-params';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * الخزينة — the wallets and the ledger behind them (docs/finance.md).
@@ -26,6 +27,7 @@ import { UuidPipe } from '../pipes/uuid.pipe';
  * money (income, expenses, transfers) have their own controllers; the register
  * that reads their vouchers together («الإيرادات والنفقات») is here.
  */
+@Feature('treasury')
 @Controller('t/:tenantSlug/treasury')
 export class TreasuryController {
   constructor(

@@ -996,6 +996,453 @@
     "municipalityError": "Failed to load municipality details.",
     "receiptError": "Failed to open the receipt — it can be issued from the citizen file."
   },
+  "platform": {
+    "audit": {
+      "page": {
+        "title": "Platform audit log",
+        "loadError": "Could not load the log.",
+        "empty": "No matching entries.",
+        "columns": {
+          "time": "Time",
+          "action": "Action",
+          "operator": "Operator",
+          "municipality": "Municipality",
+          "entity": "Entity"
+        },
+        "filters": {
+          "tenant": "Municipality",
+          "allTenants": "All municipalities",
+          "action": "Action",
+          "allActions": "All actions",
+          "from": "From",
+          "to": "To"
+        },
+        "details": {
+          "show": "Show details",
+          "hide": "Hide details",
+          "before": "Before",
+          "after": "After",
+          "none": "—"
+        },
+        "showing": "{entity} entry"
+      },
+      "system": "System",
+      "by": "by {who}",
+      "actions": {
+        "tenant_create": "Municipality created",
+        "tenant_update": "Details changed",
+        "tenant_deactivate": "Municipality deactivated",
+        "tenant_reactivate": "Municipality reactivated",
+        "tenant_features_change": "Features changed",
+        "tenant_provisioned": "Set-up completed",
+        "tenant_provisioning_failed": "Set-up failed",
+        "tenant_provisioning_retry": "Set-up retried",
+        "subscription_plan_create": "Subscription plan added",
+        "subscription_payment_record": "Payment recorded",
+        "subscription_payment_reverse": "Payment reversed",
+        "auth_forbidden": "Request refused (not permitted)",
+        "auth_unauthorized": "Request refused (not signed in)"
+      }
+    },
+    "nav": {
+      "audit": "Audit log",
+      "label": "Console sections",
+      "tenants": "Municipalities",
+      "account": "My account"
+    },
+    "tenants": {
+      "subscription": {
+        "loading": "Loading the subscription…",
+        "loadError": "Could not load the subscription.",
+        "statement": {
+          "title": "Statement",
+          "asOf": "As of {date}",
+          "paidThrough": "Paid through",
+          "nothingPaid": "No period paid yet",
+          "overdueLabel": "Overdue",
+          "overdue": "{days, plural, one {Overdue by # day} other {Overdue by # days}}",
+          "notOverdue": "Not overdue",
+          "balances": "Balances",
+          "noBalances": "Nothing due yet: no plan is in force.",
+          "due": "Due",
+          "paid": "Paid",
+          "balance": "Balance",
+          "owed": "Owed by the municipality",
+          "credit": "In credit",
+          "settled": "Settled"
+        },
+        "plan": {
+          "title": "Subscription plan",
+          "current": "Plan in force",
+          "none": "No subscription plan yet. Add one to start working out what is due.",
+          "newVersion": "New plan version",
+          "historyTitle": "Version history",
+          "historyNote": "Read-only. A mistake is corrected by entering a new version with the same date: the one entered last is the one in force.",
+          "inForce": "In force",
+          "notStarted": "Not started yet",
+          "columns": {
+            "effectiveFrom": "Effective from",
+            "model": "Model",
+            "cycle": "Cycle",
+            "currency": "Currency",
+            "setupFee": "Setup fee",
+            "recurring": "Recurring amount",
+            "note": "Note",
+            "by": "Entered by"
+          },
+          "noCycle": "—"
+        },
+        "ledger": {
+          "title": "Payments",
+          "empty": "No payments recorded yet.",
+          "record": "Record a payment",
+          "reverse": "Reverse",
+          "reversed": "Reversed",
+          "reversalOf": "Reversal of a payment",
+          "columns": {
+            "date": "Received on",
+            "kind": "Entry",
+            "amount": "Amount",
+            "method": "Method",
+            "reference": "Reference",
+            "note": "Note",
+            "by": "Recorded by",
+            "status": "Status"
+          }
+        }
+      },
+      "planDialog": {
+        "title": "New subscription plan version",
+        "description": "A version is saved and never edited: a mistake is corrected by entering a new version.",
+        "close": "Close",
+        "effectiveFrom": "Effective from",
+        "paymentModel": "Payment model",
+        "cycle": "Cycle",
+        "currency": "Currency",
+        "setupFee": "Setup fee",
+        "recurringAmount": "Recurring amount",
+        "note": "Note",
+        "cancel": "Cancel",
+        "submit": "Save version",
+        "submitting": "Saving…",
+        "saved": "Plan version saved",
+        "failed": "Could not save the version.",
+        "unknownOutcome": "The server’s answer never arrived, so the version may have been saved. Check the version history before you try again.",
+        "keyReused": "An earlier attempt from this form was recorded with different details. Check the version history before anything else.",
+        "invalid": {
+          "effectiveFrom": "Enter a valid day.",
+          "paymentModel": "Choose a payment model.",
+          "cycle": "Choose a cycle.",
+          "currency": "Choose a currency.",
+          "setupFee": "Enter a setup fee above zero with at most two decimals.",
+          "recurringAmount": "Enter a recurring amount above zero with at most two decimals.",
+          "note": "The note is longer than 500 characters."
+        }
+      },
+      "paymentDialog": {
+        "title": "Record a payment",
+        "description": "Record what was actually received. An entry is never deleted or edited: it is corrected by a reversal.",
+        "close": "Close",
+        "amount": "Amount",
+        "currency": "Currency",
+        "currencyOnDate": "The plan in force on that day is in {currency}.",
+        "noPlanOnDate": "No plan is in force on that day.",
+        "receivedOn": "Received on",
+        "method": "Method",
+        "reference": "Reference",
+        "note": "Note",
+        "noteWarning": "Do not type personal data here.",
+        "cancel": "Cancel",
+        "submit": "Record payment",
+        "submitting": "Recording…",
+        "saved": "Payment recorded",
+        "failed": "Could not record the payment.",
+        "unknownOutcome": "The server’s answer never arrived, so the payment may have been recorded. Check the payments table before you try again.",
+        "keyReused": "An earlier attempt from this form was recorded with different details. Check the payments table before anything else.",
+        "invalid": {
+          "amount": "Enter an amount above zero with at most two decimals.",
+          "currency": "Choose a currency.",
+          "receivedOn": "Enter a valid day.",
+          "method": "Choose a method.",
+          "reference": "The reference is longer than 120 characters.",
+          "note": "The note is longer than 500 characters."
+        }
+      },
+      "reverseDialog": {
+        "title": "Reverse the payment",
+        "description": "The entry is never deleted or edited. A reversal of the same amount is recorded, and a reversal is final.",
+        "entry": "Payment received on {date}",
+        "reason": "Reason for the reversal",
+        "confirm": "Reverse payment",
+        "cancel": "Keep it",
+        "busy": "Reversing…",
+        "done": "Reversal recorded",
+        "failed": "Could not reverse the payment.",
+        "unknownOutcome": "The server’s answer never arrived, so the reversal may have been recorded. Check the payments table before you try again."
+      },
+      "featuresTab": {
+        "loading": "Loading the features…",
+        "loadError": "Could not load the features.",
+        "groups": {
+          "census": "Register and map",
+          "money": "Money",
+          "services": "Services",
+          "oversight": "Oversight"
+        },
+        "descriptions": {
+          "buildings": "Buildings, units and the register census.",
+          "cadastre": "The parcel map and the sectors.",
+          "cases": "Follow-up cases on buildings and units.",
+          "fees": "Fee notices, bills and collection.",
+          "arrears": "Importing and approving old debts.",
+          "treasury": "Accounts, vouchers, transfers and the daily count.",
+          "requests": "Citizen requests, certificates and their forms.",
+          "quality": "Review queues, findings and field checks.",
+          "reporting": "The dashboard and the reports.",
+          "news_complaints": "News and complaints on Day3ati."
+        },
+        "tier": {
+          "label": "Tier",
+          "custom": "Custom",
+          "current": "Current tier: {tier}",
+          "undecided": "What each tier includes has not been decided yet, so a tier cannot be applied. Turn features on and off by hand.",
+          "notDefined": "not defined yet"
+        },
+        "on": "On",
+        "off": "Off",
+        "needs": "Turn on first: {names}.",
+        "neededBy": "Needed by {names}. Turn those off first.",
+        "changedMeta": "Last changed {when} by {who}",
+        "changedMetaNoWho": "Last changed {when}",
+        "unsaved": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
+        "tierPending": "Will apply: the {tier} tier.",
+        "discard": "Discard changes",
+        "review": "Review changes",
+        "stale": "This municipality’s features changed since you opened the tab. Your unsaved selections were cleared; review the new state.",
+        "core": {
+          "title": "Always included",
+          "reason": "These are the municipality’s register itself and it cannot run without them, so they have no switch.",
+          "items": {
+            "citizens": "The citizen register and registration",
+            "staff": "Staff and sign-in",
+            "settings": "Municipality settings",
+            "audit": "The audit log",
+            "documents": "Documents"
+          }
+        }
+      },
+      "featureChange": {
+        "title": "Review the change",
+        "description": "Nothing is saved until you confirm.",
+        "loading": "Checking what the change affects…",
+        "readFailed": "Could not check the change.",
+        "retry": "Try again",
+        "cancel": "Cancel",
+        "close": "Close",
+        "turnOn": "Will be turned on",
+        "turnOff": "Will be turned off",
+        "tierApplied": "Applies the {tier} tier.",
+        "openWorkTitle": "Open work that will be hidden",
+        "openWork": {
+          "OPEN_BILLS": "{count, plural, one {# open bill} other {# open bills}}",
+          "BATCHES_IN_PROGRESS": "{count, plural, one {# old-debt batch in progress} other {# old-debt batches in progress}}",
+          "OPEN_REQUESTS": "{count, plural, one {# open request} other {# open requests}}",
+          "OPEN_CASES": "{count, plural, one {# open case} other {# open cases}}",
+          "PAYMENT_ORDERS_PENDING": "{count, plural, one {# payment order waiting} other {# payment orders waiting}}",
+          "other": "{count} open items"
+        },
+        "kept": "Turning a feature off does not delete its data. It is kept and hidden from staff and citizens, and comes back as it was if you turn the feature on again.",
+        "acknowledge": "I have seen the open work above and want it hidden.",
+        "problem": "That set is not valid: {feature} needs {requires}.",
+        "confirmOn": "Save changes",
+        "confirmOff": "Turn off and save",
+        "saving": "Saving…",
+        "saved": "Features updated",
+        "failed": "Could not save the change."
+      },
+      "title": "Municipalities",
+      "loadError": "Could not load the municipalities.",
+      "empty": "No municipalities match.",
+      "statusFilter": "Status",
+      "allStatuses": "All statuses",
+      "tierCustom": "Custom",
+      "openTenant": "Open {name}",
+      "columns": {
+        "name": "Municipality",
+        "slug": "Identifier",
+        "status": "Status",
+        "tier": "Tier",
+        "updated": "Last updated"
+      },
+      "status": {
+        "ACTIVE": "Active",
+        "INACTIVE": "Deactivated",
+        "PROVISIONING": "Being set up",
+        "FAILED": "Set-up failed"
+      },
+      "features": {
+        "needs": "Needs: {names}",
+        "separator": ", ",
+        "hint": "{count} of {total} features on"
+      },
+      "create": {
+        "open": "New municipality",
+        "title": "New municipality",
+        "description": "Enter its names and identifier and choose the features it starts with. Its data schema is built after you save.",
+        "close": "Close",
+        "progressTitle": "Setting up the municipality",
+        "progressDescription": "The data schema is being prepared. You can close this window; the set-up carries on in the background.",
+        "nameAr": "Name in Arabic",
+        "name": "Name in English",
+        "slug": "Identifier in the address",
+        "prefix": "Reference number prefix",
+        "features": "Features at the start",
+        "cancel": "Cancel",
+        "submit": "Create municipality",
+        "submitting": "Creating…",
+        "failed": "Could not create the municipality.",
+        "unknownOutcome": "The server’s answer never arrived, so the municipality may have been created. Check the list of municipalities before you try again.",
+        "invalid": {
+          "nameAr": "Enter a name of 2 to 100 characters.",
+          "name": "Enter a name of 2 to 100 characters.",
+          "slug": "Enter the municipality’s identifier.",
+          "referencePrefix": "Three Latin letters.",
+          "features": "That set of features is not valid: a feature that is on needs one that is off."
+        }
+      },
+      "progress": {
+        "readFailed": "Could not read the set-up status. We keep trying.",
+        "retryFailed": "Could not retry.",
+        "readyTitle": "{name} is ready",
+        "readyBody": "The data schema has been set up.",
+        "close": "Close",
+        "open": "Open the municipality",
+        "failedTitle": "Setting up {name} failed",
+        "failedBody": "The data schema was not completed. You can try again.",
+        "retry": "Try again",
+        "retrying": "Retrying…",
+        "workingTitle": "Setting up {name}",
+        "pending": "Waiting for the set-up to start.",
+        "building": "The data schema is being built.",
+        "closeAndWait": "Close and check later"
+      },
+      "edit": {
+        "title": "Edit municipality",
+        "description": "The two names, the support phone and the branding can be changed, and the reference prefix until a number has been issued.",
+        "close": "Close",
+        "slug": "Identifier",
+        "slugLocked": "The identifier cannot change after creation: it is part of every address and of the name of the municipality’s data schema.",
+        "nameAr": "Name in Arabic",
+        "name": "Name in English",
+        "supportPhone": "Support phone",
+        "prefix": "Reference number prefix",
+        "prefixFrozen": "This municipality has issued reference numbers, so the prefix can no longer change.",
+        "primaryColor": "Primary colour",
+        "accentColor": "Accent colour",
+        "logoUrl": "Logo address",
+        "cancel": "Cancel",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Changes saved",
+        "failed": "Could not save the changes.",
+        "invalid": {
+          "nameAr": "Enter a name of 2 to 100 characters.",
+          "name": "Enter a name of 2 to 100 characters.",
+          "supportPhone": "The phone number is not valid.",
+          "referencePrefix": "Three Latin letters.",
+          "primaryColor": "Enter a colour of six hex digits, such as {example}.",
+          "accentColor": "Enter a colour of six hex digits, such as {example}.",
+          "logoUrl": "Enter a valid address."
+        }
+      },
+      "deactivate": {
+        "title": "Deactivate {name}",
+        "effect": "Staff and citizens of {name} lose access immediately. Nothing is deleted, and it can be reactivated later.",
+        "confirm": "Deactivate municipality",
+        "cancel": "Keep it active",
+        "busy": "Deactivating…",
+        "typeSlug": "Type {slug} to confirm",
+        "reason": "Reason for deactivating",
+        "done": "{name} was deactivated",
+        "failed": "Could not deactivate the municipality."
+      },
+      "reactivate": {
+        "title": "Reactivate {name}",
+        "effect": "Staff and citizens of {name} regain access immediately.",
+        "confirm": "Reactivate",
+        "cancel": "Cancel",
+        "busy": "Reactivating…",
+        "typeSlug": "Type {slug} to confirm",
+        "done": "{name} was reactivated",
+        "failed": "Could not reactivate the municipality."
+      },
+      "detail": {
+        "tabs": {
+          "subscription": "Subscription",
+          "label": "Municipality sections",
+          "overview": "Overview",
+          "features": "Features"
+        },
+        "latest": {
+          "title": "Latest changes",
+          "empty": "No changes recorded yet.",
+          "viewAll": "View all changes",
+          "loadError": "Could not load the log."
+        },
+        "back": "Municipalities",
+        "loading": "Loading the municipality…",
+        "loadError": "Could not load the municipality.",
+        "edit": "Edit",
+        "deactivate": "Deactivate",
+        "reactivate": "Reactivate",
+        "identity": "Identity",
+        "state": "State",
+        "provisionedAt": "Set-up completed",
+        "deactivatedAt": "Deactivated on",
+        "deactivatedBy": "Deactivated by",
+        "deactivationReason": "Reason",
+        "features": "Features",
+        "featureOn": "on",
+        "featureOff": "off"
+      }
+    },
+    "meta": {
+      "title": "Platform administration"
+    },
+    "brand": "Platform administration",
+    "login": {
+      "title": "Platform operator sign-in",
+      "description": "Enter your email, your password and the current code from your authenticator app.",
+      "email": "Email",
+      "password": "Password",
+      "code": "Authenticator code",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "failed": "Could not sign in. Please try again.",
+      "help": "Platform accounts are created on the platform's server only. If you lost your authenticator, ask the server administrator to reset it."
+    },
+    "gate": {
+      "checking": "Checking your session…",
+      "unreachableTitle": "Your session could not be checked",
+      "unreachableBody": "The server could not be reached, so we do not know whether your session is still valid. Check the connection and try again.",
+      "retry": "Try again"
+    },
+    "shell": {
+      "signOut": "Sign out",
+      "signingOut": "Signing out…",
+      "signOutUnreachable": "The server could not be reached, but the session on this device has ended."
+    },
+    "home": {
+      "title": "Your account",
+      "operator": "Operator",
+      "name": "Name",
+      "email": "Email",
+      "session": "Session",
+      "sessionNote": "The session ends on its own after a while idle. On a shared device, sign out when you are done."
+    }
+  },
   "errors": {
     "TENANT_MISMATCH": "This request does not belong to this municipality.",
     "TENANT_NOT_PROVISIONED": "This municipality is not set up yet.",
@@ -1425,6 +1872,27 @@
     "TENANT_REGISTRY_INCONSISTENT": "This municipality’s registry entry is inconsistent. Contact the system administrator.",
     "TENANT_SLUG_LENGTH": "A municipality’s identifier is {min} to {max} characters long.",
     "TENANT_SLUG_CHARACTERS": "A municipality’s identifier holds only lowercase letters, digits and single hyphens.",
+    "PLATFORM_LOGIN_INVALID": "The sign-in details are incorrect.",
+    "PLATFORM_TENANT_NOT_FOUND": "This municipality could not be found.",
+    "PLATFORM_TENANT_CHANGED_SINCE_LOADED": "This municipality was changed since you opened the page. Reload it and review the change before going on.",
+    "PLATFORM_CONFIRMATION_MISMATCH": "The identifier you typed does not match the municipality’s. Nothing was done.",
+    "PLATFORM_PROVISIONING_NOT_FAILED": "Only a municipality whose set-up failed can be retried.",
+    "PLATFORM_FEATURE_SET_INVALID": "That set of features is not valid: a feature that is on needs one that is off.",
+    "PLATFORM_TIER_NOT_DEFINED": "The features of the «{tier}» tier are not decided yet. Choose the features yourself.",
+    "PLATFORM_FEATURE_OPEN_WORK_UNCONFIRMED": "This feature has open work you have not confirmed. Review the counts shown, then confirm.",
+    "PLATFORM_REQUEST_KEY_REUSED": "An earlier attempt from this form was already recorded with different details. Check the record before anything else.",
+    "TENANT_SLUG_RESERVED": "That identifier is reserved by the system. Choose another.",
+    "TENANT_SLUG_TAKEN": "Another municipality already uses that identifier.",
+    "TENANT_REFERENCE_PREFIX_FROZEN": "This municipality has already issued reference numbers, so its prefix can no longer be changed.",
+    "TENANT_ALREADY_INACTIVE": "This municipality is already deactivated.",
+    "TENANT_ALREADY_ACTIVE": "This municipality is already active.",
+    "SUBSCRIPTION_CURRENCY_NOT_OFFERED": "{currency} is not offered for subscriptions.",
+    "SUBSCRIPTION_NO_PLAN_ON_DATE": "There is no subscription plan in force on {date}.",
+    "SUBSCRIPTION_PAYMENT_CURRENCY_MISMATCH": "The payment’s currency ({sent}) differs from the plan in force ({expected}).",
+    "SUBSCRIPTION_RECEIVED_IN_FUTURE": "The date received cannot be in the future.",
+    "SUBSCRIPTION_ENTRY_NOT_FOUND": "That entry could not be found.",
+    "SUBSCRIPTION_ENTRY_NOT_A_PAYMENT": "Only a payment can be reversed, not a reversal.",
+    "SUBSCRIPTION_PAYMENT_ALREADY_REVERSED": "This payment was already reversed.",
     "LOGIN_CREDENTIALS_INVALID": "The sign-in details are incorrect.",
     "PASSWORD_RESET_LINK_INVALID": "This reset link is not valid or has expired.",
     "PASSWORD_RESET_EMAIL_DISABLED": "Password reset by email is not switched on. Ask the system administrator to set a new password.",

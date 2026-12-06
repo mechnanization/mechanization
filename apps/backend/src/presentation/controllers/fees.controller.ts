@@ -70,6 +70,7 @@ import { ForbiddenError } from '../../application/common/exceptions';
 import type { SessionClaims } from '../../application/features/identity/identity.service';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { optionalInt, optionalOneOf, queryLimit, queryOffset } from './query-params';
+import { CoreFeature, Feature } from '../decorators/feature.decorator';
 
 /**
  * Fees, invoices, and the settings the citizen portal quotes.
@@ -79,6 +80,7 @@ import { optionalInt, optionalOneOf, queryLimit, queryOffset } from './query-par
  * by their own token, and everything else is staff-gated. The split is by path
  * rather than by guard so it is visible in the route table.
  */
+@Feature('fees')
 @Controller('t/:tenantSlug/fees')
 export class FeesController {
   private readonly logger = new Logger(FeesController.name);
@@ -116,6 +118,7 @@ export class FeesController {
    * it. Only the settings form asks for it now.
    */
   @SelfService("the municipality's payment instructions")
+  @CoreFeature()
   @Get('settings')
   async getSettings(
     @CurrentUser() user: SessionClaims,
@@ -138,6 +141,7 @@ export class FeesController {
   }
 
   @Roles(...FEE_ADMIN_ROLES)
+  @CoreFeature()
   @Patch('settings')
   async updateSettings(
     @Body(new ZodValidationPipe(systemSettingsSchema)) body: SystemSettingsInput,

@@ -5,6 +5,7 @@ import { ZodValidationPipe } from '../../application/common/pipes/zod-validation
 import { RegistrationService } from '../../application/features/registration/registration.service';
 import { Public } from '../decorators/public.decorator';
 import { DEFAULT_THROTTLE } from '../http/throttlers';
+import { CoreFeature } from '../decorators/feature.decorator';
 
 /**
  * What survives of the طلبات API: the cadastre lookup.
@@ -24,6 +25,7 @@ import { DEFAULT_THROTTLE } from '../http/throttlers';
  * the tidier home, at the cost of a coordinated client change for no
  * behavioural gain.
  */
+@CoreFeature()
 @Controller('t/:tenantSlug/registrations')
 export class RegistrationController {
   constructor(private readonly registrations: RegistrationService) {}

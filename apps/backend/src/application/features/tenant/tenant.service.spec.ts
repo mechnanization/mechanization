@@ -17,6 +17,7 @@ const PROPS: TenantProps = {
   config: null,
   isActive: true,
   provisionedAt: new Date('2024-01-01T00:00:00.000Z'),
+  features: ['buildings', 'fees'],
 };
 
 /** The shape Prisma raises when the pooler cannot be reached — from whichever
@@ -107,5 +108,57 @@ describe('TenantService.resolve — last-known-good fallback', () => {
 
     await service.resolve('albazourieh');
     await expect(service.resolve('albazourieh')).rejects.toThrow('boom');
+  });
+});
+
+/**
+ * The enabled features ride on the cached municipality (docs/platform-admin-plan.md §5.2,
+ * §5.5): what the two config routes answer, and what happens to a cache entry written
+ * before they existed.
+ */
+describe('TenantService — the features of a municipality', () => {
+  function build(cached: unknown) {
+    const findBySlug = jest.fn().mockResolvedValue(Tenant.rehydrate({ ...PROPS, features: ['buildings', 'cases', 'fees', 'reporting'] }));
+    const cache = {
+      get: jest.fn().mockResolvedValue(cached),
+      set: jest.fn().mockResolvedValue(undefined),
+    } as unknown as RedisCacheService;
+    const config = { getOrThrow: jest.fn().mockReturnValue(300) } as unknown as ConfigService;
+    return { service: new TenantService({ findBySlug } as unknown as TenantRepository, cache, config), findBySlug };
+  }
+
+  it('gives the public config only the features that change what the citizen portal shows', async () => {
+    const { service } = build(null);
+    const config = await service.getPublicConfig('albazourieh');
+    // `cases` and `reporting` are on and the portal never shows them: they are not said.
+    expect(config.portalFeatures).toEqual(['fees']);
+    expect(JSON.stringify(config)).not.toMatch(/cases|reporting|buildings/);
+  });
+
+  it('gives staff every feature that is on, and the admin path', async () => {
+    const { service } = build(null);
+    const config = await service.getAdminConfig('albazourieh');
+    expect(config.features).toEqual(['buildings', 'cases', 'fees', 'reporting']);
+    expect(config.adminPathSegment).toBe('admin-portal-a91f');
+  });
+
+  it('reads the registry again for a cached entry that has no features, rather than serving it as everything off', async () => {
+    // An entry as an earlier release cached it: every prop but the features.
+    const cachedBefore: Record<string, unknown> = { ...PROPS };
+    delete cachedBefore.features;
+    const { service, findBySlug } = build(cachedBefore);
+
+    const tenant = await service.resolve('albazourieh');
+
+    expect(findBySlug).toHaveBeenCalledTimes(1);
+    expect(tenant.features).toEqual(['buildings', 'cases', 'fees', 'reporting']);
+  });
+
+  it('serves a cached entry that has them, without reading the registry', async () => {
+    const { service, findBySlug } = build({ ...PROPS, features: ['fees'] });
+    const tenant = await service.resolve('albazourieh');
+    expect(findBySlug).not.toHaveBeenCalled();
+    expect(tenant.hasFeature('fees')).toBe(true);
+    expect(tenant.hasFeature('treasury')).toBe(false);
   });
 });
