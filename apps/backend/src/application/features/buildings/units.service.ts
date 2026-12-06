@@ -21,6 +21,7 @@ import {
   type UpsertUnitInput,
 } from '@mechanization/shared-schemas';
 import { assertNoFeeExemptionHistory } from './fee-exemption';
+import { assertNoCharges } from '../fees/charged-units';
 import { loadUnitTypes } from './unit-types';
 import { Prisma } from '../../../generated/tenant-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
@@ -1507,8 +1508,9 @@ export class UnitsService {
       });
     }
 
-    // Its fee exemption history, granted or lifted, keys onto it with RESTRICT (0104).
+    // Its fee exemption history, granted or lifted, keys onto it with RESTRICT (0104); so do its charges (0129).
     await assertNoFeeExemptionHistory(this.db, { unitIds: [unitId] });
+    await assertNoCharges(this.db, { unitIds: [unitId] });
 
     /*
       `unitsTotal` and `unitsSurveyed` are corrected by the database, not here.
