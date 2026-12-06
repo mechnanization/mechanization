@@ -13,6 +13,7 @@ import type { Session } from '@/lib/api-client';
 import { complaintsRowsShown, useComplaintsAvailability } from '@/lib/complaints';
 import { useRecordNavigation } from '@/lib/nav-history';
 import { useNewsAvailability } from '@/lib/news';
+import { TenantFeaturesProvider, useTenantFeatureState } from '@/lib/tenant-features';
 import { useServiceWorker } from '@/lib/use-service-worker';
 import { cn } from '@/lib/utils';
 
@@ -124,112 +125,116 @@ export function AdminShell({
   // Likewise «الشكاوى», and only for an account switched on and accepted by Day3ati (`complaintsRowsShown`).
   const complaints = useComplaintsAvailability(tenant, base, session?.accessToken ?? null, role);
   const complaintsEnabled = complaintsRowsShown(complaints.data);
+  // The features the platform has enabled for this municipality (D3-201): every row, page and widget asks this one state.
+  const featureState = useTenantFeatureState(tenant, base, session?.accessToken ?? null);
 
   return (
-    <div className="flex h-[100dvh] overflow-hidden">
-      <AdminSidebar
-        tenant={tenant}
-        locale={locale}
-        adminPath={adminPath}
-        role={role}
-        newsEnabled={newsEnabled}
-        complaintsEnabled={complaintsEnabled}
-      />
-
-      {/* Drawer. Mounted only while open so its links are not in the tab order
-          of a page that is not showing them. */}
-      {drawerOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            type="button"
-            aria-label={tCommon('closeMenu')}
-            className="absolute inset-0 cursor-default bg-black/60 animate-in fade-in"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <aside
-            role="dialog"
-            aria-modal="true"
-            aria-label={tCommon('menu')}
-            className={cn(
-              // Pinned to the inline-start edge, so it slides from the right
-              // in this RTL portal and the left in an LTR one — the side the
-              // rail occupies at desktop width, in both.
-              'absolute inset-y-0 start-0 flex w-[17rem] max-w-[85vw] flex-col bg-card shadow-2xl',
-              'animate-in duration-200 rtl:slide-in-from-right ltr:slide-in-from-left',
-            )}
-          >
-            <div className="flex h-14 shrink-0 items-center gap-2.5 border-b px-4">
-              <span aria-hidden className="flex size-9 shrink-0 items-center justify-center">
-                <img src="/logo.png" alt="" className="size-9 object-contain" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">
-                  {locale === 'en' ? 'Municipality Portal' : 'لوحة البلدية'}
-                </p>
-                {tenantName ? (
-                  <p className="truncate text-xs text-muted-foreground">{tenantName}</p>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                aria-label={tCommon('closeMenu')}
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-            <SidebarNav
-              base={base}
-              role={role}
-              locale={locale}
-              newsEnabled={newsEnabled}
-              complaintsEnabled={complaintsEnabled}
-              onNavigate={() => setDrawerOpen(false)}
-            />
-          </aside>
-        </div>
-      ) : null}
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <AdminHeader
+    <TenantFeaturesProvider value={featureState}>
+      <div className="flex h-[100dvh] overflow-hidden">
+        <AdminSidebar
           tenant={tenant}
           locale={locale}
           adminPath={adminPath}
-          tenantName={tenantName}
-          session={session}
-          back={back}
-          onOpenDrawer={() => setDrawerOpen(true)}
-          onOpenSearch={() => setPaletteOpen(true)}
+          role={role}
+          newsEnabled={newsEnabled}
+          complaintsEnabled={complaintsEnabled}
         />
-        {/* `min-w-0` on both this and the flex column above it: without it a
-            wide table's intrinsic width wins the flex negotiation and pushes
-            the whole column past the viewport, which is how a page ends up
-            scrolling horizontally as a whole instead of inside its table.
 
-            `relative` makes the scroller the containing block of what scrolls
-            in it. Without it an `absolute` box with no positioned ancestor —
-            every `sr-only` label — is placed against the viewport at its
-            static position, outside this scroller and the shell's clip, and
-            stretches the document instead: on the dashboard the wheel ran on
-            past the last section and slid the whole shell up over an empty
-            body, by up to a screen on a phone. */}
-        <main className="relative min-w-0 flex-1 overflow-y-auto bg-background">
-          <HeaderBackContext.Provider value={setBack}>{children}</HeaderBackContext.Provider>
-        </main>
+        {/* Drawer. Mounted only while open so its links are not in the tab order
+            of a page that is not showing them. */}
+        {drawerOpen ? (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <button
+              type="button"
+              aria-label={tCommon('closeMenu')}
+              className="absolute inset-0 cursor-default bg-black/60 animate-in fade-in"
+              onClick={() => setDrawerOpen(false)}
+            />
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-label={tCommon('menu')}
+              className={cn(
+                // Pinned to the inline-start edge, so it slides from the right
+                // in this RTL portal and the left in an LTR one — the side the
+                // rail occupies at desktop width, in both.
+                'absolute inset-y-0 start-0 flex w-[17rem] max-w-[85vw] flex-col bg-card shadow-2xl',
+                'animate-in duration-200 rtl:slide-in-from-right ltr:slide-in-from-left',
+              )}
+            >
+              <div className="flex h-14 shrink-0 items-center gap-2.5 border-b px-4">
+                <span aria-hidden className="flex size-9 shrink-0 items-center justify-center">
+                  <img src="/logo.png" alt="" className="size-9 object-contain" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">
+                    {locale === 'en' ? 'Municipality Portal' : 'لوحة البلدية'}
+                  </p>
+                  {tenantName ? (
+                    <p className="truncate text-xs text-muted-foreground">{tenantName}</p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-label={tCommon('closeMenu')}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+              <SidebarNav
+                base={base}
+                role={role}
+                locale={locale}
+                newsEnabled={newsEnabled}
+                complaintsEnabled={complaintsEnabled}
+                onNavigate={() => setDrawerOpen(false)}
+              />
+            </aside>
+          </div>
+        ) : null}
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <AdminHeader
+            tenant={tenant}
+            locale={locale}
+            adminPath={adminPath}
+            tenantName={tenantName}
+            session={session}
+            back={back}
+            onOpenDrawer={() => setDrawerOpen(true)}
+            onOpenSearch={() => setPaletteOpen(true)}
+          />
+          {/* `min-w-0` on both this and the flex column above it: without it a
+              wide table's intrinsic width wins the flex negotiation and pushes
+              the whole column past the viewport, which is how a page ends up
+              scrolling horizontally as a whole instead of inside its table.
+
+              `relative` makes the scroller the containing block of what scrolls
+              in it. Without it an `absolute` box with no positioned ancestor —
+              every `sr-only` label — is placed against the viewport at its
+              static position, outside this scroller and the shell's clip, and
+              stretches the document instead: on the dashboard the wheel ran on
+              past the last section and slid the whole shell up over an empty
+              body, by up to a screen on a phone. */}
+          <main className="relative min-w-0 flex-1 overflow-y-auto bg-background">
+            <HeaderBackContext.Provider value={setBack}>{children}</HeaderBackContext.Provider>
+          </main>
+        </div>
+
+        <CommandPalette
+          open={paletteOpen}
+          onOpenChange={setPaletteOpen}
+          base={base}
+          locale={locale}
+          tenant={tenant}
+          token={session?.accessToken}
+          role={role}
+          newsEnabled={newsEnabled}
+          complaintsEnabled={complaintsEnabled}
+        />
       </div>
-
-      <CommandPalette
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
-        base={base}
-        locale={locale}
-        tenant={tenant}
-        token={session?.accessToken}
-        role={role}
-        newsEnabled={newsEnabled}
-        complaintsEnabled={complaintsEnabled}
-      />
-    </div>
+    </TenantFeaturesProvider>
   );
 }

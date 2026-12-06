@@ -18,6 +18,7 @@ import {
 } from '@/lib/api-client';
 import { formatDate } from '@/lib/dates';
 import { mapHref } from '@/lib/map-link';
+import { useFeatureShown } from '@/lib/tenant-features';
 import { formatPhone } from '@/lib/phone';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -75,6 +76,9 @@ export function PropertyBlock({
   */
   const t = useTranslations('citizenProperties');
   const tCommon = useTranslations('common');
+  // D3-201: the map is Cadastre's and the building's matrix is Buildings'; a link to a page the platform has not enabled is not drawn.
+  const cadastreShown = useFeatureShown('cadastre');
+  const buildingsShown = useFeatureShown('buildings');
   const [dialog, setDialog] = useState<'ownership' | 'tenancy' | 'unlink' | null>(null);
   const editable = Boolean(auth?.canEdit) && !property.endedAt;
   const unlinkable = Boolean(auth?.canUnlink) && !property.endedAt;
@@ -477,7 +481,7 @@ export function PropertyBlock({
         </div>
       ) : null}
 
-      {property.buildingId || actions.length > 0 || property.latitude != null ? (
+      {(buildingsShown && property.buildingId) || actions.length > 0 || (cadastreShown && property.latitude != null) ? (
         <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t bg-muted/20 px-4 py-2.5">
           <div className="flex flex-wrap gap-2">
             {actions.map(({ key, label, icon: Icon }) => (
@@ -488,7 +492,7 @@ export function PropertyBlock({
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {property.latitude != null ? (
+            {cadastreShown && property.latitude != null ? (
               <Link
                 href={mapHref(base, property)}
                 className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-primary hover:underline"
@@ -497,7 +501,7 @@ export function PropertyBlock({
                 {t('block.viewMap')}
               </Link>
             ) : null}
-            {property.buildingId ? (
+            {buildingsShown && property.buildingId ? (
               // The building's page is its matrix — there is no /buildings/:id page of its own.
               <Link
                 href={`${base}/buildings/${encodeURIComponent(property.buildingId)}/matrix`}

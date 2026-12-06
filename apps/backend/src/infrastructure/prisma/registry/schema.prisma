@@ -61,5 +61,246 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // ── The System Admin console (0002; docs/platform-admin-plan.md §3.6) ──
+
+  /// The tier preset last applied (`basic`, `standard`, `full`); NULL when none was,
+  /// or the set was changed by hand («مخصّص»). The tiers are a catalogue in
+  /// shared-schemas, so no foreign key. CHECK `tenants_tier_format`.
+  tier String?
+
+  /// The deactivation record. `isActive` stays the switch `assertServable()` reads;
+  /// these say when, by whom and why. All three or none (`deactivatedById` may be
+  /// NULL when a script did it), and only on an inactive row:
+  /// CHECKs `tenants_deactivation_recorded_whole`, `tenants_deactivation_means_inactive`,
+  /// `tenants_deactivation_reason_present`. Cleared on reactivation; the history is
+  /// in `platform_audit_log`.
+  deactivatedAt      DateTime?         @db.Timestamptz(3)
+  deactivatedById    String?           @db.Uuid
+  deactivatedBy      PlatformOperator? @relation("TenantDeactivatedBy", fields: [deactivatedById], references: [id], onDelete: Restrict)
+  deactivationReason String?
+
+  /// The provisioning job's state. Backfilled to READY where `provisionedAt` is set.
+  /// No CHECK ties READY to `provisionedAt` yet: today's `provisionTenant` sets the
+  /// timestamp and not the status, and such a CHECK would refuse it.
+  provisioningStatus      TenantProvisioningStatus @default(PENDING)
+  /// A code and a short message from a fixed list, never a raw Postgres error (it can
+  /// carry a connection string). CHECK `tenants_provisioning_error_length`.
+  provisioningError       String?
+  /// When the job last claimed the row, so a crashed claim can be taken again.
+  provisioningAttemptedAt DateTime?                @db.Timestamptz(3)
+
+  features             TenantFeature[]
+  subscriptionPlans    TenantSubscriptionPlan[]
+  subscriptionPayments TenantSubscriptionPayment[]
+  platformAuditEntries PlatformAuditEntry[]
+
   @@map("tenants")
+}
+
+// ─────────────────────────  The System Admin console (0002)  ─────────────────────────
+//
+// The platform operator's identity, a municipality's feature switches, its
+// subscription and the console's own audit log. Every foreign key is RESTRICT:
+// nothing here is ever deleted. CHECKs and triggers live in the migration, which
+// Prisma does not model. Design: docs/platform-admin-plan.md §3.
+
+enum TenantProvisioningStatus {
+  PENDING
+  PROVISIONING
+  READY
+  FAILED
+}
+
+enum SubscriptionPaymentModel {
+  SETUP_AND_RECURRING
+  RECURRING_ONLY
+  SETUP_ONLY
+}
+
+enum SubscriptionCycle {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+}
+
+enum SubscriptionEntryKind {
+  PAYMENT
+  REVERSAL
+}
+
+/// Whoever runs the platform: an identity of its own, never a municipality's staff
+/// account. Created by a CLI, never through an API; TOTP is mandatory and enrolled
+/// by that CLI too, so there is no pending secret. Never deleted: `disabledAt`.
+model PlatformOperator {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// As typed, for display.
+  email           String
+  /// `lower(btrim(email))`, the unique sign-in key. CHECK `platform_operators_email_normalized`.
+  emailNormalized String @unique
+  /// CHECK `platform_operators_display_name_present`.
+  displayName     String
+
+  passwordHash String
+
+  /// The confirmed second factor; no session is issued while it is NULL. Both or
+  /// neither with `totpConfirmedAt`: CHECK `platform_operators_totp_confirmed_whole`.
+  totpSecret         String?
+  totpConfirmedAt    DateTime? @db.Timestamptz(3)
+  /// The step of the last code accepted; a code at or below it is a replay.
+  lastTotpStep       BigInt?
+  totpFailedAttempts Int       @default(0)
+  totpLockedUntil    DateTime? @db.Timestamptz(3)
+
+  /// A bump ends every session of this operator.
+  tokenVersion Int       @default(0)
+  lastLoginAt  DateTime? @db.Timestamptz(3)
+  disabledAt   DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  refreshTokens         PlatformRefreshToken[]
+  deactivatedTenants    Tenant[]                    @relation("TenantDeactivatedBy")
+  featureChanges        TenantFeature[]
+  plansCreated          TenantSubscriptionPlan[]
+  subscriptionEntries   TenantSubscriptionPayment[]
+  auditEntries          PlatformAuditEntry[]
+
+  @@map("platform_operators")
+}
+
+/// The operator's sessions: one family per sign-in, rotated on every exchange, as
+/// `staff_refresh_tokens` does for staff. No `persistent`: there is no «تذكّرني».
+model PlatformRefreshToken {
+  id         String           @id @default(uuid()) @db.Uuid
+  operatorId String           @db.Uuid
+  operator   PlatformOperator @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+
+  /// The root row's id: the `sid` an operator token carries.
+  familyId String  @db.Uuid
+  /// The token this one replaced; NULL on the root. No foreign key, as for staff.
+  parentId String? @db.Uuid
+
+  /// HMAC-SHA256 (hex) of the token, never the token. CHECK `platform_refresh_tokens_hash_format`.
+  tokenHash    String @unique
+  tokenVersion Int
+
+  expiresAt    DateTime  @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  usedAt       DateTime? @db.Timestamptz(3)
+  supersededAt DateTime? @db.Timestamptz(3)
+  retryCount   Int       @default(0)
+  revokedAt    DateTime? @db.Timestamptz(3)
+
+  @@index([operatorId])
+  @@index([familyId])
+  @@index([parentId])
+  @@index([expiresAt])
+  @@map("platform_refresh_tokens")
+}
+
+/// One switch per municipality and feature. A missing row means off, so a feature
+/// added to the catalogue later stays dark until it is switched on. The keys are the
+/// catalogue in shared-schemas; CHECK `tenant_features_key_format` holds their shape.
+model TenantFeature {
+  tenantId    String            @db.Uuid
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  featureKey  String
+  enabled     Boolean
+  changedAt   DateTime          @default(now()) @db.Timestamptz(3)
+  /// NULL for the backfill.
+  changedById String?           @db.Uuid
+  changedBy   PlatformOperator? @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, featureKey])
+  @@map("tenant_features")
+}
+
+/// A municipality's price, versioned by the day it takes effect and written once
+/// (triggers refuse UPDATE, DELETE and TRUNCATE). The version in force on a day is
+/// the greatest `effectiveFrom` on or before it, and among equal dates the one
+/// created last, so a mistyped version is corrected by entering it again; hence no
+/// UNIQUE on (tenantId, effectiveFrom). The earliest version's `effectiveFrom` is the
+/// billing start date.
+model TenantSubscriptionPlan {
+  id              String                   @id @default(uuid()) @db.Uuid
+  tenantId        String                   @db.Uuid
+  tenant          Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  effectiveFrom   DateTime                 @db.Date
+  paymentModel    SubscriptionPaymentModel
+  /// NULL exactly for SETUP_ONLY: CHECK `tenant_subscription_plans_recurring_shape`.
+  cycle           SubscriptionCycle?
+  /// ISO 4217 shape (CHECK); the currencies offered are a list in shared-schemas.
+  currency        String
+  /// 0 exactly for RECURRING_ONLY: CHECK `tenant_subscription_plans_setup_shape`.
+  setupFee        Decimal                  @default(0) @db.Decimal(14, 2)
+  recurringAmount Decimal?                 @db.Decimal(14, 2)
+  note            String?
+  createdAt       DateTime                 @default(now()) @db.Timestamptz(3)
+  createdById     String                   @db.Uuid
+  createdBy       PlatformOperator         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, effectiveFrom, createdAt])
+  @@map("tenant_subscription_plans")
+}
+
+/// The recharge ledger, append-only (triggers refuse UPDATE, DELETE and TRUNCATE). A
+/// mistake is corrected by a REVERSAL naming its PAYMENT, never by an edit; a trigger
+/// checks the reversal matches it. The statement (balance, paid-through, overdue) is
+/// derived from this table and the plans, never stored.
+model TenantSubscriptionPayment {
+  id              String                     @id @default(uuid()) @db.Uuid
+  tenantId        String                     @db.Uuid
+  tenant          Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  kind            SubscriptionEntryKind
+  /// Always positive; `kind` gives the sign.
+  amount          Decimal                    @db.Decimal(14, 2)
+  currency        String
+  /// The day the money arrived, not the day it was typed.
+  receivedOn      DateTime                   @db.Date
+  /// Required on a PAYMENT; the list is shared-schemas'.
+  method          String?
+  reference       String?
+  /// Required on a REVERSAL (its reason). The one free-text field.
+  note            String?
+  reversesId      String?                    @unique @db.Uuid
+  reverses        TenantSubscriptionPayment? @relation("SubscriptionPaymentReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy      TenantSubscriptionPayment? @relation("SubscriptionPaymentReversal")
+  /// Retry key, per municipality.
+  clientRequestId String?                    @db.Uuid
+  createdAt       DateTime                   @default(now()) @db.Timestamptz(3)
+  createdById     String                     @db.Uuid
+  createdBy       PlatformOperator           @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, clientRequestId])
+  @@index([tenantId, receivedOn])
+  @@map("tenant_subscription_payments")
+}
+
+/// What the console did, append-only and kept without expiry. Registry fields only in
+/// `before` and `after`: never a municipality's rows, a hash or a secret. A failed
+/// sign-in stores nothing the person typed.
+model PlatformAuditEntry {
+  id         String            @id @default(uuid()) @db.Uuid
+  /// NULL for a sign-in naming no known operator, and for a job.
+  operatorId String?           @db.Uuid
+  operator   PlatformOperator? @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  /// For example `tenant.deactivate`. CHECK `platform_audit_log_action_format`.
+  action     String
+  /// NULL for an action on no municipality (a sign-in).
+  tenantId   String?           @db.Uuid
+  tenant     Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime          @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([tenantId, createdAt])
+  @@index([operatorId])
+  @@map("platform_audit_log")
 }

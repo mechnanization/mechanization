@@ -20,6 +20,21 @@ export const TENANT_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const TENANT_SLUG_MIN_LENGTH = 2;
 export const TENANT_SLUG_MAX_LENGTH = 50;
 
+/**
+ * Slugs no NEW municipality may take, because the portal serves them as paths of its
+ * own: `platform` is the System Admin console and `api` is turned away as a first path
+ * segment by `middleware.ts`. This is not part of what makes a slug valid
+ * (`isTenantSlug` stays the shape alone): a municipality that already holds one of
+ * them must keep resolving, so the check belongs to creation only. Three copies agree,
+ * and `tenant-schema-name.spec.ts` fails if they drift: this one,
+ * `scripts/db/tenant-schema-name.mjs`, and `RESERVED_TENANT_SLUGS` in shared-schemas.
+ */
+export const RESERVED_TENANT_SLUGS: readonly string[] = ['platform', 'api'];
+
+export function isReservedTenantSlug(slug: string): boolean {
+  return RESERVED_TENANT_SLUGS.includes(slug.trim().toLowerCase());
+}
+
 /** `tenant_` and a slug with its hyphens as underscores. */
 export const TENANT_SCHEMA_NAME_PATTERN = /^tenant_[a-z0-9]+(_[a-z0-9]+)*$/;
 const TENANT_SCHEMA_PREFIX = 'tenant_';

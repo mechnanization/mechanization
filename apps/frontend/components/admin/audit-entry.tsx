@@ -27,6 +27,8 @@ import { auditToneOf, describeAudit, type AuditTone } from '@/lib/audit-describe
 import { formatDateTime, formatRelative, formatTime } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { ChangeValue, FactCell, FactRow } from '@/components/ui/facts';
+import { featureOffForPath } from '@/components/admin/nav';
+import { enabledFeaturesOf, useTenantFeatures } from '@/lib/tenant-features';
 
 /**
  * One audit entry: what was done, to which record, by whom, when — and what
@@ -116,7 +118,10 @@ export function AuditEntryItem({
     : null;
 
   const target = entry.target;
-  const href = target?.link ? linkFor(base, target.link) : null;
+  // D3-201: the target is named but not linked when its page belongs to a feature the platform has not enabled.
+  const features = enabledFeaturesOf(useTenantFeatures());
+  const linked = target?.link ? linkFor(base, target.link) : null;
+  const href = linked !== null && !featureOffForPath(linked.split('?')[0]!, base, features) ? linked : null;
 
   const lines = [
     ...description.changes.map((change) => ({ kind: 'change' as const, ...change })),

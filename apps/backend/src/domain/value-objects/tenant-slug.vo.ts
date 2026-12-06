@@ -2,6 +2,7 @@ import {
   TENANT_SLUG_MAX_LENGTH,
   TENANT_SLUG_MIN_LENGTH,
   TENANT_SLUG_PATTERN,
+  isReservedTenantSlug,
   isTenantSlug,
   tenantSchemaNameFor,
 } from './tenant-schema-name';
@@ -38,6 +39,24 @@ export class TenantSlug {
     }
 
     return new TenantSlug(normalised);
+  }
+
+  /**
+   * A slug for a municipality that does not exist yet: `parse`, and not one the
+   * system keeps for itself (`RESERVED_TENANT_SLUGS`, `TENANT_SLUG_RESERVED`).
+   * Only creation refuses it. `parse` runs on every request of an existing
+   * municipality (`assertSchemaNameConsistent`), where refusing would take one
+   * down rather than stop one being made.
+   */
+  static parseNew(raw: string): TenantSlug {
+    const slug = TenantSlug.parse(raw);
+    if (isReservedTenantSlug(slug.value)) {
+      throw new ValidationError({
+        code: 'TENANT_SLUG_RESERVED',
+        message: 'This municipality slug is reserved by the system',
+      });
+    }
+    return slug;
   }
 
   static isValid(raw: string): boolean {

@@ -30,6 +30,7 @@
     "db:backup:status:staging": "node scripts/db/backup.mjs staging --dry-run",
     "db:backup:status:production": "node scripts/db/backup.mjs production --dry-run",
     "staff:create": "pnpm --filter @mechanization/backend staff:create",
+    "platform:create-operator": "pnpm --filter @mechanization/backend platform:create-operator",
     "tenant:provision": "pnpm --filter @mechanization/backend tenant:provision",
     "lint": "eslint .",
     "lint:unused": "node scripts/lint-unused.mjs",
@@ -55,7 +56,7 @@
       "proxy-addr": "^2.0.8",
       "compression": "^1.8.2",
       "source-map-js": "^1.2.2",
-      "dompurify": "^3.4.17"
+      "dompurify": "^3.5.1"
     }
   },
   "devDependencies": {

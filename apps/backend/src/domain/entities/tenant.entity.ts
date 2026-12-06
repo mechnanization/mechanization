@@ -27,6 +27,12 @@ export interface TenantProps {
   config: TenantConfig | null;
   isActive: boolean;
   provisionedAt: Date | null;
+  /**
+   * The features the platform operator has switched on for this municipality, sorted
+   * (docs/platform-admin-plan.md §5.2). A feature with no row is off, so it is simply
+   * absent here. Cached with the rest of the props: every console write evicts them.
+   */
+  features: readonly string[];
 }
 
 /**
@@ -74,6 +80,15 @@ export class Tenant {
 
   get isActive(): boolean {
     return this.props.isActive;
+  }
+
+  get features(): readonly string[] {
+    return this.props.features;
+  }
+
+  /** Whether the platform has switched this feature on for the municipality. */
+  hasFeature(key: string): boolean {
+    return this.props.features.includes(key);
   }
 
   /** Plain-data snapshot for callers that need to serialize this entity — a
