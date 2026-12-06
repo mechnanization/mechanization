@@ -4,6 +4,7 @@ import { TENANT_REPOSITORY } from '../../domain/interfaces/base-repository.inter
 import { TenantRepository } from '../../domain/interfaces/tenant-repository.interface';
 import { TenantRunner } from '../../infrastructure/context/tenant-runner';
 import { RecurringBillingService } from '../features/fees/recurring-billing.service';
+import { JOB_FEATURES } from './job-features';
 
 /**
  * Re-issues recurring fees for every municipality, once a day.
@@ -67,12 +68,27 @@ export class RecurringBillingJob {
      * which notice and which period.
      */
     failures: number;
+    /** Municipalities passed over because the platform has switched fees off for them (plan §5.3). */
+    skippedFeatureOff: number;
   }> {
     const tenants = await this.tenants.listActive();
     let invoicesCreated = 0;
     let failures = 0;
+    let skippedFeatureOff = 0;
 
     for (const tenant of tenants) {
+      /*
+        Fees switched off for this municipality: nothing is raised, and it is said. The recurring run
+        reads the notices inside the municipality's schema, so no `billing_run_entries` row can name a
+        period here; this line is the record. Whether the periods missed meanwhile are billed when fees
+        come back is open (docs/open-decisions.md §33, P8): today a period the biller never covered is
+        not retried (the comment above the failures line).
+      */
+      if (!tenant.hasFeature(JOB_FEATURES.RecurringBillingJob)) {
+        skippedFeatureOff += 1;
+        this.logger.warn(`Recurring billing skipped for '${tenant.slug}': the fees feature is switched off`);
+        continue;
+      }
       try {
         const result = await this.runner.runAsTenant(tenant, () => this.recurring.runRecurringBilling());
         invoicesCreated += result.invoicesCreated;
@@ -112,6 +128,6 @@ export class RecurringBillingJob {
       );
     }
 
-    return { tenants: tenants.length, invoicesCreated, failures };
+    return { tenants: tenants.length, invoicesCreated, failures, skippedFeatureOff };
   }
 }

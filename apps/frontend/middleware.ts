@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { httpsOrigin } from './lib/https-origin';
 import { API_URL } from './lib/public-config';
 import { defaultLocale, isLocale, type Locale } from './i18n/routing';
+import { CONSOLE_SEGMENT, consoleLocaleRedirect } from './lib/platform-paths';
 
 /**
  * Origins this portal is allowed to talk to, beyond itself.
@@ -80,6 +81,30 @@ function contentSecurityPolicy(nonce: string): string {
 }
 
 /**
+ * The language a visitor whose URL names none is sent to: the `NEXT_LOCALE` cookie, then
+ * Accept-Language, then the default (`i18n/routing.ts`, Arabic).
+ */
+function preferredLocale(request: NextRequest): Locale {
+  // 1. Cookie detection
+  let targetLocale: Locale = defaultLocale;
+  const cookieLocale = request.cookies.get('NEXT_LOCALE')?.value;
+  if (isLocale(cookieLocale)) {
+    targetLocale = cookieLocale;
+  } else {
+    // 2. Accept-Language header detection
+    const acceptLang = request.headers.get('accept-language');
+    if (acceptLang) {
+      const preferred = acceptLang
+        .split(',')
+        .map((lang) => lang.split(';')[0].trim().substring(0, 2).toLowerCase());
+      const match = preferred.find(isLocale);
+      if (match) targetLocale = match;
+    }
+  }
+  return targetLocale;
+}
+
+/**
  * Fills in the default locale when a URL omits it, refuses the two reserved
  * segments that would otherwise shadow a municipality slug, and attaches the
  * security policy to every response.
@@ -140,6 +165,23 @@ export function middleware(request: NextRequest) {
 
   const [tenant, maybeLocale] = segments;
 
+  /**
+   * The System Admin console (docs/platform-admin-plan.md §9.5): `/platform/<locale>/…`, outside every
+   * municipality. Its segment is reserved for it (`RESERVED_TENANT_SLUGS`, so no municipality can be
+   * named it), and it is handled here, before the municipality logic below would read it as a slug.
+   * A URL with no language is sent to the visitor's, as a municipality's is; one with a language passes
+   * with the policy attached, and its pages decide who may see them.
+   */
+  if (tenant === CONSOLE_SEGMENT) {
+    const redirect = consoleLocaleRedirect(pathname, preferredLocale(request), isLocale);
+    if (redirect) {
+      const url = request.nextUrl.clone();
+      url.pathname = redirect;
+      return withCsp(NextResponse.redirect(url));
+    }
+    return withCsp(NextResponse.next({ request: { headers } }));
+  }
+
   if (tenant === 'api' || tenant === '_next' || maybeLocale === 'dashboard' || maybeLocale === 'admin') {
     /**
      * Reserved segments that would otherwise shadow a municipality slug.
@@ -155,22 +197,7 @@ export function middleware(request: NextRequest) {
   }
 
   if (!maybeLocale || !isLocale(maybeLocale)) {
-    // 1. Cookie detection
-    let targetLocale: Locale = defaultLocale;
-    const cookieLocale = request.cookies.get('NEXT_LOCALE')?.value;
-    if (isLocale(cookieLocale)) {
-      targetLocale = cookieLocale;
-    } else {
-      // 2. Accept-Language header detection
-      const acceptLang = request.headers.get('accept-language');
-      if (acceptLang) {
-        const preferred = acceptLang
-          .split(',')
-          .map((lang) => lang.split(';')[0].trim().substring(0, 2).toLowerCase());
-        const match = preferred.find(isLocale);
-        if (match) targetLocale = match;
-      }
-    }
+    const targetLocale = preferredLocale(request);
 
     const url = request.nextUrl.clone();
     url.pathname = `/${tenant}/${targetLocale}${maybeLocale ? `/${segments.slice(1).join('/')}` : ''}`;

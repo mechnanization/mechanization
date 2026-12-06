@@ -8,7 +8,9 @@ import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { CoreFeature } from '../decorators/feature.decorator';
 
+@CoreFeature()
 @Controller('t/:tenantSlug/documents')
 export class DocumentController {
   constructor(private readonly documents: DocumentService) {}

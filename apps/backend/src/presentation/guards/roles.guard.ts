@@ -6,6 +6,7 @@ import { ForbiddenError } from '../../application/common/exceptions';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { SELF_SERVICE_KEY } from '../decorators/self-service.decorator';
+import { isPlatformRoute } from '../decorators/platform-route.decorator';
 
 /**
  * Staff-only route protection. Runs after JwtAuthGuard, so the token is already
@@ -29,6 +30,10 @@ export class RolesGuard implements CanActivate {
       context.getClass(),
     ]);
     if (isPublic === true) return true;
+
+    // The operator realm has no staff roles: `PlatformAuthGuard` has authenticated it. Never behind
+    // TenantMiddleware, as in JwtAuthGuard.
+    if (isPlatformRoute(this.reflector, context) && !context.switchToHttp().getRequest<Request>().tenant) return true;
 
     const required = this.reflector.getAllAndOverride<StaffRole[]>(ROLES_KEY, [
       context.getHandler(),

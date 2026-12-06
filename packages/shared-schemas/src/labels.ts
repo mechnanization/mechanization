@@ -44,7 +44,13 @@ import type {
   ArrearsBatchStatus,
   ArrearsComponent,
   ArrearsLineDecision,
+  SubscriptionCycle,
+  SubscriptionEntryKind,
+  SubscriptionPaymentMethod,
+  SubscriptionPaymentModel,
+  TenantProvisioningStatus,
 } from './enums';
+import type { FeatureKey, TierKey } from './platform-features';
 import type { ArrearsFeeType } from './arrears.schema';
 import type { CaseStatus } from './case.schema';
 import type { TreasuryDayStatus } from './treasury-closing.schema';
@@ -53,6 +59,42 @@ import type { FeeBasis, FeeBearer, FeePayerPreset, FeeTargetCategory } from './f
 /** Arabic display labels. Keep UI copy here, not inside the schemas. */
 export const ar = {
   gender: { MALE: 'ذكر', FEMALE: 'أنثى' } satisfies Record<Gender, string>,
+
+  // The System Admin console. A feature's label is the name of the module as the staff portal already
+  // calls it; a tier's is a translation of the name decided on 2026-12-04, for the review of whoever speaks it best.
+  featureKey: {
+    buildings: 'سجل المباني',
+    cadastre: 'الخريطة والقطاعات',
+    cases: 'الحالات',
+    fees: 'الرسوم والجباية',
+    arrears: 'متأخرات سنوات سابقة',
+    treasury: 'الخزينة',
+    requests: 'طلبات المعاملات',
+    quality: 'الجودة',
+    reporting: 'لوحة التحكم والتقارير',
+    news_complaints: 'الأخبار والشكاوى',
+  } satisfies Record<FeatureKey, string>,
+
+  tierKey: { basic: 'الأساسية', standard: 'القياسية', full: 'الكاملة' } satisfies Record<TierKey, string>,
+
+  tenantProvisioningStatus: {
+    PENDING: 'بانتظار التجهيز',
+    PROVISIONING: 'قيد التجهيز',
+    READY: 'جاهزة',
+    FAILED: 'فشل التجهيز',
+  } satisfies Record<TenantProvisioningStatus, string>,
+
+  subscriptionPaymentModel: {
+    SETUP_AND_RECURRING: 'رسم تأسيس واشتراك دوري',
+    RECURRING_ONLY: 'اشتراك دوري فقط',
+    SETUP_ONLY: 'رسم تأسيس فقط',
+  } satisfies Record<SubscriptionPaymentModel, string>,
+
+  subscriptionCycle: { MONTHLY: 'شهري', QUARTERLY: 'ربع سنوي', ANNUAL: 'سنوي' } satisfies Record<SubscriptionCycle, string>,
+
+  subscriptionEntryKind: { PAYMENT: 'دفعة', REVERSAL: 'عكس دفعة' } satisfies Record<SubscriptionEntryKind, string>,
+
+  subscriptionPaymentMethod: { CASH: 'نقداً', WHISH: 'Whish Money' } satisfies Record<SubscriptionPaymentMethod, string>,
 
   newsArticleStatus: {
     draft: 'مسودة',
@@ -660,6 +702,40 @@ export const ar = {
 
 export const en = {
   gender: { MALE: 'Male', FEMALE: 'Female' } satisfies Record<Gender, string>,
+
+  featureKey: {
+    buildings: 'Building census',
+    cadastre: 'Map & zones',
+    cases: 'Cases',
+    fees: 'Fees & collection',
+    arrears: 'Old debts',
+    treasury: 'Treasury',
+    requests: 'Requests & certificates',
+    quality: 'Quality',
+    reporting: 'Dashboard & reports',
+    news_complaints: 'News & complaints',
+  } satisfies Record<FeatureKey, string>,
+
+  tierKey: { basic: 'Basic', standard: 'Standard', full: 'Full' } satisfies Record<TierKey, string>,
+
+  tenantProvisioningStatus: {
+    PENDING: 'Waiting to be set up',
+    PROVISIONING: 'Being set up',
+    READY: 'Ready',
+    FAILED: 'Set-up failed',
+  } satisfies Record<TenantProvisioningStatus, string>,
+
+  subscriptionPaymentModel: {
+    SETUP_AND_RECURRING: 'Setup fee and recurring',
+    RECURRING_ONLY: 'Recurring only',
+    SETUP_ONLY: 'Setup fee only',
+  } satisfies Record<SubscriptionPaymentModel, string>,
+
+  subscriptionCycle: { MONTHLY: 'Monthly', QUARTERLY: 'Quarterly', ANNUAL: 'Annual' } satisfies Record<SubscriptionCycle, string>,
+
+  subscriptionEntryKind: { PAYMENT: 'Payment', REVERSAL: 'Reversal' } satisfies Record<SubscriptionEntryKind, string>,
+
+  subscriptionPaymentMethod: { CASH: 'Cash', WHISH: 'Whish Money' } satisfies Record<SubscriptionPaymentMethod, string>,
 
   newsArticleStatus: {
     draft: 'Draft',

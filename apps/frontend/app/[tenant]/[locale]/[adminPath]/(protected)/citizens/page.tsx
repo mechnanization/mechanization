@@ -46,6 +46,7 @@ import { useTableLabels } from '@/lib/use-table-labels';
 import { getLabels } from '@mechanization/shared-schemas';
 import { navLabel } from '@/components/admin/nav';
 import { registerColumns } from '@/components/admin/citizens/register-columns';
+import { useFeatureShown } from '@/lib/tenant-features';
 
 
 /**
@@ -60,6 +61,9 @@ import { registerColumns } from '@/components/admin/citizens/register-columns';
  * ordered by who they are, and it is the only screen that shows a citizen's
  * claims and their money side by side.
  */
+/** The register's columns that are the Fees feature's: what is billed, and what is overdue (D3-201). */
+const FEE_COLUMNS: ReadonlySet<string> = new Set(['feesTotal', 'overdueTotal']);
+
 export default function CitizensPage({
   params,
 }: {
@@ -96,6 +100,7 @@ export default function CitizensPage({
   /** The file being archived — «أرشفة الملف», with a reason and who asked; null when none. */
   const [pendingArchive, setPendingArchive] = useState<CitizenListItem | null>(null);
   const t = useTranslations('citizens');
+  const feesShown = useFeatureShown('fees');
   const toast = useToast();
   /*
     Only what this register says that the shared `table` strings do not: what
@@ -254,8 +259,10 @@ export default function CitizensPage({
         municipalityName,
         restore,
         setPendingArchive,
-      }),
-    [base, busyId, canWrite, canOpenEditor, canSendReference, restore, labels, municipalityName, t],
+      })
+        // What a municipality without Fees never sees: the fee columns, as the strip's three fee figures (D3-201).
+        .filter((column) => feesShown || !FEE_COLUMNS.has(String((column as { accessorKey?: string }).accessorKey ?? column.id ?? ''))),
+    [base, busyId, canWrite, canOpenEditor, canSendReference, restore, labels, municipalityName, t, feesShown],
   );
 
   if (!token) return null;
@@ -315,24 +322,30 @@ export default function CitizensPage({
           value={figurePending ?? (totals.families ?? total).toLocaleString('en-US')}
           icon={Users}
         />
-        <StatItem
-          label={t('register.unpaidFees')}
-          value={figurePending ?? <Money amount={totals.outstanding} wrap />}
-          icon={Wallet}
-        />
-        <StatItem
-          label={t('register.overdueArrears')}
-          value={figurePending ?? <Money amount={totals.overdue} wrap />}
-          icon={Banknote}
-          // A tone says something (COL-2): none on a zero, and none while the figure loads.
-          className={!figurePending && totals.overdue > 0 ? 'text-destructive' : undefined}
-        />
-        <StatItem
-          label={t('register.citizensInArrears')}
-          value={figurePending ?? totals.inArrears.toLocaleString('en-US')}
-          icon={TriangleAlert}
-          className={!figurePending && totals.inArrears > 0 ? 'text-warning' : undefined}
-        />
+        {feesShown ? (
+          <StatItem
+            label={t('register.unpaidFees')}
+            value={figurePending ?? <Money amount={totals.outstanding} wrap />}
+            icon={Wallet}
+          />
+        ) : null}
+        {feesShown ? (
+          <StatItem
+            label={t('register.overdueArrears')}
+            value={figurePending ?? <Money amount={totals.overdue} wrap />}
+            icon={Banknote}
+            // A tone says something (COL-2): none on a zero, and none while the figure loads.
+            className={!figurePending && totals.overdue > 0 ? 'text-destructive' : undefined}
+          />
+        ) : null}
+        {feesShown ? (
+          <StatItem
+            label={t('register.citizensInArrears')}
+            value={figurePending ?? totals.inArrears.toLocaleString('en-US')}
+            icon={TriangleAlert}
+            className={!figurePending && totals.inArrears > 0 ? 'text-warning' : undefined}
+          />
+        ) : null}
       </StatStrip>
 
       {/*
