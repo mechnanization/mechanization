@@ -28,6 +28,7 @@ import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { optionalInt, requireRangeEnd, requireRangeStart } from './query-params';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /** A request status from a query string, or nothing; anything else refuses (non-negotiable 6). */
 function requestStatus(value: string | undefined): ExpenseRequestStatus | undefined {
@@ -48,6 +49,7 @@ function requestStatus(value: string | undefined): ExpenseRequestStatus | undefi
  * request, or an art. 35 urgent payment (with its reason, under the manager's
  * ceiling, a salary's reason written by the server) that waits for the order.
  */
+@Feature('treasury')
 @Controller('t/:tenantSlug/treasury/expenses')
 export class ExpensesController {
   constructor(private readonly expenses: ExpensesService) {}
