@@ -3376,7 +3376,11 @@
           "CO_OWNER_PAID": "A co-owner pays the share",
           "ALREADY_CHARGED": "Already charged this period for the same fee type",
           "OUTSIDE_TABLE": "Outside the bracket table",
-          "CONFLICT": "Records disagree on a shared unit"
+          "CONFLICT": "Records disagree on a shared unit",
+          "NOT_TICKED": "Kind or type not ticked",
+          "UNCONFIRMED_TYPE": "Type not confirmed (none recorded)",
+          "OUTSIDE_PLACE": "Outside the place",
+          "NOT_CHOSEN": "Not among the units chosen"
         }
       },
       "notBilled": {
@@ -3393,7 +3397,11 @@
           "NOT_BORNE": "Someone else pays under who-pays",
           "OUTSIDE_TABLE": "Their units are outside the bracket table",
           "CONFLICT": "Their records disagree on a shared unit",
-          "NOTHING_HELD": "No unit to charge"
+          "NOTHING_HELD": "No unit to charge",
+          "NOT_TICKED": "Their units are of a kind or type not ticked",
+          "UNCONFIRMED_TYPE": "Their units’ type is not confirmed",
+          "OUTSIDE_PLACE": "Their units are outside the place",
+          "NOT_CHOSEN": "Their units were not chosen"
         }
       }
     },

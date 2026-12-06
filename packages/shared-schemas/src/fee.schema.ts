@@ -1237,6 +1237,11 @@ export const FEE_NOT_BILLED_REASON = [
   'NOT_BORNE',
   'OUTSIDE_TABLE',
   'CONFLICT',
+  // The filters' own (BF-33): units a person holds that the notice does not aim at.
+  'NOT_TICKED',
+  'UNCONFIRMED_TYPE',
+  'OUTSIDE_PLACE',
+  'NOT_CHOSEN',
   'NOTHING_HELD',
 ] as const;
 export type FeeNotBilledReason = (typeof FEE_NOT_BILLED_REASON)[number];
@@ -1299,6 +1304,17 @@ export const FEE_UNIT_LEFT_OUT_REASON = [
   'ALREADY_CHARGED',
   'OUTSIDE_TABLE',
   'CONFLICT',
+  /** A kind or a type the clerk did not tick (BF-33). */
+  'NOT_TICKED',
+  /**
+   * A unit nobody gave a type that may be one the clerk ticked: it is read as its base's system type, so a notice on a
+   * custom type of that base does not charge it («نوع غير مؤكد», BF-33).
+   */
+  'UNCONFIRMED_TYPE',
+  /** Outside the sectors and parcels the notice is aimed at (BF-26). */
+  'OUTSIDE_PLACE',
+  /** One of a person's units the notice to him did not choose (BF-25). */
+  'NOT_CHOSEN',
 ] as const;
 export type FeeUnitLeftOutReason = (typeof FEE_UNIT_LEFT_OUT_REASON)[number];
 

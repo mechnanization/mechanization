@@ -1695,20 +1695,23 @@ export class FeesService {
   }
 
   /**
-   * Who holds a unit of one type by id (BF-24): its own type on a card, a card line or the census unit, and, for a system
-   * type, the units nobody gave a type whose base it is — so a notice on «محل» still reaches a card-only shop. A
-   * superset, as the category branches are: the planner makes the exact call.
+   * Who holds a unit of one type by id (BF-24): its own type on a card, a card line or the census unit, and the units nobody
+   * gave a type whose base it is. For a system type those are charged — a notice on «محل» still reaches a card-only shop;
+   * for a custom type they are only reached, and the planner leaves them out as «نوع غير مؤكد» (BF-33): the clerk is told
+   * that units on that base were never typed, instead of the notice seeming to know nobody. A superset, as the category
+   * branches are: the planner makes the exact call.
    */
   private typeHolderWhere(typeId: string, types: UnitTypeTargets): Prisma.UserWhereInput[] {
     const base = types.baseById.get(typeId);
-    const system = base !== undefined && types.systemIdByBase.get(base) === typeId;
+    // An id that names no type has no base to read untyped units by: it reaches nothing of them.
+    const withUntyped = base !== undefined;
     const untyped = { unitTypeId: null, unitType: base as never };
     const card = {
       endedAt: null,
       OR: [
         { unitTypeId: typeId },
         { units: { some: { endedAt: null, OR: [{ unitTypeId: typeId }, { unit: { unitTypeId: typeId } }] } } },
-        ...(system
+        ...(withUntyped
           ? [
               untyped,
               { units: { some: { endedAt: null, ...untyped } } },
@@ -1717,7 +1720,7 @@ export class FeesService {
           : []),
       ],
     };
-    const occupancy = { some: { toDate: null, unit: system ? { OR: [{ unitTypeId: typeId }, untyped] } : { unitTypeId: typeId } } };
+    const occupancy = { some: { toDate: null, unit: withUntyped ? { OR: [{ unitTypeId: typeId }, untyped] } : { unitTypeId: typeId } } };
     return [{ registrations: { some: { properties: { some: card } } } }, { unitOccupancies: occupancy }];
   }
 
