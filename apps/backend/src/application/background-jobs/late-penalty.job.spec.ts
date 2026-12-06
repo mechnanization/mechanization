@@ -14,7 +14,12 @@ import type { LatePenaltyRunResult, LatePenaltyService } from '../features/fees/
  */
 describe('LatePenaltyJob', () => {
   const NIGHT = new Date('2027-04-01T02:30:00.000Z');
-  const tenant = (slug: string) => ({ id: `id-${slug}`, slug, schemaName: `tenant_${slug}` });
+  const tenant = (slug: string, features: readonly string[] = ['fees']) => ({
+    id: `id-${slug}`,
+    slug,
+    schemaName: `tenant_${slug}`,
+    hasFeature: (key: string) => features.includes(key),
+  });
 
   const outcome = (over: Partial<LatePenaltyRunResult> = {}): LatePenaltyRunResult => ({
     day: '2027-04-01',
@@ -28,11 +33,11 @@ describe('LatePenaltyJob', () => {
   });
 
   /** The real `TenantContextService`: a stub that only called back would not prove each run is in its own scope. */
-  function build(run: jest.Mock) {
+  function build(run: jest.Mock, municipalities = [tenant('albazourieh'), tenant('broken'), tenant('zahle')]) {
     const context = new TenantContextService();
     const scopesSeen: Array<string | undefined> = [];
     const tenants = {
-      listActive: jest.fn().mockResolvedValue([tenant('albazourieh'), tenant('broken'), tenant('zahle')]),
+      listActive: jest.fn().mockResolvedValue(municipalities),
     } as unknown as TenantRepository;
     const clients = { forSchema: () => ({}) } as unknown as TenantPrismaFactory;
     const penalties = {
@@ -62,6 +67,14 @@ describe('LatePenaltyJob', () => {
     expect(scopesSeen).toEqual(['tenant_albazourieh', 'tenant_broken', 'tenant_zahle']);
     expect(run.mock.calls.map(([now]) => now)).toEqual([NIGHT, NIGHT, NIGHT]);
     expect(errors).toEqual([]);
+  });
+
+  it('leaves a municipality whose fees are switched off alone, and says so', async () => {
+    const run = jest.fn().mockResolvedValue(outcome({ penaltiesRaised: 1 }));
+    const { job, scopesSeen } = build(run, [tenant('albazourieh'), tenant('nofees', []), tenant('zahle')]);
+
+    await expect(job.runForAllTenants(NIGHT)).resolves.toEqual({ tenants: 3, penaltiesWritten: 2, failures: 0 });
+    expect(scopesSeen).toEqual(['tenant_albazourieh', 'tenant_zahle']);
   });
 
   it('goes on past a municipality that fails, names it, and counts only what the others wrote', async () => {
