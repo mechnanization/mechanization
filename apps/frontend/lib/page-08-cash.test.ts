@@ -75,12 +75,39 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
 vi.mock('@/components/admin/payment-receipt', async () => {
   const { createElement: h } = await import('react');
   return {
-    PaymentReceipt: ({ open, recorded, municipalityName }: { open: boolean; recorded: { receiptNumber: string } | null; municipalityName: string }) =>
-      open ? h('div', null, `[receipt ${recorded?.receiptNumber} for ${municipalityName}]`) : null,
+    PaymentReceipt: ({
+      open,
+      recorded,
+      municipalityName,
+      paidByName,
+    }: {
+      open: boolean;
+      recorded: { receiptNumber: string } | null;
+      municipalityName: string;
+      paidByName?: string | null;
+    }) =>
+      open
+        ? h('div', null, `[receipt ${recorded?.receiptNumber} for ${municipalityName}]${paidByName ? ` [paid by ${paidByName}]` : ''}`)
+        : null,
   };
 });
 vi.mock('@/components/admin/finance/bill-receipts', () => ({ BillReceipts: () => null }));
 vi.mock('@/components/admin/fees/write-off-bill-dialog', () => ({ WriteOffBillDialog: () => null }));
+// «دفعها شخص آخر» (BF-79): the search is the picker's own test; this stand-in hands one file on, and shows what it leaves out.
+const picker = vi.hoisted(() => ({ exclude: [] as readonly string[] }));
+vi.mock('@/components/admin/citizen-picker', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    CitizenPicker: ({ id, onChange, exclude }: { id: string; onChange: (picked: unknown) => void; exclude?: readonly string[] }) => {
+      picker.exclude = exclude ?? [];
+      return h(
+        'button',
+        { type: 'button', id, onClick: () => onChange({ id: 'c9', fullName: 'سامي المالك', motherName: null, referenceNumber: null }) },
+        '[pick سامي]',
+      );
+    },
+  };
+});
 vi.mock('@/components/admin/fees/shared-bill-payer', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -353,6 +380,41 @@ describe('the cash page\'s press (the net)', () => {
     await settle();
     expect(document.body.textContent).toContain('[receipt RCP-2612-0001 for البازورية]');
     expect(button(record)).toHaveProperty('disabled', true);
+  });
+
+  it('sends someone else as the payer once ticked and chosen, never the citizen, and the receipt names them (BF-79)', async () => {
+    vi.mocked(settlePayment).mockResolvedValue({
+      receiptNumber: 'RCP-2612-0003',
+      occurredAt: '2026-12-02T09:00:00.000Z',
+      received: 200_000,
+      remaining: 0,
+      changeGiven: 0,
+    } as never);
+    await mount('en');
+    await type('tender-lbp', '200000');
+    const toggle = document.getElementById('tender-third-party-toggle') as HTMLButtonElement;
+    await act(async () => toggle.click());
+    // Ticked with nobody chosen: the press waits, and the bill's own citizen is not offered.
+    expect(button(record)).toHaveProperty('disabled', true);
+    expect(picker.exclude).toEqual(['c1']);
+    await act(async () => (document.getElementById('tender-third-party') as HTMLButtonElement).click());
+    await press(record);
+    expect(vi.mocked(settlePayment).mock.calls[0]![3]).toMatchObject({ paidByCitizenId: 'c9' });
+    expect(document.body.textContent).toContain('[paid by سامي المالك]');
+  });
+
+  it('sends no payer when the box is left unticked, so the citizen is the payer', async () => {
+    vi.mocked(settlePayment).mockResolvedValue({
+      receiptNumber: 'RCP-2612-0004',
+      occurredAt: '2026-12-02T09:00:00.000Z',
+      received: 200_000,
+      remaining: 0,
+      changeGiven: 0,
+    } as never);
+    await mount('en');
+    await type('tender-lbp', '200000');
+    await press(record);
+    expect(vi.mocked(settlePayment).mock.calls[0]![3]).not.toHaveProperty('paidByCitizenId');
   });
 
   it('says which receipt the key already took, and reads the bill again', async () => {

@@ -48,7 +48,7 @@ export function useCashSubmit({
   const queryClient = useQueryClient();
   const toast = useToast();
   const { problem, local, foreign, foreignCurrency, rateOverridden, exchangeRate, paidOn, needsReason, reason, note, credit, change } = tender;
-  const { payerBlocked, shared, paidBy } = payer;
+  const { payerBlocked, paidByCitizenId } = payer;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<RecordedMovement | null>(null);
@@ -113,9 +113,11 @@ export function useCashSubmit({
         /*
           A shared unit bill (0099) is paid by one of its debtors, named: the one
           chosen above, this file's citizen unless the clerk chose another (the
-          ledger checks they are one). Refused on any other bill.
+          ledger checks they are one). On any other bill, someone other than its
+          citizen when «دفعها شخص آخر» names them (BF-79); else nobody, and the
+          citizen is the payer. The retry key is bound to the payer (F18).
         */
-        ...(shared ? { paidByCitizenId: paidBy } : {}),
+        ...(paidByCitizenId ? { paidByCitizenId } : {}),
         clientRequestId: heldKey(tenant, keyScope),
         /*
           The credit and the change this page shows (finding F18). The server

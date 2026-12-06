@@ -18,13 +18,18 @@ import { Money } from "@/components/ui/money";
  * list can mount it on every row. Used by the staff screens and the portal alike,
  * so it reads the locale itself. It names nobody: a charge's liable person is the
  * bill's own citizen.
+ *
+ * `action` draws something at the end of a line — the counter page's «شطب» of one
+ * charge (BF-79) — or null for a line that takes none. The portal passes none.
  */
 export function BillChargeLines({
   charges,
   className,
+  action,
 }: {
   charges: readonly BillChargeLine[] | null | undefined;
   className?: string;
+  action?: (charge: BillChargeLine) => React.ReactNode;
 }): React.JSX.Element | null {
   const t = useTranslations("billCharges");
   const tCommon = useTranslations("common");
@@ -77,6 +82,7 @@ export function BillChargeLines({
                   {labels.feeChargeStatus[charge.status]}
                 </span>
               ) : null}
+              {action ? action(charge) : null}
             </span>
           </li>
         );

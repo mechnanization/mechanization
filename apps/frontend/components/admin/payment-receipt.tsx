@@ -182,6 +182,7 @@ export function PaymentReceipt({
   recorded,
   councilDecisionRef,
   canSend,
+  paidByName,
   locale = 'ar',
 }: {
   open: boolean;
@@ -224,6 +225,12 @@ export function PaymentReceipt({
    * never does is print a building code with nothing behind it.
    */
   councilDecisionRef?: string | null;
+  /**
+   * «دفعها» (D15, BF-79): who handed the money over when it was not the bill's citizen — an owner paying his
+   * tenant's charge, a buyer paying what the seller left. The receipt stays the citizen's (the charge is theirs)
+   * and prints this line. Null or absent when the citizen paid.
+   */
+  paidByName?: string | null;
   locale?: string;
 }) {
   const printRef = React.useRef<HTMLDivElement>(null);
@@ -372,6 +379,7 @@ export function PaymentReceipt({
                 isOwner={isOwner}
                 residentialUnits={residentialUnits}
                 shopUnits={shopUnits}
+                paidByName={paidByName ?? null}
               />
             ) : (
               <DrawnFacsimile
@@ -391,6 +399,7 @@ export function PaymentReceipt({
                 governorate={governorate}
                 district={district}
                 councilDecisionRef={councilDecisionRef}
+                paidByName={paidByName ?? null}
               />
             )}
           </div>
@@ -465,6 +474,8 @@ export function PaymentReceipt({
 /** What both facsimiles need from the payment beyond the raw record. */
 interface FacsimileProps {
   citizen: CitizenProfile;
+  /** «دفعها»: the third party who paid, or null when the citizen did (BF-79). */
+  paidByName: string | null;
   payment: CitizenProfilePayment;
   amount: number;
   /** The ledger's RCP number for a payment just recorded; the bill reference on a reprint. */
@@ -498,6 +509,7 @@ function DrawnFacsimile({
   tenderLine,
   number,
   receivedOn,
+  paidByName,
 }: FacsimileProps & {
   isDisplaced: boolean;
   municipalityName: string;
@@ -664,6 +676,7 @@ function DrawnFacsimile({
               />
             ) : null}
             <ReceiptChargeLines payment={payment} />
+            {paidByName ? <DottedField label="دفعها" value={paidByName} flex="w-full" wrap /> : null}
             {tenderLine ? <DottedField label="نقداً" value={tenderLine} flex="w-full" wrap /> : null}
             <DottedField
               label="ملاحظات / طريقة الدفع"
@@ -900,6 +913,7 @@ function ImageFacsimile({
   isOwner,
   residentialUnits,
   shopUnits,
+  paidByName,
 }: FacsimileProps & { tender: RecordedTender | null }) {
   const isTenant = property?.occupancyType === 'TENANT';
 
@@ -1004,6 +1018,13 @@ function ImageFacsimile({
         ) : null}
       </div>
       <ReceiptChargeLines payment={payment} className="px-4 pb-3 pt-2" />
+      {/* Below the scan, as the charges are: the booklet has no box for a payer other than the citizen. */}
+      {paidByName ? (
+        <p className="px-4 pb-3 text-xs text-black" data-receipt-paid-by="">
+          <span className="font-bold">دفعها: </span>
+          {paidByName}
+        </p>
+      ) : null}
     </>
   );
 }

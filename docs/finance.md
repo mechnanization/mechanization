@@ -563,7 +563,8 @@ that was real, and a part-paid bill keeps its receipts.
   on the bill still owes, the bill's `amount` is lowered by what the charge owed (the 0108 CHECKs keep
   `writeOffAmount` for a WRITTEN_OFF bill) and a Tier 1 `FEE_CHARGE_WRITTEN_OFF` row records it; when it is the last
   one owing, the bill's rest is written off as above. A receipt that paid part of a charge written off since is not
-  reversed (`PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF`). No screen offers it yet.
+  reversed (`PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF`). The cash page offers it as «شطب البند» on each open line while
+  two or more still owe (BF-79, 2026-12-06).
 
 ### 3.9 Payments settle charges (BF-13, 2026-12-05, `feat/billing-payments-settle`)
 
@@ -574,7 +575,8 @@ reversal opposes the receipt's allocations row by row and reopens the charges. S
 collector's round, a settlement of several bills, a confirmed claim, Whish — a bill's allocations add up to its
 `paidAmount`. Cash with change allocates the credit. A bill with no charges takes no allocation. Someone other than
 the bill's citizen may pay it (D15): `paidByCitizenId` names them, an open citizen file other than the bill's own
-(`PAYMENT_PAYER_IS_BILL_CITIZEN`, `CITIZEN_NOT_FOUND`), and the charge stays the liable person's. Design:
+(`PAYMENT_PAYER_IS_BILL_CITIZEN`, `CITIZEN_NOT_FOUND`), and the charge stays the liable person's. The cash and settle
+pages ask for them with «دفعها شخص آخر», and the receipt names them under «دفعها» (BF-79, 2026-12-06). Design:
 [billing-charges-plan.md](billing-charges-plan.md) §2.1, §2.3.
 
 ### 3.10 The late penalty is a charge, not money (BF-42, 2026-12-06, `feat/billing-late-penalty`)

@@ -9,6 +9,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { SharedBillPayerField } from '@/components/admin/fees/shared-bill-payer';
+import { ThirdPartyPayerField } from '@/components/admin/fees/third-party-payer';
 import { formatDate } from '@/lib/dates';
 import { formatForeign, formatLbp, formatTypedAmount } from '@/lib/currency';
 import { Alert } from '@/components/ui/alert';
@@ -26,8 +27,14 @@ import type { MunicipalitySettings } from '@/lib/api-client';
 import type { CashTender, PayIn } from '@/components/admin/cash-payment/use-cash-tender';
 import type { SharedBillPayer } from '@/components/admin/cash-payment/use-shared-bill-payer';
 
-/** The cash page's form: the currency, the rate, the amount, the payer of a shared bill, the day, the note and the reason. */
+/**
+ * The cash page's form: the currency, the rate, the amount, the payer (a shared bill's debtor, or on any other bill
+ * someone other than its citizen, BF-79), the day, the note and the reason.
+ */
 export function CashFormCard({
+  tenant,
+  token,
+  citizenId,
   tender,
   payer,
   settings,
@@ -38,6 +45,10 @@ export function CashFormCard({
   today,
   locale,
 }: {
+  tenant: string;
+  token: string | null;
+  /** The bill's citizen: never offered as «شخص آخر». */
+  citizenId: string;
   tender: CashTender;
   payer: SharedBillPayer;
   settings: MunicipalitySettings | null;
@@ -80,7 +91,7 @@ export function CashFormCard({
     reason,
     setReason,
   } = tender;
-  const { shared, bill, debtors, paidBy, setPaidBy, otherPayer, payerFile } = payer;
+  const { shared, bill, debtors, paidBy, setPaidBy, otherPayer, payerFile, thirdParty, setThirdParty } = payer;
   return (
     <Card>
       <CardContent className="flex flex-col gap-5 p-5">
@@ -256,7 +267,18 @@ export function CashFormCard({
               ) : null}
             </div>
           )
-        ) : null}
+        ) : (
+          // «دفعها شخص آخر» (D15, BF-79): the charge stays the citizen's; the receipt names who handed the money over.
+          <ThirdPartyPayerField
+            id="tender-third-party"
+            tenant={tenant}
+            token={token}
+            billCitizenId={citizenId}
+            value={thirdParty}
+            onChange={setThirdParty}
+            disabled={busy || receipt !== null}
+          />
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field

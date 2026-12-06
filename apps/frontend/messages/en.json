@@ -6059,7 +6059,19 @@
       "doneWithRequest": "What was left on the bill was written off, and request {number} moved to «In review».",
       "writtenOffTitle": "What was left on this bill was written off",
       "writtenOffBody": "It was written off by a council decision; nothing is owed on it.",
-      "writtenOffDetail": "{amount} written off by council decision {decisionRef} of {decisionDate}. Reason: {reason}"
+      "writtenOffDetail": "{amount} written off by council decision {decisionRef} of {decisionDate}. Reason: {reason}",
+      "chargeAction": "Write off line",
+      "chargeTitle": "Write off this line of the bill?",
+      "chargeDescription": "This line alone is forgiven by a council decision; the rest of the bill stays owed. It is not a cancellation: what was paid on it stays paid. The bill keeps the line, written off, with your name, the date, the decision and the reason.",
+      "chargeAmount": "{amount} will be written off: what is left on this line.",
+      "chargeConfirm": "Write off the line",
+      "chargeDone": "The line was written off; the rest of the bill is still owed."
+    },
+    "thirdParty": {
+      "toggle": "Someone else is paying",
+      "hint": "An owner paying his tenant’s charge, or a buyer paying what the seller left. The charge stays its holder’s; the receipt names who paid.",
+      "label": "Who paid",
+      "required": "Choose who paid, or untick “Someone else is paying”."
     }
   },
   "bulkSettle": {

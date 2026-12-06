@@ -9,9 +9,19 @@ import {
   getPaymentById,
 } from '@/lib/api-client';
 import { defaultPayer } from '@/lib/shared-bill-payer';
+import {
+  NO_THIRD_PARTY,
+  paidByCitizenIdOf,
+  thirdPartyMissing,
+  thirdPartyName,
+  type ThirdPartyChoice,
+} from '@/lib/third-party-payer';
 import { useStaffQuery } from '@/lib/use-staff-query';
 
-/** Who pays a shared unit bill, and whose file the receipt prints. Moved out of the cash page unchanged (PAGE-08). */
+/**
+ * Who pays the bill, and whose file the receipt prints: one of a shared unit bill's debtors (moved out of the cash
+ * page unchanged, PAGE-08), or on any other bill someone other than its citizen (BF-79, «دفعها شخص آخر»).
+ */
 export function useSharedBillPayer({
   payment,
   tenant,
@@ -65,10 +75,30 @@ export function useSharedBillPayer({
   });
   /** Whose file the receipt prints: the payer's, never another debtor's. Null while that file is being read. */
   const receiptCitizen = otherPayer ? (payerFile.data ?? null) : citizen;
+  /** «دفعها شخص آخر» on a bill of the citizen's own (BF-79): the receipt stays the citizen's, and names the payer. */
+  const [thirdParty, setThirdParty] = useState<ThirdPartyChoice>(NO_THIRD_PARTY);
+  /** What the payment sends as `paidByCitizenId`, or undefined when the bill's citizen pays. */
+  const paidByCitizenId = paidByCitizenIdOf({ shared, sharedPayer: paidBy, thirdParty, billCitizenId: citizenId });
+  /** The name the receipt prints under «دفعها»; null when the citizen paid, or on a shared bill (its payer's own file prints). */
+  const paidByName = thirdPartyName(shared, thirdParty);
   /** «سجّل الدفعة» waits for a payer, and for the file the receipt will name. */
-  const payerBlocked = shared && (paidBy === '' || receiptCitizen === null);
+  const payerBlocked = (shared && (paidBy === '' || receiptCitizen === null)) || thirdPartyMissing(shared, thirdParty);
 
-  return { shared, bill, debtors, paidBy, setPaidBy, otherPayer, payerFile, receiptCitizen, payerBlocked };
+  return {
+    shared,
+    bill,
+    debtors,
+    paidBy,
+    setPaidBy,
+    otherPayer,
+    payerFile,
+    receiptCitizen,
+    payerBlocked,
+    thirdParty,
+    setThirdParty,
+    paidByCitizenId,
+    paidByName,
+  };
 }
 
 export type SharedBillPayer = ReturnType<typeof useSharedBillPayer>;
