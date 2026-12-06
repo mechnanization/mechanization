@@ -41,6 +41,12 @@ export interface UnitDraft {
    */
   unitId?: string;
   unitType?: UnitType;
+  /**
+   * «نوع الوحدة» from the municipality's list (0128, BF-23): the type the line is filed under, whose base
+   * `unitType` carries. Absent while the list is not loaded or on a line filed before it, which the server
+   * files under its base's system type.
+   */
+  unitTypeId?: string;
   floor?: string;
   side?: string;
   unitArea?: string;
@@ -130,6 +136,11 @@ export interface PropertyDraft {
   sharedRights?: string[];
   /** منزل only — a مبنى states this per unit inside `units`. */
   unitStatus?: UnitStatus;
+  /**
+   * منزل only — its «نوع الوحدة» when the municipality keeps more than one type on «منزل مستقل» (BF-23); a
+   * مبنى states it per unit inside `units`.
+   */
+  unitTypeId?: string;
   units?: UnitDraft[];
 }
 

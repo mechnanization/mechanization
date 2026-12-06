@@ -12,6 +12,7 @@ import {
   RESIDENT_STATUS,
   UNIT_STATUS,
   UNIT_TYPE,
+  type UnitType,
 } from './enums';
 import type { ErrorCode, ErrorParams } from './error-codes';
 import { normalizeDigits } from './primitives';
@@ -230,7 +231,8 @@ export const IMPORT_COLUMNS: readonly ImportColumn[] = [
   {
     key: 'unitType',
     header: 'نوع الوحدة',
-    hint: `${Object.values(ar.unitType).join(' / ')} — للمبنى فقط`,
+    // A name from «أنواع الوحدات» is read too (BF-23): «مسجد» or a type added today, not only the bases.
+    hint: `${Object.values(ar.unitType).join(' / ')} أو اسم نوع من «أنواع الوحدات» — للمبنى فقط`,
   },
   { key: 'unitFloor', header: 'الطابق', hint: 'إلزامي للمبنى فقط' },
   {
@@ -310,6 +312,35 @@ function text(cell: string | undefined): string | undefined {
 
 export type ImportRow = Partial<Record<ImportColumnKey, string>>;
 
+/** What the import needs of a unit type (BF-23): `UnitTypeView` has these, and so does the type's row. */
+export interface ImportUnitType {
+  id: string;
+  nameAr: string;
+  nameEn: string | null;
+  baseType: UnitType;
+  isActive: boolean;
+}
+
+/**
+ * «نوع الوحدة» as a clerk typed it: a type of the municipality's list by its Arabic or English name (an active
+ * one before a switched-off one of the same name), else a base by its value or label. A type found is sent with
+ * its id, and the server resolves the base from it; a switched-off one reaches `UNIT_TYPE_INACTIVE`, the
+ * refusal the form gives.
+ */
+function importUnitType(
+  cell: string | undefined,
+  types: readonly ImportUnitType[],
+): { unitType: UnitType | undefined; unitTypeId?: string } {
+  const needle = normalizeArabic(cell ?? '');
+  const named = needle
+    ? [...types]
+        .sort((a, b) => Number(b.isActive) - Number(a.isActive))
+        .find((type) => normalizeArabic(type.nameAr) === needle || normalizeArabic(type.nameEn ?? '') === needle)
+    : undefined;
+  if (named) return { unitType: named.baseType, unitTypeId: named.id };
+  return { unitType: toEnum(UNIT_TYPE, ar.unitType, cell ?? '') };
+}
+
 /**
  * Shapes one flat row into the nested object `adminCreateCitizenSchema` takes.
  *
@@ -319,7 +350,7 @@ export type ImportRow = Partial<Record<ImportColumnKey, string>>;
  * What happens here is only translation, so a wrong cell surfaces as the same
  * Arabic message the form would have shown for the same mistake.
  */
-export function buildCitizenPayload(row: ImportRow): unknown {
+export function buildCitizenPayload(row: ImportRow, options: { unitTypes?: readonly ImportUnitType[] } = {}): unknown {
   const propertyType = toEnum(PROPERTY_TYPE, ar.propertyType, row.propertyType ?? '');
   const occupancyType = toEnum(OCCUPANCY_TYPE, ar.occupancyType, row.occupancyType ?? '');
 
@@ -364,7 +395,7 @@ export function buildCitizenPayload(row: ImportRow): unknown {
     property.buildingName = text(row.buildingName);
     property.units = [
       {
-        unitType: toEnum(UNIT_TYPE, ar.unitType, row.unitType ?? ''),
+        ...importUnitType(row.unitType, options.unitTypes ?? []),
         floor: text(row.unitFloor),
         side: text(row.side),
         unitArea: area,

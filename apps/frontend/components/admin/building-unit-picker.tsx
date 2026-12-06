@@ -470,9 +470,15 @@ export function BuildingUnitPicker({
   */
   const unitSignature = (detail?.units ?? [])
     .map((unit) =>
-      [unit.id, unit.unitCode, unit.unitType, unit.floor, unit.side ?? '', unit.unitArea ?? ''].join(
-        ':',
-      ),
+      [
+        unit.id,
+        unit.unitCode,
+        unit.unitType,
+        unit.unitTypeId ?? '',
+        unit.floor,
+        unit.side ?? '',
+        unit.unitArea ?? '',
+      ].join(':'),
     )
     .join(',');
 
@@ -489,6 +495,7 @@ export function BuildingUnitPicker({
               id: unit.id,
               unitCode: unit.unitCode,
               unitType: unit.unitType,
+              unitTypeId: unit.unitTypeId ?? null,
               floor: floorText(unit.floor, en),
               side: unit.side,
               unitArea: unit.unitArea != null ? String(unit.unitArea) : null,
@@ -743,6 +750,7 @@ export function BuildingUnitPicker({
       const row: UnitDraft = {
         unitId: unit.id,
         unitType: unit.unitType,
+        unitTypeId: unit.unitTypeId ?? undefined,
         floor: floorText(unit.floor, en),
         side: unit.side ?? undefined,
         unitArea: unit.unitArea != null ? String(unit.unitArea) : undefined,
@@ -873,6 +881,7 @@ export function BuildingUnitPicker({
           {
             unitId: created.id,
             unitType: created.unitType,
+            unitTypeId: created.unitTypeId ?? undefined,
             floor: floorText(created.floor, en),
             side: created.side ?? undefined,
             unitArea: created.unitArea != null ? String(created.unitArea) : undefined,

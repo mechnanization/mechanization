@@ -7499,6 +7499,7 @@
     "title": "Unit types",
     "intro": "These are the unit types offered when a unit is added in a building’s matrix and editor. Add what the list is missing (school, electricity company, water company…). A type is never deleted: it is switched off, and stays on the units filed under it.",
     "picker": "Unit type",
+    "choose": "Select…",
     "loadError": "Could not load the unit types",
     "empty": "No types yet",
     "add": "Add a type",
