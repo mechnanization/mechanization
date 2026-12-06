@@ -12,7 +12,7 @@
 > have **not** been run; see §11.3 before trusting it in the field.
 > The handful of things deliberately not covered are listed under "What is not
 > covered" in §6 and §10 — none of them block field use.
-> **Last verified against the code:** `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
+> **Last verified against the code:** `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
 > (on `develop@e9e79ff`, uncommitted): §16, «أنواع المباني» and «قائمة الإعفاء من الرسوم» on the unit
 > drawer, 2026-11-16.
 > **Created:** 2026-09-09 · **Branch to use:** `feat/building-census` (off `develop`)
@@ -2509,14 +2509,22 @@ front (مدرسة with its flag, شركة كهرباء with louvred cabinets, م
 a gabled nave …), two health, ten shop fronts, four workshops and works. A place of worship is billed as an office,
 whatever it is drawn as.
 
-Not covered: a custom type on a citizen's property card or on `building-unit-picker` (they choose a base),
-the ledger's, the map's and the dashboard's unit-type breakdowns (they read the base), and the type's own fee.
+Not covered: a custom type on `building-unit-picker`'s own «إضافة وحدة», which adds a census unit by its base
+(BF-82, D3-665), the ledger's, the map's and the dashboard's unit-type breakdowns (they read the base), and the type's own fee.
 
 **On the card (0128, BF-22; decision D2 of 2026-12-01).** `property_entries.unitTypeId` and
 `building_units.unitTypeId` hold the type a card's unit, or a card line, was filed as: nullable, RESTRICT to
 `unit_types`, indexed. NULL is read as the system type of the row's own `unitType`, so no card was backfilled and
-every card keeps its meaning. No form writes them yet: the property card picking a real type is BF-23
-(docs/billing-charges-plan.md), and a notice aimed at a real type reaching a card is BF-24.
+every card keeps its meaning. A notice aimed at a real type reaching a card is BF-24.
+
+**Written by the citizen form (BF-23, 2026-12-06).** Each مبنى line picks its «نوع الوحدة» from the same list the
+matrix uses, the types whose base the card may itemise, and a منزل card picks one only when the municipality keeps
+more than one type on «منزل مستقل». The server decides the base from the type (`resolveCardUnitTypes`,
+`citizens/card-unit-types.ts`, on a filing and an edit): a line linked to a census unit takes that unit's type, read-only
+on the form; a type switched off stays on the line that has it and is refused on a new one; a base sent alone (an older
+client, a device with no list) is filed under its system type, or keeps the type the stored line has on that base. The
+import reads «نوع الوحدة» by a type's Arabic or English name, else by a base's label. The list is kept on the device
+for an inspector with no network, as the building types are.
 
 Tests: `infrastructure/prisma/unit-types.integration.spec.ts` (0109: the system rows against the SQL enum,
 the backfill, the trigger, the keys), `features/buildings/unit-types.spec.ts` (the resolver),

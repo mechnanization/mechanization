@@ -24,6 +24,7 @@ import {
   OCCUPANCY_TYPE,
   PROPERTY_FIELD_MAP,
   STRUCTURE_TYPE_MAP,
+  UNIT_TYPE,
 } from '@mechanization/shared-schemas';
 import type {
   CitizenResidence,
@@ -69,6 +70,8 @@ import { EndTenancyDialog } from '@/components/admin/end-tenancy-dialog';
 import { EndOwnershipDialog } from '@/components/admin/end-ownership-dialog';
 import { cn, scopeErrors } from '@/lib/utils';
 import { mirrorCensusAreas } from '@/lib/census-area';
+import { chosenType, optionValueOf, unitTypeOptions } from '@/lib/unit-types';
+import { useCardUnitTypes } from '@/components/citizen/card-unit-types';
 import {
   type CensusUnitFacts,
   flagPath,
@@ -190,7 +193,27 @@ export function PropertyCard({
 }) {
   const labels = getLabels(locale);
   const tKind = useTranslations('citizenKind');
+  const tUnitTypes = useTranslations('unitTypes');
   const ownerOnly = recordKind === 'ESTATE';
+
+  /*
+    A منزل's «نوع الوحدة» (BF-23): asked only when the municipality keeps more than one type on
+    «منزل مستقل»; otherwise the card is its system type, which the server writes without asking. No
+    list, no question: a type the card already has is kept by the server.
+  */
+  const typeList = useCardUnitTypes();
+  const houseTypeOptions = useMemo(
+    () =>
+      unitTypeOptions({
+        types: typeList,
+        locale,
+        unitTypeLabels: labels.unitType,
+        fallback: [],
+        omitBases: UNIT_TYPE.filter((base) => base !== 'INDEPENDENT_HOUSE'),
+        current: { unitTypeId: draft.unitTypeId },
+      }),
+    [typeList, locale, labels.unitType, draft.unitTypeId],
+  );
   const visible: readonly string[] = draft.propertyType
     ? PROPERTY_FIELD_MAP[draft.propertyType]
     : [];
@@ -1276,6 +1299,29 @@ export function PropertyCard({
               worth storing and the question would land on every tent
               registration in a settlement.
             */}
+            {draft.propertyType === 'HOUSE' && houseTypeOptions.length > 1 ? (
+              <Field label={tUnitTypes('picker')} htmlFor={`ht-${index}`} error={errors.unitTypeId}>
+                <Select
+                  value={optionValueOf({ unitType: 'INDEPENDENT_HOUSE', unitTypeId: draft.unitTypeId }, houseTypeOptions)}
+                  onValueChange={(next) => {
+                    const chosen = chosenType(next, houseTypeOptions);
+                    if (chosen) set({ unitTypeId: chosen.unitTypeId });
+                  }}
+                >
+                  <SelectTrigger id={`ht-${index}`}>
+                    <SelectValue placeholder={tUnitTypes('choose')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {houseTypeOptions.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : null}
+
             {asksUnitStatus && draft.propertyType === 'HOUSE' ? (
               <UnitStatusChoice
                 idPrefix={`us-${index}`}

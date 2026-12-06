@@ -355,6 +355,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
               neighborhood: p.neighborhood,
               propertyNumber: p.propertyNumber,
               unitType: (p.unitType ?? null) as never,
+              unitTypeId: p.unitTypeId ?? null,
               landType: (p.landType ?? null) as never,
               buildingName: p.buildingName ?? null,
               floor: p.floor ?? null,
@@ -374,6 +375,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
               units: {
                 create: (p.units ?? []).map((unit) => ({
                   unitType: unit.unitType as never,
+                  unitTypeId: unit.unitTypeId ?? null,
                   floor: unit.floor,
                   side: unit.side ?? null,
                   unitArea: unit.unitArea,
@@ -564,6 +566,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
           neighborhood: p.neighborhood as string | null,
           propertyNumber: p.propertyNumber as string | null,
           unitType: p.unitType as never,
+          unitTypeId: (p.unitTypeId as string | null | undefined) ?? null,
           landType: p.landType as never,
           buildingName: p.buildingName as string | null,
           floor: p.floor as string | null,
@@ -576,6 +579,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
           buildingId: (p.buildingId as string | undefined) ?? null,
           units: ((p.units as Array<Record<string, unknown>>) ?? []).map((unit) => ({
             unitType: unit.unitType as never,
+            unitTypeId: (unit.unitTypeId as string | null | undefined) ?? null,
             floor: unit.floor as string,
             side: unit.side as string | null,
             // Null-guarded like the card's own area three lines up, and for the

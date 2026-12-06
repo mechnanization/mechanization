@@ -10,11 +10,13 @@ import type {
   CitizenImportResult,
   CitizenImportRowResult,
   ImportRow,
+  ImportUnitType,
 } from '@mechanization/shared-schemas';
 import { DomainError } from '../../common/exceptions';
 import { CitizenDuplicatesService } from './citizen-duplicates.service';
 import { CitizensService } from './citizens.service';
 import { StaffActor } from '../../common/actor';
+import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 
 /**
  * Turns a Zod issue path into the Arabic column header the clerk sees.
@@ -62,6 +64,7 @@ export class CitizenImportService {
   constructor(
     private readonly citizens: CitizensService,
     private readonly duplicates: CitizenDuplicatesService,
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   /**
@@ -95,6 +98,10 @@ export class CitizenImportService {
     actor: StaffActor;
   }): Promise<CitizenImportResult> {
     const results: CitizenImportRowResult[] = [];
+    // «أنواع الوحدات», read once for the batch: a row may name a type, not only a base (BF-23).
+    const unitTypes = (await this.tenantContext.prisma.unitTypeEntry.findMany({
+      select: { id: true, nameAr: true, nameEn: true, baseType: true, isActive: true },
+    })) as ImportUnitType[];
 
     for (const [index, raw] of input.rows.entries()) {
       const row = input.startRow + index;
@@ -102,7 +109,7 @@ export class CitizenImportService {
       // on than "الصف ٧ — علي حسن فشل" when the clerk is scanning a spreadsheet.
       const name = [raw['firstName'], raw['lastName']].filter(Boolean).join(' ').trim() || undefined;
 
-      const parsed = adminCreateCitizenSchema.safeParse(buildCitizenPayload(raw));
+      const parsed = adminCreateCitizenSchema.safeParse(buildCitizenPayload(raw, { unitTypes }));
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
         results.push({
