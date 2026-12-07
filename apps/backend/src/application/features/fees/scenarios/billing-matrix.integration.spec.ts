@@ -15,8 +15,8 @@ import { buildTown } from './town.testing';
 import { throwawayDatabaseUrl } from './throwaway-database.testing';
 
 /**
- * The billing regression matrix (BF-70, D3-491), slices 1 to 3: **each basis × each payer preset**, then unit types,
- * the place and one person (slice 3), on the whole test town, through the preview, the issue and the recurring run
+ * The billing regression matrix (BF-70, D3-491), slices 1 to 4: **each basis × each payer preset**, then unit types,
+ * the place and one person (slice 3) and each of them under the other bases and the kinds of file (slice 4), on the whole test town, through the preview, the issue and the recurring run
  * (`expectBills`). The cells `billing-scenarios` already holds are not repeated here; docs/billing-charges-plan.md §12
  * lists the whole grid and which suite holds each cell.
  *
@@ -64,7 +64,7 @@ const TIERED_TABLE = [
 ];
 const tiered = { matrixBrackets: TIERED_TABLE };
 
-describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices 1 to 3)', () => {
+describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices 1 to 4)', () => {
   let ddl: Client;
   let db: TenantPrismaClient;
   let harness: Harness;
@@ -524,6 +524,199 @@ describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices
         ...preset('OWNER'),
       },
       { own: { H28: 100_000 } },
+    );
+  });
+
+  // ───────────────  Slice 4: each target × the other bases, a union and its intersection, the kinds of file  ───────────────
+  // Slice 3 put each target through one or two bases; here the others. A type, a place or one person prices a unit the
+  // same way the whole town does: PER_AREA by its square metres, TIERED_AREA by `TIERED_TABLE`, FLAT once per person
+  // who bears a unit in scope (BF-21), whatever the unit. Categories and types are one union; the place intersects it.
+  //
+  // `residences` («نوع الإقامة», 0100) keeps the files of the kinds ticked, so H38, a resident, drops out of the
+  // unassessable list with everyone else. A FLAT notice aimed at a category reaching an estate or an institution is not
+  // pinned here: the rules say a FLAT notice to everyone never reaches one, and say nothing of a FLAT on a category
+  // (docs/billing-charges-plan.md §12).
+
+  it('PER_AREA × «صيدلية»: the pharmacy\'s tenant by its square metres', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_AREA', amount: 1_000, unitTypeIds: [harness.town.unitType('PHARMACY')], ...preset('ACTUAL_OCCUPANT') }),
+      { own: { H29: 50_000 } }, // 50 m²
+    );
+  });
+
+  it('TIERED_AREA × «صيدلية» × «المالك»: the pharmacy\'s owner, on the shop bracket of its base', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'TIERED_AREA', amount: 0, unitTypeIds: [harness.town.unitType('PHARMACY')], ...tiered, ...preset('OWNER') }),
+      { own: { H28: 3_000_000 } }, // S: a bracket names the base, «محل», and the pharmacy's base is a shop
+    );
+  });
+
+  it('FLAT × «محل», the system type: each shopkeeper once, and not the pharmacy\'s tenant', async () => {
+    // The occupant's own states (no preset's list), as slice 3's FLAT × Z2, so the cell reads the type, not BF-77's states.
+    await expectBills(
+      harness,
+      notice({ basis: 'FLAT', bearer: 'OCCUPANT', amount: 100_000, unitTypeIds: [harness.town.unitType({ base: 'SHOP' })] }),
+      { own: { H26: 100_000, H39: 100_000 } },
+    );
+  });
+
+  it('a category beside a type, «منزل» + «صيدلية»: the union, the houses and the pharmacy', async () => {
+    await expectBills(
+      harness,
+      notice({
+        basis: 'PER_UNIT',
+        amount: 100_000,
+        targetCategories: ['HOUSE'],
+        unitTypeIds: [harness.town.unitType('PHARMACY')],
+        ...preset('ACTUAL_OCCUPANT'),
+      }),
+      {
+        own: {
+          H29: 100_000, // the pharmacy's tenant (202)
+          H34: 100_000, // the house through its census unit, one storey (404)
+          H35: 100_000, // the house known only from its card (405)
+        },
+        // Not H38: his card is a «مبنى», neither a house nor a pharmacy.
+      },
+    );
+  });
+
+  it('the same union in a sector, «منزل» + «صيدلية» in Z2: the place intersects it, and the pharmacy is in Z1', async () => {
+    await expectBills(
+      harness,
+      notice({
+        basis: 'PER_UNIT',
+        amount: 100_000,
+        targetCategories: ['HOUSE'],
+        unitTypeIds: [harness.town.unitType('PHARMACY')],
+        zoneIds: [harness.town.zone('Z2')],
+        ...preset('ACTUAL_OCCUPANT'),
+      }),
+      { own: { H34: 100_000, H35: 100_000 } },
+    );
+  });
+
+  it('PER_AREA × a sector, Z2, × built property: what stands on its parcels, by its square metres', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_AREA', amount: 1_000, targetCategories: BUILT, zoneIds: [harness.town.zone('Z2')], ...preset('ACTUAL_OCCUPANT') }),
+      {
+        own: {
+          H32: 100_000, // b3-01's tenant, 100 m² (303)
+          H33: 100_000, // b3-02, seasonal, the owner's, 100 m² (303)
+          H34: 180_000, // the house, 180 m² (404)
+          H35: 150_000, // the house from its card, 150 m² (405)
+        },
+      },
+    );
+  });
+
+  it('TIERED_AREA × a sector, Z1, × «المالك»: each owned flat and shop there its bracket', async () => {
+    await expectBills(
+      harness,
+      notice({
+        basis: 'TIERED_AREA',
+        amount: 0,
+        targetCategories: ['BUILDING'],
+        zoneIds: [harness.town.zone('Z1')],
+        ...tiered,
+        ...preset('OWNER'),
+      }),
+      {
+        own: {
+          // Parcel 101 (B1): slice 1's TIERED_AREA × «المالك» figures.
+          H01: 1_500_000,
+          H02: 1_500_000,
+          H04: 1_000_000,
+          H06: 1_500_000,
+          H07: 1_000_000,
+          H08: 1_000_000,
+          H09: 1_500_000,
+          H10: 2_500_000,
+          H11: 750_000,
+          H12: 750_000,
+          H13: 1_125_000,
+          H14: 375_000,
+          H15: 1_500_000,
+          H18: 1_000_000,
+          H23: 1_500_000,
+          H25: 1_500_000,
+          // Parcel 202 (B2): the shop and the pharmacy on S; the school is outside the table, the mosque exempt.
+          H26: 3_000_000,
+          H28: 3_000_000,
+          // Parcel 409: the card-only shop.
+          H39: 3_000_000,
+        },
+        // Not H31 nor H33: parcel 303 is in Z2. H38's 408 is in Z1, and unsurveyed.
+        unassessable: ['H38'],
+      },
+    );
+  });
+
+  it('one person, H10, under FLAT with his duplex chosen: once, the flat amount, whatever its levels', async () => {
+    await expectBills(
+      harness,
+      { basis: 'FLAT', bearer: 'OCCUPANT', amount: 100_000, targetType: 'INDIVIDUAL_CITIZEN', targetCitizen: 'H10', units: ['b1-08'] },
+      { own: { H10: 100_000 } }, // FLAT prices no unit, so no level factor (rule 6)
+    );
+  });
+
+  it('one person, H13, under PER_AREA: her part by أسهم of the flat\'s square metres', async () => {
+    await expectBills(
+      harness,
+      { basis: 'PER_AREA', bearer: 'OCCUPANT', amount: 1_000, targetType: 'INDIVIDUAL_CITIZEN', targetCitizen: 'H13' },
+      { own: { H13: 75_000 } }, // b1-10, 100 m², أسهم 1800 of 2400 (D16)
+    );
+  });
+
+  it('one person, H11, under TIERED_AREA × «المالك»: his equal half of the flat\'s bracket', async () => {
+    await expectBills(
+      harness,
+      {
+        basis: 'TIERED_AREA',
+        amount: 0,
+        targetType: 'INDIVIDUAL_CITIZEN',
+        targetCitizen: 'H11',
+        ...tiered,
+        ...preset('OWNER'),
+      },
+      { own: { H11: 750_000 } }, // b1-09, 100 m²: B, 1,500,000, half (D16)
+    );
+  });
+
+  it('«نوع الإقامة» estates and institutions × built × «المالك»: the estate and the school; the mosque stays exempt', async () => {
+    await expectBills(
+      harness,
+      notice({
+        basis: 'PER_UNIT',
+        amount: 100_000,
+        targetCategories: BUILT,
+        residences: ['ESTATE', 'INSTITUTION'],
+        ...preset('OWNER'),
+      }),
+      {
+        own: {
+          H27: 100_000, // the school's institution
+          H31: 100_000, // «ورثة المرحوم», the estate owning b3-01
+        },
+        // Not H30: the mosque's waqf is an institution, and its mosque is exempt.
+      },
+    );
+  });
+
+  it('«نوع الإقامة» «غير مقيم» × built × «الشاغل الفعلي»: the non-resident owner of a seasonal home', async () => {
+    await expectBills(
+      harness,
+      notice({
+        basis: 'PER_UNIT',
+        amount: 100_000,
+        targetCategories: BUILT,
+        residences: ['NON_RESIDENT_OWNER'],
+        ...preset('ACTUAL_OCCUPANT'),
+      }),
+      { own: { H33: 100_000 } }, // b3-02, seasonal: the owner's to pay
     );
   });
 });
