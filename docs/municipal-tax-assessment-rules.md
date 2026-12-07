@@ -3,7 +3,7 @@
 
 Last verified against the code: `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`), with the rules of
 #366, #373 and #374 (BF-14's rest and BF-74) read on `feat/billing-credits-screens`, 2026-12-07 (BF-63, audit finding
-21). Nothing here is on `main` yet: this is the billing sprint's stack before its release (BF-72).
+21), BF-85's decision added. Nothing here is on `main` yet: this is the billing sprint's stack before its release (BF-72).
 
 > **لمن هذا المستند:** لموظفي الرسوم والمحاسبة ولأعضاء المجلس البلدي، ولمن يطوّر النظام.
 > كل قاعدة هنا صحيحة على الشيفرة كما هي، وتذكر **القرار** الذي أخذها (رقمه وتاريخه في
@@ -196,9 +196,10 @@ Last verified against the code: `docs/billing-rules-rewrite` (on `feat/billing-p
 (`late-penalty.ts`)، `LatePenaltyService` كل ليلة 02:30 UTC، `public_holidays` (0132). **قراءة المنفّذ تنتظر تأكيد
 المالك:** تخفيض الغرامة بوصل مؤرَّخ قبلها ([billing-charges-plan.md](billing-charges-plan.md) §8).
 
-**تحذير قبل الإطلاق:** على فرع #366 تصير ديون السنوات السابقة («ARR-») ورسوم الطلبات بنوداً من نوع `DIRECT`، والمهمة
-الليلية تفرض المادة 109 على `DIRECT`. ديون السنوات السابقة تحمل غرامتها من الدفاتر، فتُغرَّم مرتين متى اجتمع الفرعان.
-مرفوع: BF-85.
+**ما لا تفرضه المادة 109:** ديون السنوات السابقة («ARR-») تحمل غرامتها من الدفاتر القديمة، فالمهمة الليلية **لا
+تغرّمها**؛ ورسم الطلب البلدي لا غرامة عليه (الطلب ينتظر رسمه). أما «تكليف مباشر» فيُغرَّم كأي رسم، لأن المادة 107
+تسري من تبليغ التكليف. القرار: المالك، 2026-12-07 (BF-85). في الشيفرة: `UNPENALISED_DIRECT_SOURCES`؛ هذه البنود كلها من نوع
+`DIRECT` على فرع #366 وتتميّز بمصدرها (`line.source`).
 
 ### 10.2 غرامة المخالفة
 
@@ -308,5 +309,4 @@ Last verified against the code: `docs/billing-rules-rewrite` (on `feat/billing-p
 | عفو عن الغرامات حتى تاريخ مع سريانها بعده | المالك | §11 من الخطة |
 | منزل على بطاقتين بلا وحدة إحصاء: الأسهم | المالك | §11 من الخطة |
 | وحدة تعود صالحة في منتصف فترة مكلَّفة: الفترة كلها، أم الأشهر الباقية، أم لا شيء | المالك | BF-84 |
-| غرامة التأخير على ديون السنوات السابقة ورسوم الطلبات (`DIRECT`) | المالك، قبل دمج #366 مع BF-42 | BF-85 |
 | «رسم النظافة» والمادة 78 كأنواع مُدرجة مسبقاً | المالك | الخطة §6 |
