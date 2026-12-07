@@ -366,6 +366,8 @@ describe('billable units — one list from two storage shapes', () => {
     expect(units).toEqual([
       {
         unitType: null,
+        // Nobody gave a plot a «نوع الوحدة»: targeting reads it as its base's system type, here none (BF-24).
+        unitTypeId: null,
         unitArea: 800,
         unitStatus: null,
         occupancyType: 'OWNER',
@@ -377,6 +379,8 @@ describe('billable units — one list from two storage shapes', () => {
         uninhabitable: false,
         unitId: null,
         propertyNumber: '1553',
+        // A card-only unit's parcel is its card's رقم العقار, for a notice aimed at a place (BF-26).
+        parcelNumber: '1553',
       },
     ]);
   });

@@ -12,12 +12,25 @@
  * a lighting fee, both flat, to everyone).
  */
 
+import { placesOverlap, type Place } from './place-targets';
+import { basesOfTypeTargets, isUnitTypeId, NO_UNIT_TYPES, type UnitTypeTargets } from './unit-type-targets';
+
 /** Who a notice reaches, as far as telling two notices apart needs. */
 export interface NoticeTarget {
   targetType: string;
   targetCitizenId?: string | null;
-  /** Under BUILDING_CATEGORY, every category it names (`targetCategory` or the scope's list). */
+  /**
+   * Under BUILDING_CATEGORY, every category it names (`targetCategory` or the scope's list), and, since BF-24, the unit
+   * types it names by id, in the same list (a uuid is never a category value).
+   */
   categories?: readonly string[];
+  /** Under INDIVIDUAL_CITIZEN, the units that person is charged for (BF-25); absent is everything they hold. */
+  unitIds?: readonly string[];
+  /**
+   * Under BUILDING_CATEGORY, the parcels of its sectors and pasted list (BF-26); absent is everywhere. Two notices on
+   * different streets charge different units, so they are not the same thing issued twice.
+   */
+  places?: Place;
 }
 
 /**
@@ -27,16 +40,54 @@ export interface NoticeTarget {
  * issued twice. Under BUILDING_CATEGORY one category in common is enough,
  * because its holders are billed by both.
  */
-export function sameTarget(a: NoticeTarget, b: NoticeTarget): boolean {
+export function sameTarget(a: NoticeTarget, b: NoticeTarget, types: UnitTypeTargets = NO_UNIT_TYPES): boolean {
   if (a.targetType !== b.targetType) return false;
   switch (a.targetType) {
     case 'INDIVIDUAL_CITIZEN':
-      return Boolean(a.targetCitizenId) && a.targetCitizenId?.toLowerCase() === b.targetCitizenId?.toLowerCase();
+      /*
+        The same person, and (BF-25) units and kinds in common: a notice on his shops and one on his two chosen flats charge
+        different units, so they are not the same thing issued twice. A notice that narrows nothing reaches all he holds.
+      */
+      return (
+        Boolean(a.targetCitizenId) &&
+        a.targetCitizenId?.toLowerCase() === b.targetCitizenId?.toLowerCase() &&
+        shareUnits(a.unitIds, b.unitIds) &&
+        (!a.categories?.length || !b.categories?.length || sameCategories(a.categories, b.categories, types))
+      );
     case 'BUILDING_CATEGORY':
-      return (a.categories ?? []).some((category) => (b.categories ?? []).includes(category));
+      // A place alone names no category: it reaches every kind of unit, so it overlaps any category list (BF-26).
+      return (
+        (!a.categories?.length || !b.categories?.length || sameCategories(a.categories, b.categories, types)) &&
+        placesOverlap(a.places, b.places)
+      );
     default:
       return true;
   }
+}
+
+/** Whether two notices to one person choose a unit in common; one that chose none reaches every unit he holds (BF-25). */
+function shareUnits(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (!a?.length || !b?.length) return true;
+  const left = new Set(a.map((id) => id.toLowerCase()));
+  return b.some((id) => left.has(id.toLowerCase()));
+}
+
+/**
+ * Whether two lists of categories and unit types reach a unit in common (BF-24). The same target in both is one. A unit type
+ * and a **base** category overlap when the base is the type's: an old notice on «مكاتب» reaches every unit whose type is on
+ * the base OFFICE, a mosque among them, so a notice on «مسجد» duplicates it. Two types on one base do not: each means
+ * exactly its own units.
+ */
+function sameCategories(a: readonly string[], b: readonly string[], types: UnitTypeTargets): boolean {
+  const lower = (list: readonly string[]) => list.map((target) => (isUnitTypeId(target) ? target.toLowerCase() : target));
+  const left = lower(a);
+  const right = lower(b);
+  if (left.some((target) => right.includes(target))) return true;
+  const named = (list: readonly string[]) => new Set(list.filter((target) => !isUnitTypeId(target)));
+  const reachedByA = basesOfTypeTargets(left, types);
+  const reachedByB = basesOfTypeTargets(right, types);
+  const bases = (reached: Set<string>, other: Set<string>) => [...reached].some((base) => other.has(base));
+  return bases(reachedByA, named(right)) || bases(reachedByB, named(left));
 }
 
 /**
