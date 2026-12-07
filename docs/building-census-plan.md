@@ -2259,10 +2259,14 @@ occupancy). Since 2026-10-07 owner-borne fees are not charged on it either — t
 user decided «not habitable → exempt». The count travels on the bill
 (`uninhabitableUnitCount`, «وحدة غير صالحة للسكن معفاة»),
 in the issue summary (`uninhabitableUnits`) and in the recurring run's log, apart
-from the review hold. Nothing is back-billed: the hold is recomputed on every
-(daily) run, so once a re-inspection reads the unit habitable the next run charges
-it — for the period in progress when the citizen has no bill for it yet, otherwise
-from the next period; a period already billed without it stays so. A one-off fee (`ONCE`) has no next
+from the review hold. The hold is recomputed on every (daily) run, so once a
+re-inspection reads the unit habitable the next run charges it. **Since BF-84
+(decided 2026-12-07) it is charged the months left of the period in progress**,
+counted from the visit that read it habitable, the month of the visit counted whole
+(art. 11): a flat exempt on 1 January and read habitable in September owes four
+twelfths of the annual fee, by a supplementary charge, not the whole year and not
+nothing until next year (`habitableAgainSince`, `supplementaryCauses`;
+docs/billing-charges-plan.md §3.5). A one-off fee (`ONCE`) has no next
 period, and the recurring run skips it, so its issue toast says to charge such a
 unit with an individual fee once a re-inspection reads it habitable
 (`fees.issue.uninhabitableOnce`).

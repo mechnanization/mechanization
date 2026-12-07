@@ -669,6 +669,75 @@ describeIfDb('billing scenarios on the test town', () => {
     ]);
   });
 
+  it('a flat read habitable again mid-period is charged the months left from that visit, not the whole period (BF-84, art. 11)', async () => {
+    const { db, feeNotices, recurringBilling, town } = harness;
+    const today = municipalToday();
+    const year = today.slice(0, 4);
+    const issued = await feeNotices.issue(
+      { ...noticeInput({ basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 120_000, categories: ['WAREHOUSE'] }), dueDate: `${year}-01-01` } as CreateFeeNotice,
+      { id: town.clerkId, role: 'SUPER_ADMIN' },
+    );
+    // Two warehouses their owners have used all along. One was read «غير صالحة للسكن» last year and is read habitable
+    // today (exempt on 1 January); the other is still unlivable (never billable); a third was never read at all (the town's other warehouses are billed at the issue and are not compared).
+    await extendTown(town, {
+      households: [
+        { key: 'G6-AGAIN', firstName: 'ريم', lastName: 'نصر' },
+        { key: 'G6-STILL', firstName: 'هالة', lastName: 'نصر' },
+        { key: 'G6-SOUND', firstName: 'جود', lastName: 'نصر' },
+      ],
+      buildings: [
+        {
+          key: 'G6',
+          parcel: '908',
+          zone: 'Z2',
+          structureType: 'RESIDENTIAL_BUILDING',
+          units: [
+            { key: 'g6-again', unitType: 'WAREHOUSE', area: 40, status: 'OWNER_OCCUPIED', owners: [{ household: 'G6-AGAIN' }], uninhabitable: true },
+            { key: 'g6-still', unitType: 'WAREHOUSE', area: 40, status: 'OWNER_OCCUPIED', owners: [{ household: 'G6-STILL' }], uninhabitable: true },
+            { key: 'g6-sound', unitType: 'WAREHOUSE', area: 40, status: 'OWNER_OCCUPIED', owners: [{ household: 'G6-SOUND' }] },
+          ],
+        },
+      ],
+    });
+    const lastYear = new Date(`${Number(year) - 1}-06-01T08:00:00.000Z`);
+    const longAgo = new Date(`${Number(year) - 1}-01-02T00:00:00.000Z`);
+    const units = [town.unit('g6-again'), town.unit('g6-still'), town.unit('g6-sound')];
+    // The owners' spells and the units are old: neither is what began in the period.
+    await db.unitOccupancy.updateMany({ where: { unitId: { in: units }, toDate: null }, data: { fromDate: longAgo } });
+    await db.unit.updateMany({ where: { id: { in: units } }, data: { createdAt: longAgo } });
+    // Both unlivable readings are dated before the period began; only the first is followed by a visit.
+    await db.damageAssessment.updateMany({ where: { unitId: { in: units } }, data: { assessedAt: lastYear } });
+    await db.damageAssessment.create({
+      data: { unitId: town.unit('g6-again'), level: 'NOT_AFFECTED', habitable: true, assessedAt: new Date(), assessedById: town.clerkId },
+    });
+
+    await recurringBilling.runRecurringBilling(new Date());
+    await recurringBilling.runRecurringBilling(new Date()); // the next night finds nothing new
+    const charges = await db.feeCharge.findMany({
+      where: { feeNoticeId: issued.noticeId, periodKey: year, kind: 'SUPPLEMENTARY' },
+      select: { kind: true, liableCitizenId: true, amount: true, cause: true, monthsCharged: true },
+    });
+    await db.feeNotice.update({ where: { id: issued.noticeId }, data: { isActive: false } });
+    const left = 12 - Number(today.slice(5, 7)) + 1;
+    expect(
+      charges
+        .map((charge) => ({
+          who: town.household(charge.liableCitizenId),
+          kind: charge.kind,
+          amount: Number(charge.amount),
+          cause: charge.cause,
+          months: charge.monthsCharged,
+        }))
+        .sort((a, b) => a.who.localeCompare(b.who)),
+    ).toEqual([
+      // The flat released today: the months left from today's visit, the month it began counted whole.
+      { who: 'G6-AGAIN', kind: 'SUPPLEMENTARY', amount: Math.round((120_000 * left) / 12), cause: 'BEGAN_IN_PERIOD', months: left },
+      // Never read unlivable: found late like any flat, the whole period.
+      { who: 'G6-SOUND', kind: 'SUPPLEMENTARY', amount: 120_000, cause: 'BILLABLE_BEFORE_PERIOD', months: null },
+      // G6-STILL: unlivable still, charged nothing.
+    ]);
+  });
+
   it("a supplementary bill gets the period's grace from the day it is raised, never a due date already past (BF-76)", async () => {
     const { db, feeNotices, recurringBilling, town } = harness;
     // A yearly fee due 31 March: 2027's bills are raised on its first night, due 2027-03-31.

@@ -56,11 +56,14 @@ export function currentReadingForUnit(
   S: Prisma.Sql,
   unitId: Prisma.Sql,
   buildingId: Prisma.Sql,
-  options: { answering?: boolean } = {},
+  options: { answering?: boolean; asOf?: Date } = {},
 ): Prisma.Sql {
-  const answering = options.answering
-    ? Prisma.sql`AND ${answersHabitabilitySql(Prisma.sql`d.level`, Prisma.sql`d.habitable`)}`
-    : Prisma.empty;
+  const answering = Prisma.sql`${
+    options.answering ? Prisma.sql`AND ${answersHabitabilitySql(Prisma.sql`d.level`, Prisma.sql`d.habitable`)}` : Prisma.empty
+  } ${
+    // The reading that applied at that instant: only those visits made before it (BF-84).
+    options.asOf ? Prisma.sql`AND d."assessedAt" < ${options.asOf}` : Prisma.empty
+  }`;
   return Prisma.sql`
     SELECT x.* FROM (
       (SELECT d.id, d.level, d.habitable, d."reinspectAt", d."assessedAt", d."createdAt",
@@ -106,4 +109,31 @@ export async function uninhabitableUnitIds(
        AND ${uninhabitableSql(Prisma.sql`cur.level`, Prisma.sql`cur.habitable`)}
   `;
   return new Set(rows.map((row) => row.id));
+}
+
+/**
+ * Which of these flats were unlivable at `asOf` and are not now, and the day of the reading that says so (BF-84): the
+ * reading in force at `asOf` said «غير صالحة للسكن», and the reading in force now does not. The supplementary run asks it
+ * of a period's first day, to charge a flat that was exempt then for the months left from the reading that released it,
+ * not for the whole period (art. 11; the product owner's decision of 2026-12-07).
+ *
+ * A flat unlivable then and still unlivable is not here (it is not billable); one never unlivable is not here either.
+ */
+export async function habitableAgainSince(
+  db: Pick<TenantPrismaClient, '$queryRaw'>,
+  S: Prisma.Sql,
+  unitIds: readonly string[],
+  asOf: Date,
+): Promise<Map<string, Date>> {
+  if (unitIds.length === 0) return new Map();
+  const rows = await db.$queryRaw<Array<{ id: string; readAt: Date }>>`
+    SELECT u.id::text AS id, cur."assessedAt" AS "readAt"
+      FROM ${S}units u
+      JOIN LATERAL (${currentReadingForUnit(S, Prisma.sql`u.id`, Prisma.sql`u."buildingId"`, { answering: true })}) cur ON true
+      JOIN LATERAL (${currentReadingForUnit(S, Prisma.sql`u.id`, Prisma.sql`u."buildingId"`, { answering: true, asOf })}) was ON true
+     WHERE u.id = ANY(${[...unitIds]}::uuid[])
+       AND ${uninhabitableSql(Prisma.sql`was.level`, Prisma.sql`was.habitable`)}
+       AND NOT ${uninhabitableSql(Prisma.sql`cur.level`, Prisma.sql`cur.habitable`)}
+  `;
+  return new Map(rows.map((row) => [row.id, row.readAt]));
 }
