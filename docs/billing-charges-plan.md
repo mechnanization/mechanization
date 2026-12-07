@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
+Last verified against the code: `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
 (`GET fee-types/revenue`, «الرسوم حسب النوع») and the once-per-type check reading every notice's bills from before 0129
 (BF-78, §3.6, §11), 2026-12-06; `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the cash
 page offers «شطب البند» on one charge; «دفعها شخص آخر» is #366's (BF-14), not this branch's (BF-79, §2.3, §11), 2026-12-06;
@@ -722,3 +722,39 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-63 | A unit read habitable again mid-period is charged the whole period by the supplementary run (`supplementaryCauses` calls it «habitable again», `BILLABLE_BEFORE_PERIOD`), the months it was exempt included; S10 does not cover it, and `building-census-plan.md` still says a period already billed stays so | BF-84 (D3-668): for the product owner (the months left, the whole period, or nothing) |
 | BF-63 | #366 writes old debts («ARR-») and request fees as `DIRECT` charges, and BF-42's job penalises `DIRECT`: merged, old debts carrying their books' penalty are penalised again, and request fees draw a penalty nobody decided | BF-85 (D3-667): for the product owner, before #366 meets the BF-42 chain |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |
+
+## 12. The test matrix (BF-70)
+
+BF-70 (D3-491) fills the grid below on the test town (`fees/scenarios/`, README there), each cell worked out by hand
+from the rules it names and run through the preview, the issue and the recurring run (`expectBills`), with the
+invariants checked on every bill. A cell is **built** when a suite holds it; the rest is to come, slice by slice.
+
+**Basis × payer preset** (audience: a category of built property, or everyone under FLAT; D3, BF-20).
+
+| Basis | «الشاغل الفعلي» | «المالك» | «المستأجرون فقط» | «الشاغلون بتسامح فقط» | «الوحدات الشاغرة» |
+|---|---|---|---|---|---|
+| PER_UNIT | built, `billing-scenarios` (D3, D16, D28, D8) | built, `billing-matrix` (D16, D28, 2026-10-07) | built, `billing-matrix` (D3; a card saying «مؤجرة» with no tenant is held, not rented) | built, `billing-matrix` (D3) | built, `billing-matrix` (D3; D8 relieves an occupancy fee only) |
+| PER_AREA | built, `billing-matrix` | built, `billing-scenarios` | to come | to come | to come |
+| TIERED_AREA | built, `billing-scenarios` (D16) | built, `billing-matrix` (D16; the boundary is the upper bracket) | to come | to come | to come |
+| FLAT | everyone: built, `billing-scenarios`; on shops: built, `billing-scenarios` (D5, BF-21) | on shops: built, `billing-scenarios` (BF-21) | to come, after BF-77 | to come, after BF-77 | to come, after BF-77 |
+
+Slice 1 (2026-12-07, `chore/billing-matrix-slice-1`, `fees/scenarios/billing-matrix.integration.spec.ts`): the six
+cells marked `billing-matrix`. All six held on the first run; one expectation broken on purpose failed naming the
+household it got wrong.
+
+**Still to come**, in the ticket's order:
+
+1. The rest of the grid above, then each cell × audience (one person, one person's units: BF-25's suites hold one
+   case each) × filters (types, property kinds, zones, parcels, kinds of file: BF-24 and BF-26 hold single cases on
+   #352–#354) × fee type and frequency.
+2. Time: thirteen months with a sale, a new tenant, a tenant leaving owing, a unit surveyed, a unit retyped, a co-owner
+   added, an exemption granted and lifted, a flat uninhabitable and re-inspected (BF-84 decides what that charges), a
+   vacancy confirmed and lapsing, a file merged and one archived.
+3. Money: part payments, bulk settlements, a reversal, «شطب» of one charge, a third-party payer, a clearance before and
+   after, the late penalty across the year (`late-penalty.integration.spec.ts` holds one notice's year), a fine
+   recorded, approved, paid and cancelled.
+4. Invariants after every step (today checked per notice by `expectBills` and across readers by
+   `owed-invariant.integration.spec.ts`).
+5. Races (`billing-scenarios` holds two runs and an issue racing a run), and a 5,000-household town against the time
+   budget.
+
