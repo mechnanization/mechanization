@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
+Last verified against the code: `chore/billing-matrix-slice-2` (on `chore/billing-matrix-slice-1`): §12, the matrix's second slice, and the FLAT cells held as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
 (`GET fee-types/revenue`, «الرسوم حسب النوع») and the once-per-type check reading every notice's bills from before 0129
 (BF-78, §3.6, §11), 2026-12-06; `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the cash
 page offers «شطب البند» on one charge; «دفعها شخص آخر» is #366's (BF-14), not this branch's (BF-79, §2.3, §11), 2026-12-06;
@@ -734,13 +734,21 @@ invariants checked on every bill. A cell is **built** when a suite holds it; the
 | Basis | «الشاغل الفعلي» | «المالك» | «المستأجرون فقط» | «الشاغلون بتسامح فقط» | «الوحدات الشاغرة» |
 |---|---|---|---|---|---|
 | PER_UNIT | built, `billing-scenarios` (D3, D16, D28, D8) | built, `billing-matrix` (D16, D28, 2026-10-07) | built, `billing-matrix` (D3; a card saying «مؤجرة» with no tenant is held, not rented) | built, `billing-matrix` (D3) | built, `billing-matrix` (D3; D8 relieves an occupancy fee only) |
-| PER_AREA | built, `billing-matrix` | built, `billing-scenarios` | to come | to come | to come |
-| TIERED_AREA | built, `billing-scenarios` (D16) | built, `billing-matrix` (D16; the boundary is the upper bracket) | to come | to come | to come |
-| FLAT | everyone: built, `billing-scenarios`; on shops: built, `billing-scenarios` (D5, BF-21) | on shops: built, `billing-scenarios` (BF-21) | to come, after BF-77 | to come, after BF-77 | to come, after BF-77 |
+| PER_AREA | built, `billing-matrix` | built, `billing-scenarios` | built, `billing-matrix` | built, `billing-matrix` | built, `billing-matrix` (D8) |
+| TIERED_AREA | built, `billing-scenarios` (D16) | built, `billing-matrix` (D16; the boundary is the upper bracket) | built, `billing-matrix` (the pharmacy on its base, a shop) | built, `billing-matrix` | built, `billing-matrix` (D8) |
+| FLAT | everyone: built, `billing-scenarios`; on shops: built, `billing-scenarios` (D5, BF-21) | on shops: built, `billing-scenarios` (BF-21) | `it.failing` in `billing-matrix` until BF-77 | `it.failing` in `billing-matrix` until BF-77 | `it.failing` in `billing-matrix` until BF-77 |
 
 Slice 1 (2026-12-07, `chore/billing-matrix-slice-1`, `fees/scenarios/billing-matrix.integration.spec.ts`): the six
-cells marked `billing-matrix`. All six held on the first run; one expectation broken on purpose failed naming the
-household it got wrong.
+cells marked `billing-matrix` in the first two columns. All six held on the first run; one expectation broken on purpose
+failed naming the household it got wrong.
+
+Slice 2 (2026-12-07, `chore/billing-matrix-slice-2`, the same suite): PER_AREA and TIERED_AREA × the three narrow
+presets, all six held on the first run (one expectation broken on purpose failed naming H09, in 2026 and 2027); and
+FLAT × the three narrow presets as `it.failing` until BF-77 (D3-660, #375). On this branch the issue bills those people
+and the recurring run bills every holder of a built unit for 2027, since the stored scope drops the states under FLAT.
+With #375's backend change applied, all three pass. The day #375 meets this chain they turn red: make them ordinary
+`it`. No one in a FLAT cell is «تعذّر احتساب رسمه»: FLAT prices no unit (`charge-plan.ts`, rule 6), so an unsurveyed
+building (H38) is judged by its state alone.
 
 **Still to come**, in the ticket's order:
 

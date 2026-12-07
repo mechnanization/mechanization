@@ -1,6 +1,6 @@
 # Billing scenarios: the test town
 
-Last verified against the code: `chore/billing-matrix-slice-1`: the matrix's first slice, six cells (BF-70), 2026-12-07; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the case for a bill from before 0129 of
+Last verified against the code: `chore/billing-matrix-slice-2`: the matrix's second slice, PER_AREA and TIERED_AREA × the three narrow presets, and FLAT × them as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1`: the matrix's first slice, six cells (BF-70), 2026-12-07; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the case for a bill from before 0129 of
 another notice of the same type, and the fees by type on the owed-invariant town (BF-78), 2026-12-06;
 `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the late
 penalty's thirteen months (BF-42), 2026-12-06; `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): the case for a

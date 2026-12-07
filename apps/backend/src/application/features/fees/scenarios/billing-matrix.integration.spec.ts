@@ -15,7 +15,7 @@ import { buildTown } from './town.testing';
 import { throwawayDatabaseUrl } from './throwaway-database.testing';
 
 /**
- * The billing regression matrix (BF-70, D3-491), first slice: **each basis × each payer preset**, on the whole test
+ * The billing regression matrix (BF-70, D3-491), slices 1 and 2: **each basis × each payer preset**, on the whole test
  * town, through the preview, the issue and the recurring run (`expectBills`). The cells `billing-scenarios` already
  * holds are not repeated here; docs/billing-charges-plan.md §12 lists the whole grid and which suite holds each cell.
  *
@@ -51,8 +51,19 @@ const preset = (name: keyof typeof FEE_PAYER_PRESETS) => ({
 });
 const bracket = (row: Partial<FeeMatrixBracket> & Pick<FeeMatrixBracket, 'code' | 'minArea' | 'maxArea' | 'amount'>) =>
   ({ labelAr: `الفئة ${row.code}`, unitTypes: ['APARTMENT'], levels: 1, ...row }) as FeeMatrixBracket;
+/**
+ * The one table every TIERED_AREA cell bills by: a flat under 100 m² is A, 100 m² and up is B (the boundary is the
+ * upper bracket), a duplex its own scale, a shop (the pharmacy's base included) its own.
+ */
+const TIERED_TABLE = [
+  bracket({ code: 'A', minArea: 0, maxArea: 100, amount: 1_000_000 }),
+  bracket({ code: 'B', minArea: 100, maxArea: null, amount: 1_500_000 }),
+  bracket({ code: 'D2', levels: 2, minArea: 0, maxArea: null, amount: 2_500_000 }),
+  bracket({ code: 'S', unitTypes: ['SHOP'], minArea: 0, maxArea: null, amount: 3_000_000 }),
+];
+const tiered = { matrixBrackets: TIERED_TABLE };
 
-describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slice 1)', () => {
+describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices 1 and 2)', () => {
   let ddl: Client;
   let db: TenantPrismaClient;
   let harness: Harness;
@@ -206,15 +217,9 @@ describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slice 
   });
 
   it('TIERED_AREA × «المالك»: each owned flat its bracket, empty ones too, co-owners in parts', async () => {
-    const table = [
-      bracket({ code: 'A', minArea: 0, maxArea: 100, amount: 1_000_000 }),
-      bracket({ code: 'B', minArea: 100, maxArea: null, amount: 1_500_000 }),
-      bracket({ code: 'D2', levels: 2, minArea: 0, maxArea: null, amount: 2_500_000 }),
-      bracket({ code: 'S', unitTypes: ['SHOP'], minArea: 0, maxArea: null, amount: 3_000_000 }),
-    ];
     await expectBills(
       harness,
-      notice({ basis: 'TIERED_AREA', amount: 0, targetCategories: ['BUILDING'], matrixBrackets: table, ...preset('OWNER') }),
+      notice({ basis: 'TIERED_AREA', amount: 0, targetCategories: ['BUILDING'], ...tiered, ...preset('OWNER') }),
       {
         own: {
           H01: 1_500_000, // 120 m²: B
@@ -242,6 +247,133 @@ describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slice 
         // The school (H27) is an office no bracket names: outside the table, not charged. Houses are not ticked.
         unassessable: ['H38'],
       },
+    );
+  });
+
+  // ───────────────  Slice 2: PER_AREA × the three narrow presets  ───────────────
+  // The same people as PER_UNIT's narrow cells, each billed by the square metres of the unit that brings them in.
+
+  it('PER_AREA × «المستأجرون فقط»: the three tenants by their square metres', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_AREA', amount: 1_000, targetCategories: BUILT, ...preset('TENANTS_ONLY') }),
+      {
+        own: {
+          H03: 100_000, // b1-02, 100 m²
+          H29: 50_000, // the pharmacy, 50 m²
+          H32: 100_000, // b3-01, 100 m²
+        },
+        // Not H18: «مؤجرة» on his card with no tenant behind it is held, as under PER_UNIT.
+        unassessable: ['H38'],
+      },
+    );
+  });
+
+  it('PER_AREA × «الشاغلون بتسامح فقط»: the free occupant by her square metres', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_AREA', amount: 1_000, targetCategories: BUILT, ...preset('FREE_OCCUPANTS_ONLY') }),
+      { own: { H05: 90_000 /* b1-03, 90 m² */ }, unassessable: ['H38'] },
+    );
+  });
+
+  it('PER_AREA × «الوحدات الشاغرة»: the owners of the empty and unfinished flats by their square metres', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_AREA', amount: 1_000, targetCategories: BUILT, ...preset('VACANT_UNITS') }),
+      {
+        own: {
+          H07: 95_000, // b1-05, 95 m², vacant, confirmed
+          H08: 95_000, // b1-06, 95 m², vacant on the owner's word: an owner-borne fee holds nothing (D8)
+          H09: 130_000, // b1-07, 130 m², under construction
+          H25: 100_000, // b1-16, 100 m², vacant since its tenant H24 left
+        },
+        unassessable: ['H38'],
+      },
+    );
+  });
+
+  // ───────────────  Slice 2: TIERED_AREA × the three narrow presets  ───────────────
+  // The same people again, each billed the bracket of the unit that brings them in (`TIERED_TABLE`).
+
+  it('TIERED_AREA × «المستأجرون فقط»: each tenant the bracket of the unit he rents', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'TIERED_AREA', amount: 0, targetCategories: ['BUILDING'], ...tiered, ...preset('TENANTS_ONLY') }),
+      {
+        own: {
+          H03: 1_500_000, // 100 m², on the boundary: B
+          H29: 3_000_000, // the pharmacy, on its base a shop: S
+          H32: 1_500_000, // 100 m²: B
+        },
+        unassessable: ['H38'],
+      },
+    );
+  });
+
+  it('TIERED_AREA × «الشاغلون بتسامح فقط»: the free occupant the bracket of the flat she is lent', async () => {
+    await expectBills(
+      harness,
+      notice({
+        basis: 'TIERED_AREA',
+        amount: 0,
+        targetCategories: ['BUILDING'],
+        ...tiered,
+        ...preset('FREE_OCCUPANTS_ONLY'),
+      }),
+      { own: { H05: 1_000_000 /* 90 m²: A */ }, unassessable: ['H38'] },
+    );
+  });
+
+  it('TIERED_AREA × «الوحدات الشاغرة»: the owners of the empty and unfinished flats, each its bracket', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'TIERED_AREA', amount: 0, targetCategories: ['BUILDING'], ...tiered, ...preset('VACANT_UNITS') }),
+      {
+        own: {
+          H07: 1_000_000, // 95 m²: A
+          H08: 1_000_000, // 95 m²: A
+          H09: 1_500_000, // 130 m²: B
+          H25: 1_500_000, // 100 m², on the boundary: B
+        },
+        unassessable: ['H38'],
+      },
+    );
+  });
+
+  // ───────────────  Slice 2: FLAT × the three narrow presets (BF-77)  ───────────────
+  // A FLAT fee aimed at built property falls once on each person who bears at least one unit the payer table puts in
+  // scope (BF-21, 2026-10-08): the same people as PER_UNIT's narrow cells, each billed the flat amount once.
+  //
+  // No one here is «تعذّر احتساب رسمه», H38 included: FLAT prices no unit (`charge-plan.ts`, rule 6), so the
+  // unit-pricing refusals (rule 8, `UNSURVEYED`) never arise. H38's card is only judged by its state, «يشغلها المالك»,
+  // which none of these presets charges.
+  //
+  // `it.failing` until BF-77 (#375) lands: the issue bills these people, but the stored scope drops the states under
+  // FLAT, so the recurring run bills every holder of a built unit for 2027. Run against #375's backend change, all
+  // three pass (2026-12-07); the day it meets this branch they turn red: make them ordinary `it`.
+
+  it.failing('FLAT × «المستأجرون فقط»: each tenant once (BF-77)', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'FLAT', amount: 100_000, targetCategories: BUILT, ...preset('TENANTS_ONLY') }),
+      { own: { H03: 100_000, H29: 100_000, H32: 100_000 } },
+    );
+  });
+
+  it.failing('FLAT × «الشاغلون بتسامح فقط»: the free occupant once (BF-77)', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'FLAT', amount: 100_000, targetCategories: BUILT, ...preset('FREE_OCCUPANTS_ONLY') }),
+      { own: { H05: 100_000 } },
+    );
+  });
+
+  it.failing('FLAT × «الوحدات الشاغرة»: each owner of an empty or unfinished flat once (BF-77)', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'FLAT', amount: 100_000, targetCategories: BUILT, ...preset('VACANT_UNITS') }),
+      { own: { H07: 100_000, H08: 100_000, H09: 100_000, H25: 100_000 } },
     );
   });
 });
