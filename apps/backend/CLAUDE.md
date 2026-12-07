@@ -1,6 +1,6 @@
 # apps/backend — the NestJS API
 
-Last verified against the code: `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» — `PublicHolidaysService` and `PublicHolidaysController` (`t/:tenantSlug/public-holidays`), `PUBLIC_HOLIDAY_NOT_FOUND` / `PUBLIC_HOLIDAY_DAY_TAKEN`, and `LatePenaltyService.run` reading the list for `latePenaltyOf`'s `holidays` (BF-80), 2026-12-07; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): `GET fee-types/revenue` (`FeeTypesService.revenue`, `FEE_READ_ROLES`) and `chargedInPeriod` reading every notice of the type's bills from before 0129 (BF-78), 2026-12-06; `fix/billing-unit-delete-fines` (on `fix/billing-card-census-add-type`): every path that
+Last verified against the code: `fix/billing-direct-penalty-source` (on `feat/billing-public-holidays`): an old debt's and a request's `DIRECT` charge never penalised (`UNPENALISED_DIRECT_SOURCES`, BF-85), 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» — `PublicHolidaysService` and `PublicHolidaysController` (`t/:tenantSlug/public-holidays`), `PUBLIC_HOLIDAY_NOT_FOUND` / `PUBLIC_HOLIDAY_DAY_TAKEN`, and `LatePenaltyService.run` reading the list for `latePenaltyOf`'s `holidays` (BF-80), 2026-12-07; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): `GET fee-types/revenue` (`FeeTypesService.revenue`, `FEE_READ_ROLES`) and `chargedInPeriod` reading every notice of the type's bills from before 0129 (BF-78), 2026-12-06; `fix/billing-unit-delete-fines` (on `fix/billing-card-census-add-type`): every path that
 deletes a unit or a building asks `assertNoViolationFines` beside `assertNoCharges` (`UNIT_HAS_VIOLATION_FINES`; BF-81),
 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): a citizen's cards
 filed by unit type — `resolveCardUnitTypes` (`citizens/card-unit-types.ts`) in `RegistrationService.submit` and
@@ -769,7 +769,7 @@ Data access for new code (decided):
   on the municipality's clock, by the receipts' own `occurredAt`, rounded once. `LatePenaltyJob`
   (`background-jobs/late-penalty.job.ts`, `@Cron('30 2 * * *', UTC)`) walks every municipality through
   `TenantRunner.runAsTenant`, one failure logged and the others still run, and calls `LatePenaltyService.run(now)`
-  (`fees/late-penalty.service.ts`): the bills with a penalisable fee (`PERIODIC`, `SUPPLEMENTARY`, `DIRECT`) open, or
+  (`fees/late-penalty.service.ts`): the bills with a penalisable fee (`PERIODIC`, `SUPPLEMENTARY`, `DIRECT`, but a `DIRECT` charge whose `line.source` is `ARREARS` or `REQUEST` never: `UNPENALISED_DIRECT_SOURCES`, BF-85) open, or
   paid with its penalty still owed, on a bill UNPAID or OVERDUE at least 59 days past due, a fee type's `lateFeeApplies`
   not off; then batches of `APP_CONFIG.latePenalty.billsPerTransaction`, each behind `PaymentLedgerService.lockInvoices`
   and read again under it. A penalty is one `LATE_PENALTY` charge per fee (`penaltyOfChargeId`) on the fee's own bill,

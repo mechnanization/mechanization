@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
+Last verified against the code: `fix/billing-direct-penalty-source` (on `feat/billing-public-holidays`): a `DIRECT` charge penalised by its `line.source` (BF-85, §8, §11), 2026-12-07; `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
 (`GET fee-types/revenue`, «الرسوم حسب النوع») and the once-per-type check reading every notice's bills from before 0129
 (BF-78, §3.6, §11), 2026-12-06; `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the cash
 page offers «شطب البند» on one charge; «دفعها شخص آخر» is #366's (BF-14), not this branch's (BF-79, §2.3, §11), 2026-12-06;
@@ -620,8 +620,13 @@ stopping the others). No migration: 0129 and 0130 hold everything it writes. How
   waived by «شطب»); a bill CANCELLED, WRITTEN_OFF or PAID; a bill waiting for a clerk's review of a reported transfer
   (PENDING_REVIEW), left for a later night. A cancelled bill cancels its penalty with its other open charges
   (`cancelChargesOfBills`). Bills with no charges («ARR-», a request's fee, «تكليف مباشر», notices issued before 0129)
-  carry no penalty: an old debt's penalty comes from the books (old-debts plan). No code writes a `DIRECT` charge yet;
-  when one does, whether a request's fee should draw a penalty is to be decided then.
+  carry no penalty: an old debt's penalty comes from the books (old-debts plan). **A `DIRECT` charge by its source**
+  (BF-85, decided 2026-12-07): #366 writes an old debt, a request's fee and a «تكليف مباشر» as `DIRECT` charges, told
+  apart by `line.source`. `ARREARS` and `REQUEST` are never penalised (`UNPENALISED_DIRECT_SOURCES`, in `latePenaltyOf`
+  and in both queries of the job, so a charge there is neither found nor touched); `DIRECT`, or no source, is penalised
+  like any fee. The comparison is `COALESCE`d: a `DIRECT` charge with no `line` must stay in, and `NOT (… = NULL)` would
+  have dropped it. Pinned by `late-penalty.spec.ts` and the PG17 case in `scenarios/late-penalty.integration.spec.ts`
+  (with the exclusion emptied, the old debt draws 22,000).
 - **A typeless charge** (a notice issued before 0127) is penalised: the law binds the municipality to collect, and only
   a type can say otherwise.
 - **Idempotent and safe to run twice.** The figure is computed from history and written only when it differs from what
@@ -720,7 +725,7 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-23 | A منزل card has no أسهم (`PROPERTY_FIELD_MAP.HOUSE`), so a house two people hold on their own cards with no census unit behind it is a `card:` unit key on each, each billed whole (audit 8c). D16's parts come from the census unit's owner spells, which a surveyed house has; the plan does not say whether a card-only house asks for أسهم | not built, not filed: for the product owner to decide whether a card-only co-owned house asks for أسهم or waits for its census unit (raised in the BF-23 PR) |
 | BF-23 | The census matrix inside a citizen's مبنى card (`building-unit-picker`) adds a census unit with its own «إضافة وحدة», which offers the bases only, and its tiles name units by base | Fixed in BF-82 (D3-665): the same picker as the matrix view's, `unitTypeId` sent with the base, tiles named by `unitTypeLabel` |
 | BF-63 | A unit read habitable again mid-period is charged the whole period by the supplementary run (`supplementaryCauses` calls it «habitable again», `BILLABLE_BEFORE_PERIOD`), the months it was exempt included; S10 does not cover it, and `building-census-plan.md` still says a period already billed stays so | BF-84 (D3-668): for the product owner (the months left, the whole period, or nothing) |
-| BF-63 | #366 writes old debts («ARR-») and request fees as `DIRECT` charges, and BF-42's job penalises `DIRECT`: merged, old debts carrying their books' penalty are penalised again, and request fees draw a penalty nobody decided | BF-85 (D3-667): for the product owner, before #366 meets the BF-42 chain |
+| BF-63 | #366 writes old debts («ARR-») and request fees as `DIRECT` charges, and BF-42's job penalises `DIRECT`: merged, old debts carrying their books' penalty are penalised again, and request fees draw a penalty nobody decided | Decided 2026-12-07 and built in BF-85 (D3-667): old debts and request fees never penalised, a «تكليف مباشر» penalised (§8) |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |
 
 ## 12. The test matrix (BF-70)
