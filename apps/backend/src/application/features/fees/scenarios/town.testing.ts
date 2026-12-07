@@ -340,6 +340,13 @@ export interface Town {
   /** The household a citizen id belongs to, for readable diffs. */
   household(citizenId: string): HouseholdKey;
   unit(key: UnitKey): string;
+  /** A sector's id by its code (`Z1`, `Z2`): what a notice aimed at a place names (BF-26). */
+  zone(code: 'Z1' | 'Z2'): string;
+  /**
+   * A unit type's id (BF-24): a default type by its drawing key (`PHARMACY`), or the system type of a base
+   * (`{ base: 'SHOP' }`, «محل»), which a unit nobody typed is read as.
+   */
+  unitType(type: NonNullable<TownUnit['figure']> | { base: TownUnit['unitType'] }): string;
   facts: UnitFacts[];
   clerkId: string;
 }
@@ -358,7 +365,8 @@ interface TownContext {
   registrations: Map<HouseholdKey, string>;
   unitIds: Map<UnitKey, string>;
   facts: UnitFacts[];
-  unitTypeEntries: Array<{ id: string; figureKey: string | null; baseType: string }>;
+  unitTypeEntries: Array<{ id: string; figureKey: string | null; baseType: string; isSystem: boolean }>;
+  zoneIds: Map<'Z1' | 'Z2', string>;
 }
 
 const contexts = new WeakMap<Town, TownContext>();
@@ -396,7 +404,10 @@ export async function buildTown(db: TenantPrismaClient, tenantSlug: string): Pro
     registrations: new Map(),
     unitIds: new Map(),
     facts: [],
-    unitTypeEntries: await db.unitTypeEntry.findMany({ select: { id: true, figureKey: true, baseType: true } }),
+    unitTypeEntries: await db.unitTypeEntry.findMany({
+      select: { id: true, figureKey: true, baseType: true, isSystem: true },
+    }),
+    zoneIds: new Map(),
   };
 
   // Zones list their parcels (`zones.parcelNumbers`), as the map writes them.
@@ -405,7 +416,11 @@ export async function buildTown(db: TenantPrismaClient, tenantSlug: string): Pro
       ...BUILDINGS.filter((building) => building.zone === zone).map((building) => building.parcel),
       ...CARD_ONLY.filter((holding) => holding.zone === zone).map((holding) => holding.parcel),
     ];
-    await db.zone.create({ data: { name: `قطاع ${zone}`, code: zone, color: '#2563eb', parcelNumbers: parcels } });
+    const row = await db.zone.create({
+      data: { name: `قطاع ${zone}`, code: zone, color: '#2563eb', parcelNumbers: parcels },
+      select: { id: true },
+    });
+    ctx.zoneIds.set(zone, row.id);
   }
 
   const town: Town = {
@@ -419,6 +434,19 @@ export async function buildTown(db: TenantPrismaClient, tenantSlug: string): Pro
       const id = ctx.unitIds.get(key);
       if (!id) throw new Error(`No census unit ${key} in the town`);
       return id;
+    },
+    zone: (code) => {
+      const id = ctx.zoneIds.get(code);
+      if (!id) throw new Error(`No sector ${code} in the town`);
+      return id;
+    },
+    unitType: (type) => {
+      const entry =
+        typeof type === 'string'
+          ? ctx.unitTypeEntries.find((row) => row.figureKey === type)
+          : ctx.unitTypeEntries.find((row) => row.isSystem && row.baseType === type.base);
+      if (!entry) throw new Error(`No unit type ${JSON.stringify(type)}: has migration 0111 run?`);
+      return entry.id;
     },
     facts: ctx.facts,
     clerkId,

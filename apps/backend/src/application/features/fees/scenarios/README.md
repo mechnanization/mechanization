@@ -1,6 +1,6 @@
 # Billing scenarios: the test town
 
-Last verified against the code: `chore/billing-matrix-slice-2`: the matrix's second slice, PER_AREA and TIERED_AREA × the three narrow presets, and FLAT × them as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1`: the matrix's first slice, six cells (BF-70), 2026-12-07; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the case for a bill from before 0129 of
+Last verified against the code: `chore/billing-matrix-slice-3` (on `chore/billing-matrix-slice-2`, `feat/billing-place-filters` merged in): the matrix's third slice, unit types, the place and one person, and `town.zone` / `town.unitType` (BF-70), 2026-12-07; `chore/billing-matrix-slice-2`: the matrix's second slice, PER_AREA and TIERED_AREA × the three narrow presets, and FLAT × them as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1`: the matrix's first slice, six cells (BF-70), 2026-12-07; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the case for a bill from before 0129 of
 another notice of the same type, and the fees by type on the owed-invariant town (BF-78), 2026-12-06;
 `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the late
 penalty's thirteen months (BF-42), 2026-12-06; `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): the case for a
@@ -17,11 +17,11 @@ billing invariants. Synthetic data only: no name, number or place in the town be
 
 | File | What it holds |
 |---|---|
-| `town.testing.ts` | The town (`HOUSEHOLDS`, `BUILDINGS`, `CARD_ONLY`), `buildTown`, `extendTown`, and each unit's facts |
+| `town.testing.ts` | The town (`HOUSEHOLDS`, `BUILDINGS`, `CARD_ONLY`), `buildTown`, `extendTown`, each unit's facts, and the ids a notice names: `town.zone('Z1')`, `town.unitType('PHARMACY')` or `town.unitType({ base: 'SHOP' })` |
 | `expect-bills.testing.ts` | `expectBills(harness, notice, expected)` and `invariantBreaches` |
 | `throwaway-database.testing.ts` | `throwawayDatabaseUrl`: refuses any database but a throwaway one on this machine |
 | `billing-scenarios.integration.spec.ts` | The cases |
-| `billing-matrix.integration.spec.ts` | BF-70: the regression matrix, each basis × each payer preset on the whole town; the grid and what is still to come in docs/billing-charges-plan.md §12 |
+| `billing-matrix.integration.spec.ts` | BF-70: the regression matrix, each basis × each payer preset on the whole town, then unit types, the place (sectors, pasted أرقام عقارات) and one person's units (BF-24 to BF-26); the grid and what is still to come in docs/billing-charges-plan.md §12 |
 | `owed-invariant.integration.spec.ts` | BF-14: after payments, a charge's «شطب», a cancelled bill and a bill from before 0129, every reader of what is owed (the bill, the citizen's profile and bill list, the town's summary and dashboard, «المستحق على عقار») agrees with the charges |
 | `late-penalty.integration.spec.ts` | BF-42: eleven bills due 31 January 2027, one notice each, judged night by night from the deadline to February 2028 by the late-penalty job (paid, part-paid, unpaid, cancelled, written off, a fee type switched off, receipts dated before the night they were entered after, a reversed receipt entered again, a penalty waived), with the money tables untouched and every bill the sum of its standing charges. The clock is the night the job is given and the moment each receipt carries; the one reversal is moved to its story's moment with the append-only trigger lifted for that statement in its own schema |
 

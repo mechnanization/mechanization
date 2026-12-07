@@ -34,6 +34,13 @@ export interface NoticeSpec {
   targetType: 'ALL_CITIZENS' | 'BUILDING_CATEGORY' | 'INDIVIDUAL_CITIZEN';
   targetCategories?: string[];
   targetCitizen?: HouseholdKey;
+  /** «نوع الوحدة» by id (BF-24): `town.unitType(…)`. */
+  unitTypeIds?: string[];
+  /** The place (BF-26): sectors by id (`town.zone(…)`) and pasted أرقام عقارات. */
+  zoneIds?: string[];
+  propertyNumbers?: string[];
+  /** One person's chosen units (BF-25), by the town's unit keys; only with INDIVIDUAL_CITIZEN. */
+  units?: UnitKey[];
   unitStates?: string[];
   residences?: string[];
   matrixBrackets?: FeeMatrixBracket[];
@@ -79,6 +86,10 @@ export async function expectBills(
     targetType: spec.targetType,
     ...(spec.targetCategories ? { targetCategories: spec.targetCategories } : {}),
     ...(spec.targetCitizen ? { targetCitizenId: town.citizen(spec.targetCitizen) } : {}),
+    ...(spec.unitTypeIds ? { unitTypeIds: spec.unitTypeIds } : {}),
+    ...(spec.zoneIds ? { zoneIds: spec.zoneIds } : {}),
+    ...(spec.propertyNumbers ? { propertyNumbers: spec.propertyNumbers } : {}),
+    ...(spec.units ? { unitIds: spec.units.map((key) => town.unit(key)) } : {}),
     ...(spec.unitStates ? { unitStates: spec.unitStates } : {}),
     ...(spec.residences ? { residences: spec.residences } : {}),
     ...(spec.matrixBrackets ? { matrixBrackets: spec.matrixBrackets } : {}),

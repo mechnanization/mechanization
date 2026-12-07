@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-place-filters` (on `feat/billing-one-person-scope`, BF-26): §5.1's `zoneIds` and `propertyNumbers` built, 2026-12-06; `feat/billing-one-person-scope` (on `feat/billing-unit-type-targets`, BF-25): §5.1's `unitIds` built, one person's units and kinds, 2026-12-05; `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `chore/billing-matrix-slice-2` (on `chore/billing-matrix-slice-1`): §12, the matrix's second slice, and the FLAT cells held as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
+Last verified against the code: `chore/billing-matrix-slice-3` (on `chore/billing-matrix-slice-2`, `feat/billing-place-filters` merged in): §12, the matrix's third slice, unit types, the place and one person, 2026-12-07; `feat/billing-place-filters` (on `feat/billing-one-person-scope`, BF-26): §5.1's `zoneIds` and `propertyNumbers` built, 2026-12-06; `feat/billing-one-person-scope` (on `feat/billing-unit-type-targets`, BF-25): §5.1's `unitIds` built, one person's units and kinds, 2026-12-05; `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `chore/billing-matrix-slice-2` (on `chore/billing-matrix-slice-1`): §12, the matrix's second slice, and the FLAT cells held as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
 (`GET fee-types/revenue`, «الرسوم حسب النوع») and the once-per-type check reading every notice's bills from before 0129
 (BF-78, §3.6, §11), 2026-12-06; `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the cash
 page offers «شطب البند» on one charge; «دفعها شخص آخر» is #366's (BF-14), not this branch's (BF-79, §2.3, §11), 2026-12-06;
@@ -781,11 +781,32 @@ With #375's backend change applied, all three pass. The day #375 meets this chai
 `it`. No one in a FLAT cell is «تعذّر احتساب رسمه»: FLAT prices no unit (`charge-plan.ts`, rule 6), so an unsurveyed
 building (H38) is judged by its state alone.
 
+Slice 3 (2026-12-07, `chore/billing-matrix-slice-3`, the same suite, with #352–#354 merged in): eleven cells on the
+targets of §5.1, each through the preview, the issue and the recurring run.
+
+| Target | Cell | Billed |
+|---|---|---|
+| a type (BF-24) | «صيدلية» × «الشاغل الفعلي» | the pharmacy's tenant |
+| | the system type «محل» | the shop nobody typed and the card-only shop; not the pharmacy, a type of its own |
+| | «مدرسة» + «مسجد» × «المالك» | the school's institution; the mosque stays exempt |
+| | TIERED_AREA × «محل» | both shops on the shop bracket |
+| the place (BF-26) | sector Z2 × built × «الشاغل الفعلي» | the four people bearing a unit on its parcels; not an archived file, land or a tent |
+| | pasted «٢٠٢» and «999» × «المالك» | parcel 202's three owners; 999 listed, not refused; the mosque exempt |
+| | Z1 + pasted 303 × «المستأجرون فقط» | the tenants of both, the place being the union; H38 «تعذّر احتساب رسمه» (408 is in Z1) |
+| | FLAT × Z2 | each of the four once, in 2027 too: the stored scope keeps the place under FLAT (it is the states BF-77 loses) |
+| one person (BF-25) | H10, his duplex chosen by `unitIds` | 180,000, two levels (D28) |
+| | H29 narrowed to the base «محل» | the pharmacy he rents (an old category keeps its wide meaning) |
+| | H28 narrowed to the type «صيدلية» × «المالك» | the pharmacy he owns |
+
+All eleven held on the first run; one expectation broken on purpose (H32 dropped from Z1 + 303) failed naming H32 in
+2026 and 2027. The harness gained `town.zone(code)` and `town.unitType(figure | { base })`, and `expectBills` passes on
+`unitTypeIds`, `zoneIds`, `propertyNumbers` and `units` (one person's units by the town's keys).
+
 **Still to come**, in the ticket's order:
 
-1. The rest of the grid above, then each cell × audience (one person, one person's units: BF-25's suites hold one
-   case each) × filters (types, property kinds, zones, parcels, kinds of file: BF-24 and BF-26 hold single cases on
-   #352–#354) × fee type and frequency.
+1. The rest of each target × basis and preset (slice 3 holds one or two bases per target), types and places beside
+   categories (a union, then the intersection), the kinds of file (`residences`), one person × FLAT, and each × fee type
+   and frequency.
 2. Time: thirteen months with a sale, a new tenant, a tenant leaving owing, a unit surveyed, a unit retyped, a co-owner
    added, an exemption granted and lifted, a flat uninhabitable and re-inspected (BF-84 decides what that charges), a
    vacancy confirmed and lapsing, a file merged and one archived.
