@@ -1,6 +1,6 @@
 # Billing scenarios: the test town
 
-Last verified against the code: `chore/billing-matrix-slice-4` (on `chore/billing-matrix-slice-3`): the matrix's fourth slice, each target × the other bases, a union and its intersection, the kinds of file (BF-70), 2026-12-07; `chore/billing-matrix-slice-3` (on `chore/billing-matrix-slice-2`, `feat/billing-place-filters` merged in): the matrix's third slice, unit types, the place and one person, and `town.zone` / `town.unitType` (BF-70), 2026-12-07; `chore/billing-matrix-slice-2`: the matrix's second slice, PER_AREA and TIERED_AREA × the three narrow presets, and FLAT × them as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1`: the matrix's first slice, six cells (BF-70), 2026-12-07; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the case for a bill from before 0129 of
+Last verified against the code: `chore/billing-matrix-slice-5` (on `chore/billing-matrix-slice-4`): the matrix's fifth slice (the narrow presets under a type, a place and one person; each frequency, with a fee type and without), `expectBills` taking `frequency` and `feeTypeId`, and the time, money, scale suites and `ledger-invariants.testing.ts` (BF-70), 2026-12-07; `chore/billing-matrix-slice-4` (on `chore/billing-matrix-slice-3`): the matrix's fourth slice, each target × the other bases, a union and its intersection, the kinds of file (BF-70), 2026-12-07; `chore/billing-matrix-slice-3` (on `chore/billing-matrix-slice-2`, `feat/billing-place-filters` merged in): the matrix's third slice, unit types, the place and one person, and `town.zone` / `town.unitType` (BF-70), 2026-12-07; `chore/billing-matrix-slice-2`: the matrix's second slice, PER_AREA and TIERED_AREA × the three narrow presets, and FLAT × them as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1`: the matrix's first slice, six cells (BF-70), 2026-12-07; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the case for a bill from before 0129 of
 another notice of the same type, and the fees by type on the owed-invariant town (BF-78), 2026-12-06;
 `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the late
 penalty's thirteen months (BF-42), 2026-12-06; `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): the case for a
@@ -19,9 +19,13 @@ billing invariants. Synthetic data only: no name, number or place in the town be
 |---|---|
 | `town.testing.ts` | The town (`HOUSEHOLDS`, `BUILDINGS`, `CARD_ONLY`), `buildTown`, `extendTown`, each unit's facts, and the ids a notice names: `town.zone('Z1')`, `town.unitType('PHARMACY')` or `town.unitType({ base: 'SHOP' })` |
 | `expect-bills.testing.ts` | `expectBills(harness, notice, expected)` and `invariantBreaches` |
+| `ledger-invariants.testing.ts` | BF-70's invariants after every step, from `fee_charges` and `payment_allocations` alone: `ledgerBreaches` (no unit charged twice per fee type and period, co-owners' parts whole, a bill's allocations its paid amount and its amount its standing charges) and `owedBreaches` (the citizen file, the portal, the fee screen's headline and the dashboard each say what the open charges owe) |
 | `throwaway-database.testing.ts` | `throwawayDatabaseUrl`: refuses any database but a throwaway one on this machine |
 | `billing-scenarios.integration.spec.ts` | The cases |
-| `billing-matrix.integration.spec.ts` | BF-70: the regression matrix, each basis × each payer preset on the whole town, then unit types, the place (sectors, pasted أرقام عقارات) and one person's units (BF-24 to BF-26), each under every basis, a category and a type as one union cut by a place, and the kinds of file (`residences`); the grid and what is still to come in docs/billing-charges-plan.md §12 |
+| `billing-matrix.integration.spec.ts` | BF-70: the regression matrix, each basis × each payer preset on the whole town, then unit types, the place (sectors, pasted أرقام عقارات) and one person's units (BF-24 to BF-26), each under every basis, a category and a type as one union cut by a place, and the kinds of file (`residences`), the narrow presets under each target, and each frequency with a fee type and without; the grid in docs/billing-charges-plan.md §12 |
+| `billing-time.integration.spec.ts` | BF-70 «Time»: a small town of its own run month by month from January 2026 to January 2027 (a monthly notice, a typed one, an annual one on the flats sold), one change a month — a new tenant, an exemption granted and lifted, a tenant leaving owing, a retype, a sale, a co-owner added, a flat uninhabitable and read habitable again, a unit surveyed, a file merged and one archived, a vacancy confirmation lapsing — each month's bills, the preview taken before the run, payments, and both invariant sets after every month |
+| `billing-money.integration.spec.ts` | BF-70 «Money» and «Races»: part payment, a third party paying, a bulk settlement and its reversal, «شطب» of one charge, «براءة ذمة» before and after, both invariant sets after each step; two issuers at once, a sale during the run, a payment during the night's penalty job |
+| `billing-scale.integration.spec.ts` | BF-70 «Scale»: a town of `BILLING_SCALE` households (5,000 in the plan) seeded in bulk, the preview, the issue and the run of one notice each timed, every household billed once, the ledger invariants held. Opt-in, being slow |
 | `owed-invariant.integration.spec.ts` | BF-14: after payments, a charge's «شطب», a cancelled bill and a bill from before 0129, every reader of what is owed (the bill, the citizen's profile and bill list, the town's summary and dashboard, «المستحق على عقار») agrees with the charges |
 | `late-penalty.integration.spec.ts` | BF-42: eleven bills due 31 January 2027, one notice each, judged night by night from the deadline to February 2028 by the late-penalty job (paid, part-paid, unpaid, cancelled, written off, a fee type switched off, receipts dated before the night they were entered after, a reversed receipt entered again, a penalty waived), with the money tables untouched and every bill the sum of its standing charges. The clock is the night the job is given and the moment each receipt carries; the one reversal is moved to its story's moment with the append-only trigger lifted for that statement in its own schema |
 
@@ -40,10 +44,19 @@ docker rm -f bf-pg17-test
 
 CI runs it with the other database suites (`localhost:5432/test`).
 
+The scale suite is skipped unless `BILLING_SCALE` names a number of households. Each step must finish under
+`BILLING_SCALE_CEILING_MS` (120,000 by default), a guard against a tenfold regression rather than a budget; the
+timings are printed when it ends:
+
+```bash
+BILLING_SCALE=5000 TEST_DATABASE_URL=… pnpm --filter @mechanization/backend exec jest billing-scale
+```
+
 ## What a case asserts
 
-`expectBills` issues an annual notice first due 2026-03-31, then runs the recurring biller for 2027, and
-checks:
+`expectBills` issues a notice first due 2026-03-31 (annual unless the case names a `frequency`, and under a fee type
+when it names a `feeTypeId`), then runs the recurring biller on 15 April 2027, and checks the first period
+and the one holding that day (2027, 2027-04 or 2027-H1), each named by `periodKeyFor`. A `ONCE` notice must have the run write nothing. It checks:
 
 1. **The bills.** Each person's bill, for 2026 and again for 2027, equals the case's `expected`. Since BF-12 no
    shared unit bill is written (D16): co-owners pay parts on their own bills, and `sharedBills` is 0. A household the case leaves out must be billed nothing. A failure prints a diff

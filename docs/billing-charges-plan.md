@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `chore/billing-matrix-slice-4` (on `chore/billing-matrix-slice-3`): §12, the matrix's fourth slice, each target × the other bases, a union and its intersection, the kinds of file, 2026-12-07; `chore/billing-matrix-slice-3` (on `chore/billing-matrix-slice-2`, `feat/billing-place-filters` merged in): §12, the matrix's third slice, unit types, the place and one person, 2026-12-07; `feat/billing-place-filters` (on `feat/billing-one-person-scope`, BF-26): §5.1's `zoneIds` and `propertyNumbers` built, 2026-12-06; `feat/billing-one-person-scope` (on `feat/billing-unit-type-targets`, BF-25): §5.1's `unitIds` built, one person's units and kinds, 2026-12-05; `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `chore/billing-matrix-slice-2` (on `chore/billing-matrix-slice-1`): §12, the matrix's second slice, and the FLAT cells held as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
+Last verified against the code: `chore/billing-matrix-slice-5` (on `chore/billing-matrix-slice-4`): §12, the matrix's fifth slice, the invariants after every step, thirteen months, money, races and a 5,000-household town (§12.1 to §12.7); BF-86 and BF-87 in §11 and §8 (BF-70), 2026-12-07; `chore/billing-matrix-slice-4` (on `chore/billing-matrix-slice-3`): §12, the matrix's fourth slice, each target × the other bases, a union and its intersection, the kinds of file, 2026-12-07; `chore/billing-matrix-slice-3` (on `chore/billing-matrix-slice-2`, `feat/billing-place-filters` merged in): §12, the matrix's third slice, unit types, the place and one person, 2026-12-07; `feat/billing-place-filters` (on `feat/billing-one-person-scope`, BF-26): §5.1's `zoneIds` and `propertyNumbers` built, 2026-12-06; `feat/billing-one-person-scope` (on `feat/billing-unit-type-targets`, BF-25): §5.1's `unitIds` built, one person's units and kinds, 2026-12-05; `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `chore/billing-matrix-slice-2` (on `chore/billing-matrix-slice-1`): §12, the matrix's second slice, and the FLAT cells held as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
 (`GET fee-types/revenue`, «الرسوم حسب النوع») and the once-per-type check reading every notice's bills from before 0129
 (BF-78, §3.6, §11), 2026-12-06; `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the cash
 page offers «شطب البند» on one charge; «دفعها شخص آخر» is #366's (BF-14), not this branch's (BF-79, §2.3, §11), 2026-12-06;
@@ -660,7 +660,9 @@ stopping the others). No migration: 0129 and 0130 hold everything it writes. How
   one transaction behind the bills' `FOR UPDATE` in id order (`lockInvoices`, as every payment takes them) and read
   again under it, so a payment or a second process between the read and the write is counted, and two processes
   (several pm2 instances) write once. A missed night costs nothing: the next one counts every month since, at the same
-  figures.
+  figures. **Not when the fee is paid in full during the missed nights.** The next night finds it PAID with no penalty
+  and never reads it, so the months it was late are never charged. This is BF-87 (D3-670), for the product owner: the
+  code reads such bills, or this sentence changes (§12.7).
 - **The night of the 1st.** The run sees the day at 02:30 UTC (04:30 or 05:30 in Beirut). A bill paid in full in the
   hours between midnight and the run is PAID when the run looks and is never penalised for that month, though by the
   rule it began unpaid. The citizen is favoured by a few hours, once a month; moving the run would only move the window.
@@ -752,13 +754,16 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-23 | The census matrix inside a citizen's مبنى card (`building-unit-picker`) adds a census unit with its own «إضافة وحدة», which offers the bases only, and its tiles name units by base | Fixed in BF-82 (D3-665): the same picker as the matrix view's, `unitTypeId` sent with the base, tiles named by `unitTypeLabel` |
 | BF-63 | A unit read habitable again mid-period is charged the whole period by the supplementary run (`supplementaryCauses` calls it «habitable again», `BILLABLE_BEFORE_PERIOD`), the months it was exempt included; S10 does not cover it, and `building-census-plan.md` still says a period already billed stays so | BF-84 (D3-668): for the product owner (the months left, the whole period, or nothing) |
 | BF-63 | #366 writes old debts («ARR-») and request fees as `DIRECT` charges, and BF-42's job penalises `DIRECT`: merged, old debts carrying their books' penalty are penalised again, and request fees draw a penalty nobody decided | BF-85 (D3-667): for the product owner, before #366 meets the BF-42 chain |
+| BF-70 | Billing reads a person's newest filing with no tie-break, while «دمج ملفين» breaks the tie by id: two filings submitted at the same instant can leave a merged flat charged to nobody (§12.7) | BF-86 (D3-669) |
+| BF-70 | §8's "a missed night costs nothing" fails for a fee paid in full during the missed nights: no penalty is ever raised (§12.7) | BF-87 (D3-670): for the product owner |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |
 
 ## 12. The test matrix (BF-70)
 
 BF-70 (D3-491) fills the grid below on the test town (`fees/scenarios/`, README there), each cell worked out by hand
 from the rules it names and run through the preview, the issue and the recurring run (`expectBills`), with the
-invariants checked on every bill. A cell is **built** when a suite holds it; the rest is to come, slice by slice.
+invariants checked on every bill. A cell is **built** when a suite holds it. Slices 1 to 5 build the grid. §12.1 to
+§12.5 hold the rest of the ticket. §12.6 says what is not covered, and §12.7 what the matrix found.
 
 **Basis × payer preset** (audience: a category of built property, or everyone under FLAT; D3, BF-20).
 
@@ -823,24 +828,135 @@ the bases slice 3 left out, a category and a type as one union and then cut by a
 All twelve held on the first run; one expectation broken on purpose (H29 added to the union in Z2) failed naming H29 in
 2026 and 2027. With `residences` ticked, H38 (a resident) drops out of the unassessable list with the other files.
 
+Slice 5 (2026-12-07, `chore/billing-matrix-slice-5`, the same suite): twenty-one cells. Ten put the three narrow
+presets under each target, and eleven run each frequency, with a fee type and without. `expectBills` now takes
+`frequency` and `feeTypeId`. It checks the period holding 31 March 2026 and the one holding 15 April 2027, each named by
+`periodKeyFor`, and asserts that a `ONCE` notice's run writes nothing.
+
+| Target | Cell | Billed |
+|---|---|---|
+| a type | «المستأجرون فقط» × «صيدلية» | the pharmacy's tenant (D3) |
+| | «الوحدات الشاغرة» × the system type «شقة» | the owners of the four empty or unfinished flats nobody typed (D8) |
+| | «الشاغلون بتسامح فقط» × «شقة» | the free occupant of b1-03 (D3) |
+| the place | «المستأجرون فقط» × Z2 × built | the tenant of the estate's flat alone |
+| | TIERED_AREA × «المستأجرون فقط» × Z2 | that tenant on B (100 m²) |
+| | «الشاغلون بتسامح فقط» × Z1 × PER_AREA | the free occupant, 90,000 (90 m²); H38 «تعذّر احتساب رسمه» |
+| | «الوحدات الشاغرة» × pasted 101 | the four owners; H38's building is on another parcel |
+| one person | H03 × «المستأجرون فقط» | the flat he rents |
+| | H05 × «الشاغلون بتسامح فقط» | the flat she is lent |
+| | H09 × «الوحدات الشاغرة» × PER_AREA | 130,000, the unfinished flat's 130 m² |
+
+| Frequency | Cell (always «المستأجرون فقط» on built property: H03, H29, H32) | Billed |
+|---|---|---|
+| ONCE, MONTHLY, HALF_YEARLY, ANNUALLY, each with a fee type and without | PER_UNIT, 100,000 | each tenant once in the first period and once in the next (2026 → 2027, 2026-03 → 2027-04, 2026-H1 → 2027-H1); a one-off notice never again |
+| MONTHLY, typed | PER_AREA, 1,000 a m² | 100,000, 50,000, 100,000 each month |
+| HALF_YEARLY, typed | TIERED_AREA | 1,500,000, 3,000,000 (the pharmacy on its base, a shop), 1,500,000 each half |
+| ONCE, typed | FLAT × «صيدلية» | the pharmacy's tenant once, and never again |
+
+Each typed cell gets a fee type of its own, of its frequency (BF-29: `FEE_TYPE_FREQUENCY_MISMATCH` otherwise), so D14's
+once-per-type rule never reaches from one cell into the next. H38 is «تعذّر احتساب رسمه» in each built-property
+cell under a basis that prices a unit. All twenty-one held. FLAT's narrow presets stay out until BF-77.
+
 **Not pinned, a question for the product owner:** a FLAT notice aimed at a category reaches an estate or an institution
 that bears a unit in scope (`resolveTargets` spares them only under `ALL_CITIZENS`; `flatBearing` reads no residence).
 The rules (docs/municipal-tax-assessment-rules.md, «الرسم الثابت على نوع وحدة») say a FLAT notice to everyone never reaches
 one, and say nothing of a FLAT on a category. Until that is decided, no FLAT cell here ticks a category the school (H27),
 the estate (H31) or the waqf (H30) holds.
 
-**Still to come**, in the ticket's order:
+### 12.1 The invariants after every step
 
-1. The rest of each target × preset (the narrow presets under a type, a place and one person), a FLAT notice on a
-   category an estate or an institution holds (once decided, above), and each × fee type and frequency.
-2. Time: thirteen months with a sale, a new tenant, a tenant leaving owing, a unit surveyed, a unit retyped, a co-owner
-   added, an exemption granted and lifted, a flat uninhabitable and re-inspected (BF-84 decides what that charges), a
-   vacancy confirmed and lapsing, a file merged and one archived.
-3. Money: part payments, bulk settlements, a reversal, «شطب» of one charge, a third-party payer, a clearance before and
-   after, the late penalty across the year (`late-penalty.integration.spec.ts` holds one notice's year), a fine
-   recorded, approved, paid and cancelled.
-4. Invariants after every step (today checked per notice by `expectBills` and across readers by
-   `owed-invariant.integration.spec.ts`).
-5. Races (`billing-scenarios` holds two runs and an issue racing a run), and a 5,000-household town against the time
-   budget.
+`fees/scenarios/ledger-invariants.testing.ts` reads `fee_charges` and `payment_allocations` alone, in cents, so a
+one-piastre drift is a breach. The time and money suites call it after every step; the scale suite once.
+
+| Invariant | Read as | Decision |
+|---|---|---|
+| No unit charged twice per fee type per period | a unit's standing fee charges (PERIODIC, SUPPLEMENTARY), per fee type (else per notice) and period, add up to exactly one unit | D14, §3.6 |
+| Co-owners' parts add up to the whole | the same sum: parts, not whole units | D16, §3.2 |
+| Allocations add up to what was paid | per bill, the allocations of its charges equal `paidAmount`, reversals included | BF-13 |
+| A bill is its charges | per bill, its standing charges, plus what «شطب» forgave of it, equal `amount` | BF-13, BF-14 |
+| Every screen's "owed" is the open charges | per person: the citizen file's `outstandingTotal` and the portal's remaining; for the town: the fee screen's `unpaidTotal` and the dashboard's `outstandingTotal` | BF-14 |
+| Preview = issue = run | the preview taken before each run names the people, the revenue and each «لم يُحتسب» count the run then wrote | BF-33, §5.2 |
+
+### 12.2 Time (`billing-time.integration.spec.ts`)
+
+A town of its own, January 2026 to January 2027. A monthly notice runs on the 5th of each month (PER_UNIT
+«الشاغل الفعلي», 10,000, on parcels 950 and 951). Beside it run a monthly notice aimed at «مكتب» and an annual
+«المالك» notice on the two flats sold. Each month's change is written before its run, the way the register writes it.
+The month's bills, the preview's figures (billed, revenue, held, uninhabitable, exempt, out of scope, unassessable) and
+both invariant sets are checked every month.
+
+| Month | Change | Expected | Decision |
+|---|---|---|---|
+| Jan | the notices issued | every occupant; the confirmed-vacant flat out of scope; parcel 951's uncounted building «تعذّر احتساب رسمه» | D3, BF-2A, BF-61 |
+| Mar | a tenant in the landlord's flat | the tenant, not the landlord | BF-20 |
+| Apr | an exemption granted | not charged from April, judged on the period's first day | §3.4 (`billingDayOfPeriod`) |
+| May | a tenant leaves owing | his March and April stay his; the flat nobody proved empty is held | D15, BF-2A |
+| Jun | the office retyped «مسجد»; two flats sold | the «مكتب» notice stops; the base notice still charges it. 2026 stays the sellers'; 2027 is the buyer's, once | BF-24, D14, D15 |
+| Jul | a co-owner added | half each, EQUAL by default | D16 |
+| Aug | a flat «غير صالحة للسكن» | no fee | 2026-10-07 decision |
+| Sep | the exemption lifted; parcel 951's unit counted | charged again; the counted unit charged September to January | §3.4, S10 |
+| Oct | the flat read habitable | charged again: a month is the whole period, so BF-84's question does not arise | BF-84 |
+| Nov | two files of one person merged | the kept file holds the flat's thirteen months; the merged file nothing | D14, BF-14 |
+| Dec | a file archived | no new fee; January to November stay owed | BF-61 |
+| Jan 2027 | the vacancy confirmation lapses | held, charged to nobody | BF-2A |
+
+The landlord and the new tenant pay each month. After the year each person owes what the changes left. All fourteen
+cases held (thirteen months and the year's close). The merged pair's filings are dated apart; the case where they tie is BF-86's `it.failing` (§12.7).
+
+### 12.3 Money (`billing-money.integration.spec.ts`)
+
+One walk on one town, both invariant sets after each step:
+
+| Step | Expected | Decision |
+|---|---|---|
+| Two typed notices issued: a bill of two flats, a tenant, a seller on his own parcel | one bill per person, one charge per flat | BF-12, BF-29 |
+| «براءة ذمة» before | refused on 961 for the seller's 100,000, and on 960 for its four open bills | BF-14 part 2 (`clearanceBlockers`) |
+| A part payment of 150,000 on the bill of two flats | the older charge PAID, the other OPEN; the bill still `UNPAID` (no partial status) with 150,000 paid | S3, BF-13 |
+| The landlord pays his tenant's bill | `paidByCitizenId` the landlord; the charge stays the tenant's | D15, BF-13 |
+| A bulk settlement of two bills over Whish, then the reversal of one | both PAID; the reversed bill's charges OPEN again, its allocations gone | BF-13 |
+| «شطب» of one flat's charge | the bill lowered by it, the other charge still to pay | BF-13 |
+| «براءة ذمة» after | the seller pays; parcel 961 owes nothing, no blocker | BF-14 part 2 |
+
+The late penalty across the year, frozen on payment, is `late-penalty.integration.spec.ts`'s (BF-42, §8), not repeated
+here.
+
+### 12.4 Races (`billing-money.integration.spec.ts`)
+
+| Race | Expected | Decision |
+|---|---|---|
+| Two clerks issue the same notice at once | one issues; the other is refused (`FEE_NOTICE_DUPLICATE` or `FEE_NOTHING_TO_CHARGE`); one charge per unit | the issue lock, D14 |
+| A sale written while the run charges its unit | one 2027 charge, to the seller or the buyer, never both | D14, D15 |
+| A payment on 1 April while that night's job judges the bill | the fee PAID, with either no penalty or 2,000 OPEN: the two outcomes "the night of the 1st" allows | §8 |
+
+Two runs racing and an issue racing a run are `billing-scenarios`'s (BF-12).
+
+### 12.5 Scale (`billing-scale.integration.spec.ts`)
+
+5,000 households, one flat each, five flats a building, seeded in bulk. One annual PER_UNIT notice goes through the
+preview, the issue and the run, each timed. Every household is billed once each period, and the ledger invariants hold.
+Opt-in (`BILLING_SCALE=5000`). No time budget is written anywhere, so the suite holds each step under a loose ceiling
+(`BILLING_SCALE_CEILING_MS`, 120 s). Measured on 2026-12-07, on a laptop against PG17 in Docker:
+
+| Step | 5,000 households |
+|---|---|
+| seed | 5.4 s |
+| preview | 1,883 ms |
+| issue | 5,064 ms |
+| run | 5,283 ms |
+
+A budget, if one is wanted, is for the product owner to set; these figures are the baseline.
+
+### 12.6 Not covered
+
+- **Fines.** A fine recorded, approved, paid and cancelled: violation fines (BF-41, #362) are not on this chain. The
+  case belongs with BF-41's merge.
+- **FLAT × the narrow presets.** These stay `it.failing` until BF-77 (#375).
+- **FLAT on a category an estate or an institution holds.** Undecided (above).
+
+### 12.7 Found by the matrix
+
+| Found in | What | Ticket |
+|---|---|---|
+| Time | Billing reads a person's newest filing by `submittedAt` alone (`holdingsOf`, `fees.service.ts`); «دمج ملفين» breaks a tie by id (`newestOf`). Two filings submitted at the same instant can leave a merged flat on the filing billing does not read: charged to nobody. Twelve other reads have no tie-break; `unit-status.ts` has one | BF-86 (D3-669); `it.failing` in `billing-time` |
+| Money | §8's "a missed night costs nothing" fails for a fee paid in full during the missed nights: `billsPastDeadline` reads only an open fee or an open penalty, so the months it was late are never charged | BF-87 (D3-670), for the product owner; `it.failing` in `billing-money` |
 

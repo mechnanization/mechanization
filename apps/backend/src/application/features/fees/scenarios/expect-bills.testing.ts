@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { feeScopeWarnings, unitPayer, type CreateFeeNotice, type FeeMatrixBracket } from '@mechanization/shared-schemas';
 import type { PrismaClient as TenantPrismaClient } from '../../../../generated/tenant-client';
 import type { FeeNoticesService } from '../fee-notices.service';
+import { periodKeyFor } from '../fees.service';
 import type { RecurringBillingService } from '../recurring-billing.service';
 import { lineKeyOf, type HouseholdKey, type Town, type UnitFacts, type UnitKey } from './town.testing';
 
@@ -10,14 +11,13 @@ import { lineKeyOf, type HouseholdKey, type Town, type UnitFacts, type UnitKey }
  * way three times over — the preview, the issue, and the recurring run for the
  * next period — and every bill must keep the billing invariants (BF-03).
  *
- * Each notice is annual, first due `FIRST_DUE` (period 2026); the run is asked for
- * 2027 at `RUN_AT`. The notice is stopped afterwards, so the next scenario's run
- * bills nothing of it.
+ * Each notice is first due `FIRST_DUE`, annual unless the spec says otherwise; the run is asked for the period
+ * holding `RUN_AT` (2027, 2027-04, 2027-H1). A one-off notice (`ONCE`) has one period for ever: the run writes
+ * nothing for it, and that is what is checked. The notice is stopped afterwards, so the next scenario's run bills
+ * nothing of it.
  */
 const FIRST_DUE = '2026-03-31';
-const FIRST_PERIOD = '2026';
 const RUN_AT = new Date('2027-04-15T09:00:00.000Z');
-const NEXT_PERIOD = '2027';
 
 export interface Harness {
   db: TenantPrismaClient;
@@ -44,6 +44,10 @@ export interface NoticeSpec {
   unitStates?: string[];
   residences?: string[];
   matrixBrackets?: FeeMatrixBracket[];
+  /** ANNUALLY when absent. */
+  frequency?: 'ONCE' | 'MONTHLY' | 'HALF_YEARLY' | 'ANNUALLY';
+  /** «نوع الرسم» (BF-28): its frequency must be the notice's (`FEE_TYPE_FREQUENCY_MISMATCH`). */
+  feeTypeId?: string;
 }
 
 export interface Expected {
@@ -77,12 +81,16 @@ export async function expectBills(
   expected: Expected,
 ): Promise<{ noticeId: string }> {
   const { db, feeNotices, recurringBilling, town } = harness;
+  const frequency = spec.frequency ?? 'ANNUALLY';
+  const firstPeriod = periodKeyFor(frequency, new Date(`${FIRST_DUE}T00:00:00.000Z`));
+  const nextPeriod = periodKeyFor(frequency, RUN_AT);
   const input = {
     title: spec.title ?? `رسم ${randomUUID().slice(0, 8)}`,
     amount: spec.amount,
     basis: spec.basis,
     bearer: spec.bearer,
-    frequency: 'ANNUALLY',
+    frequency,
+    ...(spec.feeTypeId ? { feeTypeId: spec.feeTypeId } : {}),
     targetType: spec.targetType,
     ...(spec.targetCategories ? { targetCategories: spec.targetCategories } : {}),
     ...(spec.targetCitizen ? { targetCitizenId: town.citizen(spec.targetCitizen) } : {}),
@@ -105,13 +113,17 @@ export async function expectBills(
 
   const preview = await feeNotices.previewNotice(input);
   const issued = await feeNotices.issue({ ...input, clientRequestId: randomUUID() }, { id: town.clerkId, role: 'SUPER_ADMIN' });
-  const firstBills = await billsOf(db, issued.noticeId, FIRST_PERIOD);
+  const firstBills = await billsOf(db, issued.noticeId, firstPeriod);
   await recurringBilling.runRecurringBilling(RUN_AT);
-  const nextBills = await billsOf(db, issued.noticeId, NEXT_PERIOD);
+  const nextBills = await billsOf(db, issued.noticeId, nextPeriod);
   await db.feeNotice.update({ where: { id: issued.noticeId }, data: { isActive: false } });
 
   const want = { own: sorted(expected.own), shared: sorted(expected.shared ?? {}) };
   expect({ issue: shape(firstBills, town), run: shape(nextBills, town) }).toEqual({ issue: want, run: want });
+  if (frequency === 'ONCE') {
+    // One period for ever: the run skipped the notice and wrote nothing of it.
+    expect(await db.citizenPayment.count({ where: { feeNoticeId: issued.noticeId } })).toBe(firstBills.length);
+  }
 
   // The preview said what the issue then did.
   const own = firstBills.filter((bill) => bill.citizenId !== null);

@@ -64,7 +64,7 @@ const TIERED_TABLE = [
 ];
 const tiered = { matrixBrackets: TIERED_TABLE };
 
-describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices 1 to 4)', () => {
+describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices 1 to 5)', () => {
   let ddl: Client;
   let db: TenantPrismaClient;
   let harness: Harness;
@@ -719,4 +719,158 @@ describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices
       { own: { H33: 100_000 } }, // b3-02, seasonal: the owner's to pay
     );
   });
+
+  // ───────────────  Slice 5: the narrow presets under a type, a place and one person  ───────────────
+  // The narrow presets' people (slices 1 and 2) are few, and each sits somewhere known: the tenants H03 (b1-02, Z1),
+  // H29 (the pharmacy, Z1) and H32 (b3-01, Z2); the free occupant H05 (b1-03, Z1); the owners of the empty and
+  // unfinished flats H07, H08, H09 and H25, all on parcel 101 in Z1. FLAT stays out of this slice: its narrow presets
+  // are `it.failing` until BF-77.
+
+  it('«المستأجرون فقط» × «صيدلية»: the pharmacy\'s tenant', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_UNIT', amount: 100_000, unitTypeIds: [harness.town.unitType('PHARMACY')], ...preset('TENANTS_ONLY') }),
+      { own: { H29: 100_000 } },
+    );
+  });
+
+  it('«الوحدات الشاغرة» × «شقة», the system type: the four empty or unfinished flats nobody typed', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_UNIT', amount: 100_000, unitTypeIds: [harness.town.unitType({ base: 'APARTMENT' })], ...preset('VACANT_UNITS') }),
+      { own: { H07: 100_000, H08: 100_000, H09: 100_000, H25: 100_000 } },
+    );
+  });
+
+  it('«الشاغلون بتسامح فقط» × «شقة»: the free occupant of b1-03', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_UNIT', amount: 100_000, unitTypeIds: [harness.town.unitType({ base: 'APARTMENT' })], ...preset('FREE_OCCUPANTS_ONLY') }),
+      { own: { H05: 100_000 } },
+    );
+  });
+
+  it('«المستأجرون فقط» × a sector, Z2, × built property: the tenant of the estate\'s flat alone', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_UNIT', amount: 100_000, targetCategories: BUILT, zoneIds: [harness.town.zone('Z2')], ...preset('TENANTS_ONLY') }),
+      { own: { H32: 100_000 } },
+    );
+  });
+
+  it('TIERED_AREA × «المستأجرون فقط» × Z2: b3-01\'s tenant on its bracket', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'TIERED_AREA', amount: 0, targetCategories: ['BUILDING'], zoneIds: [harness.town.zone('Z2')], ...tiered, ...preset('TENANTS_ONLY') }),
+      { own: { H32: 1_500_000 } }, // 100 m²: B
+    );
+  });
+
+  it('«الشاغلون بتسامح فقط» × a sector, Z1, × built property: H05', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_AREA', amount: 1_000, targetCategories: BUILT, zoneIds: [harness.town.zone('Z1')], ...preset('FREE_OCCUPANTS_ONLY') }),
+      { own: { H05: 90_000 }, unassessable: ['H38'] }, // b1-03, 90 m²; H38's uncounted building stands in Z1
+    );
+  });
+
+  it('«الوحدات الشاغرة» × pasted parcel 101 × built property: the four owners, and H38\'s uncounted building is on another parcel', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_UNIT', amount: 100_000, targetCategories: BUILT, propertyNumbers: ['101'], ...preset('VACANT_UNITS') }),
+      { own: { H07: 100_000, H08: 100_000, H09: 100_000, H25: 100_000 } },
+    );
+  });
+
+  it('one person, H03, × «المستأجرون فقط»: the flat he rents', async () => {
+    await expectBills(
+      harness,
+      { basis: 'PER_UNIT', amount: 100_000, targetType: 'INDIVIDUAL_CITIZEN', targetCitizen: 'H03', ...preset('TENANTS_ONLY') },
+      { own: { H03: 100_000 } },
+    );
+  });
+
+  it('one person, H05, × «الشاغلون بتسامح فقط»: the flat she is lent', async () => {
+    await expectBills(
+      harness,
+      { basis: 'PER_UNIT', amount: 100_000, targetType: 'INDIVIDUAL_CITIZEN', targetCitizen: 'H05', ...preset('FREE_OCCUPANTS_ONLY') },
+      { own: { H05: 100_000 } },
+    );
+  });
+
+  it('one person, H09, × «الوحدات الشاغرة» under PER_AREA: the unfinished flat by its square metres', async () => {
+    await expectBills(
+      harness,
+      { basis: 'PER_AREA', amount: 1_000, targetType: 'INDIVIDUAL_CITIZEN', targetCitizen: 'H09', ...preset('VACANT_UNITS') },
+      { own: { H09: 130_000 } }, // b1-07, 130 m²
+    );
+  });
+
+  // ───────────────  Slice 5: each frequency, with a fee type and without  ───────────────
+  // One audience every time, «المستأجرون فقط» on built property (H03, H29, H32), so only the period moves: issued for
+  // the period holding 31 March 2026 and run for the one holding 15 April 2027 (2026 → 2027, 2026-03 → 2027-04,
+  // 2026-H1 → 2027-H1); a one-off notice is never run again. A cell with a fee type gets a type of its own, of its
+  // frequency, so D14 (once per unit per type per period) never reaches across cells. H38's uncounted building is
+  // «تعذّر احتساب رسمه» in each, as in every built-property cell.
+
+  const typeOf = async (frequency: 'ONCE' | 'MONTHLY' | 'HALF_YEARLY' | 'ANNUALLY') =>
+    (
+      await db.feeType.create({
+        data: { nameAr: `نوع ${frequency} ${Math.random().toString(36).slice(2, 8)}`, frequency },
+        select: { id: true },
+      })
+    ).id;
+  const TENANTS = { H03: 100_000, H29: 100_000, H32: 100_000 };
+
+  for (const frequency of ['ONCE', 'MONTHLY', 'HALF_YEARLY', 'ANNUALLY'] as const) {
+    for (const typed of [false, true]) {
+      it(`PER_UNIT × «المستأجرون فقط» × ${frequency} ${typed ? 'with' : 'without'} a fee type: the three tenants each period`, async () => {
+        await expectBills(
+          harness,
+          notice({
+            basis: 'PER_UNIT',
+            amount: 100_000,
+            targetCategories: BUILT,
+            frequency,
+            ...(typed ? { feeTypeId: await typeOf(frequency) } : {}),
+            ...preset('TENANTS_ONLY'),
+          }),
+          { own: TENANTS, unassessable: ['H38'] },
+        );
+      });
+    }
+  }
+
+  it('PER_AREA × «المستأجرون فقط» × MONTHLY with a fee type: each tenant by square metres, each month', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'PER_AREA', amount: 1_000, targetCategories: BUILT, frequency: 'MONTHLY', feeTypeId: await typeOf('MONTHLY'), ...preset('TENANTS_ONLY') }),
+      { own: { H03: 100_000, H29: 50_000, H32: 100_000 }, unassessable: ['H38'] },
+    );
+  });
+
+  it('TIERED_AREA × «المستأجرون فقط» × HALF_YEARLY with a fee type: each tenant his bracket, each half', async () => {
+    await expectBills(
+      harness,
+      notice({
+        basis: 'TIERED_AREA',
+        amount: 0,
+        targetCategories: ['BUILDING'],
+        frequency: 'HALF_YEARLY',
+        feeTypeId: await typeOf('HALF_YEARLY'),
+        ...tiered,
+        ...preset('TENANTS_ONLY'),
+      }),
+      { own: { H03: 1_500_000, H29: 3_000_000, H32: 1_500_000 }, unassessable: ['H38'] }, // 100 m² B; the pharmacy on its base, a shop; 100 m² B
+    );
+  });
+
+  it('FLAT × «صيدلية» × ONCE with a fee type: its tenant once, and never again', async () => {
+    await expectBills(
+      harness,
+      notice({ basis: 'FLAT', amount: 100_000, unitTypeIds: [harness.town.unitType('PHARMACY')], frequency: 'ONCE', feeTypeId: await typeOf('ONCE'), ...preset('ACTUAL_OCCUPANT') }),
+      { own: { H29: 100_000 } },
+    );
+  });
 });
+
