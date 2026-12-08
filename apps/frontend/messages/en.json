@@ -609,7 +609,8 @@
     "tabsLabel": "Worklists",
     "tabs": {
       "unsurveyed": "Unsurveyed units",
-      "reinspections": "Awaiting re-inspection"
+      "reinspections": "Awaiting re-inspection",
+      "vacancies": "Vacancies to confirm"
     }
   },
   "access": {
@@ -1450,6 +1451,7 @@
     "FEE_DUE_DATE_INVALID": "The due date is not valid.",
     "FEE_PERIOD_BEFORE_ARREARS_CUTOFF": "{year} is before the billing start year ({cutoffYear}): those years are entered as old debts, and a notice would bill them twice.",
     "FEE_NOTICE_NOT_FOUND": "This fee notice could not be found.",
+    "FEE_NOTICE_SCOPE_UNREADABLE": "This notice's scope is stored in a form this version of the system cannot read, so it bills nobody until the system is updated. Tell technical support.",
     "PAYMENT_NOT_FOUND": "This payment could not be found.",
     "PAYMENT_ALREADY_PAID": "This payment has already been settled.",
     "PAYMENT_ALREADY_UNDER_REVIEW": "This payment is already under review.",
@@ -1493,6 +1495,10 @@
     "BILL_ALREADY_WRITTEN_OFF": "What was left on this bill has already been written off.",
     "PAYMENT_BILL_WRITTEN_OFF": "What was left on this bill was written off by a council decision. It takes no payment.",
     "PAYMENT_REVERSAL_BILL_WRITTEN_OFF": "What was left on this bill was written off, so none of its receipts can be reversed while the write-off stands.",
+    "PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF": "This receipt paid part of a charge written off since, so it cannot be reversed while the write-off stands.",
+    "PAYMENT_PAYER_IS_BILL_CITIZEN": "The payer chosen is the bill’s own citizen; leave the payer empty.",
+    "FEE_CHARGE_NOT_FOUND": "This charge was not found.",
+    "FEE_CHARGE_NOT_OPEN": "This charge is no longer owed: it has been paid, cancelled or written off.",
     "BILL_WRITE_OFF_NOTHING_LEFT": "Nothing is left on this bill to write off: it is paid.",
     "BILL_WRITE_OFF_DECISION_IN_FUTURE": "The council decision is dated after today ({today}).",
     "FEE_CHARGE_REQUEST_REUSED": "This operation’s identifier already recorded a different charge ({invoiceNumber}). Check the citizen’s bills before anything else: adding again records a new, separate charge.",
@@ -1664,7 +1670,7 @@
     "SESSION_ENDED": "Your session has ended. Sign in again.",
     "ORIGIN_NOT_ALLOWED": "This request did not come from the municipality’s portal.",
     "SESSION_REFRESH_UNAVAILABLE": "The session could not be renewed. Check the connection and try again.",
-    "FEE_NOTHING_TO_CHARGE": "Nothing to charge — no notice was issued.{held, plural, =0 {} one { 1 unit is held for review (unit status conflict).} other { # units are held for review (unit status conflict).}}{uninhabitable, plural, =0 {} one { 1 unit is uninhabitable — it is exempt from fees until re-inspection.} other { # units are uninhabitable — they are exempt from fees until re-inspection.}}{exempted, plural, =0 {} one { 1 unit is vacant, under construction or exempt by bearer.} other { # units are vacant, under construction or exempt by bearer.}}{feeExempt, plural, =0 {} one { 1 unit is exempt from fees.} other { # units are exempt from fees.}}{coOwnerPaid, plural, =0 {} one { 1 co-owned unit is paid for by its responsible owner.} other { # co-owned units are paid for by their responsible owner.}}{outsideTable, plural, =0 {} one { 1 unit is outside the bracket table.} other { # units are outside the bracket table.}}{unassessable, plural, =0 {} one { 1 citizen's records need a field survey first.} other { # citizens' records need a field survey first.}}",
+    "FEE_NOTHING_TO_CHARGE": "Nothing to charge — no notice was issued.{held, plural, =0 {} one { 1 unit is held for review (unit status conflict).} other { # units are held for review (unit status conflict).}}{uninhabitable, plural, =0 {} one { 1 unit is uninhabitable — it is exempt from fees until re-inspection.} other { # units are uninhabitable — they are exempt from fees until re-inspection.}}{exempted, plural, =0 {} one { 1 unit is vacant, under construction or exempt by bearer.} other { # units are vacant, under construction or exempt by bearer.}}{feeExempt, plural, =0 {} one { 1 unit is exempt from fees.} other { # units are exempt from fees.}}{coOwnerPaid, plural, =0 {} one { 1 co-owned unit is paid for by its responsible owner.} other { # co-owned units are paid for by their responsible owner.}}{outsideTable, plural, =0 {} one { 1 unit is outside the bracket table.} other { # units are outside the bracket table.}}{alreadyCharged, plural, =0 {} one { 1 unit was already charged this fee type for the period.} other { # units were already charged this fee type for the period.}}{unassessable, plural, =0 {} one { 1 citizen's records need a field survey first.} other { # citizens' records need a field survey first.}}",
     "FEE_CITIZEN_ARCHIVED": "This citizen's file is archived, and an archived file takes no new fees. Restore it from the archive first if it should be charged.",
     "CITIZEN_NO_PHONE_HAS_NUMBER": "The file is marked «has no phone» but holds a number of the citizen's own — clear the phone and WhatsApp, or untick «Does not have a phone number».",
     "CITIZEN_CONTACT_PHONE_IS_OWN": "The contact number is a relative's, so it cannot be the citizen's own phone — correct one of them.",
@@ -1819,15 +1825,26 @@
     "FEE_EXEMPTION_VALID_UNTIL_PAST": "The last exempt day ({validUntil}) is before today ({today}) — choose today or a later day",
     "FEE_EXEMPTION_LIFT_REASON_REQUIRED": "Write why the exemption is lifted",
     "UNIT_HAS_FEE_EXEMPTION_HISTORY": "Unit {unitCode} has a fee exemption history, which deleting it would erase. Correct the unit instead of deleting it",
+    "UNIT_HAS_CHARGES": "Unit {unitCode} has charges on its bills, even cancelled or written-off ones, which deleting it would cut loose. Correct the unit instead of deleting it",
+    "UNIT_HAS_VIOLATION_FINES": "Unit {unitCode} is named by a violation fine, even one not yet approved or cancelled, which deleting it would cut loose. Correct the unit instead of deleting it",
     "BUILDING_TYPE_NOT_FOUND": "This building type does not exist",
     "BUILDING_TYPE_INACTIVE": "The type “{name}” is switched off and cannot be chosen for a new building. Choose another, or switch it back on under Building types",
     "BUILDING_TYPE_NAME_TAKEN": "Another type is already called “{name}”",
     "BUILDING_TYPE_SYSTEM_STRUCTURE": "A system type keeps its structure. Add a new type instead of changing it",
     "UNIT_TYPE_NOT_FOUND": "This unit type does not exist",
+    "UNIT_NOT_HELD_BY_CITIZEN": "One or more of the chosen units are not held by this person now: choose among their units only",
     "UNIT_TYPE_INACTIVE": "The type “{name}” is switched off and cannot be chosen for a new unit. Choose another, or switch it back on under Unit types",
     "UNIT_TYPE_NAME_TAKEN": "Another type is already called “{name}”",
     "UNIT_TYPE_SYSTEM_BASE": "A system type keeps its base. Add a new type instead of changing it",
     "UNIT_TYPE_BASE_IN_USE": "{count, plural, one {One unit is} other {{count} units are}} filed under this type, so its base cannot change. Add a new type instead",
+    "FEE_TYPE_NOT_FOUND": "This fee type does not exist",
+    "FEE_TYPE_INACTIVE": "The fee type «{name}» is switched off, so no new notice can be issued for it",
+    "FEE_TYPE_FREQUENCY_MISMATCH": "The fee type «{name}» is {frequency, select, ONCE {one-off} MONTHLY {monthly} HALF_YEARLY {half-yearly} ANNUALLY {annual} other {another frequency}}, and a notice recurs as its type does",
+    "FEE_TYPE_NAME_TAKEN": "Another fee type is already called “{name}”",
+    "PUBLIC_HOLIDAY_NOT_FOUND": "This holiday is not on the list",
+    "PUBLIC_HOLIDAY_DAY_TAKEN": "{day} is already on the holiday list",
+    "FEE_TYPE_FREQUENCY_IN_USE": "{count, plural, one {One notice was} other {{count} notices were}} issued for this type, so its frequency cannot change. Add a new type instead",
+    "FILING_EARLIER_CARDS_CONFLICT": "{reason, select, ROLE {This person already has a file, and it records {hasLabel, select, yes {“{label}”} other {a property}} in another role than this filing does (owner on one, tenant or occupant on the other). Correct the wrong card on their file first, then send again.} LINK {This person already has a file, and its copy of {hasLabel, select, yes {“{label}”} other {this property}} was written by a tenant’s link to its owner. Remove that link from the tenant’s file first, then send again.} other {This person already has a file, and with this filing it would hold {count} cards, above the limit of {max}. End the finished cards on their file first.}}",
     "BUILDING_TYPE_STRUCTURE_IN_USE": "{count, plural, one {One building is} other {{count} buildings are}} filed under this type, so its structure cannot change. Add a new type instead",
     "ARREARS_CUTOFF_NOT_SET": "No billing start year is set yet, so no old debts can be imported. The system administrator sets it in Settings.",
     "ARREARS_YEAR_NOT_BEFORE_CUTOFF": "{year} is not before the billing start year ({cutoffYear}): the system bills it, so it cannot be entered as an old debt.",
@@ -2678,6 +2695,10 @@
       "approve": {
         "title": "Request {number} ready for pickup",
         "clearanceNote": "What property {property} owes is checked when you confirm, and no clearance is given while anything is owed. Write what the paper certifies.",
+        "blockersTitle": "Bills owed on the property",
+        "blockersHint": "Pay each from its holder's file, then confirm again.",
+        "blockersShared": "Shared unit bill",
+        "blockerOnParcel": "On this property",
         "description": "Write what the {type} certifies. It is printed on the paper as written.",
         "confirm": "Mark ready",
         "statement": "Statement",
@@ -3576,7 +3597,8 @@
         "placeholder": "e.g. The citizen was told; the council will decide on a refund.",
         "cancel": "Cancel",
         "save": "Save the decision"
-      }
+      },
+      "scopeUnreadable": "{count, plural, one {One open bill was} other {{count} open bills were}} not worked out: their notices were saved by a newer version whose scope this one cannot read."
     },
     "header": {
       "issue": "Issue New Fee",
@@ -3635,7 +3657,8 @@
         "PAYMENT_CLAIM_UNDER_REVIEW": "a payment claim on it is under review — decide it first",
         "BILL_ALREADY_CANCELLED": "already cancelled",
         "BILL_ALREADY_WRITTEN_OFF": "written off"
-      }
+      },
+      "scopeUnreadable": "Scope unreadable by this version"
     },
     "matrix": {
       "field": "Bracket table",
@@ -3709,8 +3732,11 @@
         "coOwnerPaid": "Paid by another owner",
         "outOfScope": "{state} — outside the notice’s scope",
         "residenceLeftOut": "Files outside the ticked residence kinds",
-        "outsideTable": "Outside the bracket table"
+        "outsideTable": "Outside the bracket table",
+        "alreadyCharged": "Already charged this type for the period"
       },
+      "chargedElsewhere": "Units already charged this fee type for the period, so not charged again: {count}.",
+      "chargedElsewhereLine": "«{title}»: {count}",
       "outsideTable": "Units the bracket table does not price, so this fee does not reach them: {count}. If one of these types is meant to be charged, add a bracket for it before issuing.",
       "outsideTableLine": "{type}: {count}",
       "outsideTableNoType": "Properties with no unit type (plots, tents)",
@@ -3767,7 +3793,8 @@
       "coOwnerPaid": "Co-owned units paid for by their responsible owner: {count} — nothing was charged for them to their other owners.",
       "sharedBills": "Of these, shared unit bills: {count} — one bill for each unit more than one citizen is registered on, paid at the municipality's office by any of them.",
       "sharedUnitConflicts": "Shared units not billed because the records of those registered on them put them in different brackets: {count} — correct the unit's area, then issue a fee for it.",
-      "outsideTable": "Units outside the bracket table: {count} — this fee did not reach them."
+      "outsideTable": "Units outside the bracket table: {count} — this fee did not reach them.",
+      "alreadyCharged": "Units already charged this fee type for the period, so not charged again: {count}."
     },
     "issuePage": {
       "back": "Back to fees and payments",
@@ -3803,7 +3830,7 @@
       "sections": {
         "fee": {
           "title": "The fee",
-          "hint": "The name on the bill and how it is charged."
+          "hint": "The fee type, the name on the bill and how it is charged. A unit is charged once per type in a period."
         },
         "schedule": {
           "title": "Due date and collection",
@@ -3813,19 +3840,15 @@
       "refused": {
         "more": "{count, plural, one {One more field needs fixing.} other {# more fields need fixing.}}"
       },
-      "title": "Fee / bill type",
+      "feeType": "Fee type",
+      "feeTypeNone": "No type",
+      "feeTypesLoadError": "Couldn't load the fee types.",
+      "frequencyFromType": "The frequency comes from the fee type.",
+      "title": "Name on the bill",
       "titlePlaceholder": "Select from previous bills or type a new title…",
       "basis": "How it is charged",
       "amount": "{basis, select, PER_AREA {Rate per m²} PER_UNIT {Rate per unit} other {Amount}}",
       "lbp": "LBP",
-      "bearer": "Levied on",
-      "occupancy": {
-        "label": "Units charged",
-        "OCCUPIED": "Occupied",
-        "VACANT": "Vacant",
-        "ALL": "Both",
-        "custom": "A custom choice, made under “Unit status” on the Scope step."
-      },
       "dueDate": "Due date",
       "frequency": "Frequency",
       "instructions": "Payment instructions / notes",
@@ -3899,7 +3922,12 @@
         "item": "{frequency}, issued {issuedAt}, {count, plural, one {one bill} other {{count} bills}} this period",
         "body": "If this is the same fee, it has already been issued: issuing it again bills everyone twice. Issue it only if it is a different fee on the same basis and target.",
         "confirm": "{count, plural, one {This is a different fee from the one above, and I want to issue it} other {This is a different fee from the ones above, and I want to issue it}}",
-        "confirmNeeded": "Confirm that it is a different fee to enable «Issue the bills»."
+        "confirmNeeded": "Confirm that it is a different fee to enable «Issue the bills».",
+        "scopeUnreadable": "This version cannot read this notice's scope, so whom it reaches is unknown: check it before confirming."
+      },
+      "payer": {
+        "label": "Who pays",
+        "custom": "A custom choice made in «Unit status» on the scope step."
       }
     },
     "register": {
@@ -3957,6 +3985,24 @@
         "reference": "Transfer reference",
         "confirmed": "Payment confirmed.",
         "rejected": "Payment rejected; the bill is unpaid again."
+      },
+      "byType": {
+        "title": "Fees by type",
+        "summary": "Charged, collected, written off and still owed, for each fee type",
+        "type": "Fee type",
+        "article": "Article {article}",
+        "untyped": "No type",
+        "withoutCharges": "Bills with no charge lines",
+        "withoutChargesHint": "Raised before bills had charge lines, old debts and request fees",
+        "charged": "Charged",
+        "collected": "Collected",
+        "writtenOff": "Written off",
+        "owed": "Still owed",
+        "total": "Total",
+        "empty": "No fees yet.",
+        "failed": "The fees by type could not be loaded.",
+        "search": "Search a fee type",
+        "emptySearch": "No fee type matches."
       }
     },
     "charge": {
@@ -4000,7 +4046,12 @@
         "title": "Warnings on the notice’s scope",
         "UNOCCUPIED_CHARGED": "An occupant-borne fee will be charged on vacant or unfinished units, paid by their owner. Municipal Fees Law 60/1988 levies neither the rental-value fee nor the cleaning fee on an unoccupied unit.",
         "STATE_LEFT_OUT": "A status the law charges this fee on is left out ({states}): less is collected than the law levies.",
-        "RESIDENCE_LEFT_OUT": "A residence kind is left out ({kinds}): the law grants no exemption by where a person lives."
+        "RESIDENCE_LEFT_OUT": "A residence kind is left out ({kinds}): the law grants no exemption by where a person lives.",
+        "preset": {
+          "TENANTS_ONLY": "«Tenants only»: this fee is charged on rented units alone, and {states} are left out on purpose, though the law charges them.",
+          "FREE_OCCUPANTS_ONLY": "«Rent-free occupants only»: this fee is charged on units occupied rent-free alone, and {states} are left out on purpose, though the law charges them.",
+          "VACANT_UNITS": "«Vacant units»: this fee is charged to owners on their vacant and under-construction units alone, and {states} are left out on purpose."
+        }
       }
     }
   },
@@ -4337,6 +4388,11 @@
     "FEE_INDIVIDUAL_LEVIED": "One-off charge raised",
     "FEE_BILL_CANCELLED": "Bill cancelled",
     "FEE_BILL_WRITTEN_OFF": "Wrote off what was left on a bill",
+    "FEE_CHARGE_WRITTEN_OFF": "Wrote off one unit’s charge on a bill",
+    "FEE_LATE_PENALTY_RAISED": "Late penalty raised",
+    "FEE_LATE_PENALTY_GROWN": "Late penalty grown",
+    "FEE_LATE_PENALTY_LOWERED": "Late penalty lowered by a receipt dated before it or a holiday listed after it",
+    "FEE_LATE_PENALTIES_RUN": "Nightly late-penalty run",
     "FEE_NOTICE_CANCELLED": "Fee notice cancelled",
     "FEE_NOTICE_STOPPED": "Fee notice stopped",
     "FEE_NOTICE_RESUMED": "Fee notice resumed",
@@ -4416,6 +4472,12 @@
     "BUILDING_TYPE_UPDATED": "Building type edited",
     "UNIT_TYPE_CREATED": "Unit type added",
     "UNIT_TYPE_UPDATED": "Unit type edited",
+    "FEE_TYPE_CREATED": "Fee type added",
+    "FEE_TYPE_UPDATED": "Fee type edited",
+    "PUBLIC_HOLIDAY_CREATED": "Public holiday added",
+    "PUBLIC_HOLIDAY_UPDATED": "Public holiday edited",
+    "PUBLIC_HOLIDAY_DELETED": "Public holiday deleted",
+    "CARDS_CARRIED_FORWARD": "Earlier filing’s cards carried forward",
     "ARREARS_TEMPLATE_EXPORTED": "Old-debts template exported",
     "ARREARS_LINES_IMPORTED": "Old debts imported into a draft",
     "NEWS_CATEGORY_CREATED": "News category added",
@@ -4489,6 +4551,10 @@
     "RequestForm": "Request form",
     "BuildingType": "Building type",
     "UnitType": "Unit type",
+    "FeeType": "Fee type",
+    "PublicHoliday": "Public holiday",
+    "FeeCharge": "Unit charge",
+    "LatePenaltyRun": "Late-penalty run",
     "ArrearsBatch": "Old-debts batch",
     "NewsCategory": "News category",
     "NewsPublisher": "News publisher",
@@ -6047,7 +6113,9 @@
     "due": "Due",
     "unlinkedTitle": "Bills of the parcel's people that name no unit",
     "unlinkedHint": "Flat amounts, or bills from before itemised billing, on whoever owns or lives on the parcel today. Their own debts — not shown to be the parcel's.",
-    "unlinkedTotal": "Their total"
+    "unlinkedTotal": "Their total",
+    "chargesLabel": "Open lines on this parcel",
+    "personLevel": "A flat fee on its holder, counted here in full"
   },
   "buildingEditor": {
     "page": {
@@ -6484,7 +6552,13 @@
       "doneWithRequest": "What was left on the bill was written off, and request {number} moved to «In review».",
       "writtenOffTitle": "What was left on this bill was written off",
       "writtenOffBody": "It was written off by a council decision; nothing is owed on it.",
-      "writtenOffDetail": "{amount} written off by council decision {decisionRef} of {decisionDate}. Reason: {reason}"
+      "writtenOffDetail": "{amount} written off by council decision {decisionRef} of {decisionDate}. Reason: {reason}",
+      "chargeAction": "Write off line",
+      "chargeTitle": "Write off this line of the bill?",
+      "chargeDescription": "This line alone is forgiven by a council decision; the rest of the bill stays owed. It is not a cancellation: what was paid on it stays paid. The bill keeps the line, written off, with your name, the date, the decision and the reason.",
+      "chargeAmount": "{amount} will be written off: what is left on this line.",
+      "chargeConfirm": "Write off the line",
+      "chargeDone": "The line was written off; the rest of the bill is still owed."
     }
   },
   "bulkSettle": {
@@ -7179,6 +7253,25 @@
     "groupHint": "Fees recorded in the municipality’s books before the system began and never paid. Paid like any bill.",
     "cancelHint": "If the citizen shows they already paid, cite the old receipt number and its date in the reason.",
     "cancelPlaceholder": "e.g. paid earlier by the citizen, receipt 123 in book 7 dated 12/05/2019"
+  },
+  "billCharges": {
+    "listLabel": "Bill lines",
+    "unit": "Unit",
+    "property": "Property",
+    "units": "{count, plural, one {{count} unit} other {{count} units}}",
+    "period": "Period",
+    "part": "Share",
+    "remaining": "Remaining",
+    "receiptTitle": "Bill details"
+  },
+  "priorHolderDebts": {
+    "title": "Debts on the unit from a previous holder",
+    "staffHint": "Unpaid fees on units this citizen owns today, still owed by whoever they fell on. They are not in this citizen’s balance, but they block the property’s clearance certificate until paid. They are paid on their holder’s bill.",
+    "portalHint": "Unpaid fees on units you own today, owed by whoever owned or occupied them before you. They are not your debt and are not in your balance, but they block the property’s clearance certificate until paid. They can be paid at the municipality.",
+    "period": "Period",
+    "owedBy": "Owed by {name}",
+    "openBill": "Open bill",
+    "total": "Total"
   },
   "arrears": {
     "title": "Arrears from earlier years",
@@ -7899,6 +7992,21 @@
       }
     }
   },
+  "buildingUnitPicker": {
+    "add": {
+      "open": "Add a unit to this building",
+      "floor": "Floor",
+      "floorHint": "0 = ground · -1 = B1",
+      "type": "Unit type",
+      "choose": "Select…",
+      "submit": "Add",
+      "cancel": "Cancel",
+      "note": "The unit is added to the census and ticked for this citizen. Its code is assigned from the floor.",
+      "floorRequired": "Enter a floor number.",
+      "typeRequired": "Choose a unit type.",
+      "failed": "Could not add the unit."
+    }
+  },
   "unitTypes": {
     "tabLabel": "The page shows",
     "tabBuildings": "Building types",
@@ -7906,6 +8014,7 @@
     "title": "Unit types",
     "intro": "These are the unit types offered when a unit is added in a building’s matrix and editor. Add what the list is missing (school, electricity company, water company…). A type is never deleted: it is switched off, and stays on the units filed under it.",
     "picker": "Unit type",
+    "choose": "Select…",
     "loadError": "Could not load the unit types",
     "empty": "No types yet",
     "add": "Add a type",
@@ -7937,6 +8046,94 @@
     "columns": {
       "name": "Type",
       "units": "Units",
+      "actions": "Actions"
+    }
+  },
+  "feeTypes": {
+    "link": "Fee types",
+    "back": "Back to fees",
+    "title": "Fee types",
+    "intro": "These are the fees the municipality levies. Each type has its frequency, who usually bears it and its legal basis. A type is chosen when a fee notice is issued. A type is never deleted, only switched off, and stays on the notices issued for it; a type a notice was issued for keeps its frequency.",
+    "loadError": "Could not load the fee types",
+    "empty": "No types yet",
+    "add": "Add type",
+    "addTitle": "Add a fee type",
+    "editTitle": "Edit fee type",
+    "dialogDescription": "The type is offered when a new fee notice is issued.",
+    "nameAr": "Arabic name",
+    "nameArPlaceholder": "e.g. رسم النظافة",
+    "nameRequired": "Enter the fee's name",
+    "nameEn": "English name",
+    "nameEnPlaceholder": "e.g. Cleaning fee",
+    "legalBasis": "Legal basis",
+    "legalBasisPlaceholder": "e.g. Law 60/1988, art. 79",
+    "frequency": "Frequency",
+    "frequencyFixed": "{count, plural, one {One notice was} other {{count} notices were}} issued for this type, so its frequency is fixed.",
+    "defaultBearer": "Usually borne by",
+    "defaultBasis": "Calculated by",
+    "basisOnNotice": "Chosen when issued",
+    "lateFeeApplies": "The late penalty applies",
+    "lateFeeHint": "Art. 109 of Law 60/1988. Switch it off for a type it does not cover.",
+    "revenueArticle": "Budget chapter and item",
+    "sortOrder": "Order",
+    "save": "Save",
+    "saving": "Saving…",
+    "saveFailed": "Could not save the type",
+    "cancel": "Cancel",
+    "close": "Close",
+    "edit": "Edit",
+    "deactivate": "Switch off",
+    "activate": "Switch on",
+    "deactivateTitle": "Switch off “{name}”?",
+    "deactivateBody": "It will not be offered on a new notice, and stays on the notices issued for it.",
+    "activateTitle": "Switch “{name}” back on?",
+    "activateBody": "It will be offered again when a notice is issued.",
+    "deactivated": "“{name}” switched off",
+    "activated": "“{name}” switched back on",
+    "system": "System",
+    "custom": "Added by the municipality",
+    "inactive": "Switched off",
+    "noLateFee": "No late penalty",
+    "columns": {
+      "name": "Fee",
+      "frequency": "Frequency",
+      "bearer": "Borne by",
+      "kind": "Kind",
+      "notices": "Notices",
+      "actions": "Actions"
+    }
+  },
+  "publicHolidays": {
+    "link": "Public holidays",
+    "back": "Back to fees",
+    "title": "Public holidays",
+    "intro": "Days the municipality's office is closed. A fee may be paid within two months of its due date (Law 60/1988, art. 107); when that last day is a Saturday, a Sunday or a day listed here, it moves to the next working day, and the late penalty of art. 109 starts after it. Saturdays and Sundays need no listing. A day added late still corrects a late penalty raised before it, the next night.",
+    "loadError": "Could not load the public holidays",
+    "empty": "No public holidays listed",
+    "add": "Add a holiday",
+    "addTitle": "Add a public holiday",
+    "editTitle": "Edit public holiday",
+    "dialogDescription": "The office is closed that day. Saturdays and Sundays are already non-working days.",
+    "day": "Day",
+    "dayRequired": "Choose the day",
+    "nameAr": "Arabic name",
+    "nameArPlaceholder": "e.g. عيد الاستقلال",
+    "nameRequired": "Enter the holiday's name",
+    "nameEn": "English name",
+    "nameEnPlaceholder": "e.g. Independence Day",
+    "save": "Save",
+    "saving": "Saving…",
+    "saveFailed": "Could not save the holiday",
+    "cancel": "Cancel",
+    "close": "Close",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteTitle": "Delete “{name}”?",
+    "deleteBody": "The day becomes a working day again. From the next night, the late penalties of bills still owed are worked out without it.",
+    "deleted": "“{name}” deleted",
+    "columns": {
+      "day": "Day",
+      "name": "Holiday",
       "actions": "Actions"
     }
   },
@@ -8535,5 +8732,33 @@
         "openNow": "Open now"
       }
     }
+  },
+  "vacancyRenewal": {
+    "renew": "Confirm vacant again",
+    "standing": "Its owner is not billed the occupancy fee for it in the year the vacancy was confirmed.",
+    "lapsed": "This confirmation lapsed on 31 December {year}: the unit’s occupancy fee is held for review until it is confirmed again by a visit this year."
+  },
+  "vacanciesToConfirm": {
+    "loadError": "Could not load the vacancies to confirm.",
+    "searchPlaceholder": "Search by unit or building code, or plot number",
+    "empty": "No vacancies to confirm this year.",
+    "emptyHintAll": "Every «Vacant» or «Under construction» unit is confirmed for this year.",
+    "emptyHintMine": "None of your units needs a vacancy confirmed this year.",
+    "feeNotice": "An owner is let off the occupancy fee on a vacant or unfinished unit only with a vacancy confirmed in the same year, and a confirmation lapses on 31 December. The occupancy fee on every unit here is held until its vacancy is confirmed from the unit matrix.",
+    "waiting": "Waiting for a confirmation",
+    "lapsedCount": "{count, plural, one {{count} lapsed} other {{count} lapsed}}",
+    "columns": {
+      "unit": "Unit",
+      "state": "State",
+      "lapsed": "Last confirmed",
+      "officer": "Staff member",
+      "actions": "Actions"
+    },
+    "parcel": "Plot {number}",
+    "never": "Never confirmed",
+    "lapsedOn": "{date} — lapsed",
+    "narrowTo": "Show only {name}’s units",
+    "openMatrix": "Open the units to confirm",
+    "openMatrixFor": "Open the building’s units to confirm {name}"
   }
 }

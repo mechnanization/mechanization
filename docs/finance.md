@@ -1,7 +1,9 @@
 # Finance (الخزينة والمالية) — design draft
 
 Status: **DESIGN, with stages 1 to 5 built, settling several bills at once (§3.7), «شطب» a bill's
-remainder (§3.8, 2026-11-21), and one
+remainder (§3.8, 2026-11-21), payments settling unit charges and «شطب» of one charge (§3.8, §3.9, BF-13,
+2026-12-05, `feat/billing-payments-settle`), the art. 109 late penalty as a charge on its fee's bill (§3.10, BF-42,
+2026-12-06, `feat/billing-late-penalty`), and one
 register for income and expenses with its own recording page (§4.6, 2026-10-12) (see section 14).** It records the design agreed in discussion, 2026-10-06. The §7.2 adjustment
 entry, an opening balance for a wallet added after go-live, and transfer write-offs are not
 built, and every table, column, enum value and error code for them is a *proposal* until its
@@ -554,6 +556,42 @@ that was real, and a part-paid bill keeps its receipts.
   and the reason (`writeOff` on the bill's views, `BillWriteOffView`). The portal shows it «مشطوبة»,
   struck through, owing nothing.
 - **Not built:** writing off many bills at once (open-decisions §23.5); undoing a write-off.
+- **Charges** (BF-13, 2026-12-05, `feat/billing-payments-settle`; [billing-charges-plan.md](billing-charges-plan.md)
+  §2.3). A bill raised as unit charges (0129) has its open charges WRITTEN_OFF with it; a paid one stays paid.
+  «شطب» of **one** charge is `POST fees/charges/:chargeId/write-off` (`BillLifecycleService.writeOffCharge`, the same
+  roles, body and bill-level refusals, then `FEE_CHARGE_NOT_FOUND` / `FEE_CHARGE_NOT_OPEN`): while another charge
+  on the bill still owes, the bill's `amount` is lowered by what the charge owed (the 0108 CHECKs keep
+  `writeOffAmount` for a WRITTEN_OFF bill) and a Tier 1 `FEE_CHARGE_WRITTEN_OFF` row records it; when it is the last
+  one owing, the bill's rest is written off as above. A receipt that paid part of a charge written off since is not
+  reversed (`PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF`). The cash page offers it as «شطب البند» on each open line while
+  two or more still owe (BF-79, 2026-12-06).
+
+### 3.9 Payments settle charges (BF-13, 2026-12-05, `feat/billing-payments-settle`)
+
+A payment on a bill raised as unit charges (0129) is spread over them in `payment_allocations`, in the transaction
+and behind the bill row lock of the movement itself (`PaymentLedgerService.append` → `allocateReceipt`,
+`fees/charge-allocation.ts`): every fee before every penalty, the oldest period first (decision S3), in cents. A
+reversal opposes the receipt's allocations row by row and reopens the charges. So on every path — the counter, a
+collector's round, a settlement of several bills, a confirmed claim, Whish — a bill's allocations add up to its
+`paidAmount`. Cash with change allocates the credit. A bill with no charges takes no allocation. Someone other than
+the bill's citizen may pay it (D15): `paidByCitizenId` names them, an open citizen file other than the bill's own
+(`PAYMENT_PAYER_IS_BILL_CITIZEN`, `CITIZEN_NOT_FOUND`), and the charge stays the liable person's. Design:
+[billing-charges-plan.md](billing-charges-plan.md) §2.1, §2.3.
+
+### 3.10 The late penalty is a charge, not money (BF-42, 2026-12-06, `feat/billing-late-penalty`)
+
+Art. 109's 2% a month is kept by a nightly job (`LatePenaltyJob` → `LatePenaltyService`) as one `LATE_PENALTY` charge
+per overdue fee, on the fee's own bill, whose `amount` moves with it. It posts nothing: no `payment_transactions`
+row, no allocation, no `treasury_entries`, so it never touches a wallet and a closed treasury day does not stop it.
+The money arrives as for any charge, by a receipt, which settles the fee before its penalty (`allocationOrder`, S3).
+
+What is unpaid each month is read by the receipts' own `occurredAt`, so a receipt dated on an earlier day (a
+collector's round entered late, `BACKDATE_WINDOW_DAYS`) counts from the day it is dated, and may **lower** a penalty
+already raised. A bill that such a lowering leaves fully paid becomes PAID with no money moving that night:
+`PaymentLedgerService.settleIfCovered`, the ledger's own rule (the currency's tolerance, `paidAt` the last receipt
+that still stands, so the bill reads as paid on the day its money arrived). The night's acts are Tier 1 audit rows
+(`FEE_LATE_PENALTY_RAISED` / `_GROWN` / `_LOWERED`, `FEE_LATE_PENALTIES_RUN`), actor SYSTEM. Rules and limits:
+[billing-charges-plan.md](billing-charges-plan.md) §8.
 
 ---
 

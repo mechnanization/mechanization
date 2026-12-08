@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   isStructuralUnitType,
+  municipalToday,
   type ConfirmVacancyInput,
   type EndVacancyInput,
   type LogVisitInput,
@@ -211,8 +212,18 @@ export class UnitVisitsService {
       });
     }
 
+    /*
+      A confirmation counts for the calendar year it was observed in (BF-2A,
+      D8): it lapses on 31 December. A flat confirmed empty again in a later
+      year renews it — last year's row is ended as `RENEWED` and this year's
+      written, in one transaction, since one stands on a unit at a time. A
+      second confirmation within the same year is still refused: the first
+      already proves the year.
+    */
     const standing = await activeVacancy(this.db, unitId);
-    if (standing) {
+    const observedOn = municipalToday(input.observedAt ?? new Date());
+    const renewing = standing !== null && municipalToday(standing.observedAt).slice(0, 4) < observedOn.slice(0, 4);
+    if (standing && !renewing) {
       throw new ConflictError({
         code: 'UNIT_VACANCY_ALREADY_CONFIRMED',
         message: `Unit ${unit.unitCode} is already confirmed vacant`,
@@ -229,6 +240,13 @@ export class UnitVisitsService {
       exists to get rid of.
     */
     const [vacancy, updated] = await this.atomic(async (tx) => {
+      if (renewing) {
+        // Ended first: the unique index admits one standing row per unit.
+        await tx.unitVacancyConfirmation.update({
+          where: { id: standing!.id },
+          data: { endedAt: new Date(), endReason: 'RENEWED', endedById: actor.id },
+        });
+      }
       const created = await tx.unitVacancyConfirmation.create({
         data: {
           unitId,
@@ -236,8 +254,13 @@ export class UnitVisitsService {
           ...(input.observedAt ? { observedAt: input.observedAt } : {}),
           notes: input.notes?.trim() || null,
           confirmedById: actor.id,
-          previousUnitStatus: unit.unitStatus,
-          previousSurveyStatus: unit.surveyStatus,
+          /*
+            A renewal carries what the first confirmation replaced: the flat has
+            read «شاغرة» since then, and lifting this year's in error must still
+            put back what was there before any of them.
+          */
+          previousUnitStatus: renewing ? standing!.previousUnitStatus : unit.unitStatus,
+          previousSurveyStatus: renewing ? standing!.previousSurveyStatus : unit.surveyStatus,
         },
         include: {
           confirmedBy: { select: { firstName: true, lastName: true } },
@@ -272,6 +295,7 @@ export class UnitVisitsService {
         vacancyId: vacancy.id,
         basis: input.basis,
         observedAt: vacancy.observedAt,
+        ...(renewing ? { renewedVacancyId: standing!.id } : {}),
         casesResolved,
       },
       actor,

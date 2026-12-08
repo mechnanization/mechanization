@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Building2, Check, Link2, Loader2, Lock, Plus, TriangleAlert, Unlink } from 'lucide-react';
 import {
   getLabels,
@@ -11,6 +12,7 @@ import {
   structureTypeForProperty,
   type StructureType,
   type UnitStatus,
+  type UnitType,
   type UpsertUnitInput,
 } from '@mechanization/shared-schemas';
 import {
@@ -50,6 +52,8 @@ import {
   BUILDING_UNIT_TYPES,
   type CensusUnitFacts,
 } from '@/components/citizen/unit-fields';
+import { useCardUnitTypes } from '@/components/citizen/card-unit-types';
+import { chosenType, optionValueOf, unitTypeLabel, unitTypeOptions, type UnitTypeOption } from '@/lib/unit-types';
 
 /**
  * A client-minted id that will be the row's primary key.
@@ -201,6 +205,33 @@ export function BuildingUnitPicker({
 }) {
   const en = locale === 'en';
   const labels = getLabels(locale);
+  const tAdd = useTranslations('buildingUnitPicker.add');
+  /*
+    The municipality's «أنواع الوحدات» (BF-82), the same list the card's own lines
+    pick from (BF-23): a unit added here is filed under the type chosen, and the
+    line made from it carries that type. Empty — not loaded, or an offline device
+    that never fetched it — the select offers the bases and sends no id, and the
+    server files the unit under its base's system type.
+  */
+  const cardUnitTypes = useCardUnitTypes();
+  const addTypeOptions = useMemo(
+    () =>
+      unitTypeOptions({
+        types: cardUnitTypes,
+        locale,
+        unitTypeLabels: labels.unitType,
+        fallback: BUILDING_UNIT_TYPES,
+        // A منزل مستقل is what a whole card is, not a unit inside a block.
+        omitBases: ['INDEPENDENT_HOUSE'],
+      }),
+    [cardUnitTypes, locale, labels],
+  );
+  /** The option the structure's own suggestion for a floor stands on. */
+  const suggestedType = (structureType: StructureType, floor: number): string =>
+    optionValueOf({ unitType: defaultUnitTypeFor(structureType, floor) }, addTypeOptions);
+  /** A unit's name on a tile: its type's name when the list carries it, else its base's. */
+  const typeName = (unit: { unitType: UnitType; unitTypeId?: string | null }): string =>
+    unitTypeLabel(cardUnitTypes, unit, locale, labels.unitType);
 
   const parcelNumber = draft.propertyNumber?.trim() ?? '';
   const isBuilding = draft.propertyType === 'BUILDING';
@@ -470,9 +501,15 @@ export function BuildingUnitPicker({
   */
   const unitSignature = (detail?.units ?? [])
     .map((unit) =>
-      [unit.id, unit.unitCode, unit.unitType, unit.floor, unit.side ?? '', unit.unitArea ?? ''].join(
-        ':',
-      ),
+      [
+        unit.id,
+        unit.unitCode,
+        unit.unitType,
+        unit.unitTypeId ?? '',
+        unit.floor,
+        unit.side ?? '',
+        unit.unitArea ?? '',
+      ].join(':'),
     )
     .join(',');
 
@@ -489,6 +526,7 @@ export function BuildingUnitPicker({
               id: unit.id,
               unitCode: unit.unitCode,
               unitType: unit.unitType,
+              unitTypeId: unit.unitTypeId ?? null,
               floor: floorText(unit.floor, en),
               side: unit.side,
               unitArea: unit.unitArea != null ? String(unit.unitArea) : null,
@@ -743,6 +781,7 @@ export function BuildingUnitPicker({
       const row: UnitDraft = {
         unitId: unit.id,
         unitType: unit.unitType,
+        unitTypeId: unit.unitTypeId ?? undefined,
         floor: floorText(unit.floor, en),
         side: unit.side ?? undefined,
         unitArea: unit.unitArea != null ? String(unit.unitArea) : undefined,
@@ -806,7 +845,7 @@ export function BuildingUnitPicker({
       // What this structure is made of, exactly as the building editor seeds
       // its own units — a مستودع's next unit is a مستودع until somebody says
       // otherwise, and below ground it is storage whatever stands above it.
-      unitType: defaultUnitTypeFor(detail.structureType, floor),
+      unitType: suggestedType(detail.structureType, floor),
     });
     setAddingAnchor(anchor);
   };
@@ -828,11 +867,11 @@ export function BuildingUnitPicker({
       const previous = Number(current.floor);
       const untouched =
         Number.isFinite(previous) &&
-        current.unitType === defaultUnitTypeFor(detail.structureType, previous);
+        current.unitType === suggestedType(detail.structureType, previous);
       const floor = Number(next.floor);
       if (!untouched || !Number.isFinite(floor)) return next;
 
-      return { ...next, unitType: defaultUnitTypeFor(detail.structureType, floor) };
+      return { ...next, unitType: suggestedType(detail.structureType, floor) };
     });
   };
 
@@ -848,11 +887,13 @@ export function BuildingUnitPicker({
 
     const floor = Number(adding.floor);
     if (!Number.isInteger(floor)) {
-      setAddError(en ? 'Enter a floor number.' : 'أدخل رقم الطابق.');
+      setAddError(tAdd('floorRequired'));
       return;
     }
-    if (!adding.unitType) {
-      setAddError(en ? 'Choose a unit type.' : 'اختر نوع الوحدة.');
+    // `adding.unitType` is the select's value; what is sent is the base and the type it stands for.
+    const chosen = chosenType(adding.unitType, addTypeOptions);
+    if (!chosen) {
+      setAddError(tAdd('typeRequired'));
       return;
     }
 
@@ -862,7 +903,8 @@ export function BuildingUnitPicker({
     try {
       const created = await addUnit(tenant, token, buildingId, {
         floor,
-        unitType: adding.unitType as UpsertUnitInput['unitType'],
+        unitType: chosen.unitType as UpsertUnitInput['unitType'],
+        ...(chosen.unitTypeId ? { unitTypeId: chosen.unitTypeId } : {}),
         ...(acknowledgedDuplicates ? { acknowledgedDuplicates: true } : {}),
       });
 
@@ -873,6 +915,7 @@ export function BuildingUnitPicker({
           {
             unitId: created.id,
             unitType: created.unitType,
+            unitTypeId: created.unitTypeId ?? undefined,
             floor: floorText(created.floor, en),
             side: created.side ?? undefined,
             unitArea: created.unitArea != null ? String(created.unitArea) : undefined,
@@ -915,11 +958,7 @@ export function BuildingUnitPicker({
         failure would send them to look for a problem that is already named.
       */
       setAddError(
-        caught instanceof ApiRequestError
-          ? caught.message
-          : en
-            ? 'Could not add the unit.'
-            : 'تعذّرت إضافة الوحدة.',
+        caught instanceof ApiRequestError ? caught.message : tAdd('failed'),
       );
     } finally {
       setAddingBusy(false);
@@ -1334,6 +1373,7 @@ export function BuildingUnitPicker({
                 <AddUnitInline
                   en={en}
                   labels={labels}
+                  typeOptions={addTypeOptions}
                   state={adding}
                   busy={addingBusy}
                   error={addError}
@@ -1403,6 +1443,7 @@ export function BuildingUnitPicker({
                         <AddUnitInline
                           en={en}
                           labels={labels}
+                          typeOptions={addTypeOptions}
                           state={adding}
                           busy={addingBusy}
                           error={addError}
@@ -1512,7 +1553,7 @@ export function BuildingUnitPicker({
                                   <span dir="ltr">{unit.unitCode}</span>
                                 </span>
                                 <span className="text-xs text-muted-foreground">
-                                  {labels.unitType[unit.unitType]}
+                                  {typeName(unit)}
                                 </span>
                               </div>
 
@@ -1657,6 +1698,7 @@ export function BuildingUnitPicker({
                 <AddUnitInline
                   en={en}
                   labels={labels}
+                  typeOptions={addTypeOptions}
                   state={addingAnchor === 'bottom' ? adding : null}
                   busy={addingBusy}
                   error={addError}
@@ -1947,6 +1989,7 @@ function isBlankUnit(unit: UnitDraft): boolean {
 function AddUnitInline({
   en,
   labels,
+  typeOptions,
   state,
   busy,
   error,
@@ -1960,7 +2003,9 @@ function AddUnitInline({
 }: {
   en: boolean;
   labels: ReturnType<typeof getLabels>;
-  /** Null while closed. */
+  /** The «نوع الوحدة» choices (BF-82): the municipality's types, or the bases while there is no list. */
+  typeOptions: readonly UnitTypeOption[];
+  /** Null while closed. `unitType` is the select's value: a type's id, or a base when there is no list. */
   state: { floor: string; unitType: string } | null;
   busy: boolean;
   error: string | null;
@@ -1978,6 +2023,7 @@ function AddUnitInline({
   /** «لا، إنها إحداها» — abandons the addition and closes the sub-form. */
   onDeclineDuplicates: () => void;
 }) {
+  const t = useTranslations('buildingUnitPicker.add');
   if (!state) {
     return (
       <button
@@ -1986,7 +2032,7 @@ function AddUnitInline({
         className="inline-flex items-center gap-1 rounded-md border border-dashed px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         <Plus className="size-3" aria-hidden />
-        {en ? 'Add a unit to this building' : 'إضافة وحدة إلى هذا المبنى'}
+        {t('open')}
       </button>
     );
   }
@@ -1995,7 +2041,7 @@ function AddUnitInline({
     <div className="space-y-2 rounded-md border border-dashed bg-muted/20 p-2.5">
       <div className="flex flex-wrap items-end gap-2">
         <label className="space-y-1">
-          <span className="block text-xs font-medium">{en ? 'Floor' : 'الطابق'}</span>
+          <span className="block text-xs font-medium">{t('floor')}</span>
           <input
             type="number"
             inputMode="numeric"
@@ -2009,30 +2055,28 @@ function AddUnitInline({
           {/* The one place the signed floor is typed rather than clicked, so
               the mapping between it and the B-prefixed label is stated. */}
           <span className="block text-xs leading-snug text-muted-foreground">
-            {en ? '0 = ground · -1 = B1' : '0 = الأرضي · ‎-1 = B1'}
+            {t('floorHint')}
           </span>
         </label>
 
         <label className="min-w-40 flex-1 space-y-1">
-          <span className="block text-xs font-medium">
-            {en ? 'Unit type' : 'نوع الوحدة'}
-          </span>
+          <span className="block text-xs font-medium">{t('type')}</span>
           <Select
             value={state.unitType}
             onValueChange={(unitType) => onChange({ ...state, unitType })}
           >
             <SelectTrigger className="h-8 text-xs">
-              <SelectValue placeholder={en ? 'Select…' : 'اختر…'} />
+              <SelectValue placeholder={t('choose')} />
             </SelectTrigger>
             <SelectContent>
               {/*
-                `INDEPENDENT_HOUSE` is excluded here exactly as it is in the
-                card's own unit list: a منزل مستقل is what a whole card is, not
-                a unit inside a block.
+                `INDEPENDENT_HOUSE` is left out of `typeOptions` exactly as it is
+                in the card's own unit list: a منزل مستقل is what a whole card is,
+                not a unit inside a block.
               */}
-              {BUILDING_UNIT_TYPES.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {labels.unitType[option]}
+              {typeOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -2046,7 +2090,7 @@ function AddUnitInline({
           className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
-          {en ? 'Add' : 'إضافة'}
+          {t('submit')}
         </button>
 
         <button
@@ -2055,15 +2099,11 @@ function AddUnitInline({
           onClick={onCancel}
           className="h-8 px-1.5 text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
         >
-          {en ? 'Cancel' : 'إلغاء'}
+          {t('cancel')}
         </button>
       </div>
 
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {en
-          ? 'The unit is added to the census and ticked for this citizen. Its code is assigned from the floor.'
-          : 'تُضاف الوحدة إلى سجل المباني وتُحدَّد لهذا المواطن. يُشتق رمزها من الطابق.'}
-      </p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t('note')}</p>
 
       {/*
         The floor already has one of these — the moment of noticing.

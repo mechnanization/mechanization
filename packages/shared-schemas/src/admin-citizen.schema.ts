@@ -221,6 +221,12 @@ function branchFieldsOnly(card: Record<string, unknown>): Record<string, unknown
     ...(card.propertyType === 'BUILDING' || card.propertyType === 'HOUSE'
       ? ['buildingId']
       : []),
+    /*
+      A منزل's type from «أنواع الوحدات» (0128, BF-23), for the reason
+      `buildingId` is here: a reference the picker sets, never a field the card
+      requires. A مبنى's types ride on its lines.
+    */
+    ...(card.propertyType === 'HOUSE' ? ['unitTypeId'] : []),
   ]);
 
   return Object.fromEntries(Object.entries(card).filter(([key]) => keep.has(key)));

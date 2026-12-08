@@ -9,6 +9,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../common/exce
 import { AuditService, type AuditEntryInput } from '../audit/audit.service';
 import { assertNotMergedAway } from '../citizens/merged-away';
 import { TreasuryLedgerService } from '../treasury/treasury-ledger.service';
+import { allocateReceipt, assertReversibleAllocations, reverseAllocations } from './charge-allocation';
 
 /** One movement of money, as the caller describes it. */
 export interface LedgerEntryInput {
@@ -38,9 +39,11 @@ export interface LedgerEntryInput {
    */
   clientRequestId?: string | null;
   /**
-   * On a shared unit bill (0099), which of its debtors the money came from:
-   * required there and refused on a citizen's own bill (`recordIn`). Kept on
-   * the transaction for the receipt.
+   * Who handed the money over. On a shared unit bill (0099), which of its
+   * debtors: required there. On a citizen's own bill, someone else paying it
+   * (D15, BF-13): another citizen's file, never the bill's own citizen, who
+   * is recorded by leaving it out (`recordIn`). Kept on the transaction for
+   * the receipt; the charge stays the liable person's.
    */
   paidByCitizenId?: string | null;
   /**
@@ -252,7 +255,7 @@ export class PaymentLedgerService {
       A shared unit bill (0099, D5) has no citizen of its own: any of its
       debtors may pay it, and the receipt names the one who did. Here, where
       every path that settles a bill passes, so none can take money on a shared
-      bill from nobody — or name a payer on a bill that is one person's.
+      bill from nobody.
     */
     if (invoice.citizenId === null) {
       if (!input.paidByCitizenId) {
@@ -278,10 +281,15 @@ export class PaymentLedgerService {
       */
       await assertNotMergedAway(tx, input.paidByCitizenId);
     } else if (input.paidByCitizenId) {
-      throw new ValidationError({
-        code: 'SHARED_BILL_PAYER_ON_OWN_BILL',
-        message: 'A payer is named only on a shared unit bill; this bill is one citizen’s.',
-      });
+      /*
+        Someone other than the bill's citizen pays it (D15, BF-13): an owner
+        settling a tenant's charge on his flat to get a «براءة ذمة», a buyer
+        paying the seller's charge on the flat he bought. The charge stays the
+        liable person's; the receipt records who handed the money over. The
+        payer is a citizen's open file, never the bill's own citizen (who is
+        recorded by leaving the payer out) and never a file merged away.
+      */
+      await this.assertThirdPartyPayer(tx, input.paidByCitizenId, invoice.citizenId);
     }
 
     /*
@@ -423,6 +431,35 @@ export class PaymentLedgerService {
   }
 
   /**
+   * A payer named on a citizen's own bill (D15, BF-13): a citizen's file other
+   * than the bill's, still in the register (`CITIZEN_NOT_FOUND`), and not merged
+   * into another (`CITIZEN_MERGED_AWAY`, naming the file to use). The bill's own
+   * citizen named as payer is refused (`PAYMENT_PAYER_IS_BILL_CITIZEN`): the
+   * receipt names them by leaving the payer out, and a retry must describe the
+   * act the same way (`sameAct`).
+   */
+  private async assertThirdPartyPayer(
+    tx: Prisma.TransactionClient,
+    payerId: string,
+    billCitizenId: string,
+  ): Promise<void> {
+    if (payerId.toLowerCase() === billCitizenId.toLowerCase()) {
+      throw new ValidationError({
+        code: 'PAYMENT_PAYER_IS_BILL_CITIZEN',
+        message: 'The payer named is the bill’s own citizen; leave the payer out.',
+      });
+    }
+    const payer = await tx.user.findFirst({
+      where: { id: payerId, kind: 'CITIZEN', deletedAt: null },
+      select: { id: true },
+    });
+    if (!payer) {
+      throw new NotFoundError({ code: 'CITIZEN_NOT_FOUND', message: `Citizen ${payerId} was not found` });
+    }
+    await assertNotMergedAway(tx, payerId);
+  }
+
+  /**
    * The settings a payment is judged by — the official rate, the two
    * currencies, the counter's rate tolerance and the go-live stamp — read FOR
    * SHARE in the caller's transaction (finance audit B8). Take it after the
@@ -445,6 +482,24 @@ export class PaymentLedgerService {
    * Returns the rows found, in id order; the caller decides what a missing id
    * means.
    */
+  /**
+   * Settles a bill whose amount was lowered under its lock with no money moving, when what was paid now covers
+   * it: PAID by `recordIn`'s own rule (the currency's tolerance) and `paidAt` the moment of the last receipt that
+   * still stands. The one caller is the late-penalty job (BF-42), lowering a penalty a receipt dated earlier
+   * showed was never due. Writes nothing else; answers whether it settled.
+   */
+  async settleIfCovered(tx: Prisma.TransactionClient, billId: string): Promise<boolean> {
+    const bill = await tx.citizenPayment.findUnique({
+      where: { id: billId },
+      select: { amount: true, paidAmount: true, currency: true, paymentStatus: true },
+    });
+    if (!bill || (bill.paymentStatus !== 'UNPAID' && bill.paymentStatus !== 'OVERDUE')) return false;
+    if (Number(bill.paidAmount) < Number(bill.amount) - toleranceFor(bill.currency)) return false;
+    const paidAt = await lastStandingReceiptAt(tx, billId);
+    await tx.citizenPayment.update({ where: { id: billId }, data: { paymentStatus: 'PAID', paidAt } });
+    return true;
+  }
+
   async lockInvoices(tx: Prisma.TransactionClient, paymentIds: string[]): Promise<LockedInvoice[]> {
     const ids = [...new Set(paymentIds)].sort();
     if (ids.length === 0) return [];
@@ -551,6 +606,8 @@ export class PaymentLedgerService {
           message: 'This transaction has already been reversed.',
         });
       }
+      // A charge it paid written off since: taking the money back would reopen a forgiven debt (BF-13).
+      await assertReversibleAllocations(tx, original.id);
 
       const reversed = await this.append(
         tx,
@@ -818,8 +875,26 @@ export class PaymentLedgerService {
       select: { id: true, occurredAt: true },
     });
 
-    const paidAmount = invoice.paidAmount + delta;
     const tolerance = toleranceFor(invoice.currency);
+    /*
+      The bill's charges take the movement (BF-13): money in is spread over its
+      open charges, a reversal opposes the allocations of the receipt it undoes.
+      Here, behind the bill's row lock and beside the ledger row, so a charge's
+      paid amount and the bill's `paidAmount` move together on every path —
+      the counter, a round, a bulk settlement, a confirmed claim, Whish. A bill
+      with no charges (before 0129, one-off, «ARR-», a request's fee) is left alone.
+    */
+    if (reversalOfId) {
+      await reverseAllocations(tx, this.S, {
+        billId: invoice.id,
+        originalTransactionId: reversalOfId,
+        reversalTransactionId: created.id,
+      });
+    } else {
+      await allocateReceipt(tx, this.S, { billId: invoice.id, transactionId: created.id, amount: delta, tolerance });
+    }
+
+    const paidAmount = invoice.paidAmount + delta;
     const fullySettled = paidAmount >= invoice.amount - tolerance;
 
     /*
@@ -827,14 +902,7 @@ export class PaymentLedgerService {
       not this entry's date when it is back-dated before an earlier instalment.
       Reversed movements and the reversals themselves do not count.
     */
-    const paidAt = fullySettled
-      ? ((
-          await tx.paymentTransaction.aggregate({
-            where: { paymentId: invoice.id, amount: { gt: 0 }, reversedBy: { is: null } },
-            _max: { occurredAt: true },
-          })
-        )._max.occurredAt ?? created.occurredAt)
-      : null;
+    const paidAt = fullySettled ? ((await lastStandingReceiptAt(tx, invoice.id)) ?? created.occurredAt) : null;
 
     await tx.citizenPayment.update({
       where: { id: invoice.id },
@@ -1012,6 +1080,18 @@ function claimUnderReview(): ConflictError {
     code: 'PAYMENT_CLAIM_UNDER_REVIEW',
     message: 'A citizen payment claim on this bill is under review; confirm or reject it first.',
   });
+}
+
+/**
+ * The day a bill was settled is the day the last of its money arrived — not a later entry's date when that one is
+ * back-dated before an earlier instalment. Reversed movements and the reversals themselves do not count.
+ */
+async function lastStandingReceiptAt(tx: Prisma.TransactionClient, billId: string): Promise<Date | null> {
+  const { _max } = await tx.paymentTransaction.aggregate({
+    where: { paymentId: billId, amount: { gt: 0 }, reversedBy: { is: null } },
+    _max: { occurredAt: true },
+  });
+  return _max.occurredAt;
 }
 
 /** Half a pound for ليرة; a tenth of a cent for dollars and euros alike. */

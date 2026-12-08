@@ -9,6 +9,7 @@ import { PrismaAuditRepository } from '../../../infrastructure/repositories/audi
 import type { AuditLogEntry } from '../../../domain/entities/audit-log-entry.entity';
 import { ConflictError, ValidationError } from '../../../domain/errors/domain-error';
 import { UnitCorrectionService } from './unit-correction.service';
+import { chargeUnit, fineUnit } from '../fees/charged-units.testing';
 import { StaffActor } from '../../common/actor';
 
 /**
@@ -389,6 +390,36 @@ describeIfDb('UnitCorrectionService', () => {
       within(() => service.apply(fixture.units.b102.id, input(preview.fingerprint, 'B102'), admin)),
     ).rejects.toMatchObject({ code: 'UNIT_CORRECTION_DAMAGE_ASSESSMENT', params: { count: 1 }, details: { reason: 'BLOCKED' } });
     expect(await picture(fixture)).toEqual(before);
+  });
+
+  it('refuses a unit with charges on its bills, and changes nothing (BF-75)', async () => {
+    const fixture = await seed();
+    const { chargeId } = await chargeUnit(db, fixture.units.b101.id, fixture.citizens.owner);
+    const preview = await within(() => service.preview(fixture.units.b101.id));
+    const before = await picture(fixture);
+
+    await expect(within(() => service.apply(fixture.units.b101.id, input(preview.fingerprint), admin))).rejects.toMatchObject({
+      code: 'UNIT_HAS_CHARGES',
+      params: { unitCode: 'B101' },
+    });
+    expect(await picture(fixture)).toEqual(before);
+    expect((await db.feeCharge.findUniqueOrThrow({ where: { id: chargeId } })).unitId).toBe(fixture.units.b101.id);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('refuses a unit named by a violation fine, even a cancelled one, and changes nothing (BF-81)', async () => {
+    const fixture = await seed();
+    const { fineId } = await fineUnit(db, fixture.units.b101.id, fixture.citizens.owner, adminId, adminId);
+    const preview = await within(() => service.preview(fixture.units.b101.id));
+    const before = await picture(fixture);
+
+    await expect(within(() => service.apply(fixture.units.b101.id, input(preview.fingerprint), admin))).rejects.toMatchObject({
+      code: 'UNIT_HAS_VIOLATION_FINES',
+      params: { unitCode: 'B101' },
+    });
+    expect(await picture(fixture)).toEqual(before);
+    expect((await db.violationFine.findUniqueOrThrow({ where: { id: fineId } })).unitId).toBe(fixture.units.b101.id);
+    expect(events.emit).not.toHaveBeenCalled();
   });
 
   it('rolls everything back when the trail fails halfway — nothing is deleted without its audit row', async () => {

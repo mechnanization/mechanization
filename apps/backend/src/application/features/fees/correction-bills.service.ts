@@ -1,4 +1,4 @@
-import { citizenDisplayName, municipalToday } from '@mechanization/shared-schemas';
+import { citizenDisplayName, isOverdueOn, municipalToday } from '@mechanization/shared-schemas';
 import { Inject, Injectable } from '@nestjs/common';
 import type { FeeAssessment, FeeAssessmentLine, FeeBasis, FeeBearer } from '@mechanization/shared-schemas';
 import { AuditLogEntry } from '../../../domain/entities/audit-log-entry.entity';
@@ -19,7 +19,8 @@ import {
   type BillFigure,
   type ChangeKind,
 } from './bill-corrections';
-import { assessCitizen, FeesService, flatCategoryCharge, scopeOf, type CitizenHoldings } from './fees.service';
+import type { Place } from './place-targets';
+import { assessCitizen, FeesService, flatCategoryCharge, readableScopeOf, scopeTargets, type CitizenHoldings } from './fees.service';
 import { billingDayOfPeriod } from '../buildings/fee-exemption';
 import { StaffActor } from '../../common/actor';
 
@@ -67,8 +68,11 @@ interface CorrectionAffectedBill {
 export interface CorrectionAffectedList {
   items: CorrectionAffectedBill[];
   total: number;
-  /** Over the whole list, not the page. */
-  totals: { billedTooMuch: number; billedTooLittle: number; unassessable: number; reviewed: number };
+  /**
+   * Over the whole list, not the page. `scopeUnreadable`: open bills left out because this build cannot
+   * read their notice's stored filters (BF-73), so no figure can be worked out for them.
+   */
+  totals: { billedTooMuch: number; billedTooLittle: number; unassessable: number; reviewed: number; scopeUnreadable: number };
 }
 
 interface OpenBill {
@@ -84,12 +88,14 @@ interface OpenBill {
   createdAt: Date;
   assessment: unknown;
   feeNotice: {
+    /** The notice the scope is read for (`readableScopeOf`). */
+    id: string;
     amount: unknown;
     basis: string;
     bearer: string;
     targetType: string;
     targetCategory: string | null;
-    /** «من يشمل الإشعار» (0100), read through `scopeOf`. */
+    /** «من يشمل الإشعار» (0100), read through `readableScopeOf`. */
     scope: unknown;
   } | null;
 }
@@ -121,14 +127,14 @@ export class CorrectionBillsService {
   async list(query: { includeReviewed: boolean; limit: number; offset: number }): Promise<CorrectionAffectedList> {
     const now = new Date();
     const bills = await this.openBills();
-    const { figures, holdings } = await this.figuresFor(bills);
+    const { figures, holdings, scopeUnreadable } = await this.figuresFor(bills);
 
     const differing = bills.filter((bill) => {
       const figure = figures.get(bill.id);
       return figure !== undefined && !(figure.kind === 'ASSESSED' && figure.amount === Number(bill.amount));
     });
     if (differing.length === 0) {
-      return { items: [], total: 0, totals: { billedTooMuch: 0, billedTooLittle: 0, unassessable: 0, reviewed: 0 } };
+      return { items: [], total: 0, totals: { billedTooMuch: 0, billedTooLittle: 0, unassessable: 0, reviewed: 0, scopeUnreadable } };
     }
 
     // A flat charge's figure needed no holdings; tracing its changes does.
@@ -160,7 +166,7 @@ export class CorrectionBillsService {
       figure.kind === 'ASSESSED' ? figure.amount - Number(bill.amount)
         : figure.kind === 'NOT_TARGETED' ? -Number(bill.amount)
           : null;
-    const totals = { billedTooMuch: 0, billedTooLittle: 0, unassessable: 0, reviewed: 0 };
+    const totals = { billedTooMuch: 0, billedTooLittle: 0, unassessable: 0, reviewed: 0, scopeUnreadable };
     for (const { bill, figure, current } of listed) {
       const difference = differenceOf(bill, figure);
       if (difference === null) totals.unassessable += 1;
@@ -191,7 +197,10 @@ export class CorrectionBillsService {
           title: bill.title,
           periodKey: bill.periodKey,
           dueDate: bill.dueDate.toISOString(),
-          status: bill.paymentStatus === 'UNPAID' && bill.dueDate < now ? 'OVERDUE' : bill.paymentStatus,
+          status:
+            bill.paymentStatus === 'UNPAID' && isOverdueOn(bill.dueDate, municipalToday(now))
+              ? 'OVERDUE'
+              : bill.paymentStatus,
           raisedAt: bill.createdAt.toISOString(),
           amount: Number(bill.amount),
           paidAmount: Number(bill.paidAmount),
@@ -327,7 +336,15 @@ export class CorrectionBillsService {
           createdAt: true,
           assessment: true,
           feeNotice: {
-            select: { amount: true, basis: true, bearer: true, targetType: true, targetCategory: true, scope: true },
+            select: {
+              id: true,
+              amount: true,
+              basis: true,
+              bearer: true,
+              targetType: true,
+              targetCategory: true,
+              scope: true,
+            },
           },
         },
       }),
@@ -345,20 +362,55 @@ export class CorrectionBillsService {
   /** Each bill's figure if it were raised today, by payment id — and the holdings read for it. */
   private async figuresFor(
     bills: readonly OpenBill[],
-  ): Promise<{ figures: Map<string, BillFigure>; holdings: Map<string, CitizenHoldings> }> {
-    const rated = bills.filter((bill) => bill.feeNotice && bill.feeNotice.basis !== 'FLAT');
-    const flat = bills.filter((bill) => bill.feeNotice && bill.feeNotice.basis === 'FLAT');
+  ): Promise<{ figures: Map<string, BillFigure>; holdings: Map<string, CitizenHoldings>; scopeUnreadable: number }> {
+    // Each notice's scope (0100) as its run reads it: one category or several, its statuses, its kinds of file.
+    const scopes = new Map(bills.flatMap((bill) => (bill.feeNotice ? [[bill.id, readableScopeOf(bill.feeNotice)] as const] : [])));
+    /*
+      A bill whose notice a newer build stored (BF-73): its filters cannot be
+      read, so no figure is worked out and it is left off the list, counted,
+      rather than failing the whole list or being figured unfiltered.
+    */
+    const unreadable = new Set([...scopes].filter(([, scope]) => scope === null).map(([id]) => id));
+    /*
+      The place a notice was aimed at (BF-26), as its sectors stand now, read once per distinct place. A sector since deleted
+      leaves no one to say whom the notice reaches: its bills are counted out with the unreadable ones, never figured as if
+      the notice charged nobody.
+    */
+    const places = new Map<string, Place | undefined>();
+    const placeKeyOf = (scope: { zoneIds?: readonly string[]; propertyNumbers?: readonly string[] }) =>
+      JSON.stringify([scope.zoneIds, scope.propertyNumbers]);
+    for (const bill of bills) {
+      const scope = scopes.get(bill.id);
+      if (!scope || places.has(placeKeyOf(scope))) continue;
+      try {
+        places.set(placeKeyOf(scope), await this.fees.resolvePlace(scope));
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'ZONE_NOT_FOUND') throw error;
+        unreadable.add(bill.id);
+      }
+    }
+    const readable = bills.filter((bill) => bill.feeNotice && !unreadable.has(bill.id));
+    const rated = readable.filter((bill) => bill.feeNotice!.basis !== 'FLAT');
+    const flat = readable.filter((bill) => bill.feeNotice!.basis === 'FLAT');
     const figures = new Map<string, BillFigure>();
 
     /*
       A FLAT bill aimed at a category reads the register too since 0077: a
-      holder whose every unit of the category became exempt or uninhabitable,
-      or another co-owner's to pay under «مالك مسؤول», owes nothing for it
-      (`flatCategoryCharge`).
+      holder who no longer bears any unit of the category by the payer table —
+      every one exempt, uninhabitable, out of the notice's states, another's to
+      pay, or none held at all (BF-21) — owes nothing for it
+      (`flatCategoryCharge`, the rule the run reads).
     */
-    // Each notice's scope (0100) as its run reads it: one category or several, its statuses, its kinds of file.
-    const scopes = new Map(bills.map((bill) => [bill.id, scopeOf(bill.feeNotice!)]));
-    const flatByCategory = flat.filter((bill) => scopes.get(bill.id)!.categories);
+    // A notice to one person that chose units reads the register too (BF-25), whatever else it names.
+    const aimedFlat = (scope: {
+      categories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      unitIds?: readonly string[];
+      zoneIds?: readonly string[];
+      propertyNumbers?: readonly string[];
+    }) =>
+      Boolean(scopeTargets(scope)) || Boolean(scope.unitIds?.length) || placeKeyOf(scope) !== placeKeyOf({});
+    const flatByCategory = flat.filter((bill) => aimedFlat(scopes.get(bill.id)!));
     /*
       Read once per billing day: a unit's exemption is judged on the first day
       of the bill's own period (0104, `billingDayOfPeriod`), as the run that
@@ -381,6 +433,8 @@ export class CorrectionBillsService {
     }
     // What a duplex weighs *now* — the figure a correction is judged against (0095).
     const levelFactors = rated.length > 0 ? await this.fees.levelFactors() : undefined;
+    // What a unit type id in a scope means (BF-24); a handful of rows, read once.
+    const unitTypes = await this.fees.loadUnitTypeTargets();
     for (const bill of rated) {
       const holding = holdingOf(bill);
       if (!holding) continue;
@@ -389,7 +443,10 @@ export class CorrectionBillsService {
       const outcome = assessCitizen(holding.entries, {
         amount: Number(notice.amount),
         basis: notice.basis as FeeBasis,
-        targetCategories: scope.categories,
+        targetCategories: scopeTargets(scope),
+        unitTypes,
+        unitIds: scope.unitIds,
+        places: places.get(placeKeyOf(scope)),
         bearer: notice.bearer as FeeBearer,
         unitStates: scope.unitStates,
         levelFactors,
@@ -404,18 +461,25 @@ export class CorrectionBillsService {
 
     // Who each FLAT notice's categories and kinds of file reach today, read once per distinct pair.
     const holders = new Map<string, Set<string>>();
-    const keyOf = (scope: { categories?: readonly string[]; residences?: readonly string[] }) =>
-      JSON.stringify([scope.categories, scope.residences]);
+    const keyOf = (scope: {
+      categories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      residences?: readonly string[];
+      zoneIds?: readonly string[];
+      propertyNumbers?: readonly string[];
+    }) => JSON.stringify([scopeTargets(scope), scope.residences, placeKeyOf(scope)]);
     for (const bill of flatByCategory) {
       const scope = scopes.get(bill.id)!;
+      // Units alone name no category or place to ask the register about: the bill's own person is the holder (BF-25).
+      if (!scopeTargets(scope) && !places.get(placeKeyOf(scope))) continue;
       const key = keyOf(scope);
-      if (!holders.has(key)) holders.set(key, await this.fees.categoryHolders(scope.categories!, scope.residences));
+      if (!holders.has(key)) holders.set(key, await this.fees.categoryHolders(scopeTargets(scope), scope.residences, scope));
     }
     for (const bill of flat) {
       const notice = bill.feeNotice!;
       const scope = scopes.get(bill.id)!;
-      if (!scope.categories) continue;
-      if (!holders.get(keyOf(scope))?.has(bill.citizenId)) {
+      if (!aimedFlat(scope)) continue;
+      if ((scopeTargets(scope) || places.get(placeKeyOf(scope))) && !holders.get(keyOf(scope))?.has(bill.citizenId)) {
         figures.set(bill.id, { kind: 'NOT_TARGETED' });
         continue;
       }
@@ -423,12 +487,18 @@ export class CorrectionBillsService {
       const charge = holding
         ? flatCategoryCharge(holding.entries, {
             amount: Math.round(Number(notice.amount)),
-            targetCategories: scope.categories,
+            targetCategories: scopeTargets(scope),
+            unitTypes,
+            unitIds: scope.unitIds,
+            places: places.get(placeKeyOf(scope)),
+            // Who bears it (BF-21): the payer table under the notice's bearer, as the run reads it.
+            bearer: notice.bearer as FeeBearer,
+            unitStates: scope.unitStates,
           })
         : { amount: Math.round(Number(notice.amount)), assessment: null };
       figures.set(bill.id, { kind: 'ASSESSED', amount: charge.amount, assessment: charge.assessment });
     }
-    return { figures, holdings };
+    return { figures, holdings, scopeUnreadable: unreadable.size };
   }
 
   /**

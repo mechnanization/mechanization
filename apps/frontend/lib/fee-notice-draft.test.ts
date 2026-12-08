@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CITIZEN_RESIDENCE, createFeeNoticeSchema, FEE_TARGET_CATEGORY, matchBracket } from '@mechanization/shared-schemas';
+import { CITIZEN_RESIDENCE, createFeeNoticeSchema, FEE_PAYER_PRESET, FEE_TARGET_CATEGORY, matchBracket, payerPresetOf } from '@mechanization/shared-schemas';
 import {
   chainedFollowers,
   coverage,
@@ -14,13 +14,11 @@ import {
   noticeIssues,
   noticePayload,
   noticeWarnings,
-  occupancyOf,
-  occupancyStates,
   presetOf,
+  presetPatch,
   PRICED_UNIT_TYPES,
   standardBrackets,
   toMatrix,
-  unitStatesFor,
   wholeMetres,
   UNIT_TYPE_PRESETS,
   withExtensions,
@@ -35,6 +33,7 @@ const A = bracket({ code: 'A', labelAr: 'الفئة أ', minArea: '0', maxArea: 
 const B = bracket({ code: 'B', labelAr: 'الفئة ب', minArea: '101', maxArea: '', amount: '1,500,000' });
 
 const draft = (over: Partial<NoticeDraft> = {}): NoticeDraft => ({
+  feeTypeId: '',
   title: 'رسم النظافة',
   amount: '500,000',
   basis: 'PER_UNIT',
@@ -404,27 +403,39 @@ describe('«مدّ الفئة»: a bracket priced at more levels', () => {
   });
 });
 
-describe('«الوحدات المشمولة»: occupied, vacant or both', () => {
-  it('splits the six statuses by the unoccupied set of the enum, a seasonal home among the occupied', () => {
-    expect(occupancyStates('OCCUPIED')).toEqual(['OWNER_OCCUPIED', 'RENTED', 'FREE_OCCUPIED', 'SEASONAL']);
-    expect(occupancyStates('VACANT')).toEqual(['VACANT', 'UNDER_CONSTRUCTION']);
-    expect(occupancyStates('ALL')).toHaveLength(6);
+describe('«من يدفع»: a preset of the payer table (BF-20)', () => {
+  it.each(FEE_PAYER_PRESET)('sets %s’s bearer and states together, and reads back as it', (preset) => {
+    const patch = presetPatch(preset);
+    expect(payerPresetOf(patch.bearer, patch.unitStates)).toBe(preset);
   });
 
-  it('reads a list back as one of the three, in any order, or as a mix', () => {
-    expect(occupancyOf(['UNDER_CONSTRUCTION', 'VACANT'])).toBe('VACANT');
-    expect(occupancyOf(['RENTED', 'VACANT'])).toBeNull();
+  /*
+    What the earlier controls sent for the same choice — the bearer card, then
+    «الوحدات المشمولة» or the boxes — so a preset's notice is stored as before.
+  */
+  it.each([
+    ['ACTUAL_OCCUPANT', { bearer: 'OCCUPANT', unitStates: undefined }],
+    ['OWNER', { bearer: 'OWNER', unitStates: undefined }],
+    ['TENANTS_ONLY', { bearer: 'OCCUPANT', unitStates: ['RENTED'] }],
+    ['FREE_OCCUPANTS_ONLY', { bearer: 'OCCUPANT', unitStates: ['FREE_OCCUPIED'] }],
+    ['VACANT_UNITS', { bearer: 'OWNER', unitStates: ['VACANT', 'UNDER_CONSTRUCTION'] }],
+  ] as const)('sends %s as the earlier controls sent the same choice', (preset, sent) => {
+    const payload = noticePayload(draft({ basis: 'PER_UNIT', ...presetPatch(preset) }));
+    expect({ bearer: payload.bearer, unitStates: payload.unitStates }).toEqual(sent);
   });
 
-  it('follows the bearer when the choice is what it charges anyway, and sends the list otherwise', () => {
-    expect(unitStatesFor('OCCUPIED', 'OCCUPANT')).toBeNull();
-    expect(unitStatesFor('ALL', 'OWNER')).toBeNull();
-    expect(unitStatesFor('VACANT', 'OCCUPANT')).toEqual(['VACANT', 'UNDER_CONSTRUCTION']);
-    expect(unitStatesFor('ALL', 'OCCUPANT')).toHaveLength(6);
+  it('follows the bearer when the preset is what it charges anyway', () => {
+    expect(presetPatch('ACTUAL_OCCUPANT').unitStates).toBeNull();
+    expect(presetPatch('OWNER').unitStates).toBeNull();
   });
 
-  it('asks for confirmation before an occupancy fee reaches an empty unit', () => {
-    expect(noticeWarnings(draft({ basis: 'PER_UNIT', bearer: 'OCCUPANT', unitStates: unitStatesFor('VACANT', 'OCCUPANT') })).length).toBeGreaterThan(0);
+  it('asks for confirmation before a preset charges less than the law levies', () => {
+    expect(noticeWarnings(draft({ basis: 'PER_UNIT', ...presetPatch('TENANTS_ONLY') }))).toEqual(['STATE_LEFT_OUT']);
+    expect(noticeWarnings(draft({ basis: 'PER_UNIT', ...presetPatch('ACTUAL_OCCUPANT') }))).toEqual([]);
+  });
+
+  it('reads a mix ticked box by box as a custom choice', () => {
+    expect(payerPresetOf('OCCUPANT', ['RENTED', 'VACANT'])).toBeNull();
   });
 });
 

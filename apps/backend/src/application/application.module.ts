@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { SESSION_TOKEN_ALGORITHM } from './features/identity/session-token';
 import { OtpCleanupJob } from './background-jobs/otp-cleanup.job';
+import { LatePenaltyJob } from './background-jobs/late-penalty.job';
 import { RecurringBillingJob } from './background-jobs/recurring-billing.job';
 import { StaffRefreshTokenCleanupJob } from './background-jobs/staff-refresh-token-cleanup.job';
 import { ProvisioningJob } from './background-jobs/provisioning.job';
@@ -23,6 +24,8 @@ import { ArrearsReportService } from './features/arrears/arrears-report.service'
 import { ArrearsService } from './features/arrears/arrears.service';
 import { BuildingTypesService } from './features/buildings/building-types.service';
 import { UnitTypesService } from './features/buildings/unit-types.service';
+import { FeeTypesService } from './features/fees/fee-types.service';
+import { PublicHolidaysService } from './features/fees/public-holidays.service';
 import { UnitCorrectionService } from './features/corrections/unit-correction.service';
 import { CasesService } from './features/cases/cases.service';
 import { CitizensService } from './features/citizens/citizens.service';
@@ -50,12 +53,14 @@ import { OpenWorkReader } from './features/platform/open-work';
 import { PlatformSubscriptionsService } from './features/platform/platform-subscriptions.service';
 import { PLATFORM_JWT, createPlatformJwt } from './features/platform/platform-session-token';
 import { RegistrationService } from './features/registration/registration.service';
+import { CarryForwardService } from './features/citizens/carry-forward.service';
 import { ReportingService } from './features/reporting/reporting.service';
 import { CitizenProfileService } from './features/reporting/citizen-profile.service';
 import { TenantService } from './features/tenant/tenant.service';
 import { FeesService } from './features/fees/fees.service';
 import { FeeNoticesService } from './features/fees/fee-notices.service';
 import { RecurringBillingService } from './features/fees/recurring-billing.service';
+import { LatePenaltyService } from './features/fees/late-penalty.service';
 import { BillLifecycleService } from './features/fees/bill-lifecycle.service';
 import { WhishCheckoutService } from './features/fees/whish-checkout.service';
 import { CorrectionBillsService } from './features/fees/correction-bills.service';
@@ -133,6 +138,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     OpenWorkReader,
     PlatformSubscriptionsService,
     RegistrationService,
+    CarryForwardService,
     DocumentService,
     AuditService,
     ReportingService,
@@ -151,6 +157,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     FeesService,
     FeeNoticesService,
     RecurringBillingService,
+    LatePenaltyService,
     BillLifecycleService,
     WhishCheckoutService,
     CorrectionBillsService,
@@ -196,11 +203,14 @@ import { RecordReviewService } from './features/quality/record-review.service';
     ArrearsReportService,
     BuildingTypesService,
     UnitTypesService,
+    FeeTypesService,
+    PublicHolidaysService,
     UnitCorrectionService,
     RecordReviewService,
     DataQualityService,
     OtpCleanupJob,
     RecurringBillingJob,
+    LatePenaltyJob,
     StaffRefreshTokenCleanupJob,
     ProvisioningJob,
   ],
@@ -218,6 +228,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     SessionRevocationService,
     StaffPresenceService,
     RegistrationService,
+    CarryForwardService,
     DocumentService,
     AuditService,
     ReportingService,
@@ -236,6 +247,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     FeesService,
     FeeNoticesService,
     RecurringBillingService,
+    LatePenaltyService,
     BillLifecycleService,
     WhishCheckoutService,
     CorrectionBillsService,
@@ -281,11 +293,14 @@ import { RecordReviewService } from './features/quality/record-review.service';
     ArrearsReportService,
     BuildingTypesService,
     UnitTypesService,
+    FeeTypesService,
+    PublicHolidaysService,
     UnitCorrectionService,
     RecordReviewService,
     DataQualityService,
     OtpCleanupJob,
     RecurringBillingJob,
+    LatePenaltyJob,
     StaffRefreshTokenCleanupJob,
     ProvisioningJob,
     JwtModule,

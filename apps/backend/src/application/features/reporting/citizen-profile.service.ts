@@ -6,13 +6,17 @@ import {
   effectiveOwnerBilling,
   isCoOwned,
   isFeeExemptOn,
+  isOverdueOn,
   municipalToday,
   ownerShareOf,
 } from '@mechanization/shared-schemas';
 import type {
   BillArrearsView,
+  BillChargeLine,
   FeeAssessment,
+  FeeChargeKindValue,
   OwnerBillingFallback,
+  PriorHolderDebt,
   RequestStatus,
   RequestType,
   SharedUnitBillView,
@@ -21,12 +25,15 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RedisCacheService } from '../../../infrastructure/cache/redis-cache.service';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
+import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { ARREARS_LINE_SELECT, arrearsView } from '../fees/bill-arrears';
+import { BILL_CHARGES_SELECT, billChargeLines } from '../fees/bill-charges';
 import { writeOffView } from '../fees/bill-write-off';
 import { attachOccupancies } from '../fees/fees.service';
 import { billsOwedBy, SHARED_BILL_INCLUDE, sharedUnitView } from '../fees/shared-bill-view';
 import { dashboardCacheKey } from './reporting.service';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * One «تأكيد الشغور» still standing on a unit, as a citizen's file reports it.
@@ -272,7 +279,7 @@ export interface ProfileBillingCard {
  * the owners' split on the cards a bill is actually raised from:
  *
  *  - the latest registration only (`registrations` comes latest first, as
- *    `holdingsOf` reads `take: 1` by `submittedAt desc`);
+ *    `holdingsOf` reads `take: 1` by `NEWEST_FILING_FIRST`);
  *  - current cards only, and a line counts only while current — a card whose
  *    every line has ended has none (`endedAt: null` on both, in billing);
  *  - a منزل card with a building bills that building's one flat;
@@ -416,6 +423,12 @@ export interface CitizenProfilePayment {
    * reference is the municipality's, so the portal's summary nulls it.
    */
   arrears: BillArrearsView | null;
+  /**
+   * The bill's charges (0129, BF-14): one line per unit, period and part, each with what was paid
+   * on it and what it still owes. Empty on a bill with none (raised before 0129, an «ARR-» bill, a
+   * request's fee), which `assessment` still explains.
+   */
+  charges: BillChargeLine[];
 }
 
 /**
@@ -495,6 +508,14 @@ export interface CitizenProfile {
   landlordOf: CitizenProfileLandlordOf[];
   payments: CitizenProfilePayment[];
   fees: CitizenFeeTotals;
+  /**
+   * «ديون على الوحدة من مالك سابق» (BF-14; docs/billing-charges-plan.md §3.1): open charges on a unit
+   * this citizen owns today, owed by someone who no longer holds it — a seller whose buyer skipped
+   * «براءة ذمة», a tenant who left owing. Still that person's (D15), never in `fees`: shown so the owner
+   * knows the unit's clearance is refused until they are paid. Staff read who owes each; the portal
+   * gets `liable: null` (O2).
+   */
+  priorHolderDebts: PriorHolderDebt[];
 }
 
 /**
@@ -606,7 +627,7 @@ export class CitizenProfileService {
         isActive: true,
         createdAt: true,
         registrations: {
-          orderBy: { submittedAt: 'desc' },
+          orderBy: NEWEST_FILING_FIRST,
           select: {
             id: true,
             referenceNumber: true,
@@ -822,6 +843,8 @@ export class CitizenProfileService {
           // An old debt's line (task 10).
           arrearsLine: ARREARS_LINE_SELECT,
           ...SHARED_BILL_INCLUDE,
+          // Its charges and what was paid on each (BF-14).
+          ...BILL_CHARGES_SELECT,
         },
       }),
     );
@@ -844,7 +867,7 @@ export class CitizenProfileService {
       currency: payment.currency,
       dueDate: payment.dueDate.toISOString(),
       paymentStatus:
-        payment.paymentStatus === 'UNPAID' && payment.dueDate < now
+        payment.paymentStatus === 'UNPAID' && isOverdueOn(payment.dueDate, municipalToday(now))
           ? 'OVERDUE'
           : payment.paymentStatus,
       paymentMethod: payment.paymentMethod,
@@ -869,6 +892,7 @@ export class CitizenProfileService {
         : null,
       // A shared unit bill this person owes with others: the unit and how many, never who (O2).
       sharedUnit: sharedUnitView(payment),
+      charges: billChargeLines(payment),
     }));
 
     // Summed from the rows just mapped rather than by a second set of
@@ -882,6 +906,7 @@ export class CitizenProfileService {
       rows.reduce((total, payment) => total + payment[field], 0);
     const overdue = payments.filter((payment) => payment.paymentStatus === 'OVERDUE');
     const heldUnits = await this.profileHeldUnits(citizen.id, citizen.registrations);
+    const priorHolderDebts = await this.priorHolderDebts(citizen.id);
 
     return {
       id: citizen.id,
@@ -936,6 +961,7 @@ export class CitizenProfileService {
           (payment) => payment.paymentStatus === 'PENDING_REVIEW',
         ).length,
       },
+      priorHolderDebts,
       landlordOf: citizen.namedAsLandlordOn.map((card) => {
         const footprint = card.landlordLinkFootprint as { linkedAt?: unknown } | null;
         return {
@@ -1066,6 +1092,88 @@ export class CitizenProfileService {
         })),
       })),
     };
+  }
+
+  /**
+   * «ديون على الوحدة من مالك سابق» — see `CitizenProfile.priorHolderDebts`.
+   *
+   * From the census units this citizen owns today (current OWNER spells), the OPEN charges on them
+   * owed by someone else who holds no current spell there (a co-owner or a tenant still on the unit
+   * is not a previous holder). A late penalty stands on its charge's unit. Only what still owes
+   * after its allocations. A charge with no census unit (a card or line key, S6) cannot be placed
+   * on one, and is not listed.
+   */
+  private async priorHolderDebts(citizenId: string): Promise<PriorHolderDebt[]> {
+    const S = tenantSchemaRef(this.tenantContext.schemaName);
+    const rows = await withConnectionRetry(() =>
+      this.db.$queryRaw<Array<{
+        chargeId: string;
+        kind: string;
+        periodKey: string;
+        billId: string;
+        invoiceNumber: string | null;
+        title: string;
+        currency: string;
+        unitId: string;
+        unitCode: string | null;
+        propertyNumber: string | null;
+        owed: unknown;
+        liableId: string;
+        firstName: string | null;
+        middleName: string | null;
+        lastName: string | null;
+        residence: string | null;
+      }>>`
+        WITH mine AS (
+          SELECT DISTINCT o."unitId"
+            FROM ${S}unit_occupancies o
+           WHERE o."citizenId" = ${citizenId}::uuid AND o.role = 'OWNER' AND o."toDate" IS NULL
+        ),
+        owing AS (
+          SELECT c.id, c.kind, c."periodKey", c."billId", c.currency, c."liableCitizenId",
+                 COALESCE(c."unitId", parent."unitId") AS "unitId",
+                 c.amount - COALESCE((SELECT sum(a.amount) FROM ${S}payment_allocations a
+                                        WHERE a."chargeId" = c.id), 0) AS owed
+            FROM ${S}fee_charges c
+            LEFT JOIN ${S}fee_charges parent ON parent.id = c."penaltyOfChargeId"
+           WHERE c.status = 'OPEN'
+             AND c."liableCitizenId" <> ${citizenId}::uuid
+             AND COALESCE(c."unitId", parent."unitId") IN (SELECT "unitId" FROM mine)
+        )
+        SELECT w.id AS "chargeId", w.kind::text AS kind, w."periodKey", w."billId", w.currency,
+               p."invoiceNumber", p.title,
+               un.id AS "unitId", un."unitCode", b."parcelNumber" AS "propertyNumber",
+               w.owed,
+               l.id AS "liableId", l."firstName", l."middleName", l."lastName", l.residence::text AS residence
+          FROM owing w
+          JOIN ${S}units un ON un.id = w."unitId"
+          JOIN ${S}buildings b ON b.id = un."buildingId"
+          JOIN ${S}citizen_payments p ON p.id = w."billId"
+          JOIN ${S}users l ON l.id = w."liableCitizenId"
+         WHERE w.owed > 0
+           AND NOT EXISTS (SELECT 1 FROM ${S}unit_occupancies o
+                            WHERE o."unitId" = w."unitId" AND o."citizenId" = w."liableCitizenId"
+                              AND o."toDate" IS NULL)
+         ORDER BY b."parcelNumber", un."unitCode", w."periodKey", w.id
+      `,
+    );
+    return rows.map((row) => ({
+      chargeId: row.chargeId,
+      kind: row.kind as FeeChargeKindValue,
+      periodKey: row.periodKey,
+      billId: row.billId,
+      invoiceNumber: row.invoiceNumber,
+      title: row.title,
+      unitId: row.unitId,
+      unitCode: row.unitCode,
+      propertyNumber: row.propertyNumber,
+      owed: Number(row.owed),
+      currency: row.currency,
+      liable: {
+        id: row.liableId,
+        name: citizenDisplayName(row),
+      },
+    }));
   }
 
   /**

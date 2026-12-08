@@ -23,6 +23,7 @@ import { citizenPhoneRuleError } from '../prisma/check-violation';
 import { foreignKeyViolated, isUniqueViolation, isUniqueViolationOn } from '../prisma/prisma-errors';
 import { tenantSchemaRef } from '../prisma/tenant-schema-ref';
 import { normalizeSearchText } from '../../domain/value-objects/search-terms';
+import { NEWEST_FILING_FIRST } from '../prisma/newest-filing';
 
 /** Where an identity-document clash is recorded on the new citizen's file. */
 const IDENTITY_DOC_PATH = 'personal.identityDocNumber';
@@ -355,6 +356,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
               neighborhood: p.neighborhood,
               propertyNumber: p.propertyNumber,
               unitType: (p.unitType ?? null) as never,
+              unitTypeId: p.unitTypeId ?? null,
               landType: (p.landType ?? null) as never,
               buildingName: p.buildingName ?? null,
               floor: p.floor ?? null,
@@ -374,6 +376,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
               units: {
                 create: (p.units ?? []).map((unit) => ({
                   unitType: unit.unitType as never,
+                  unitTypeId: unit.unitTypeId ?? null,
                   floor: unit.floor,
                   side: unit.side ?? null,
                   unitArea: unit.unitArea,
@@ -386,6 +389,17 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
             select: { id: true },
           });
           propertyIds.push(created.id);
+        }
+
+        /*
+          A filing added to an existing file carries the earlier filings' open
+          cards onto itself (BF-62): the file is its newest filing everywhere, so
+          cards left behind would go unbilled and unseen, and the next edit's
+          census sync would end their spells. The application's hook decides and
+          writes it here, in this transaction, so a refusal leaves no filing.
+        */
+        if (identity === 'ATTACHED' && input.onAttached) {
+          await input.onAttached(tx, { citizenId: citizen.id, registrationId: registration.id });
         }
 
         return {
@@ -490,7 +504,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
   ): Promise<FieldFlag | null> {
     const newest = await tx.registration.findFirst({
       where: { citizenId },
-      orderBy: { submittedAt: 'desc' },
+      orderBy: NEWEST_FILING_FIRST,
       select: { flaggedFields: true },
     });
     const flags = Array.isArray(newest?.flaggedFields)
@@ -553,6 +567,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
           neighborhood: p.neighborhood as string | null,
           propertyNumber: p.propertyNumber as string | null,
           unitType: p.unitType as never,
+          unitTypeId: (p.unitTypeId as string | null | undefined) ?? null,
           landType: p.landType as never,
           buildingName: p.buildingName as string | null,
           floor: p.floor as string | null,
@@ -565,6 +580,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
           buildingId: (p.buildingId as string | undefined) ?? null,
           units: ((p.units as Array<Record<string, unknown>>) ?? []).map((unit) => ({
             unitType: unit.unitType as never,
+            unitTypeId: (unit.unitTypeId as string | null | undefined) ?? null,
             floor: unit.floor as string,
             side: unit.side as string | null,
             // Null-guarded like the card's own area three lines up, and for the

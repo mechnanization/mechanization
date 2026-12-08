@@ -40,6 +40,11 @@ interface BillableOwnerShare {
 
 /** The taxonomy values a card may hold; kept loose to avoid importing Prisma enums. */
 export interface BillableUnit {
+  /**
+   * The unit's own «نوع الوحدة» id (BF-24): the census unit's, else its card line's or card's. Null where nobody gave it one,
+   * which targeting reads as the system type of `unitType`, so a card-only shop is a «محل».
+   */
+  unitTypeId?: string | null;
   /** `APARTMENT`, `SHOP`, … or null where the card never recorded one. */
   unitType: string | null;
   /** Square metres, or null when it was never established. */
@@ -70,11 +75,24 @@ export interface BillableUnit {
   propertyType: string;
   propertyNumber: string | null;
   /**
+   * The unit's parcel for a notice aimed at a place (BF-26): its building's رقم العقار, else the card's `propertyNumber`.
+   * A card-only unit has no building, so its card's is the only one it has.
+   */
+  parcelNumber?: string | null;
+  /**
    * The flat's records disagree and are under review — its occupancy fee is
    * held (`assessCitizen`). Only ever true for a flat the census holds; a card
    * with no canonical unit has nothing to disagree with.
    */
   underReview: boolean;
+  /**
+   * The unit claims vacancy relief — «شاغرة» or «قيد الإنجاز» — that nobody has
+   * proven for the billing day's year (BF-2A, D8): no «تأكيد الشغور» observed
+   * that year, or no census unit to carry one. Under an occupancy fee that would
+   * let the unit off, it is held for review instead (`assessCitizen`). Set by
+   * billing, which judges the day; absent is false.
+   */
+  reliefUnproven?: boolean;
   /**
    * The flat's current damage reading says nobody can live in it — it is
    * charged no fee at all until a re-inspection says otherwise (decisions of
@@ -113,6 +131,14 @@ export interface BillableUnit {
    * storey. Only ever set for a unit the census holds — levels are on the unit.
    */
   levels?: number;
+  /**
+   * The card this unit was read from, and its card line when it was itemised
+   * (BF-11): what the charge planner keys a unit by when it has no census row
+   * (`unitKey`: `line:<id>`, else `card:<id>`, S6). Absent where the
+   * caller's rows carry no ids.
+   */
+  propertyEntryId?: string | null;
+  buildingUnitId?: string | null;
 }
 
 /** The co-ownership, exemption and level facts each storage shape carries for one flat. */
@@ -139,11 +165,15 @@ interface OwnerShareFields {
  */
 export interface LinkedUnit {
   id?: string;
+  /** See `BillableUnit.unitTypeId`: the census unit's own. */
+  unitTypeId?: string | null;
   unitType: string | null;
   unitArea: { toString(): string } | number | null;
   unitStatus?: string | null;
   /** See `BillableUnit.underReview`. */
   underReview?: boolean;
+  /** See `BillableUnit.reliefUnproven`. */
+  reliefUnproven?: boolean;
   /** See `BillableUnit.uninhabitable`. */
   uninhabitable?: boolean;
   /** See `BillableUnit.unitCode`. */
@@ -158,12 +188,30 @@ export interface LinkedUnit {
   levels?: number | null;
 }
 
+/** The parcel a card's units are in: its building's, else its own رقم العقار (BF-26). */
+export function parcelOf(entry: Pick<BillablePropertyEntry, 'building' | 'propertyNumber'>): string | null {
+  return entry.building?.parcelNumber ?? entry.propertyNumber ?? null;
+}
+
 /** The stored shape this reads — a property card and its unit rows. */
 export interface BillablePropertyEntry {
+  /** The card's id, when the caller read it (BF-11's unit key). */
+  id?: string;
   propertyType: string;
   propertyNumber: string | null;
+  /** The building the card is on, when billing read it: its رقم العقار is the parcel its units are in (BF-26). */
+  building?: { parcelNumber: string } | null;
   occupancyType: string;
   unitType: string | null;
+  /** The card's own «نوع الوحدة» (0128, BF-23), for a card that itemises no lines: a منزل, an أرض, a خيمة. */
+  unitTypeId?: string | null;
+  /**
+   * The type, base and area of the one flat a منزل card names, when billing found it (BF-24, audit finding 9): the census
+   * unit is the municipality's own record and wins over the card's, field by field, as a card line's linked unit does.
+   */
+  soleUnitTypeId?: string | null;
+  soleUnitType?: string | null;
+  soleUnitArea?: { toString(): string } | number | null;
   /** Prisma hands Decimal back; a plain number or null is equally acceptable. */
   unitArea: { toString(): string } | number | null;
   unitStatus?: string | null;
@@ -172,6 +220,8 @@ export interface BillablePropertyEntry {
    * twin of `LinkedUnit.underReview`, for the shape that has no unit rows.
    */
   underReview?: boolean;
+  /** The card-level twin of `LinkedUnit.reliefUnproven`: its one flat's, or the card's own «شاغرة» with no census unit. */
+  reliefUnproven?: boolean;
   /** A منزل whose one flat is read «غير صالحة للسكن» — the card-level twin of `LinkedUnit.uninhabitable`. */
   uninhabitable?: boolean;
   /** The one flat of the structure a منزل card names, when billing found it. */
@@ -200,9 +250,15 @@ export interface BillablePropertyEntry {
    * per field rather than per row.
    */
   units: ReadonlyArray<{
+    /** The card line's id, when the caller read it (BF-11's unit key). */
+    id?: string;
+    /** The line's own «نوع الوحدة» (0128): used where its census unit has none. */
+    unitTypeId?: string | null;
     unitType: string | null;
     unitArea: { toString(): string } | number | null;
     unitStatus?: string | null;
+    /** A line with no census unit that states «شاغرة» or «قيد الإنجاز»: relief nothing can prove (BF-2A). */
+    reliefUnproven?: boolean;
     unit?: LinkedUnit | null;
   }>;
   /**
@@ -218,10 +274,13 @@ export interface BillablePropertyEntry {
     /** `OWNER`, `TENANT` or `FREE_OCCUPANT` — this citizen's capacity in this flat. */
     role: string;
     unitId?: string;
+    /** The census unit's own «نوع الوحدة». */
+    unitTypeId?: string | null;
     unitType: string | null;
     unitArea: { toString(): string } | number | null;
     unitStatus?: string | null;
     underReview?: boolean;
+    reliefUnproven?: boolean;
     uninhabitable?: boolean;
     unitCode?: string | null;
     /** Set on an OWNER spell of a co-owned flat. See `BillableUnit.ownerShare`. */
@@ -311,14 +370,18 @@ function heldThroughOccupancy(entry: BillablePropertyEntry): BillableUnit[] | nu
 
   return held.map((occupancy) => ({
     unitType: occupancy.unitType,
+    unitTypeId: occupancy.unitTypeId ?? null,
     unitArea: toNumber(occupancy.unitArea),
     unitStatus: occupancy.unitStatus ?? null,
     occupancyType: occupancy.role,
     propertyType: entry.propertyType,
     propertyNumber: entry.propertyNumber,
+    parcelNumber: parcelOf(entry),
     underReview: occupancy.underReview ?? false,
+    reliefUnproven: occupancy.reliefUnproven ?? false,
     uninhabitable: occupancy.uninhabitable ?? false,
     unitId: occupancy.unitId ?? null,
+    ...(entry.id ? { propertyEntryId: entry.id } : {}),
     ...(occupancy.unitCode ? { unitCode: occupancy.unitCode } : {}),
     ...shareFields(occupancy),
   }));
@@ -388,6 +451,8 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
   if (entry.units.length > 0) {
     return entry.units.map((line) => ({
       ...preferLinked(line),
+      // The census unit's type, else the line's: a card-only unit with neither is its base's system type, in targeting.
+      unitTypeId: line.unit?.unitTypeId ?? line.unitTypeId ?? null,
       // Occupancy is recorded on the card, never on the unit row: a citizen is
       // the owner of a whole building or the tenant of one flat in it, and
       // there is no shape in which one card mixes the two.
@@ -401,9 +466,13 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
       occupancyType: entry.occupancyType,
       propertyType: entry.propertyType,
       propertyNumber: entry.propertyNumber,
+      parcelNumber: parcelOf(entry),
       underReview: line.unit?.underReview ?? false,
+      reliefUnproven: (line.unit ? line.unit.reliefUnproven : line.reliefUnproven) ?? false,
       uninhabitable: line.unit?.uninhabitable ?? false,
       unitId: line.unit?.id ?? null,
+      ...(entry.id ? { propertyEntryId: entry.id } : {}),
+      ...(line.id ? { buildingUnitId: line.id } : {}),
       ...(line.unit?.unitCode ? { unitCode: line.unit.unitCode } : {}),
       ...shareFields(line.unit),
     }));
@@ -422,15 +491,20 @@ function collectBillableUnits(entry: BillablePropertyEntry): BillableUnit[] {
 
   return [
     {
-      unitType: entry.unitType,
-      unitArea: toNumber(entry.unitArea),
+      // A منزل's census flat wins over its card, field by field, as a card line's linked unit does (audit finding 9).
+      unitType: entry.soleUnitType ?? entry.unitType,
+      unitTypeId: entry.soleUnitTypeId ?? entry.unitTypeId ?? null,
+      unitArea: toNumber(entry.soleUnitArea ?? null) ?? toNumber(entry.unitArea),
       unitStatus: entry.unitStatus ?? null,
       occupancyType: entry.occupancyType,
       propertyType: entry.propertyType,
       propertyNumber: entry.propertyNumber,
+      parcelNumber: parcelOf(entry),
       underReview: entry.underReview ?? false,
+      reliefUnproven: entry.reliefUnproven ?? false,
       uninhabitable: entry.uninhabitable ?? false,
       unitId: entry.soleUnitId ?? null,
+      ...(entry.id ? { propertyEntryId: entry.id } : {}),
       ...(entry.soleUnitCode ? { unitCode: entry.soleUnitCode } : {}),
       ...shareFields(entry),
     },

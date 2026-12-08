@@ -147,6 +147,10 @@ describeIfDb('the notice scope (0100)', () => {
     const shop = await unit('0001', 1, 'SHOP', 'OWNER_OCCUPIED');
     const warehouse = await unit('0002', 2, 'WAREHOUSE', 'OWNER_OCCUPIED');
     const empty = await unit('0101', 3, 'APARTMENT', 'VACANT');
+    // Confirmed empty in the notices' year: its relief is proven, so the scope alone leaves it out (BF-2A).
+    await db.unitVacancyConfirmation.create({
+      data: { unitId: empty.id, observedAt: new Date('2026-02-01T10:00:00.000Z'), previousUnitStatus: 'VACANT' as never },
+    });
     const let_ = await unit('0102', 4, 'APARTMENT', 'RENTED');
 
     await owning(resident, 'RESIDENT', building.id, [

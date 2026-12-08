@@ -11,6 +11,7 @@ import { formatDate } from '@/lib/dates';
 import { describeAssessment } from '@/lib/fee-assessment';
 import { arrearsGroupKey, groupArrearsByYear, isArrearsLumpBill, splitArrears } from '@/lib/arrears-bill';
 import { ArrearsBillMark } from '@/components/arrears-bill-mark';
+import { BillChargeLines } from '@/components/bill-charge-lines';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -106,6 +107,8 @@ export function PaymentList({
                         <bdi>{breakdown}</bdi>
                       </p>
                     ) : null}
+                    {/* A bill of charges (0129, BF-14): each of its lines, with what is still owed on it. */}
+                    <BillChargeLines charges={payment.charges} />
                     <p className="text-xs text-muted-foreground">
                       {settled && payment.paidAt ? (
                         <>{t('paidOn', { date: formatDate(payment.paidAt) })}</>

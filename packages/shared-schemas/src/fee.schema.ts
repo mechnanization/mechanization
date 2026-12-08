@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { typeError } from './type-error';
 import { normalizeDigits, uuid } from './primitives';
+import { propertyNumberField } from './property.schema';
 import {
   CITIZEN_RESIDENCE,
   OWNER_BILLING_MODE,
@@ -82,6 +83,32 @@ export function billOwesNothing(paymentStatus: string): boolean {
 /** What is still owed on a bill: 0 on a cancelled or written-off one, never below 0. */
 export function billRemaining(bill: { paymentStatus: string; amount: number; paidAmount: number }): number {
   return billOwesNothing(bill.paymentStatus) ? 0 : Math.max(bill.amount - bill.paidAmount, 0);
+}
+
+/**
+ * «متأخرة»: the municipal day (`municipalToday(now)`) is after the due day (BF-43,
+ * audit finding 16).
+ *
+ * A bill's due date is a **calendar day**, not an instant. Every writer stores it as
+ * 00:00 UTC of that day (`new Date('YYYY-MM-DD')`, an old debt's
+ * `${day}T00:00:00.000Z`, a request bill's municipal day), so the day is the stored
+ * instant's UTC date (`calendarDayOf`). Compared with the clock instead, a bill read
+ * «متأخرة» from 02:00 or 03:00 Beirut time on its own due day, and the recurring
+ * run, which raises a period's bills at 02:00 UTC on the 1st, gave a bill due on the
+ * 1st that was overdue at birth. It is the day the art. 109 late penalty counts from.
+ *
+ * Due today
+ * is never overdue, in winter or summer time; due yesterday it is. The SQL twin is
+ * the backend's `overdueSql` (`"dueDate" < $day::date`) and the Prisma filter
+ * `dueDate: { lt: dueDayStart(day) }`: change them together.
+ */
+export function isOverdueOn(dueDate: Date, day: string): boolean {
+  return dueDate.getTime() < dueDayStart(day).getTime();
+}
+
+/** How a due day is stored: 00:00 UTC of it. A bill due before this instant is overdue on `day`. */
+export function dueDayStart(day: string): Date {
+  return new Date(`${day}T00:00:00.000Z`);
 }
 
 export const PAYMENT_METHOD = ['CASH', 'WHISH_MONEY', 'COLLECTOR'] as const;
@@ -295,6 +322,97 @@ export function feeScopeWarnings(notice: {
   return warnings;
 }
 
+/**
+ * «من يدفع» — the payer table (BF-20, decision D3 of 2026-12-01;
+ * docs/billing-charges-plan.md §4). One rule for who pays each unit state,
+ * read by the server's assessment (`bearsFee`, `inScope`), the wizard's boxes
+ * and the preview, so a change to one cannot drift from the others.
+ *
+ * Who pays a unit is a role on it, not a person: the owner (in parts, among
+ * co-owners), the tenant, or the شاغل بتسامح. A card carries its holder's role
+ * (`payerRoleOfCard`), and a card bears a unit's fee when its role is the
+ * unit's payer.
+ */
+export const FEE_PAYER_ROLE = ['owner', 'tenant', 'freeOccupant'] as const;
+export type FeePayerRole = (typeof FEE_PAYER_ROLE)[number];
+/** A payer, or nobody: a state the notice does not charge. */
+export type FeePayer = FeePayerRole | 'nobody';
+
+/**
+ * Who pays a unit in this state when it is charged. Under `OWNER` the owner,
+ * whatever the state. Under `OCCUPANT` whoever is inside: the tenant of a
+ * مؤجرة unit, the شاغل بتسامح of a مشغولة بتسامح one, and the owner of the rest
+ * — of the one he lives in, of a مسكن موسمي whose owner is billed while away
+ * (`OWNER_BILLED_WHILE_ABSENT`), and of a شاغرة or قيد الإنجاز unit a notice
+ * charges deliberately (`UNOCCUPIED_CHARGED`), since nobody else is there.
+ */
+export function unitPayer(state: string, bearer: FeeBearer): FeePayerRole {
+  if (bearer === 'OWNER') return 'owner';
+  if (state === 'RENTED') return 'tenant';
+  if (state === 'FREE_OCCUPIED') return 'freeOccupant';
+  return 'owner';
+}
+
+/** The states a notice charges: those it names, or its bearer's own (`defaultUnitStates`). */
+export function chargedUnitStates(scope: { bearer: FeeBearer; unitStates?: readonly string[] | null }): readonly string[] {
+  return scope.unitStates ?? defaultUnitStates(scope.bearer);
+}
+
+/** The payer table's cell: who pays a unit in this state under this notice, or nobody. */
+export function payerOf(
+  state: string,
+  scope: { bearer: FeeBearer; unitStates?: readonly string[] | null },
+): FeePayer {
+  return chargedUnitStates(scope).includes(state) ? unitPayer(state, scope.bearer) : 'nobody';
+}
+
+/** The role a card gives its holder on its units (`OCCUPANCY_TYPE`). */
+export function payerRoleOfCard(occupancyType: string): FeePayerRole {
+  if (occupancyType === 'TENANT') return 'tenant';
+  if (occupancyType === 'FREE_OCCUPANT') return 'freeOccupant';
+  return 'owner';
+}
+
+/**
+ * The presets of «من يدفع»: each a bearer and the states it charges, the same
+ * pair the earlier controls stored, so a notice issued through a preset is
+ * stored exactly as the same choice was before (the stored scope holds only
+ * what departs from the bearer's defaults; `storedScope` in the backend).
+ *
+ *  - `ACTUAL_OCCUPANT` «الشاغل الفعلي» — the default for an occupancy fee.
+ *  - `OWNER` «المالك» — every unit, whatever its state, to its owner.
+ *  - `TENANTS_ONLY` «المستأجرون فقط» — مؤجرة units, to their tenants.
+ *  - `FREE_OCCUPANTS_ONLY` «الشاغلون بتسامح فقط».
+ *  - `VACANT_UNITS` «الوحدات الشاغرة» — شاغرة and قيد الإنجاز, to their owners.
+ *
+ * Any other pair is a custom choice (`payerPresetOf` null), made box by box.
+ */
+export const FEE_PAYER_PRESET = ['ACTUAL_OCCUPANT', 'OWNER', 'TENANTS_ONLY', 'FREE_OCCUPANTS_ONLY', 'VACANT_UNITS'] as const;
+export type FeePayerPreset = (typeof FEE_PAYER_PRESET)[number];
+
+export const FEE_PAYER_PRESETS: Readonly<Record<FeePayerPreset, { bearer: FeeBearer; unitStates: readonly UnitStatus[] }>> = {
+  ACTUAL_OCCUPANT: { bearer: 'OCCUPANT', unitStates: defaultUnitStates('OCCUPANT') },
+  OWNER: { bearer: 'OWNER', unitStates: defaultUnitStates('OWNER') },
+  TENANTS_ONLY: { bearer: 'OCCUPANT', unitStates: ['RENTED'] },
+  FREE_OCCUPANTS_ONLY: { bearer: 'OCCUPANT', unitStates: ['FREE_OCCUPIED'] },
+  VACANT_UNITS: { bearer: 'OWNER', unitStates: [...UNOCCUPIED_UNIT_STATUS] },
+};
+
+/** The preset a bearer and its states are, or null for a custom choice. Absent states are the bearer's own. */
+export function payerPresetOf(bearer: FeeBearer, unitStates?: readonly string[] | null): FeePayerPreset | null {
+  const states = chargedUnitStates({ bearer, unitStates });
+  return (
+    FEE_PAYER_PRESET.find((preset) => {
+      const candidate = FEE_PAYER_PRESETS[preset];
+      return (
+        candidate.bearer === bearer &&
+        candidate.unitStates.length === states.length &&
+        candidate.unitStates.every((state) => states.includes(state))
+      );
+    }) ?? null
+  );
+}
+
 /** A list of distinct enum values, at least one. */
 function distinctChoice<T extends readonly [string, ...string[]]>(values: T, required: string) {
   return z
@@ -303,13 +421,89 @@ function distinctChoice<T extends readonly [string, ...string[]]>(values: T, req
     .refine((chosen) => new Set(chosen).size === chosen.length, 'قيمة مكرّرة في الاختيار');
 }
 
+/** The most unit types one notice may name: the municipality's list is a handful of rows, and 27 are the default. */
+export const FEE_NOTICE_UNIT_TYPES_MAX = 60;
+
+/** A list of distinct unit type ids (`unit_types`), at least one: «نوع الوحدة» as the manager's list has it (BF-24, D1). */
+function distinctUnitTypeIds(required: string) {
+  return z
+    .array(uuid, typeError({ invalid: required }))
+    .min(1, required)
+    .max(FEE_NOTICE_UNIT_TYPES_MAX, 'أنواع وحدات كثيرة في إشعار واحد')
+    .refine((chosen) => new Set(chosen.map((id) => id.toLowerCase())).size === chosen.length, 'قيمة مكرّرة في الاختيار');
+}
+
+/** The most units one notice to one person may name (BF-25). */
+export const FEE_NOTICE_UNITS_MAX = 100;
+
+/** The most sectors, and the most pasted أرقام عقارات, one notice may name (BF-26). */
+export const FEE_NOTICE_ZONES_MAX = 100;
+export const FEE_NOTICE_PARCELS_MAX = 1000;
+
+/** A list of distinct sector ids (`zones`), at least one (BF-26, D12). */
+function distinctZoneIds(required: string) {
+  return z
+    .array(uuid, typeError({ invalid: required }))
+    .min(1, required)
+    .max(FEE_NOTICE_ZONES_MAX, 'قطاعات كثيرة في إشعار واحد')
+    .refine((chosen) => new Set(chosen.map((id) => id.toLowerCase())).size === chosen.length, 'قيمة مكرّرة في الاختيار');
+}
+
+/** A pasted list of أرقام عقارات, each saved trimmed and in Latin digits, none repeated (BF-26). */
+function distinctPropertyNumbers(required: string) {
+  return z
+    .array(propertyNumberField, typeError({ invalid: required }))
+    .min(1, required)
+    .max(FEE_NOTICE_PARCELS_MAX, 'أرقام عقارات كثيرة في إشعار واحد')
+    .refine((chosen) => new Set(chosen).size === chosen.length, 'قيمة مكرّرة في الاختيار');
+}
+
+/** A list of distinct unit ids: the units one person is charged for, chosen one by one (BF-25). */
+function distinctUnitIds(required: string) {
+  return z
+    .array(uuid, typeError({ invalid: required }))
+    .min(1, required)
+    .max(FEE_NOTICE_UNITS_MAX, 'وحدات كثيرة في إشعار واحد')
+    .refine((chosen) => new Set(chosen.map((id) => id.toLowerCase())).size === chosen.length, 'قيمة مكرّرة في الاختيار');
+}
+
 /**
  * The notice's scope as stored (`fee_notices.scope`, 0100), read back by the
  * biller through this schema as the bracket table is through `feeMatrixSchema`.
  * Each key absent is its default; see `FEE_SCOPE_WARNING` above.
+ *
+ * **Strict: a key it does not know fails the read** (BF-02, review R19). A plain
+ * object drops unknown keys, so a build older than the one that stored a new
+ * filter (`unitTypeIds`, `zoneIds`, …) would read a recurring notice on «مسجد» as
+ * a notice on everything and bill the town unfiltered every night. Refused, the
+ * notice fails its run, named, and bills nobody. This reader therefore ships to
+ * production before any build writes a new key (`docs/billing-charges-plan.md`).
+ * The request schemas borrow its fields through `.shape` and are not strict.
  */
-export const feeNoticeScopeSchema = z.object({
+export const feeNoticeScopeSchema = z.strictObject({
   categories: distinctChoice(FEE_TARGET_CATEGORY, 'اختر نوعاً واحداً على الأقل').optional(),
+  /**
+   * «نوع الوحدة» by id (BF-24, D1): units of exactly these types, beside any `categories`. A unit's type is the census
+   * unit's, else its card line's or card's, else its base's system type, so a system type also reaches the card-only
+   * units of its base. A key the readers of before BF-24 do not know: this schema is strict (BF-02), so they refuse the
+   * notice and bill nobody rather than reading it as «everything».
+   */
+  unitTypeIds: distinctUnitTypeIds('اختر نوع وحدة واحداً على الأقل').optional(),
+  /**
+   * The units one person is charged for, chosen one by one (BF-25), only on a notice to one citizen: of the units that
+   * person holds, these and no others. A census unit's id, a card line's or, for a card with no line, the card's. A key
+   * the readers of before BF-25 do not know: this schema is strict (BF-02), so they refuse the notice and bill nobody.
+   */
+  unitIds: distinctUnitIds('اختر وحدة واحدة على الأقل').optional(),
+  /**
+   * The place a notice is aimed at (BF-26, D12): sectors (`zones`) and/or a pasted list of أرقام عقارات. Together they are
+   * one place, the parcels the sectors list plus those typed; a unit is in it when its building's parcel (a card-only unit's:
+   * its card's رقم العقار) is. Unlike the categories and types, which are a union, the place **intersects** them and the
+   * states: «محل» in this sector. A sector is read as it stands each period, so one that gains a parcel is billed for it
+   * from the next. Keys the readers of before BF-26 do not know: this schema is strict (BF-02).
+   */
+  zoneIds: distinctZoneIds('اختر قطاعاً واحداً على الأقل').optional(),
+  propertyNumbers: distinctPropertyNumbers('أدخل رقم عقار واحداً على الأقل').optional(),
   unitStates: distinctChoice(UNIT_STATUS, 'اختر حالة واحدة على الأقل').optional(),
   residences: distinctChoice(CITIZEN_RESIDENCE, 'اختر نوع إقامة واحداً على الأقل').optional(),
   acknowledgedWarnings: z.array(z.enum(FEE_SCOPE_WARNING)).optional(),
@@ -675,6 +869,17 @@ type BracketMiss = 'NOT_IN_TABLE' | 'NO_AREA' | 'NO_BRACKET';
  * the table does not price, or one with no area, is a miss and is never priced
  * by guess: the biller reports it, and the drawer says so.
  */
+/**
+ * An area a fee can be priced by: a finite number above 0 (BF-61, audit finding 15).
+ * Null is a unit nobody measured, and so is 0 — the forms refuse it, but an import
+ * or a data repair can store it, and 0 fell in the first bracket of a scale that
+ * starts at 0 and was free under PER_AREA. Both are `NO_AREA`, refused, wherever a
+ * fee reads an area: `matchBracket` and `assessCitizen`'s PER_AREA check.
+ */
+export function hasMeasuredArea(area: number | null | undefined): area is number {
+  return area !== null && area !== undefined && Number.isFinite(area) && area > 0;
+}
+
 export function matchBracket<B extends Pick<FeeMatrixBracket, 'unitTypes' | 'levels' | 'minArea' | 'maxArea'>>(
   unit: { unitType: string | null; unitArea: number | null; levels?: number | null },
   brackets: readonly B[],
@@ -683,7 +888,7 @@ export function matchBracket<B extends Pick<FeeMatrixBracket, 'unitTypes' | 'lev
   if (unitType === null || !brackets.some((row) => (row.unitTypes as readonly string[]).includes(unitType))) {
     return { kind: 'miss', reason: 'NOT_IN_TABLE' };
   }
-  if (unit.unitArea === null || !Number.isFinite(unit.unitArea)) return { kind: 'miss', reason: 'NO_AREA' };
+  if (!hasMeasuredArea(unit.unitArea)) return { kind: 'miss', reason: 'NO_AREA' };
   const area = unit.unitArea;
   const levels = unitLevels(unit);
   const bracket = brackets.find(
@@ -728,9 +933,10 @@ const feeNoticeFields = z.object({
   /**
    * Who owes this fee — see `FEE_BEARER`.
    *
-   * Meaningless under FLAT, where the amount does not depend on holdings at
-   * all, and ignored there rather than refused: a notice switched from
-   * PER_UNIT to FLAT and back should not lose the setting in between.
+   * Under FLAT it is read only when the notice is aimed at a category: the
+   * amount falls once on each person who bears a unit of it by the payer table
+   * (BF-21). A FLAT notice to everyone ignores it rather than refusing it: a
+   * notice switched from PER_UNIT to FLAT and back should not lose the setting.
    */
   bearer: feeBearerSchema,
   frequency: feeFrequencySchema,
@@ -741,6 +947,20 @@ const feeNoticeFields = z.object({
    * `targetCategory` («من يشمل الإشعار», 0100). Never both.
    */
   targetCategories: feeNoticeScopeSchema.shape.categories,
+  /**
+   * «نوع الوحدة» by id, under BUILDING_CATEGORY, beside `targetCategory` or `targetCategories` or alone (BF-24): a unit
+   * is charged when any category or any of these types names it.
+   */
+  unitTypeIds: feeNoticeScopeSchema.shape.unitTypeIds,
+  /**
+   * The units one person is charged for (BF-25), under INDIVIDUAL_CITIZEN only: of what that person holds, these units.
+   * Beside `targetCategories` and `unitTypeIds`, which narrow the same person's units by kind, a unit is charged when it
+   * is among these and of those kinds.
+   */
+  unitIds: feeNoticeScopeSchema.shape.unitIds,
+  /** The place (BF-26): sectors and/or a pasted list of أرقام عقارات, under BUILDING_CATEGORY. It intersects the rest. */
+  zoneIds: feeNoticeScopeSchema.shape.zoneIds,
+  propertyNumbers: feeNoticeScopeSchema.shape.propertyNumbers,
   /** The حالة الوحدة values it charges; absent is the bearer's own (`defaultUnitStates`). See `FEE_SCOPE_WARNING`. */
   unitStates: feeNoticeScopeSchema.shape.unitStates,
   /** The kinds of file it reaches; absent is every kind. Not read for one named citizen. */
@@ -748,6 +968,12 @@ const feeNoticeFields = z.object({
   /** The warnings the clerk confirmed (`feeScopeWarnings`); the issue refuses a scope with one unconfirmed. */
   acknowledgedWarnings: feeNoticeScopeSchema.shape.acknowledgedWarnings,
   targetCitizenId: uuid.optional(),
+  /**
+   * «نوع الرسم» (0127, BF-29): a unit is charged once per fee type per period,
+   * whichever notice of the type reaches it first (D6, S5). Absent on every
+   * notice issued before it, which bills once per notice as before.
+   */
+  feeTypeId: uuid.optional(),
   dueDate: z
     .string(typeError({ required: 'تاريخ الاستحقاق مطلوب' }))
     .min(1, 'تاريخ الاستحقاق مطلوب'),
@@ -768,7 +994,14 @@ const feeNoticeFields = z.object({
  * the server, so no caller can do it again.
  */
 function refineFeeNotice(data: z.infer<typeof feeNoticeFields>, ctx: z.RefinementCtx): void {
-  if (data.targetType === 'BUILDING_CATEGORY' && !data.targetCategory && !data.targetCategories) {
+  if (
+    data.targetType === 'BUILDING_CATEGORY' &&
+    !data.targetCategory &&
+    !data.targetCategories &&
+    !data.unitTypeIds &&
+    !data.zoneIds &&
+    !data.propertyNumbers
+  ) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['targetCategory'],
@@ -782,18 +1015,46 @@ function refineFeeNotice(data: z.infer<typeof feeNoticeFields>, ctx: z.Refinemen
       message: 'أرسل فئة واحدة أو قائمة فئات، لا الاثنتين',
     });
   }
-  if (data.targetCategories && data.targetType !== 'BUILDING_CATEGORY') {
+  /*
+    One named person may be charged for some of what they hold (BF-25): their shops, or the two units chosen. A category
+    or a list of types then narrows that person's units; it names nobody else. Every other target refuses them.
+  */
+  const narrowsOnePerson = data.targetType === 'BUILDING_CATEGORY' || data.targetType === 'INDIVIDUAL_CITIZEN';
+  if (data.targetCategories && !narrowsOnePerson) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['targetCategories'],
-      message: 'قائمة الفئات لإشعار موجّه إلى فئات عقارية وحده',
+      message: 'قائمة الفئات لإشعار موجّه إلى فئات عقارية أو إلى مواطن بعينه وحده',
     });
   }
-  if (data.targetType !== 'BUILDING_CATEGORY' && data.targetCategory) {
+  if (data.unitTypeIds && !narrowsOnePerson) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['unitTypeIds'],
+      message: 'قائمة أنواع الوحدات لإشعار موجّه إلى فئات عقارية أو إلى مواطن بعينه وحده',
+    });
+  }
+  if (data.targetType !== 'BUILDING_CATEGORY' && data.targetType !== 'INDIVIDUAL_CITIZEN' && data.targetCategory) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['targetCategory'],
-      message: 'الفئة للرسم الموجّه إلى فئة عقارات وحده',
+      message: 'الفئة للرسم الموجّه إلى فئة عقارات أو إلى مواطن بعينه وحده',
+    });
+  }
+  for (const key of ['zoneIds', 'propertyNumbers'] as const) {
+    if (data[key] && data.targetType !== 'BUILDING_CATEGORY') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [key],
+        message: 'تحديد المكان لإشعار موجّه إلى فئات عقارية وحده',
+      });
+    }
+  }
+  if (data.unitIds && data.targetType !== 'INDIVIDUAL_CITIZEN') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['unitIds'],
+      message: 'اختيار الوحدات لإشعار موجّه إلى مواطن بعينه وحده',
     });
   }
   if (data.targetType === 'INDIVIDUAL_CITIZEN' && !data.targetCitizenId) {
@@ -949,6 +1210,12 @@ export const feeNoticeDuplicateSchema = z.object({
   dueDate: z.string(),
   issuedAt: z.string(),
   billCount: z.number().int().nonnegative(),
+  /**
+   * This build cannot read the notice's stored filters (a newer build stored
+   * them, then was rolled back; BF-02, BF-73), so whom it reaches is unknown and
+   * it is listed as a possible duplicate rather than passed over.
+   */
+  scopeUnreadable: z.boolean(),
 });
 export type FeeNoticeDuplicate = z.infer<typeof feeNoticeDuplicateSchema>;
 
@@ -996,9 +1263,24 @@ export const feeNoticePreviewResultSchema = z.object({
     outOfScopeByState: z.partialRecord(z.enum(UNIT_STATUS), z.number().int().positive()),
     /** Files the residence filter left out that the notice would otherwise reach (0100). */
     residenceLeftOut: z.number().int().nonnegative(),
+    /**
+     * أرقام عقارات the clerk pasted that no building and no card has (BF-26): reported, never refused, since a typo and a
+     * parcel not yet surveyed look alike. Empty for a notice that pasted none.
+     */
+    parcelsWithNothing: z.array(z.string()).default([]),
     /** Under TIERED_AREA, units the table does not price at all (D11). Each unit once. */
     outsideTableUnits: z.number().int().nonnegative(),
+    /**
+     * Already charged for this period: by another notice of the same fee type
+     * («محتسبة في إشعار آخر من النوع نفسه», BF-29), or by this notice earlier in
+     * the period (D14). Each unit once.
+     */
+    alreadyChargedUnits: z.number().int().nonnegative().default(0),
   }),
+  /** The notices of the same fee type that already charged units this one reaches, and how many (BF-29). */
+  chargedElsewhere: z
+    .array(z.object({ noticeId: z.string(), title: z.string(), unitCount: z.number().int().min(1) }))
+    .default([]),
   /**
    * The same units by type — `null` for a card with no unit type (أرض, خيمة) —
    * so a type the clerk forgot to put in the table shows before «إصدار», not
@@ -1329,8 +1611,10 @@ export const settlePaymentSchema = z
     /**
      * On a shared unit bill (0099, D5), which of its debtors paid: the server
      * requires it there (`SHARED_BILL_PAYER_REQUIRED`), checks it is one of the
-     * bill's debtors, and refuses it on a citizen's own bill. Kept on the
-     * receipt's transaction.
+     * bill's debtors. On a citizen's own bill it names someone else who paid
+     * it (D15, BF-13: an owner settling a tenant's charge), never the bill's
+     * own citizen (`PAYMENT_PAYER_IS_BILL_CITIZEN`). Kept on the receipt's
+     * transaction; the charge stays the liable person's.
      */
     paidByCitizenId: uuid.optional(),
     /**
@@ -1624,6 +1908,77 @@ export const parcelDuesQuerySchema = z.object({
 });
 export type ParcelDuesQuery = z.infer<typeof parcelDuesQuerySchema>;
 
+/** A charge's kind (0129, 0130): `FeeChargeKind`. */
+export type FeeChargeKindValue = 'PERIODIC' | 'SUPPLEMENTARY' | 'DIRECT' | 'FINE' | 'LATE_PENALTY';
+/** A charge's status (0129): `FeeChargeStatus`. */
+export type FeeChargeStatusValue = 'OPEN' | 'PAID' | 'CANCELLED' | 'WRITTEN_OFF';
+
+/**
+ * One line of a bill: a charge (0129), as every reader of a bill shows it (BF-14). A bill
+ * raised before 0129, an «ARR-» bill and a request's fee have none, and are read by their
+ * `assessment` as before. Names nobody: the liable person is the bill's citizen.
+ */
+export interface BillChargeLine {
+  chargeId: string;
+  kind: FeeChargeKindValue;
+  status: FeeChargeStatusValue;
+  periodKey: string;
+  /** The unit charged, as the charge recorded it; null on a person-level charge, and on a penalty or fine with no line. */
+  unitCode: string | null;
+  propertyNumber: string | null;
+  /** A person-level charge (a FLAT fee): the units that made the person liable. Empty otherwise. */
+  units: Array<{ propertyNumber: string | null; unitCode: string | null }>;
+  /** The liable person's part of the unit (D16): 1/1 when they bear it alone. */
+  part: { numerator: number; denominator: number };
+  /** On a late penalty, the charge it is the penalty of (on this bill). */
+  penaltyOfChargeId: string | null;
+  amount: number;
+  /** What payments settled on it (its allocations, BF-13). */
+  paid: number;
+  /** `amount - paid` on an OPEN charge, 0 on any other. */
+  owed: number;
+}
+
+/**
+ * «ديون على الوحدة من مالك سابق» (D15, BF-14): an unpaid charge on a flat this person
+ * owns now, owed by somebody who no longer holds it. Never this person's debt — the
+ * charge stays the liable person's — but payable by him, recorded as the payer.
+ */
+export interface PriorHolderDebt {
+  chargeId: string;
+  kind: FeeChargeKindValue;
+  periodKey: string;
+  billId: string;
+  invoiceNumber: string | null;
+  title: string;
+  unitId: string;
+  unitCode: string | null;
+  propertyNumber: string | null;
+  owed: number;
+  currency: string;
+  /** Who owes it. Staff only: the portal never names another person (O2), and gets null. */
+  liable: { id: string; name: string } | null;
+}
+
+/**
+ * One open charge (0129) on this parcel, as «براءة ذمة» names it (BF-14). Its liable
+ * person is the bill's citizen.
+ */
+export interface ParcelDuesCharge {
+  chargeId: string;
+  kind: FeeChargeKindValue;
+  periodKey: string;
+  /** The census unit's full code where the charge names one; null on a person-level charge. */
+  unitCode: string | null;
+  /**
+   * A person-level charge (a FLAT fee) whose units include this parcel: counted here in
+   * full, since it is not the parcel's in any smaller part.
+   */
+  personLevel: boolean;
+  /** What is still owed on it: its amount less what payments settled. */
+  owed: number;
+}
+
 /** One open bill, and the part of what remains on it that is this parcel's. */
 export interface ParcelDuesBill {
   paymentId: string;
@@ -1638,12 +1993,18 @@ export interface ParcelDuesBill {
   paymentStatus: 'UNPAID' | 'OVERDUE' | 'PENDING_REVIEW';
   /** What is still unpaid on the whole bill. */
   remaining: number;
-  /** This parcel's part of `remaining`, by the bill's own lines (area or units, and owners' parts). */
+  /**
+   * This parcel's part of `remaining`. On a bill with charges (BF-14) it is exact: what
+   * its open charges on the parcel still owe. On a bill from before charges, by the
+   * bill's own lines (area or units, and owners' parts).
+   */
   onParcel: number;
   /** The census units on this parcel the bill charged for, where it names them. */
   unitCodes: string[];
-  /** Every line on the bill is on this parcel. */
+  /** Every open charge on the bill (or, before charges, every line) is on this parcel. */
   wholeBill: boolean;
+  /** The bill's open charges on this parcel; empty on a bill from before charges. */
+  charges: ParcelDuesCharge[];
 }
 
 export interface ParcelDues {
@@ -1656,6 +2017,6 @@ export interface ParcelDues {
    * or a bill from before itemised billing. Shown apart: they are the holders'
    * debts, not demonstrably the parcel's.
    */
-  unlinked: Array<Omit<ParcelDuesBill, 'onParcel' | 'unitCodes' | 'wholeBill'>>;
+  unlinked: Array<Omit<ParcelDuesBill, 'onParcel' | 'unitCodes' | 'wholeBill' | 'charges'>>;
   unlinkedTotal: number;
 }

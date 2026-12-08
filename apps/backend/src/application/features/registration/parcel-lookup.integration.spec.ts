@@ -52,6 +52,9 @@ describeIfDb('looking a رقم العقار up whatever digits it was typed in',
       parcels,
       { resolve: async () => ({ allowsPropertyType: () => true, referencePrefix: 'PL' }) } as never,
       { emit: () => true } as never,
+      // An attach's carry-forward is never reached: these filings are all new files.
+      {} as never,
+      context,
     );
   }, SETUP_TIMEOUT_MS);
 

@@ -94,6 +94,16 @@ describe('assessCitizen under TIERED_AREA', () => {
     });
   });
 
+  it('reports a unit with an area of 0 as unmeasured, never as the first bracket (BF-61, finding 15)', () => {
+    // The table's first bracket starts at 0, so 0 used to price as «الفئة A».
+    expect(tiered([card([{ id: 'u1', unitArea: 0 }])])).toMatchObject({
+      kind: 'unassessable',
+      code: 'NO_AREA',
+      unit: { unitCode: 'U1', unitArea: 0 },
+    });
+    expect(tiered([card([{ id: 'u1', unitArea: -5 }])])).toMatchObject({ kind: 'unassessable', code: 'NO_AREA' });
+  });
+
   it('reports a building whose units were never counted by its parcel, as UNSURVEYED', () => {
     const unsurveyed: BillablePropertyEntry = { ...card([]), units: [] };
     expect(tiered([unsurveyed])).toMatchObject({

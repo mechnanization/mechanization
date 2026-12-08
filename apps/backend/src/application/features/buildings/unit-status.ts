@@ -2,13 +2,16 @@ import {
   ar,
   describeUnitStatusConflict,
   isStructuralUnitType,
+  municipalToday,
   settleUnitStatus,
+  unprovenVacancy,
   type SettledUnitStatus,
   type UnitStatusFacts,
 } from '@mechanization/shared-schemas';
 import type { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, type AppEvent } from '../../common/events';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * «حالة الوحدة», kept in step with who is recorded in the flat — the database
@@ -68,7 +71,7 @@ async function newestRegistrations(db: UnitStatusDb, citizenIds: string[]): Prom
   const rows = await db.registration.findMany({
     where: { citizenId: { in: citizenIds }, citizen: { isActive: true } },
     select: { id: true, citizenId: true, submittedAt: true },
-    orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
+    orderBy: NEWEST_FILING_FIRST,
   });
   const newest = new Map<string, string>();
   for (const row of rows) if (!newest.has(row.citizenId)) newest.set(row.citizenId, row.id);
@@ -104,6 +107,7 @@ export async function loadUnitStatusFacts(
       buildingId: unit.buildingId,
       current: unit.unitStatus ?? null,
       standingVacancy: false,
+      vacancyObservedOn: null,
       liveRoles: [],
       ownerStatements: [],
       soleUnitOfBuilding: false,
@@ -113,7 +117,7 @@ export async function loadUnitStatusFacts(
   const [vacancies, spells, lines] = await Promise.all([
     db.unitVacancyConfirmation.findMany({
       where: { unitId: { in: ids }, endedAt: null },
-      select: { unitId: true },
+      select: { unitId: true, observedAt: true },
     }),
     db.unitOccupancy.findMany({
       where: { unitId: { in: ids }, toDate: null },
@@ -135,7 +139,10 @@ export async function loadUnitStatusFacts(
 
   for (const row of vacancies) {
     const fact = facts.get(row.unitId);
-    if (fact) fact.standingVacancy = true;
+    if (!fact) continue;
+    fact.standingVacancy = true;
+    // The year it counts for is Beirut's (BF-2A): a confirmation at 01:00 on 1 January is that year's.
+    fact.vacancyObservedOn = municipalToday(row.observedAt);
   }
   for (const row of spells) {
     const fact = facts.get(row.unitId);
@@ -206,23 +213,35 @@ export async function loadUnitStatusFacts(
  * decides (a flat nobody has touched since this rule shipped — billing charges
  * by the rule's status, not the stale one, and «مراجعة حالة الوحدات» writes it).
  *
+ * With `judgedOn` (a municipal day), also the flats whose vacancy relief nobody
+ * has proven for that day's year (`unprovenVacancy`, BF-2A), with
+ * `unprovenVacancy` set. Billing passes its billing day; the review action and
+ * the quality scan's conflict list pass none, so the «تعارض» cases never open
+ * for it.
+ *
  * Read by billing once per run and by the quality scan; recomputed each time,
  * so a flat fixed through any screen drops out without anyone closing anything.
  */
 export async function unitsUnderReview(
   db: UnitStatusDb,
   unitIds?: readonly string[],
-): Promise<Map<string, SettledUnitStatus & UnitStatusFactsRow>> {
+  options: { judgedOn?: string } = {},
+): Promise<Map<string, UnitUnderReview>> {
   const facts = await loadUnitStatusFacts(db, unitIds);
-  const held = new Map<string, SettledUnitStatus & UnitStatusFactsRow>();
+  const held = new Map<string, UnitUnderReview>();
   for (const fact of facts.values()) {
     const settled = settleUnitStatus(fact);
-    if (settled.conflicts.length > 0 || settled.status !== fact.current) {
-      held.set(fact.unitId, { ...fact, ...settled });
+    const unproven = options.judgedOn ? unprovenVacancy(fact, options.judgedOn) : null;
+    if (settled.conflicts.length > 0 || settled.status !== fact.current || unproven) {
+      held.set(fact.unitId, { ...fact, ...settled, unprovenVacancy: unproven });
     }
   }
   return held;
 }
+
+/** A unit `unitsUnderReview` answers: its facts, the settled status, and the relief left unproven. */
+export type UnitUnderReview = SettledUnitStatus &
+  UnitStatusFactsRow & { unprovenVacancy: ReturnType<typeof unprovenVacancy> };
 
 /**
  * Closes these reviews, one row at a time and only while still open — so a case

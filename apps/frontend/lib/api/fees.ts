@@ -1,6 +1,6 @@
 import type { AuditEntry } from '../api-client';
-import type { ParcelDues } from '@mechanization/shared-schemas';
-import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput } from '@mechanization/shared-schemas';
+import type { BillChargeLine, ParcelDues } from '@mechanization/shared-schemas';
+import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type FeeTypeRevenue, type CreateFeeTypeInput, type UpdateFeeTypeInput, type PublicHolidayView, type CreatePublicHolidayInput, type UpdatePublicHolidayInput } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
 
@@ -217,6 +217,8 @@ export interface FeeNoticeSummary {
   targetCategories: string[] | null;
   unitStates: string[] | null;
   residences: string[] | null;
+  /** This build cannot read the notice's stored filters (a newer build wrote them; BF-73): the three above say nothing. */
+  scopeUnreadable: boolean;
   targetCitizenName: string | null;
   dueDate: string;
   instructions: string | null;
@@ -295,6 +297,8 @@ export async function issueFeeNotice(
   tenant: string,
   token: string,
   input: {
+    /** «نوع الرسم» (BF-29): a typed notice charges a unit once per type and period, across notices. */
+    feeTypeId?: string;
     title: string;
     amount: number;
     /** What `amount` is per — see `FEE_BASIS`. */
@@ -373,6 +377,8 @@ export async function issueFeeNotice(
     sharedUnitConflicts?: FeeNoticePreviewResult['conflicts'];
     /** Units the bracket table does not price (D11): not charged, counted. */
     outsideTableUnits?: number;
+    /** Units already charged this period for the notice's fee type, by it or another notice of the type (BF-29). */
+    alreadyChargedUnits?: number;
   }>(tenant, '/fees/notices', {
     token,
     method: 'POST',
@@ -451,6 +457,11 @@ export function getFeeSummary(tenant: string, token: string) {
   return cachedRequest(`fee-summary:${tenant}`, 30 * 1000, () =>
     apiFetch<FeeSummary>(tenant, '/fees/summary', { token }),
   );
+}
+
+/** The fees by type, from their charges, and the bills with none (BF-78): «الرسوم حسب النوع» on the fee screen. */
+export function getFeeTypeRevenue(tenant: string, token: string, signal?: AbortSignal): Promise<FeeTypeRevenue> {
+  return apiFetch<FeeTypeRevenue>(tenant, '/fee-types/revenue', { token, signal });
 }
 
 export interface PendingPayment {
@@ -560,7 +571,8 @@ export interface CorrectionAffectedBill {
 export interface CorrectionAffectedList {
   items: CorrectionAffectedBill[];
   total: number;
-  totals: { billedTooMuch: number; billedTooLittle: number; unassessable: number; reviewed: number };
+  /** `scopeUnreadable`: open bills left off because this build cannot read their notice's filters (BF-73). */
+  totals: { billedTooMuch: number; billedTooLittle: number; unassessable: number; reviewed: number; scopeUnreadable: number };
 }
 
 export function getCorrectionAffectedBills(
@@ -643,6 +655,8 @@ export interface CitizenPaymentItem {
    * portal offers neither Whish nor a declaration for it.
    */
   sharedUnit?: SharedUnitBillView | null;
+  /** The bill's lines (0129, BF-14); empty on a bill from before charges. Optional for an older API. */
+  charges?: BillChargeLine[];
 }
 
 /** The signed-in citizen's own bills. */
@@ -851,6 +865,8 @@ export function getPaymentById(tenant: string, token: string, id: string) {
        * payer (`defaultPayer`); absent from older answers.
        */
       sharedDebtors?: Array<{ citizenId: string; name: string; role: string; responsible?: boolean }>;
+      /** The bill's lines (0129, BF-14); empty on a bill from before charges. Absent from older answers. */
+      charges?: BillChargeLine[];
     }
   >(tenant, `/fees/payments/${encodeURIComponent(id)}`, {
     token,
@@ -962,6 +978,23 @@ export interface WriteOffBillResult extends AdminPaymentItem {
 
 export async function writeOffBill(tenant: string, token: string, id: string, input: WriteOffBillInput) {
   const result = await apiFetch<WriteOffBillResult>(tenant, `/fees/payments/${encodeURIComponent(id)}/write-off`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  invalidateRequests(`fee-summary:${tenant}`);
+  return result;
+}
+
+/**
+ * «شطب» of one charge (BF-13, BF-79): one line of a bill forgiven on the same council decision a bill's «شطب»
+ * takes (`BILL_WRITE_OFF_ROLES`); the rest of the bill stays owed. The amount is not sent: it is what is left of
+ * the charge when the server looks. When it was the last line still owing, the bill's rest is written off with it
+ * and the bill answers WRITTEN_OFF. Refused with `FEE_CHARGE_NOT_FOUND`, `FEE_CHARGE_NOT_OPEN` and the bill's own
+ * write-off refusals. Answers like `writeOffBill`.
+ */
+export async function writeOffCharge(tenant: string, token: string, chargeId: string, input: WriteOffBillInput) {
+  const result = await apiFetch<WriteOffBillResult>(tenant, `/fees/charges/${encodeURIComponent(chargeId)}/write-off`, {
     token,
     method: 'POST',
     body: JSON.stringify(input),
@@ -1095,3 +1128,81 @@ export function setNoticeActive(
   );
 }
 
+// ─────────────────────────  «أنواع الرسوم» (0127, BF-28)  ─────────────────────────
+
+/** The municipality's fee types: the active ones (the notice wizard), or all of them for the screen that edits the list. */
+export async function getFeeTypes(
+  tenant: string,
+  token: string,
+  options: { includeInactive?: boolean } = {},
+  signal?: AbortSignal,
+): Promise<FeeTypeView[]> {
+  return apiFetch<FeeTypeView[]>(tenant, `/fee-types${options.includeInactive ? '?includeInactive=true' : ''}`, {
+    token,
+    signal,
+  });
+}
+
+/** Adds a fee type. The manager's (`FEE_TYPE_ADMIN_ROLES`). */
+export async function createFeeType(
+  tenant: string,
+  token: string,
+  input: CreateFeeTypeInput,
+  signal?: AbortSignal,
+): Promise<FeeTypeView> {
+  return apiFetch<FeeTypeView>(tenant, '/fee-types', { token, method: 'POST', body: JSON.stringify(input), signal });
+}
+
+/** Edits, switches off or on a fee type; its frequency only while no notice names it. The manager's. */
+export async function updateFeeType(
+  tenant: string,
+  token: string,
+  id: string,
+  input: UpdateFeeTypeInput,
+  signal?: AbortSignal,
+): Promise<FeeTypeView> {
+  return apiFetch<FeeTypeView>(tenant, `/fee-types/${encodeURIComponent(id)}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+// ─────────────────────────  «العطل الرسمية» (0132, BF-80)  ─────────────────────────
+
+/** The days the office is closed, which art. 107's deadline moves past; oldest first. Every staff role reads them. */
+export async function getPublicHolidays(tenant: string, token: string, signal?: AbortSignal): Promise<PublicHolidayView[]> {
+  return apiFetch<PublicHolidayView[]>(tenant, '/public-holidays', { token, signal });
+}
+
+/** Lists a day. The manager's (`FEE_TYPE_ADMIN_ROLES`); a day already listed is `PUBLIC_HOLIDAY_DAY_TAKEN`. */
+export async function createPublicHoliday(
+  tenant: string,
+  token: string,
+  input: CreatePublicHolidayInput,
+  signal?: AbortSignal,
+): Promise<PublicHolidayView> {
+  return apiFetch<PublicHolidayView>(tenant, '/public-holidays', { token, method: 'POST', body: JSON.stringify(input), signal });
+}
+
+/** Corrects a listed day or its names. The manager's. */
+export async function updatePublicHoliday(
+  tenant: string,
+  token: string,
+  id: string,
+  input: UpdatePublicHolidayInput,
+  signal?: AbortSignal,
+): Promise<PublicHolidayView> {
+  return apiFetch<PublicHolidayView>(tenant, `/public-holidays/${encodeURIComponent(id)}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+/** Takes a day off the list. The manager's. */
+export async function deletePublicHoliday(tenant: string, token: string, id: string): Promise<void> {
+  return apiFetch<void>(tenant, `/public-holidays/${encodeURIComponent(id)}`, { token, method: 'DELETE' });
+}

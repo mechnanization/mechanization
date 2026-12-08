@@ -173,6 +173,21 @@ export class BuildingsController {
     return this.buildings.reinspections(query, actor);
   }
 
+  /**
+   * «شغور بحاجة إلى تأكيد» (BF-2A) — flats that read «شاغرة» or «قيد الإنجاز»
+   * with no «تأكيد الشغور» this calendar year, whose occupancy fee is held until
+   * one is made. The officer of a lapsed confirmation, or of the building, sees
+   * it; admins see everyone's.
+   */
+  @Roles(...CENSUS_WORKLIST_ROLES)
+  @Get('vacancies-to-confirm')
+  async vacanciesToConfirm(
+    @Query(new ZodValidationPipe(worklistQuerySchema)) query: WorklistQuery,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.buildings.vacanciesToConfirm(query, actor);
+  }
+
   /** One building with its whole unit matrix and each unit's occupants. */
   @Roles(...EVERY_STAFF_ROLE)
   @Get(':id')

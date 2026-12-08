@@ -92,6 +92,7 @@ import { DuplexMergeButton } from '@/components/admin/duplex-merge-dialog';
 import { AUDIT_ENTITY } from '@/lib/audit-labels';
 import {
   activeVacancy,
+  lapsedVacancy,
   CaseForm,
   cellBadge,
   effectiveUnitStatus,
@@ -187,6 +188,7 @@ export function BuildingUnitMatrixView({
   const router = useRouter();
   const toast = useToast();
   const en = locale === 'en';
+  const tVacancy = useTranslations('vacancyRenewal');
   // D3-201: a follow-up case is Cases', the exemption and the owners' split of a bill are Fees'.
   const casesShown = useFeatureShown('cases');
   const feesShown = useFeatureShown('fees');
@@ -1493,7 +1495,7 @@ export function BuildingUnitMatrixView({
                           «تأكيد الشغور» beside it would read as unavailable rather
                           than already done.
                         */}
-                        {activeVacancy(selectedUnit) ? null : (
+                        {activeVacancy(selectedUnit) && !lapsedVacancy(selectedUnit) ? null : (
                           <Button
                             size="sm"
                             className="w-full"
@@ -1506,7 +1508,7 @@ export function BuildingUnitMatrixView({
                             }}
                           >
                             <DoorClosed className="size-4" aria-hidden />
-                            {en ? 'Confirm vacant' : 'تأكيد الشغور'}
+                            {lapsedVacancy(selectedUnit) ? tVacancy('renew') : en ? 'Confirm vacant' : 'تأكيد الشغور'}
                           </Button>
                         )}
                         <Button

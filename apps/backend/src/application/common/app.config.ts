@@ -126,6 +126,13 @@ export const APP_CONFIG = {
    */
   arrears: { approverMustDifferFromPreparer: false },
 
+  /**
+   * The nightly art. 109 late penalty (`LatePenaltyService`, BF-42). `billsPerTransaction`: how many bills one
+   * transaction locks and penalises; a town's overdue bills are written in batches of it, each behind its bills'
+   * `FOR UPDATE`, so a counter payment waits for one batch, never for the whole night.
+   */
+  latePenalty: { billsPerTransaction: 200 },
+
   http: {
     /** The JSON body parser's cap (`createApiApp`). Uploads are multipart and capped per route. */
     bodyLimit: '1mb',

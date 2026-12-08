@@ -170,7 +170,7 @@ export class ArrearsService {
           JOIN (
             SELECT DISTINCT ON (r."citizenId") r.id, r."citizenId"
               FROM ${this.S}registrations r
-             ORDER BY r."citizenId", r."submittedAt" DESC
+             ORDER BY r."citizenId", r."submittedAt" DESC, r.id DESC
           ) r ON r.id = e."registrationId"
          WHERE e."endedAt" IS NULL AND e."buildingId" = ANY(${ids}::uuid[])
       )
@@ -218,7 +218,7 @@ export class ArrearsService {
           SELECT DISTINCT ON (r."citizenId") r.id, r."citizenId"
             FROM ${this.S}registrations r
            WHERE r."citizenId" = ANY(${ids}::uuid[])
-           ORDER BY r."citizenId", r."submittedAt" DESC
+           ORDER BY r."citizenId", r."submittedAt" DESC, r.id DESC
         ) r ON r.id = e."registrationId"
        WHERE e."endedAt" IS NULL AND nullif(btrim(e."propertyNumber"), '') IS NOT NULL
     `;

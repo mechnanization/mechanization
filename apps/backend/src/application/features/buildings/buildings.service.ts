@@ -19,11 +19,13 @@ import {
   type UpdateBuildingInput,
   type WorklistQuery,
   type ReinspectionsPage,
+  type VacanciesToConfirmPage,
   IMPAIRED_DAMAGE_LEVELS,
 } from '@mechanization/shared-schemas';
 import { worklistOwner, type WorklistViewer } from '../../common/worklist-viewer';
-import { reinspections, unsurveyedUnits } from './census-worklists';
+import { reinspections, unsurveyedUnits, vacanciesToConfirm } from './census-worklists';
 import { assertNoFeeExemptionHistory } from './fee-exemption';
+import { assertNoCharges, assertNoViolationFines } from '../fees/charged-units';
 import { resolveBuildingType } from './building-types';
 import { buildingSuffixLockKey } from './suffix-lock-key';
 import { loadUnitTypes } from './unit-types';
@@ -406,6 +408,15 @@ export class BuildingsService {
    */
   async reinspections(query: WorklistQuery, viewer?: WorklistViewer): Promise<ReinspectionsPage> {
     const page = await withConnectionRetry(() => reinspections(this.db, this.S, query, viewer));
+    return { ...page, seesAll: worklistOwner(viewer) === null };
+  }
+
+  /**
+   * «شغور بحاجة إلى تأكيد» (BF-2A) — see `vacanciesToConfirm` in `census-worklists.ts`.
+   * `seesAll` tells the screen whether it is showing everyone's.
+   */
+  async vacanciesToConfirm(query: WorklistQuery, viewer?: WorklistViewer): Promise<VacanciesToConfirmPage> {
+    const page = await withConnectionRetry(() => vacanciesToConfirm(this.db, this.S, query, viewer));
     return { ...page, seesAll: worklistOwner(viewer) === null };
   }
 
@@ -1893,8 +1904,11 @@ export class BuildingsService {
       });
     }
 
-    // A unit's fee exemption history keys onto it with RESTRICT (0104): refused here, with a code.
+    // A unit's fee exemption history (0104), its charges (0129) and its violation fines (0130) key onto it with
+    // RESTRICT: refused here, with a code.
     await assertNoFeeExemptionHistory(this.db, { buildingId: id });
+    await assertNoCharges(this.db, { buildingId: id });
+    await assertNoViolationFines(this.db, { buildingId: id });
 
     await this.db.building.delete({ where: { id } });
 
