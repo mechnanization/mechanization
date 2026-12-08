@@ -45,6 +45,7 @@ import { formatDate } from '@/lib/dates';
 import { signOutCitizen } from '@/lib/citizen-sign-out';
 import { arrearsGroupKey, groupArrearsByYear, isArrearsLumpBill, splitArrears } from '@/lib/arrears-bill';
 import { ArrearsBillMark } from '@/components/arrears-bill-mark';
+import { BillChargeLines } from '@/components/bill-charge-lines';
 
 /*
   A bill the municipality cancelled (CANCELLED) is muted: it stays on the list,
@@ -351,6 +352,9 @@ function CitizenPayments({
                       </Badge>
                     </div>
                   </div>
+
+                  {/* A bill of charges (0129, BF-14): its lines, full width under the title and the figure. */}
+                  <BillChargeLines charges={item.charges} className="border-t pt-3" />
 
                   {/* A note on a refused claim is about paying; a cancelled bill takes no payment. */}
                   {item.reviewNote && item.paymentStatus !== 'PAID' && !cancelled ? (

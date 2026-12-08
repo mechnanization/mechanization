@@ -1,6 +1,9 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-bill-charge-lines` (on `feat/billing-owed-reads-charges`): a bill's
+Last verified against the code: `feat/billing-charge-screens` (on `feat/billing-bill-charge-lines`): the screens of
+part 2 — a bill's lines on the citizen file, the cash and settle pages and the portal, «ديون على الوحدة من مالك سابق» on
+the file and «ملفّي», what a parcel owes by charge, the approval dialog listing a refused clearance's bills (BF-14 part 3,
+§2.3, §3.1), 2026-12-05; `feat/billing-bill-charge-lines` (on `feat/billing-owed-reads-charges`): a bill's
 charges in every bill view, «ديون على الوحدة من مالك سابق», a refused «براءة ذمة» naming its bills (BF-14 part 2, §2.3,
 §3.1), 2026-12-05; `feat/billing-owed-reads-charges` (on `feat/billing-payments-settle`): what a parcel
 owes read from its charges, «براءة ذمة» naming them, «دمج ملفين» moving charges (BF-14 part 1, §2.3), §11's findings,
@@ -37,9 +40,9 @@ writing unit charges grouped into bills (BF-12, §2.3), a FLAT notice aimed at a
 payer table (BF-21, §2.2), and a notice's fee type deciding once per period across notices (BF-29, §3.6); then
 payments settling charges, a third-party payer and «شطب» of one charge (BF-13, §2.3); then what a parcel owes read
 from its charges and «دمج ملفين» moving them (BF-14 part 1, §2.3); then a bill's charges in every bill view, the
-previous holder's debts on the owner's file and a refused «براءة ذمة» naming its bills (BF-14 part 2, §2.3, §3.1). The
-rest of the readers of what is owed (BF-14's later parts: the screens, the reports, the corrections, the «ARR-» and
-request bills), the
+previous holder's debts on the owner's file and a refused «براءة ذمة» naming its bills (BF-14 part 2, §2.3, §3.1),
+and the screens that show them (BF-14 part 3). The rest of the readers of what is owed (BF-14's later parts: the
+reports, the corrections, the «ARR-» and request bills), the
 JSON readers' retirement (BF-15), fines' routes, the late penalty and scope v2 are still to come, and nothing here
 describes production.
 
@@ -218,7 +221,23 @@ Staff read who owes each (`liable`, with `citizenDisplayName`); the portal's «�
 refused «براءة ذمة»** (`REQUEST_CLEARANCE_DUES_OUTSTANDING`) now carries `details.bills` (`clearanceBlockers`,
 `fees/parcel-dues.ts`): each bill owing on the parcel, whose it is, its part there and its charges, for the clerk; the
 approval route is staff only. Suites: `bill-charges.integration.spec.ts`, `parcel-dues.spec.ts`,
-`citizen-requests.integration.spec.ts`. The screens that show these come in part 3.
+`citizen-requests.integration.spec.ts`.
+
+**Built (BF-14, part 3): the screens.** A bill's charges are drawn by one component, `BillChargeLines`
+(`apps/frontend/components/bill-charge-lines.tsx`): a row a charge — a chip for any kind but the period's own fee (a
+fine or a late penalty in the destructive tone), the unit and رقم العقار or a person-level charge's units, the period,
+the holder's part when shared, the amount, and what a part payment left or the status once it is not owed. It draws
+nothing for a bill with no charges, so it is mounted on every bill: the citizen file's bills, the cash page, the settle
+page's summary, the portal's «مدفوعاتي» and «ملفّي». «ديون على الوحدة من مالك سابق» is `PriorHolderDebtList`
+(`components/prior-holder-debts.tsx`): on the citizen file's fees section with who owes each and, for the money roles
+(the file's `canManage`), a link to that person's bill (its cash page for a cash-counter role, else the settle page); on «ملفّي» with no name and no link (O2). Neither screen offers to pay
+another person's debt: the third-party payer (BF-13) has its route but no form yet, so the copy says a debt is paid on
+its holder's bill. «المستحق على عقار» lists each bill's charges (`ParcelDuesBill.charges`; a person-level one says it is counted whole on the
+parcel, `parcelDues.personLevel`). The approval dialog of a request reads a refused clearance's `details.bills`
+(`clearanceBlockersOf`, `apps/frontend/lib/clearance-blockers.ts`) and lists each bill — whose, its part on the parcel,
+its charges — under the statement. Labels: `feeChargeKind` and `feeChargeStatus` in the shared `labels.ts`. Test:
+`apps/frontend/lib/bill-charges-screens.test.ts`. Not drawn yet: the registers (`listAllPayments`, the fees register)
+carry no charges, and the printed receipt does not list them.
 
 ## 3. The rules, with worked examples
 

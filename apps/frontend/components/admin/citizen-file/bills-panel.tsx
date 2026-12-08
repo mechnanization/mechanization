@@ -11,6 +11,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/data-table';
 import { Money } from '@/components/ui/money';
 import { ArrearsBillMark, useArrearsPropertyText } from '@/components/arrears-bill-mark';
+import { BillChargeLines } from '@/components/bill-charge-lines';
 import { BillCheckbox } from '@/components/admin/bulk-settle/bill-checkbox';
 import { describeAssessment } from '@/lib/fee-assessment';
 import { formatDate } from '@/lib/dates';
@@ -111,6 +112,8 @@ export function BillsPanel({
                     </span>
                   </div>
                 ) : null}
+                {/* A bill of charges (0129, BF-14) is answered by its lines: each unit, period, part and what it still owes. */}
+                <BillChargeLines charges={payment.charges} className="pt-1" />
                 {/* «ليش عليّ هالمبلغ؟» — the breakdown stored on the payment, answered where the collector is asked it. */}
                 {breakdown ? (
                   <p className="text-xs font-normal text-muted-foreground">

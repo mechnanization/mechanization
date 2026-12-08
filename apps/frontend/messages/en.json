@@ -2690,6 +2690,10 @@
       "approve": {
         "title": "Request {number} ready for pickup",
         "clearanceNote": "What property {property} owes is checked when you confirm, and no clearance is given while anything is owed. Write what the paper certifies.",
+        "blockersTitle": "Bills owed on the property",
+        "blockersHint": "Pay each from its holder's file, then confirm again.",
+        "blockersShared": "Shared unit bill",
+        "blockerOnParcel": "On this property",
         "description": "Write what the {type} certifies. It is printed on the paper as written.",
         "confirm": "Mark ready",
         "statement": "Statement",
@@ -6077,7 +6081,9 @@
     "due": "Due",
     "unlinkedTitle": "Bills of the parcel's people that name no unit",
     "unlinkedHint": "Flat amounts, or bills from before itemised billing, on whoever owns or lives on the parcel today. Their own debts — not shown to be the parcel's.",
-    "unlinkedTotal": "Their total"
+    "unlinkedTotal": "Their total",
+    "chargesLabel": "Open lines on this parcel",
+    "personLevel": "A flat fee on its holder, counted here in full"
   },
   "buildingEditor": {
     "page": {
@@ -7209,6 +7215,24 @@
     "groupHint": "Fees recorded in the municipality’s books before the system began and never paid. Paid like any bill.",
     "cancelHint": "If the citizen shows they already paid, cite the old receipt number and its date in the reason.",
     "cancelPlaceholder": "e.g. paid earlier by the citizen, receipt 123 in book 7 dated 12/05/2019"
+  },
+  "billCharges": {
+    "listLabel": "Bill lines",
+    "unit": "Unit",
+    "property": "Property",
+    "units": "{count, plural, one {{count} unit} other {{count} units}}",
+    "period": "Period",
+    "part": "Share",
+    "remaining": "Remaining"
+  },
+  "priorHolderDebts": {
+    "title": "Debts on the unit from a previous holder",
+    "staffHint": "Unpaid fees on units this citizen owns today, still owed by whoever they fell on. They are not in this citizen’s balance, but they block the property’s clearance certificate until paid. They are paid on their holder’s bill.",
+    "portalHint": "Unpaid fees on units you own today, owed by whoever owned or occupied them before you. They are not your debt and are not in your balance, but they block the property’s clearance certificate until paid. They can be paid at the municipality.",
+    "period": "Period",
+    "owedBy": "Owed by {name}",
+    "openBill": "Open bill",
+    "total": "Total"
   },
   "arrears": {
     "title": "Arrears from earlier years",

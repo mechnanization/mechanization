@@ -19,6 +19,7 @@ import { Money } from '@/components/ui/money';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { navLabel } from '@/components/admin/nav';
+import { ChargeUnitPlace } from '@/components/bill-charge-lines';
 
 /** The parcel asked about, in the query string: a reload or a shared link asks again. */
 const PARCEL_URL_STATE = { parcel: param.string() };
@@ -157,6 +158,7 @@ function DuesRow({
   locale: string;
 }) {
   const t = useTranslations('parcelDues');
+  const tCharges = useTranslations('billCharges');
   const overdue = bill.paymentStatus === 'OVERDUE';
   return (
     <li className="flex flex-col gap-1.5 p-3 text-sm sm:flex-row sm:items-start sm:justify-between">
@@ -185,6 +187,39 @@ function DuesRow({
           ) : null}
         </p>
         {bill.wholeBill === false ? <p className="text-xs text-warning">{t('partOfBill')}</p> : null}
+        {/* A bill of charges (BF-14): its open charges on this parcel, each with what it still owes. */}
+        {bill.charges && bill.charges.length > 0 ? (
+          <ul aria-label={t('chargesLabel')} className="space-y-0.5 pt-1">
+            {bill.charges.map((charge) => (
+              <li
+                key={charge.chargeId}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted-foreground"
+              >
+                <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  {charge.kind !== 'PERIODIC' ? (
+                    <Badge
+                      variant={charge.kind === 'LATE_PENALTY' || charge.kind === 'FINE' ? 'soft-destructive' : 'soft-info'}
+                    >
+                      {getLabels(locale).feeChargeKind[charge.kind]}
+                    </Badge>
+                  ) : null}
+                  {charge.unitCode ? (
+                    <ChargeUnitPlace unitCode={charge.unitCode} propertyNumber={null} />
+                  ) : charge.personLevel ? (
+                    <span>{t('personLevel')}</span>
+                  ) : null}
+                  <span>
+                    {tCharges('period')}{' '}
+                    <bdi dir="ltr" className="tabular-nums">
+                      {charge.periodKey}
+                    </bdi>
+                  </span>
+                </span>
+                <Money amount={charge.owed} locale={locale} exact className="text-foreground" />
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
       <FactRow className="shrink-0 sm:w-60">
         {bill.onParcel !== undefined ? (

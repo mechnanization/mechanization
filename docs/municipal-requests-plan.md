@@ -148,7 +148,12 @@ filed it differs. Either way, while online payment is paused (2026-10-13,
   (`REQUEST_CLEARANCE_DUES_OUTSTANDING`) carries `details.bills`: each bill owing
   on the parcel, whose it is, its part there and its charges (`clearanceBlockers`,
   `fees/parcel-dues.ts`), for the clerk. Verified on `feat/billing-bill-charge-lines`,
-  2026-12-05.
+  2026-12-05. The approval dialog (`request-dialogs.tsx`, `ApproveRequestDialog`)
+  reads them through `clearanceBlockersOf` (`apps/frontend/lib/clearance-blockers.ts`)
+  and lists each bill under the statement — whose, its part on the parcel, its
+  charges — and says to pay each from its holder's file and confirm again; a
+  server that sent the total alone leaves the refusal's words as before. Verified
+  on `feat/billing-charge-screens`, 2026-12-05.
 
 ### Printing and the portal
 
