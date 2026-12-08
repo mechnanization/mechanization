@@ -73,6 +73,7 @@ import { LandlordUnlinkService } from './landlord-unlink.service';
 import { CitizenDuplicatesService } from './citizen-duplicates.service';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish, type CitizenChange } from '../../common/events';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * The stored «غير مؤكَّد» flags, read back defensively.
@@ -435,13 +436,13 @@ export class CitizensService {
         ? Prisma.sql`AND EXISTS (
             SELECT 1 FROM (
               SELECT r.status::text AS status, r."createdById" FROM ${this.S}registrations r
-               WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1
+               WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1
             ) latest
             WHERE latest.status = ${filter.status} AND latest."createdById" = ${owner}::uuid
           )`
         : Prisma.sql`AND (
             SELECT r.status::text FROM ${this.S}registrations r
-             WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1
+             WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1
           ) = ${filter.status}`
       : Prisma.empty;
 
@@ -518,10 +519,10 @@ export class CitizensService {
             WHERE r."citizenId" = u.id AND pe."endedAt" IS NULL)
             AS "propertyCount",
           (SELECT r.status::text FROM ${this.S}registrations r
-            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1)
+            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1)
             AS "latestStatus",
           (SELECT r."submittedAt" FROM ${this.S}registrations r
-            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1)
+            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1)
             AS "latestSubmittedAt",
           -- How many «غير مؤكَّد» fields that latest registration carries.
           -- jsonb_typeof guards the count against a row whose column holds
@@ -531,7 +532,7 @@ export class CitizensService {
               CASE WHEN jsonb_typeof(r."flaggedFields") = 'array'
                    THEN jsonb_array_length(r."flaggedFields") ELSE 0 END
              FROM ${this.S}registrations r
-            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1), 0)::int
+            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1), 0)::int
             AS "unestablishedFieldCount",
           -- Not a cancelled bill (0090): withdrawn, it was never billed (decision of 2026-10-13).
           -- Each figure is what this person owes: their own bills and the shared unit bills they are a debtor on.
@@ -620,7 +621,7 @@ export class CitizensService {
             WHERE EXISTS (
               SELECT 1 FROM (
                 SELECT r.status::text AS status, r."createdById" FROM ${this.S}registrations r
-                 WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1
+                 WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1
               ) latest
               WHERE latest.status = 'REQUIRES_REVIEW'
                 ${reviewOwner ? Prisma.sql`AND latest."createdById" = ${reviewOwner}::uuid` : Prisma.empty}
@@ -746,7 +747,7 @@ export class CitizensService {
                     THEN jsonb_array_length(r."flaggedFields") ELSE 0 END AS "openFieldCount"
           FROM ${this.S}registrations r
          WHERE r."citizenId" = u.id
-         ORDER BY r."submittedAt" DESC
+         ORDER BY r."submittedAt" DESC, r.id DESC
          LIMIT 1
       ) latest ON true
       WHERE u.kind = 'CITIZEN'
@@ -812,7 +813,7 @@ export class CitizensService {
   private async fileVersion(citizenId: string): Promise<string> {
     const registration = await this.db.registration.findFirst({
       where: { citizenId },
-      orderBy: { submittedAt: 'desc' },
+      orderBy: NEWEST_FILING_FIRST,
       select: { id: true, updatedAt: true, properties: { select: { updatedAt: true } } },
     });
     if (!registration) return 'none';
@@ -890,7 +891,7 @@ export class CitizensService {
           localContactName: true,
           localContactPhone: true,
           registrations: {
-            orderBy: { submittedAt: 'desc' },
+            orderBy: NEWEST_FILING_FIRST,
             take: 1,
             select: {
               id: true,
@@ -1533,7 +1534,7 @@ export class CitizensService {
         identityDocType: true,
         contactPhone: true,
         registrations: {
-          orderBy: { submittedAt: 'desc' },
+          orderBy: NEWEST_FILING_FIRST,
           take: 1,
           select: {
             id: true,
@@ -1954,7 +1955,7 @@ export class CitizensService {
       await assertNotMergedAway(tx, citizen.id);
       const newest = await tx.registration.findFirst({
         where: { citizenId: citizen.id },
-        orderBy: { submittedAt: 'desc' },
+        orderBy: NEWEST_FILING_FIRST,
         select: { id: true },
       });
       if ((newest?.id ?? null) !== (existing?.id ?? null)) {

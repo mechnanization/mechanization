@@ -46,6 +46,7 @@ import {
 import { LandlordLinkQueueService } from '../citizens/landlord-link-queue.service';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, OnAppEvent, publish } from '../../common/events';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * Two buildings on one parcel closer than this are shown as a possible single
@@ -522,7 +523,7 @@ export class DataQualityService {
         referenceNumber: true,
         createdAt: true,
         unitOccupancies: { where: { toDate: null }, select: { unitId: true } },
-        registrations: { orderBy: { submittedAt: 'desc' }, take: 1, select: { createdById: true } },
+        registrations: { orderBy: NEWEST_FILING_FIRST, take: 1, select: { createdById: true } },
       },
     }).then((rows) => rows.map((row) => ({ ...row, unitIds: row.unitOccupancies.map((spell) => spell.unitId) })));
 
@@ -603,7 +604,7 @@ export class DataQualityService {
         AND r.id = (
           SELECT newest.id FROM ${this.S}registrations newest
            WHERE newest."citizenId" = r."citizenId"
-           ORDER BY newest."submittedAt" DESC
+           ORDER BY newest."submittedAt" DESC, newest.id DESC
            LIMIT 1
         )
     `;

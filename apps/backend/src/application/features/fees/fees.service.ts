@@ -94,6 +94,7 @@ import { APP_CONFIG } from '../../common/app.config';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
 import { indexTypeTargets, isUnitTypeId, NO_UNIT_TYPES, unitHasType, type UnitTypeTargets } from './unit-type-targets';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * A shared unit bill (0099) is paid at the office, by any of its debtors, named
@@ -2022,7 +2023,7 @@ export class FeesService {
             lastName: true,
             residence: true,
             registrations: {
-              orderBy: { submittedAt: 'desc' },
+              orderBy: NEWEST_FILING_FIRST,
               take: 1,
               select: {
                 properties: {

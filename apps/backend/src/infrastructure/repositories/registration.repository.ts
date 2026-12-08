@@ -23,6 +23,7 @@ import { citizenPhoneRuleError } from '../prisma/check-violation';
 import { foreignKeyViolated, isUniqueViolation, isUniqueViolationOn } from '../prisma/prisma-errors';
 import { tenantSchemaRef } from '../prisma/tenant-schema-ref';
 import { normalizeSearchText } from '../../domain/value-objects/search-terms';
+import { NEWEST_FILING_FIRST } from '../prisma/newest-filing';
 
 /** Where an identity-document clash is recorded on the new citizen's file. */
 const IDENTITY_DOC_PATH = 'personal.identityDocNumber';
@@ -503,7 +504,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
   ): Promise<FieldFlag | null> {
     const newest = await tx.registration.findFirst({
       where: { citizenId },
-      orderBy: { submittedAt: 'desc' },
+      orderBy: NEWEST_FILING_FIRST,
       select: { flaggedFields: true },
     });
     const flags = Array.isArray(newest?.flaggedFields)

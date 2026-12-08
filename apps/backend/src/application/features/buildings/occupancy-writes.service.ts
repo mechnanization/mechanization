@@ -29,6 +29,7 @@ import {
 import { UnitVisitsService } from './unit-visits.service';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * Who lives in or holds a unit, written: «تسجيل إشغال» (`recordOccupancy`), the
@@ -638,7 +639,7 @@ export class OccupancyWritesService {
       */
       this.db.registration.findFirst({
         where: { citizenId: input.citizenId },
-        orderBy: { submittedAt: 'desc' },
+        orderBy: NEWEST_FILING_FIRST,
         select: { id: true },
       }),
       this.db.unit.count({ where: { buildingId: input.buildingId } }),

@@ -11,6 +11,7 @@ import {
 import type { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, type AppEvent } from '../../common/events';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * «حالة الوحدة», kept in step with who is recorded in the flat — the database
@@ -70,7 +71,7 @@ async function newestRegistrations(db: UnitStatusDb, citizenIds: string[]): Prom
   const rows = await db.registration.findMany({
     where: { citizenId: { in: citizenIds }, citizen: { isActive: true } },
     select: { id: true, citizenId: true, submittedAt: true },
-    orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
+    orderBy: NEWEST_FILING_FIRST,
   });
   const newest = new Map<string, string>();
   for (const row of rows) if (!newest.has(row.citizenId)) newest.set(row.citizenId, row.id);

@@ -33,6 +33,7 @@ import { writeOffView } from '../fees/bill-write-off';
 import { attachOccupancies } from '../fees/fees.service';
 import { billsOwedBy, SHARED_BILL_INCLUDE, sharedUnitView } from '../fees/shared-bill-view';
 import { dashboardCacheKey } from './reporting.service';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * One «تأكيد الشغور» still standing on a unit, as a citizen's file reports it.
@@ -278,7 +279,7 @@ export interface ProfileBillingCard {
  * the owners' split on the cards a bill is actually raised from:
  *
  *  - the latest registration only (`registrations` comes latest first, as
- *    `holdingsOf` reads `take: 1` by `submittedAt desc`);
+ *    `holdingsOf` reads `take: 1` by `NEWEST_FILING_FIRST`);
  *  - current cards only, and a line counts only while current — a card whose
  *    every line has ended has none (`endedAt: null` on both, in billing);
  *  - a منزل card with a building bills that building's one flat;
@@ -626,7 +627,7 @@ export class CitizenProfileService {
         isActive: true,
         createdAt: true,
         registrations: {
-          orderBy: { submittedAt: 'desc' },
+          orderBy: NEWEST_FILING_FIRST,
           select: {
             id: true,
             referenceNumber: true,

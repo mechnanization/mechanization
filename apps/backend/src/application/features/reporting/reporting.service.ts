@@ -9,6 +9,7 @@ import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-re
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { EVENTS, OnAppEvent, publish } from '../../common/events';
 import { overdueSql } from '../fees/overdue';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 export interface DashboardCounters {
   total: number;
@@ -1009,7 +1010,7 @@ export class ReportingService {
             },
           },
         },
-        orderBy: { submittedAt: 'desc' },
+        orderBy: NEWEST_FILING_FIRST,
       });
 
       if (rows.length === 0) break;

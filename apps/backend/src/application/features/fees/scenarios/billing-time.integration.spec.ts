@@ -544,13 +544,13 @@ describeIfDb('thirteen months of a town, each month checked (BF-70 «Time»)', (
   });
 
   /*
-    Found writing this suite (BF-70), filed as BF-86 (D3-669): billing
-    reads a person's newest filing by `submittedAt` alone (`orderBy: { submittedAt: 'desc' }, take: 1` in
-    `FeesService`'s assessment), while «دمج ملفين» moves the cards to the newest filing by `submittedAt` then `id`
-    (`newestOf`). When the two filings were submitted at the same instant — an import writing both duplicates in one
-    pass — the merge may fill one filing and billing read the other, and the merged flat is charged to nobody.
+    Found writing this suite (BF-70), fixed by BF-86 (D3-669): billing read a person's newest filing by
+    `submittedAt` alone, while «دمج ملفين» moves the cards to the newest filing by `submittedAt` then `id`
+    (`newestOf`). When the two filings were submitted at the same instant (an import writing both duplicates in one
+    pass), the merge could fill one filing and billing read the other, and the merged flat was charged to nobody.
+    Every reader now orders by `NEWEST_FILING_FIRST` (`infrastructure/prisma/newest-filing.ts`).
   */
-  it.failing('a merged flat is still charged when the two filings were submitted at the same instant', async () => {
+  it('a merged flat is still charged when the two filings were submitted at the same instant', async () => {
     await extendTown(town, {
       households: [
         { key: 'T-TIE-A', firstName: 'نادر', lastName: 'سرحان' },
