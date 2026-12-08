@@ -1,6 +1,8 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-charge-screens` (on `feat/billing-bill-charge-lines`): the screens of
+Last verified against the code: `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the invariant across
+the readers of what is owed and the printed receipt's «تفصيل الفاتورة» (BF-14 part 4, §2.3), the BF-13 finding on a
+charge's «شطب» in the reports checked (§11), 2026-12-06; `feat/billing-charge-screens` (on `feat/billing-bill-charge-lines`): the screens of
 part 2 — a bill's lines on the citizen file, the cash and settle pages and the portal, «ديون على الوحدة من مالك سابق» on
 the file and «ملفّي», what a parcel owes by charge, the approval dialog listing a refused clearance's bills (BF-14 part 3,
 §2.3, §3.1), 2026-12-05; `feat/billing-bill-charge-lines` (on `feat/billing-owed-reads-charges`): a bill's
@@ -41,8 +43,9 @@ payer table (BF-21, §2.2), and a notice's fee type deciding once per period acr
 payments settling charges, a third-party payer and «شطب» of one charge (BF-13, §2.3); then what a parcel owes read
 from its charges and «دمج ملفين» moving them (BF-14 part 1, §2.3); then a bill's charges in every bill view, the
 previous holder's debts on the owner's file and a refused «براءة ذمة» naming its bills (BF-14 part 2, §2.3, §3.1),
-and the screens that show them (BF-14 part 3). The rest of the readers of what is owed (BF-14's later parts: the
-reports, the corrections, the «ARR-» and request bills), the
+and the screens that show them (BF-14 part 3); then the invariant that every reader of what is owed agrees with the
+charges, and the printed receipt listing them (BF-14 part 4). The rest of BF-14 (the registers listing charges, the
+corrections list judging TIERED and paid bills by charge), the
 JSON readers' retirement (BF-15), fines' routes, the late penalty and scope v2 are still to come, and nothing here
 describes production.
 
@@ -237,7 +240,27 @@ parcel, `parcelDues.personLevel`). The approval dialog of a request reads a refu
 (`clearanceBlockersOf`, `apps/frontend/lib/clearance-blockers.ts`) and lists each bill — whose, its part on the parcel,
 its charges — under the statement. Labels: `feeChargeKind` and `feeChargeStatus` in the shared `labels.ts`. Test:
 `apps/frontend/lib/bill-charges-screens.test.ts`. Not drawn yet: the registers (`listAllPayments`, the fees register)
-carry no charges, and the printed receipt does not list them.
+carry no charges, and the printed receipt did not list them (part 4 does).
+
+**Built (BF-14, part 4): every reader agrees, and the receipt lists the charges.** One integration suite holds the
+readers of what is owed to the charges, `fees/scenarios/owed-invariant.integration.spec.ts`: on one town carrying a
+TIERED notice, a PER_AREA notice borne by owners, a FLAT notice on shops borne by occupants, a part payment, «شطب» of
+one charge, a cancelled bill and a bill from before 0129 (no charges, part-paid), it computes the truth from the
+charges and their allocations — a bill owes the open part of its charges, a bill with no charges owes its rest — and
+checks each reader against it: every bill's amount, `paidAmount` and allocations (§2.3's invariant); the citizen's
+`outstandingTotal` on the profile, `listForCitizen`'s remaining and each bill's charge lines; the town's
+`summary().unpaidTotal` and the dashboard's `outstandingTotal`, with billed = collected + outstanding; and «المستحق على
+عقار» for every parcel the town holds, a unit's TIERED charge on its own parcel. Nothing in those readers needed to
+change: they read the bill's `amount` and `paidAmount`, which the charges keep in step. It fails for the right reason
+(a parcel reader that ignores a charge's allocations reports 2,500,000 where 1,500,000 is owed). The «ARR-» and request
+bills carry no charges and are read as person-level bills by their rest, as the suite's pre-0129 bill is. The printed
+receipt's «تفصيل الفاتورة» (`ReceiptChargeLines` in `apps/frontend/components/admin/payment-receipt.tsx`, its rows from
+`apps/frontend/lib/receipt-charge-rows.ts`) lists the bill's charges in Arabic whatever the screen's language, as the
+rest of the receipt is: the drawn receipt in its financial section, the scanned booklet under the scan (outside the
+frame its overlays are placed in); nothing for a bill with no charges. Test: `apps/frontend/lib/receipt-charges.test.ts`.
+Still to come in BF-14: the registers (`listAllPayments`, the fees register) listing a bill's charges, and the
+corrections list («فواتير تأثّرت بتصحيحات») judging TIERED and paid bills by charge, which waits for #352–#354
+(BF-24/25/26 rework `figuresFor` in `correction-bills.service.ts`).
 
 ## 3. The rules, with worked examples
 
@@ -564,6 +587,6 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-12 | A supplementary bill is due on the period's due date (`dueDateInCurrentPeriod`), so a charge raised late in the period may be overdue the day it is raised; art. 107's two months run from notification (§8) | BF-76 (D3-659) |
 | BF-21 | The wizard hides «من يدفع» under FLAT and sends no states, so the payer for a FLAT notice aimed at a type comes from the fee type's bearer alone | BF-77 (D3-660) |
 | BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | BF-78 (D3-661) |
-| BF-13 | «شطب» of one charge lowers the bill's `amount`, so until the reports read charges (BF-14) the forgiven part counts as never billed rather than written off, and the bill's `assessment` lines still list the forgiven unit (BF-15) | within BF-14 / BF-15 |
+| BF-13 | «شطب» of one charge lowers the bill's `amount`, so until the reports read charges (BF-14) the forgiven part counts as never billed rather than written off, and the bill's `assessment` lines still list the forgiven unit (BF-15) | Checked in BF-14 part 4: the town's figures leave every write-off out of what was billed, a bill's `writeOffAmount` and a charge's alike, so the two agree (the invariant suite holds it); the `assessment` lines stay BF-15 |
 | BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | BF-79 (D3-662) |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |

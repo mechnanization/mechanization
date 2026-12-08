@@ -7223,7 +7223,8 @@
     "units": "{count, plural, zero {لا وحدات} one {وحدة واحدة} two {وحدتان} few {{count} وحدات} many {{count} وحدة} other {{count} وحدة}}",
     "period": "فترة",
     "part": "حصة",
-    "remaining": "المتبقي"
+    "remaining": "المتبقي",
+    "receiptTitle": "تفصيل الفاتورة"
   },
   "priorHolderDebts": {
     "title": "ديون على الوحدة من مالك سابق",
