@@ -31,6 +31,9 @@ import { canSpanLevels, levelFactorsSchema, unitLevels, unitLevelsField } from '
  */
 export const FEE_NOTICES_PAGE_DEFAULT = 50;
 export const FEE_NOTICES_PAGE_MAX = 200;
+/** The preview's list of payers (BF-33): a page of the people the notice would bill, never all of them at once. */
+export const FEE_PREVIEW_PAYERS_PAGE_DEFAULT = 25;
+export const FEE_PREVIEW_PAYERS_PAGE_MAX = 100;
 
 export const FEE_FREQUENCY = ['ONCE', 'MONTHLY', 'HALF_YEARLY', 'ANNUALLY'] as const;
 const feeFrequencySchema = z.enum(FEE_FREQUENCY, {
@@ -1220,6 +1223,162 @@ export const feeNoticeDuplicateSchema = z.object({
 export type FeeNoticeDuplicate = z.infer<typeof feeNoticeDuplicateSchema>;
 
 /**
+ * Why someone a notice reaches would owe nothing (BF-33), one per person: the first that applies, in this order.
+ * `UNASSESSABLE` is a person the issue would skip (their record is missing a figure); the rest are the planner's own
+ * reasons for leaving a unit uncharged, and `NOTHING_HELD` is a person with no unit to charge at all.
+ */
+export const FEE_NOT_BILLED_REASON = [
+  'UNASSESSABLE',
+  'ALREADY_CHARGED',
+  'CO_OWNER_PAID',
+  'EXEMPT',
+  'UNDER_REVIEW',
+  'OUT_OF_SCOPE',
+  'NOT_BORNE',
+  'OUTSIDE_TABLE',
+  'CONFLICT',
+  'NOTHING_HELD',
+] as const;
+export type FeeNotBilledReason = (typeof FEE_NOT_BILLED_REASON)[number];
+
+/**
+ * Who pays a unit, as the preview tells it: the payer table's three roles, and «مالك وحدة شاغرة» for an owner whose
+ * unit is empty or still being built (an occupancy fee that lands on the owner is a different conversation from the
+ * rent-roll one).
+ */
+export const FEE_PAYER_ROLE_KIND = ['owner', 'tenant', 'freeOccupant', 'ownerOfEmpty'] as const;
+export type FeePayerRoleKind = (typeof FEE_PAYER_ROLE_KIND)[number];
+
+/** A row of a breakdown: the units charged (each once) and the money, under one key. A null key is «غير محدد». */
+const feePreviewBreakdownRowSchema = z.object({
+  key: z.string().nullable(),
+  /** The key in words, when the key is a code: a zone's name (BF-33). Absent where the key is its own words. */
+  label: z.string().optional(),
+  units: z.number().int().nonnegative(),
+  amount: z.number().nonnegative(),
+});
+
+/**
+ * The people a notice reaches, and what becomes of them (BF-33, E1). `reached` is who the filters select; `charged`
+ * is who gets a bill; `notBilled` is the difference, split by reason; `onlyAsCoOwner` are people whose every charge
+ * is a part of a unit someone else holds a share of.
+ */
+export const feePreviewPeopleSchema = z.object({
+  reached: z.number().int().nonnegative(),
+  charged: z.number().int().nonnegative(),
+  notBilled: z.number().int().nonnegative(),
+  onlyAsCoOwner: z.number().int().nonnegative(),
+  notBilledByReason: z.array(z.object({ reason: z.enum(FEE_NOT_BILLED_REASON), count: z.number().int().min(1) })),
+});
+
+/**
+ * What the charges come to, grouped four ways (BF-33). Each unit counts once under a key; a co-owned unit's parts
+ * add to its amount. Empty under FLAT, whose charge is a person's and has no unit to group.
+ */
+export const feePreviewBreakdownsSchema = z.object({
+  byRole: z.array(feePreviewBreakdownRowSchema),
+  byUnitType: z.array(feePreviewBreakdownRowSchema),
+  byPropertyKind: z.array(feePreviewBreakdownRowSchema),
+  byState: z.array(feePreviewBreakdownRowSchema),
+  /** By the zone the unit's رقم العقار belongs to (`key` the zone's code, `label` its name); null for a parcel in no zone. */
+  byZone: z.array(feePreviewBreakdownRowSchema),
+});
+export type FeePreviewBreakdownRow = z.infer<typeof feePreviewBreakdownRowSchema>;
+
+/**
+ * Why a unit is left uncharged by a notice (BF-33): the planner's reasons for a unit, as the preview lists them, each
+ * unit once under a reason. A unit can be under two (a tenant's card of a unit its owner pays), once in each list.
+ */
+export const FEE_UNIT_LEFT_OUT_REASON = [
+  'EXEMPT',
+  'UNINHABITABLE',
+  'UNDER_REVIEW',
+  'OUT_OF_SCOPE',
+  'NOT_BORNE',
+  'CO_OWNER_PAID',
+  'ALREADY_CHARGED',
+  'OUTSIDE_TABLE',
+  'CONFLICT',
+] as const;
+export type FeeUnitLeftOutReason = (typeof FEE_UNIT_LEFT_OUT_REASON)[number];
+
+/** How many units are left out under each reason, from the same list the paged call reads, so the two agree. */
+export const feePreviewLeftOutCountSchema = z.object({
+  reason: z.enum(FEE_UNIT_LEFT_OUT_REASON),
+  units: z.number().int().min(1),
+});
+
+/** `POST fees/notices/preview/left-out`: the notice, a reason, and a page of the units left out under it. */
+export const feePreviewLeftOutQuerySchema = z.object({
+  notice: feeNoticePreviewSchema,
+  reason: z.enum(FEE_UNIT_LEFT_OUT_REASON),
+  /** Part of the unit's code or its رقم العقار. */
+  search: z.string().trim().max(40).optional(),
+  limit: z.coerce.number().int().min(1).max(FEE_PREVIEW_PAYERS_PAGE_MAX).default(FEE_PREVIEW_PAYERS_PAGE_DEFAULT),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+export type FeePreviewLeftOutQuery = z.infer<typeof feePreviewLeftOutQuerySchema>;
+
+/** One unit the notice leaves out, and how many people hold it. No name: a unit is not a person. */
+export interface FeePreviewLeftOutRow {
+  unitCode: string | null;
+  propertyNumber: string | null;
+  unitType: string | null;
+  propertyType: string | null;
+  area: number | null;
+  state: string | null;
+  /** The people who hold it and were left out for this reason. */
+  holders: number;
+}
+export interface FeePreviewLeftOutPage {
+  items: FeePreviewLeftOutRow[];
+  total: number;
+}
+
+/** `POST fees/notices/preview/payers`: the notice as the preview takes it, and a page of the people it would bill. */
+export const feePreviewPayersQuerySchema = z.object({
+  notice: feeNoticePreviewSchema,
+  /** A part of the name; the Arabic spellings are folded together. */
+  search: z.string().trim().max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(FEE_PREVIEW_PAYERS_PAGE_MAX).default(FEE_PREVIEW_PAYERS_PAGE_DEFAULT),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+export type FeePreviewPayersQuery = z.infer<typeof feePreviewPayersQuerySchema>;
+
+/** `POST fees/notices/preview/payers/:citizenId`: the same notice, to read one person's charges unit by unit. */
+export const feePreviewPayerChargesSchema = z.object({ notice: feeNoticePreviewSchema });
+export type FeePreviewPayerChargesInput = z.infer<typeof feePreviewPayerChargesSchema>;
+
+/** One person the notice would bill: how many units, how much, and in which roles. A staff read; no رقم مرجعي. */
+export interface FeePreviewPayerRow {
+  citizenId: string;
+  name: string;
+  units: number;
+  amount: number;
+  roles: FeePayerRoleKind[];
+}
+export interface FeePreviewPayersPage {
+  items: FeePreviewPayerRow[];
+  /** Everyone the search matches, not the page. */
+  total: number;
+}
+
+/** One charge of one person: the unit, the part, the money, and why it is theirs (the role and the unit's state). */
+export interface FeePreviewChargeRow {
+  unitCode: string | null;
+  propertyNumber: string | null;
+  propertyType: string | null;
+  unitType: string | null;
+  area: number | null;
+  bracketCode: string | null;
+  bracketLabel: string | null;
+  part: { numerator: number; denominator: number };
+  amount: number;
+  role: FeePayerRoleKind | null;
+  state: string | null;
+}
+
+/**
  * What the preview answers: what issuing this notice now would bill, read by
  * the same path the issue takes (`FeeNoticesService.planNotice`) and written nowhere.
  *
@@ -1288,6 +1447,12 @@ export const feeNoticePreviewResultSchema = z.object({
    */
   outsideTable: z.array(z.object({ unitType: z.string().nullable(), count: z.number().int().min(1) })),
   unassessable: z.array(feeUnassessableSchema),
+  /** Who is reached, who is billed, and why the rest are not (BF-33). */
+  people: feePreviewPeopleSchema,
+  /** The charges grouped by payer role, unit type, property kind, state and zone (BF-33). */
+  breakdowns: feePreviewBreakdownsSchema,
+  /** The units left out, by reason, each once: the headings of the lists `POST fees/notices/preview/left-out` pages. */
+  leftOut: z.array(feePreviewLeftOutCountSchema),
   conflicts: z.array(
     z.object({
       unitId: z.string(),

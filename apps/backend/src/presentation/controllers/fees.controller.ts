@@ -35,6 +35,9 @@ import {
   createFeeNoticeSchema,
   declarePaymentSchema,
   feeNoticePreviewSchema,
+  feePreviewLeftOutQuerySchema,
+  feePreviewPayerChargesSchema,
+  feePreviewPayersQuerySchema,
   noticeActiveSchema,
   PAYMENT_METHOD,
   PAYMENT_STATUS,
@@ -54,6 +57,12 @@ import {
   type DeclarePayment,
   type FeeNoticePreviewInput,
   type FeeNoticePreviewResult,
+  type FeePreviewChargeRow,
+  type FeePreviewLeftOutPage,
+  type FeePreviewLeftOutQuery,
+  type FeePreviewPayerChargesInput,
+  type FeePreviewPayersPage,
+  type FeePreviewPayersQuery,
   type ParcelDuesQuery,
   type SettlePayment,
   type SystemSettingsInput,
@@ -237,6 +246,44 @@ export class FeesController {
     @Body(new ZodValidationPipe(feeNoticePreviewSchema)) body: FeeNoticePreviewInput,
   ): Promise<FeeNoticePreviewResult> {
     return this.notices.previewNotice(body);
+  }
+
+  /**
+   * The people the previewed notice would bill, a page of them and searchable by name (BF-33). The same roles as the
+   * preview, and for the same reason: it names citizens. A POST because the notice is a body; nothing is created.
+   * The names only, never a رقم مرجعي.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Post('notices/preview/payers')
+  @HttpCode(200)
+  async previewPayers(
+    @Body(new ZodValidationPipe(feePreviewPayersQuerySchema)) body: FeePreviewPayersQuery,
+  ): Promise<FeePreviewPayersPage> {
+    return this.notices.previewPayers(body);
+  }
+
+  /**
+   * The units the previewed notice leaves out under one reason, a page of them and searchable by unit code or رقم العقار
+   * (BF-33). Units, not people: it names no citizen. The same roles as the preview it belongs to.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Post('notices/preview/left-out')
+  @HttpCode(200)
+  async previewLeftOut(
+    @Body(new ZodValidationPipe(feePreviewLeftOutQuerySchema)) body: FeePreviewLeftOutQuery,
+  ): Promise<FeePreviewLeftOutPage> {
+    return this.notices.previewLeftOut(body);
+  }
+
+  /** One of those people's charges, unit by unit (BF-33): who pays what for which unit, and why. */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Post('notices/preview/payers/:citizenId')
+  @HttpCode(200)
+  async previewPayerCharges(
+    @Param('citizenId', new UuidPipe()) citizenId: string,
+    @Body(new ZodValidationPipe(feePreviewPayerChargesSchema)) body: FeePreviewPayerChargesInput,
+  ): Promise<{ items: FeePreviewChargeRow[] }> {
+    return { items: await this.notices.previewPayerCharges(body, citizenId) };
   }
 
   @Roles(...FEE_READ_ROLES)
