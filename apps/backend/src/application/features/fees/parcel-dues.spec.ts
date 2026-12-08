@@ -1,5 +1,5 @@
 import { parcelDuesQuerySchema, type FeeAssessment } from '@mechanization/shared-schemas';
-import { parcelShareOf } from './parcel-dues';
+import { parcelChargesOf, parcelShareOf, type ParcelChargeRow } from './parcel-dues';
 
 /** «ما المستحق على العقار»: the part of a bill that is one parcel's, by its own lines. */
 
@@ -53,6 +53,79 @@ describe('parcelShareOf', () => {
   it('is nothing for a bill with no line on the parcel, or no lines at all', () => {
     expect(parcelShareOf(assessment('PER_UNIT', [line('19', null)]), '420')).toBeNull();
     expect(parcelShareOf(null, '420')).toBeNull();
+  });
+});
+
+describe('parcelChargesOf (BF-14)', () => {
+  const charge = (id: string, owed: number, lineValue: unknown, extra: Partial<ParcelChargeRow> = {}): ParcelChargeRow => ({
+    id,
+    kind: 'PERIODIC',
+    status: 'OPEN',
+    periodKey: '2027',
+    owed,
+    line: lineValue,
+    penaltyOfChargeId: null,
+    ...extra,
+  });
+  const unit = (propertyNumber: string, unitCode: string) => ({ propertyNumber, unitCode, unitType: 'APARTMENT' });
+
+  it('is what the open charges on the parcel still owe, each named, not a share of the bill', () => {
+    // A TIERED line holds no amount: split by lines this bill read 50/50.
+    const charges = [charge('a', 300_000, unit('420', '0101')), charge('b', 100_000, unit('99', '0201'))];
+    expect(parcelChargesOf(charges, '420')).toEqual({
+      onParcel: 300_000,
+      unitCodes: ['0101'],
+      wholeBill: false,
+      charges: [{ chargeId: 'a', kind: 'PERIODIC', periodKey: '2027', unitCode: '0101', personLevel: false, owed: 300_000 }],
+    });
+  });
+
+  it('is null when the parcel’s charges are paid, whatever else the bill owes', () => {
+    const charges = [
+      charge('a', 0, unit('420', '0101'), { status: 'PAID' }),
+      charge('b', 100_000, unit('99', '0201')),
+    ];
+    expect(parcelChargesOf(charges, '420')).toBeNull();
+  });
+
+  it('leaves out a cancelled or written-off charge', () => {
+    const charges = [
+      charge('a', 50_000, unit('420', '0101'), { status: 'WRITTEN_OFF' }),
+      charge('b', 70_000, unit('420', '0102'), { status: 'CANCELLED' }),
+    ];
+    expect(parcelChargesOf(charges, '420')).toBeNull();
+  });
+
+  it('counts a person-level charge whose units include the parcel in full', () => {
+    const charges = [charge('flat', 25_000, { units: [unit('420', '0101'), unit('99', '0201')] }, { kind: 'DIRECT' })];
+    expect(parcelChargesOf(charges, '420')).toEqual({
+      onParcel: 25_000,
+      unitCodes: ['0101'],
+      wholeBill: true,
+      charges: [{ chargeId: 'flat', kind: 'DIRECT', periodKey: '2027', unitCode: null, personLevel: true, owed: 25_000 }],
+    });
+    expect(parcelChargesOf(charges, '99')?.onParcel).toBe(25_000);
+  });
+
+  it('puts a late penalty where its charge stands, paid or not', () => {
+    const charges = [
+      charge('fee', 0, unit('420', '0101'), { status: 'PAID' }),
+      charge('late', 10_000, null, { kind: 'LATE_PENALTY', penaltyOfChargeId: 'fee' }),
+    ];
+    expect(parcelChargesOf(charges, '420')).toMatchObject({
+      onParcel: 10_000,
+      wholeBill: true,
+      charges: [{ chargeId: 'late', kind: 'LATE_PENALTY', unitCode: '0101' }],
+    });
+  });
+
+  it('matches a رقم العقار typed in Arabic digits, and sums in cents', () => {
+    const charges = [charge('a', 0.1, unit('٤٢٠', '0101')), charge('b', 0.2, unit('420', '0102'))];
+    expect(parcelChargesOf(charges, '420')).toMatchObject({ onParcel: 0.3, wholeBill: true });
+  });
+
+  it('stands nowhere for a charge with no line, such as a fine not tied to a unit', () => {
+    expect(parcelChargesOf([charge('fine', 40_000, null, { kind: 'FINE' })], '420')).toBeNull();
   });
 });
 

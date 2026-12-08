@@ -497,6 +497,68 @@ describeIfDb('CitizenMergeService', () => {
     expect(await debtorsOf(owedByBoth.id)).toEqual([f.absorbId, f.keepId].sort());
   });
 
+  it('moves the unit charges with their bills, leaves a bill whose charge the kept file already holds, and undoes exactly (0129, BF-14)', async () => {
+    const f = await filedTwice();
+    const feeType = await db.feeType.findFirstOrThrow({ where: { isSystem: true }, select: { id: true } });
+    const notice = () =>
+      db.feeNotice.create({
+        data: {
+          title: `رسم القيمة التأجيرية ${randomUUID().slice(0, 6)}`,
+          amount: 100_000,
+          basis: 'PER_UNIT',
+          frequency: 'ANNUALLY',
+          targetType: 'ALL_CITIZENS',
+          dueDate: new Date('2027-03-31'),
+          feeTypeId: feeType.id,
+        },
+      });
+    const [first, second] = [await notice(), await notice()];
+    const chargedBill = async (citizenId: string, feeNoticeId: string, periodKey: string, unitId: string) => {
+      const bill = await db.citizenPayment.create({
+        data: { citizenId, feeNoticeId, periodKey, title: 'رسم القيمة التأجيرية', amount: 100_000, dueDate: new Date('2027-03-31') },
+      });
+      const charge = await db.feeCharge.create({
+        data: {
+          kind: 'PERIODIC',
+          feeTypeId: feeType.id,
+          feeNoticeId,
+          periodKey,
+          unitKey: `unit:${unitId}`,
+          unitId,
+          liableCitizenId: citizenId,
+          amount: 100_000,
+          billId: bill.id,
+        },
+      });
+      return { billId: bill.id, chargeId: charge.id };
+    };
+    // Two duplicate files were each charged for the same flat in 2027, under two notices of one type.
+    const keptOwn = await chargedBill(f.keepId, first.id, '2027', f.u1);
+    const clashing = await chargedBill(f.absorbId, second.id, '2027', f.u1);
+    const moving = await chargedBill(f.absorbId, second.id, '2028', f.u2);
+    const liable = async (chargeId: string) =>
+      (await db.feeCharge.findUniqueOrThrow({ where: { id: chargeId }, select: { liableCitizenId: true } })).liableCitizenId;
+    const holder = async (billId: string) =>
+      (await db.citizenPayment.findUniqueOrThrow({ where: { id: billId }, select: { citizenId: true } })).citizenId;
+
+    const preview = await within(() => merges.preview({ keepId: f.keepId, absorbId: f.absorbId }));
+    // The fixture's twin bill (same notice and period) stays as before; the clashing charge's bill beside it.
+    expect(preview.billsLeftBehind.map((bill) => bill.paymentId).sort()).toEqual([f.twinBill, clashing.billId].sort());
+
+    await mergeIt(f);
+
+    expect([await holder(moving.billId), await liable(moving.chargeId)]).toEqual([f.keepId, f.keepId]);
+    // One person cannot be charged twice for one flat, type and period: that bill and its charge stay put.
+    expect([await holder(clashing.billId), await liable(clashing.chargeId)]).toEqual([f.absorbId, f.absorbId]);
+    expect(await liable(keptOwn.chargeId)).toBe(f.keepId);
+
+    await undoOf(f.absorbId);
+
+    expect([await holder(moving.billId), await liable(moving.chargeId)]).toEqual([f.absorbId, f.absorbId]);
+    expect([await holder(clashing.billId), await liable(clashing.chargeId)]).toEqual([f.absorbId, f.absorbId]);
+    expect(await liable(keptOwn.chargeId)).toBe(f.keepId);
+  });
+
   it('takes «لا يملك رقم هاتف» onto a kept file with no answer, and gives it back on undo', async () => {
     const f = await filedTwice();
     await db.user.update({
