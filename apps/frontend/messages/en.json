@@ -3993,7 +3993,7 @@
         "unit": "Unit",
         "allHint": "Every type is ticked: the notice goes to every citizen for what they hold.",
         "allFlat": "Every type is ticked: the flat amount is charged to every citizen, even with no property recorded.",
-        "tieredHint": "The bracket table prices: {types}. A unit of any other type leaves its holder among those who cannot be assessed.",
+        "tieredHint": "The bracket table prices: {types}. A unit of any other type is left out of this notice and counted under “Outside the bracket table”.",
         "matchTable": "Match the bracket table"
       },
       "warnings": {
