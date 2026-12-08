@@ -1785,13 +1785,65 @@ export const parcelDuesQuerySchema = z.object({
 });
 export type ParcelDuesQuery = z.infer<typeof parcelDuesQuerySchema>;
 
+/** A charge's kind (0129, 0130): `FeeChargeKind`. */
+export type FeeChargeKindValue = 'PERIODIC' | 'SUPPLEMENTARY' | 'DIRECT' | 'FINE' | 'LATE_PENALTY';
+/** A charge's status (0129): `FeeChargeStatus`. */
+export type FeeChargeStatusValue = 'OPEN' | 'PAID' | 'CANCELLED' | 'WRITTEN_OFF';
+
+/**
+ * One line of a bill: a charge (0129), as every reader of a bill shows it (BF-14). A bill
+ * raised before 0129, an «ARR-» bill and a request's fee have none, and are read by their
+ * `assessment` as before. Names nobody: the liable person is the bill's citizen.
+ */
+export interface BillChargeLine {
+  chargeId: string;
+  kind: FeeChargeKindValue;
+  status: FeeChargeStatusValue;
+  periodKey: string;
+  /** The unit charged, as the charge recorded it; null on a person-level charge, and on a penalty or fine with no line. */
+  unitCode: string | null;
+  propertyNumber: string | null;
+  /** A person-level charge (a FLAT fee): the units that made the person liable. Empty otherwise. */
+  units: Array<{ propertyNumber: string | null; unitCode: string | null }>;
+  /** The liable person's part of the unit (D16): 1/1 when they bear it alone. */
+  part: { numerator: number; denominator: number };
+  /** On a late penalty, the charge it is the penalty of (on this bill). */
+  penaltyOfChargeId: string | null;
+  amount: number;
+  /** What payments settled on it (its allocations, BF-13). */
+  paid: number;
+  /** `amount - paid` on an OPEN charge, 0 on any other. */
+  owed: number;
+}
+
+/**
+ * «ديون على الوحدة من مالك سابق» (D15, BF-14): an unpaid charge on a flat this person
+ * owns now, owed by somebody who no longer holds it. Never this person's debt — the
+ * charge stays the liable person's — but payable by him, recorded as the payer.
+ */
+export interface PriorHolderDebt {
+  chargeId: string;
+  kind: FeeChargeKindValue;
+  periodKey: string;
+  billId: string;
+  invoiceNumber: string | null;
+  title: string;
+  unitId: string;
+  unitCode: string | null;
+  propertyNumber: string | null;
+  owed: number;
+  currency: string;
+  /** Who owes it. Staff only: the portal never names another person (O2), and gets null. */
+  liable: { id: string; name: string } | null;
+}
+
 /**
  * One open charge (0129) on this parcel, as «براءة ذمة» names it (BF-14). Its liable
  * person is the bill's citizen.
  */
 export interface ParcelDuesCharge {
   chargeId: string;
-  kind: 'PERIODIC' | 'SUPPLEMENTARY' | 'DIRECT' | 'FINE' | 'LATE_PENALTY';
+  kind: FeeChargeKindValue;
   periodKey: string;
   /** The census unit's full code where the charge names one; null on a person-level charge. */
   unitCode: string | null;

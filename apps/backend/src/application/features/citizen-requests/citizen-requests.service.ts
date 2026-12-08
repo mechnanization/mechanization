@@ -38,6 +38,7 @@ import { sniffAttachment } from '../../common/file-sniff';
 import { AuditService, type AuditEntryInput } from '../audit/audit.service';
 import { assertNotMergedAway } from '../citizens/merged-away';
 import { raiseOneOffBill } from '../fees/one-off-bill';
+import { clearanceBlockers } from '../fees/parcel-dues';
 import { ParcelDuesService } from '../fees/parcel-dues.service';
 import { isUniqueViolation, isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 import { RequestAnswersService, type FormSubmissionInput } from '../request-forms/request-answers.service';
@@ -776,6 +777,9 @@ export class CitizenRequestsService {
             code: 'REQUEST_CLEARANCE_DUES_OUTSTANDING',
             message: 'The property still owes.',
             params: { total: dues.total },
+            // What stands in the way, for the clerk (BF-14): each bill on the parcel, who owes it, and its charges
+            // there. A charge's liable person is its bill's citizen (D15), and this route is staff only.
+            details: { bills: clearanceBlockers(dues.bills) },
           });
         }
         clearance = {
