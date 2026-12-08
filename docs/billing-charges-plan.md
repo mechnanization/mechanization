@@ -1,6 +1,8 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): a citizen's cards
+Last verified against the code: `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): the census card picker's
+«إضافة وحدة» files a new unit under the type chosen, and its tiles name units by type (BF-82, §11), 2026-12-06;
+`feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): a citizen's cards
 filed by real unit type (BF-23), أسهم on a منزل left for the product owner and the census card picker's «إضافة وحدة»
 found by base only (BF-82, §11), 2026-12-06; `fix/billing-unit-delete-charges` (on `feat/billing-late-penalty`): a unit with charges
 is refused by every path that deletes it, `UNIT_HAS_CHARGES` (BF-75, §11), and `violation_fines.unitId` found the same
@@ -681,5 +683,5 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-42 | One penalty per fee (0130's unique `penaltyOfChargeId`): «شطب» of a penalty on its own with a decision ends art. 109 on that fee, so later months add nothing while the fee stays unpaid. An amnesty that forgives the penalties accrued to a date and lets later ones run cannot be expressed | not filed: for the product owner to decide whether such an amnesty is wanted (raised in the BF-42 PR) |
 | BF-75 | `violation_fines.unitId` is RESTRICT too (0130): a fine recorded on a unit and not yet a charge (awaiting approval, or cancelled before it) would make the same four delete paths fail on the key. Nothing writes `violation_fines` yet; BF-41 is the first writer | BF-81 (D3-664) |
 | BF-23 | A منزل card has no أسهم (`PROPERTY_FIELD_MAP.HOUSE`), so a house two people hold on their own cards with no census unit behind it is a `card:` unit key on each, each billed whole (audit 8c). D16's parts come from the census unit's owner spells, which a surveyed house has; the plan does not say whether a card-only house asks for أسهم | not built, not filed: for the product owner to decide whether a card-only co-owned house asks for أسهم or waits for its census unit (raised in the BF-23 PR) |
-| BF-23 | The census matrix inside a citizen's مبنى card (`building-unit-picker`) adds a census unit with its own «إضافة وحدة», which offers the bases only, and its tiles name units by base | BF-82 (D3-665) |
+| BF-23 | The census matrix inside a citizen's مبنى card (`building-unit-picker`) adds a census unit with its own «إضافة وحدة», which offers the bases only, and its tiles name units by base | Fixed in BF-82 (D3-665): the same picker as the matrix view's, `unitTypeId` sent with the base, tiles named by `unitTypeLabel` |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |
