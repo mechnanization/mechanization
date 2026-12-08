@@ -5,6 +5,7 @@ import {
   WORKLIST_PAGE_DEFAULT,
   WORKLIST_PAGE_MAX,
 } from '@mechanization/shared-schemas';
+import { resolveCardUnitTypes } from './card-unit-types';
 import { APP_CONFIG } from '../../common/app.config';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -1184,6 +1185,8 @@ export class CitizensService {
             }
           : null,
         propertyType: property.propertyType,
+        // A منزل's type (0128, BF-23); null on every other card.
+        unitTypeId: property.unitTypeId,
         neighborhood: property.neighborhood,
         propertyNumber: property.propertyNumber,
         landType: property.landType,
@@ -1208,6 +1211,8 @@ export class CitizensService {
         units: property.units.map((unit) => ({
           id: unit.id,
           unitType: unit.unitType,
+          // «نوع الوحدة» from the list (0128, BF-23): a re-save keeps the type, even one switched off since.
+          unitTypeId: unit.unitTypeId,
           floor: unit.floor,
           side: unit.side,
           /*
@@ -1717,7 +1722,12 @@ export class CitizensService {
       ...(standingDuplicateFlag && !duplicateFlagResolved ? [standingDuplicateFlag] : []),
     ];
 
-    const entries = input.payload.properties.map((property, index) => {
+    // «نوع الوحدة» from the list, as the census writes it: the type decides the base (BF-23).
+    const typedCards = await resolveCardUnitTypes(
+      this.db,
+      input.payload.properties as unknown as Array<Record<string, unknown>>,
+    );
+    const entries = typedCards.map((property, index) => {
       const { id, ...values } = property as { id?: string } & Record<string, unknown>;
       const parcel =
         typeof values.propertyNumber === 'string'
@@ -2104,6 +2114,7 @@ export class CitizensService {
           neighborhood: p.neighborhood,
           propertyNumber: p.propertyNumber,
           unitType: (p.unitType ?? null) as never,
+          unitTypeId: p.unitTypeId ?? null,
           landType: (p.landType ?? null) as never,
           buildingName: p.buildingName ?? null,
           floor: p.floor ?? null,
@@ -2120,6 +2131,7 @@ export class CitizensService {
 
         const units = (p.units ?? []).map((unit) => ({
           unitType: unit.unitType as never,
+          unitTypeId: unit.unitTypeId ?? null,
           floor: unit.floor,
           side: unit.side ?? null,
           unitArea: unit.unitArea,

@@ -1,6 +1,10 @@
 # apps/backend — the NestJS API
 
-Last verified against the code: `fix/billing-unit-delete-charges` (on `feat/billing-late-penalty`): every path that
+Last verified against the code: `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): a citizen's cards
+filed by unit type — `resolveCardUnitTypes` (`citizens/card-unit-types.ts`) in `RegistrationService.submit` and
+`CitizensService.update`, `unitTypeId` written and read on `property_entries` and `building_units`, the import reading a
+type by name (`CitizenImportService` takes `TenantContextService`, as `RegistrationService` now does; BF-23), 2026-12-06;
+`fix/billing-unit-delete-charges` (on `feat/billing-late-penalty`): every path that
 deletes a unit or a building asks `assertNoCharges` beside `assertNoFeeExemptionHistory` (`UNIT_HAS_CHARGES`; BF-75),
 2026-12-06; `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): art. 109's late
 penalty kept nightly (`LatePenaltyJob`, `LatePenaltyService`, the pure `fees/late-penalty.ts`, `APP_CONFIG.latePenalty`,
@@ -480,7 +484,15 @@ Data access for new code (decided):
   `DEFAULT_UNIT_TYPE_BASE` (`OFFICE`; the screen asks for names only, decision of 2026-11-21); a custom one's while a unit has it
   (`UNIT_TYPE_BASE_IN_USE`); a taken name is `UNIT_TYPE_NAME_TAKEN`. `unitTypeId` is in `AUDITED_UNIT_FIELDS`: a school
   retyped as an office keeps its base, so `unitType` alone would record nothing. `UnitRow` carries `unitTypeId`;
-  `building_units` and `property_entries` keep their own base `unitType` and no key. The in-app backup, which carried
+  `building_units` and `property_entries` keep their own base `unitType` and, since 0128, a nullable `unitTypeId`
+  (NULL read as the base's system type). **A citizen's cards** (BF-23): `resolveCardUnitTypes`
+  (`citizens/card-unit-types.ts`) runs on the submitted cards before `PropertyEntry.create` in
+  `RegistrationService.submit` and before the write in `CitizensService.update`: a line linked to a census unit takes
+  that unit's type and base (the census is the authority, P2-T8); any other line, and a منزل card on its base
+  `INDEPENDENT_HOUSE`, through `UnitTypeIndex.resolve` against the stored row (by `id`), so a type switched off since
+  stays on the line that has it and is refused on a new one; a type on another base than «منزل مستقل» reaches the
+  entity's `PROPERTY_HOUSE_TYPE_ONLY`; أرض and خيمة carry none. `CitizenImportService` reads the list once per batch and
+  hands it to `buildCitizenPayload`, which reads «نوع الوحدة» by a type's name. The in-app backup, which carried
   `unitTypeEntry` from snapshot version 8, was deleted in DEAD-10. **A fee of its own for a custom type is not built**: it is a later phase,
   set on the fee notice (the user's decision of 2026-11-21). **`figureKey`** (0111, `UNIT_FIGURE` in shared-schemas) is the
   elevation's drawing for a type, set by the migration on the 27 default types and by no route: `UnitTypeView` carries it,

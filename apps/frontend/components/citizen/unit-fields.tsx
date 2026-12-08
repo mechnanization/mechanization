@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import {
   CalendarDays,
   ChevronDown,
@@ -37,7 +38,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { UnitDraft } from '@/components/citizen/property-card';
+import { useCardUnitTypes } from '@/components/citizen/card-unit-types';
 import { cn, scopeErrors } from '@/lib/utils';
+import { chosenType, optionValueOf, unitTypeOptions } from '@/lib/unit-types';
 
 import { BUILDING_UNIT_TYPES } from '@/lib/building-unit-types';
 
@@ -65,6 +68,8 @@ export interface CensusUnitFacts {
   id: string;
   unitCode: string;
   unitType: string | null;
+  /** «نوع الوحدة» from the list (0109), which the line takes while it is linked (BF-23). */
+  unitTypeId?: string | null;
   /** Already rendered — «الأرضي», not `0`. */
   floor: string | null;
   side: string | null;
@@ -791,6 +796,8 @@ export function UnitFields({
 }) {
   const labels = getLabels(locale);
   const en = locale === 'en';
+  const tUnitTypes = useTranslations('unitTypes');
+  const typeList = useCardUnitTypes();
 
   /**
    * «من سجل المباني» — said once, the same way, wherever a field is stated.
@@ -808,6 +815,31 @@ export function UnitFields({
       : undefined;
 
   const lockedType = fromCensus(census?.unitType);
+
+  /*
+    «نوع الوحدة» from the municipality's list (BF-23), the census unit's own when the line is linked to
+    one (the server writes that one whatever is sent). The bases this card may itemise decide which
+    types are offered, by each type's base; a value already on the row stays offered, so an officer can
+    see what the rule refuses. With no list, the bases alone, as before.
+  */
+  const typedBase = (lockedType && census?.unitType ? census.unitType : unit.unitType) as UnitType | undefined;
+  const typedId = (lockedType && census?.unitType ? census.unitTypeId : unit.unitTypeId) ?? null;
+  const typed = useMemo(
+    () => (typedBase ? { unitType: typedBase, unitTypeId: typedId } : null),
+    [typedBase, typedId],
+  );
+  const typeOptions = useMemo(
+    () =>
+      unitTypeOptions({
+        types: typeList,
+        locale,
+        unitTypeLabels: labels.unitType,
+        fallback: BUILDING_UNIT_TYPES,
+        omitBases: UNIT_TYPE.filter((base) => !unitTypes.includes(base) && base !== typed?.unitType),
+        current: typed,
+      }),
+    [typeList, locale, labels.unitType, unitTypes, typed],
+  );
   const lockedFloor = fromCensus(census?.floor);
   const lockedArea = fromCensus(census?.unitArea);
   const lockedSide = fromCensus(census?.side);
@@ -848,18 +880,22 @@ export function UnitFields({
     <div className="space-y-5">
                 <div className={cn('grid grid-cols-1 items-start gap-3.5', layout === 'wide' && 'md:grid-cols-2')}>
                   <Field
-                    label={locale === 'en' ? 'Unit Type' : 'نوع الوحدة'}
+                    label={tUnitTypes('picker')}
                     htmlFor={`ut-${idPrefix}`}
                     required
                     error={errors.unitType}
                   >
                     <Select
-                      value={censusValue(lockedType, census?.unitType, unit.unitType)}
-                      onValueChange={(next) => onPatch({ unitType: next as UnitType })}
+                      value={typed ? optionValueOf(typed, typeOptions) : ''}
+                      onValueChange={(next) => {
+                        const chosen = chosenType(next, typeOptions);
+                        // The id goes with the base, or is cleared: a stale id beside a new base would win on the server.
+                        if (chosen) onPatch({ unitType: chosen.unitType, unitTypeId: chosen.unitTypeId });
+                      }}
                       disabled={Boolean(lockedType)}
                     >
                       <SelectTrigger id={`ut-${idPrefix}`} title={lockedType}>
-                        <SelectValue placeholder={locale === 'en' ? 'Select…' : 'اختر…'} />
+                        <SelectValue placeholder={tUnitTypes('choose')} />
                       </SelectTrigger>
                       {/*
                         `INDEPENDENT_HOUSE` is the one exclusion, and not an
@@ -873,11 +909,9 @@ export function UnitFields({
                       <SelectContent>
                         {/* A value already on the row stays visible, so an officer
                             can see what the rule is refusing and change it. */}
-                        {BUILDING_UNIT_TYPES.filter(
-                          (o) => unitTypes.includes(o) || o === unit.unitType,
-                        ).map((o) => (
-                          <SelectItem key={o} value={o}>
-                            {labels.unitType[o]}
+                        {typeOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
                           </SelectItem>
                         ))}
                       </SelectContent>

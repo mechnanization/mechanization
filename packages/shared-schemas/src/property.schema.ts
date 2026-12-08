@@ -315,6 +315,12 @@ export const buildingUnitSchema = z.object({
     (type) => !isStructuralUnitType(type),
     'هذا طابق من البناء وليس وحدة تُسجَّل على ملف — يُرسم في مصفوفة المبنى فقط',
   ),
+  /**
+   * «نوع الوحدة» from the municipality's list (0128, BF-23), the same picker the census uses. Optional: an
+   * older client or a queued offline save sends the base alone. The server resolves the base from the type and
+   * never trusts the `unitType` sent beside it; a line linked to a census unit takes that unit's type.
+   */
+  unitTypeId: uuid.optional(),
   floor: z.string(typeError({ required: 'الطابق مطلوب' })).trim().min(1, 'الطابق مطلوب').max(20),
   side: z.string().trim().max(60).optional(),
   unitArea: areaField,
@@ -388,6 +394,11 @@ const propertyBranch = z.discriminatedUnion(
       propertyNumber: propertyNumberField,
       buildingId: uuid.optional(),
       buildingName: buildingNameField.optional(),
+      /**
+       * A منزل's type (0128, BF-23): one on the base `INDEPENDENT_HOUSE`, when the municipality has more than
+       * the system one. Absent files the house under the system type.
+       */
+      unitTypeId: uuid.optional(),
       side: z.string().trim().max(60).optional(),
       unitArea: areaField,
       sharedRights: sharedRightsField,
@@ -507,6 +518,7 @@ export const partialPropertyEntrySchema = partialKeepingAbsent(
     propertyNumber: propertyNumberField,
     buildingId: uuid,
     buildingName: buildingNameField,
+    unitTypeId: uuid,
     side: z.string().trim().max(60),
     landType: landTypeSchema,
     tentLocation: z.string().trim().min(3).max(200),
