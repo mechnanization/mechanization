@@ -3564,6 +3564,7 @@
         "raised": "Raised {date}",
         "onBill": "On the bill",
         "paidSoFar": "Paid so far {amount}",
+      "paidNote": "Paid in full. A difference is listed but not returned: credits are not built yet.",
         "ifToday": "If raised today",
         "difference": "Difference",
         "asksMore": "The bill asks for more than the corrected record supports.",
@@ -3937,6 +3938,9 @@
       "loadFailed": "Could not load the fees and payments register.",
       "filtersLoadFailed": "Could not load the filter options.",
       "contextLoadFailed": "Could not load the fee figures.",
+      "charges": {
+        "toggle": "Bill lines ({count})"
+      },
       "columns": {
         "citizen": "Citizen",
         "title": "Fee / Demand",
@@ -3968,6 +3972,7 @@
         "paidInFull": "Bills paid in full",
         "outstanding": "Unpaid balance",
         "open": "Open bills, due and overdue",
+        "penalties": "Of which late penalties",
         "pendingReview": "Payments awaiting verification",
         "failedTitle": "The fee figures could not be loaded",
         "failedBody": "The register below is not affected."
@@ -6470,6 +6475,13 @@
     "payerResponsible": "{name} — responsible owner",
     "payersFailed": "Could not load the people registered on the unit, so the payer cannot be chosen.",
     "payerFileFailed": "Could not load the payer's file, which the receipt is printed from.",
+    "thirdParty": {
+      "title": "A previous holder's debt, paid by the owner today",
+      "debtor": "Debtor (the bill's citizen)",
+      "payer": "Payer",
+      "reading": "Reading the payer's file…",
+      "note": "The debt stays the debtor's and the bill stays on his file. The payment is recorded as paid by the payer, and the receipt names both."
+    },
     "payerRetry": "Try again",
     "noCollectors": "There are no staff accounts to choose a collector from.",
     "amount": "Amount received (LBP)",
@@ -6558,7 +6570,12 @@
       "chargeDescription": "This line alone is forgiven by a council decision; the rest of the bill stays owed. It is not a cancellation: what was paid on it stays paid. The bill keeps the line, written off, with your name, the date, the decision and the reason.",
       "chargeAmount": "{amount} will be written off: what is left on this line.",
       "chargeConfirm": "Write off the line",
-      "chargeDone": "The line was written off; the rest of the bill is still owed."
+      "chargeDone": "The line was written off; the rest of the bill is still owed.",
+      "penaltyTitle": "Write off the late penalty?",
+      "penaltyDescription": "A write-off forgives the late penalty alone, by a council decision. The bill’s other charges stay owed, and what was paid on the penalty stays paid. Your name, the date, the decision and the reason are kept on the citizen’s file.",
+      "penaltyAmount": "{amount} will be written off: what is left of the late penalty.",
+      "penaltyConfirm": "Write off the penalty",
+      "penaltyDone": "The late penalty was written off."
     }
   },
   "bulkSettle": {
@@ -7262,7 +7279,12 @@
     "period": "Period",
     "part": "Share",
     "remaining": "Remaining",
-    "receiptTitle": "Bill details"
+    "receiptTitle": "Bill details",
+    "penaltyReading": "{months, plural, =0 {No months} one {1 month} other {# months}} late at {rate}% a month",
+    "penaltyGrowing": "still growing",
+    "penaltyFrozen": "frozen: it will not grow",
+    "penaltyDeadline": "Last day without a penalty",
+    "penaltyLaw": "Late penalty of {rate}% for each month, under article 109 of the Municipal Fees Law."
   },
   "priorHolderDebts": {
     "title": "Debts on the unit from a previous holder",

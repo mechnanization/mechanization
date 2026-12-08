@@ -10,6 +10,7 @@ import { PrismaAuditRepository } from '../../../../infrastructure/repositories/a
 import { AuditService } from '../../audit/audit.service';
 import { TreasuryLedgerService } from '../../treasury/treasury-ledger.service';
 import { feeServices, feeServicesInTenantScope, type FeeServices } from '../fee-services.testing';
+import { BILL_CHARGES_SELECT, billChargeLines } from '../bill-charges';
 import { LatePenaltyService, type LatePenaltyRunResult } from '../late-penalty.service';
 import { PaymentLedgerService, type LedgerAudit } from '../payment-ledger.service';
 import { buildTown, extendTown, type Town } from './town.testing';
@@ -295,6 +296,30 @@ describeIfDb('the art. 109 late penalty, night by night for thirteen months (BF-
       TYPE_OFF: 6_000,
       BACKDATED_PART: 4_000,
     });
+  });
+
+  it('a bill reads its penalty with its months, rate and whether it still grows (BF-44)', async () => {
+    const lineOf = async (which: Case) => {
+      const bill = await db.citizenPayment.findUniqueOrThrow({ where: { id: billOf.get(which)! }, select: { ...BILL_CHARGES_SELECT } });
+      return billChargeLines(bill, new Date('2027-06-01T12:00:00.000Z')).find((line) => line.kind === 'LATE_PENALTY')!;
+    };
+    // Unpaid since 1 April: April, May and June have begun, 2% each, and it grows on.
+    expect(await lineOf('UNPAID')).toMatchObject({
+      amount: 6_000,
+      penalty: { months: 3, ratePercent: 2, deadline: '2027-03-31', frozen: false },
+    });
+    // Paid on 10 May: April and May counted, June did not, and it grows no more.
+    expect(await lineOf('PAID_MAY')).toMatchObject({ amount: 4_000, penalty: { months: 2, ratePercent: 2, frozen: true } });
+    // The fee's own line carries none.
+    const unpaid = await db.citizenPayment.findUniqueOrThrow({ where: { id: billOf.get('UNPAID')! }, select: { ...BILL_CHARGES_SELECT } });
+    expect(billChargeLines(unpaid).find((line) => line.kind === 'PERIODIC')?.penalty).toBeNull();
+  });
+
+  it('the summary names the penalties still owed, as part of what is unpaid (BF-44)', async () => {
+    const summary = await within(() => services.fees.summary());
+    expect(summary.penaltyOwedCount).toBeGreaterThan(0);
+    expect(summary.penaltyOwedTotal).toBeGreaterThan(0);
+    expect(summary.penaltyOwedTotal).toBeLessThanOrEqual(summary.unpaidTotal);
   });
 
   it('a fee written off on its own, and a fee type switched off, freeze their penalties', async () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { use, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -149,7 +149,9 @@ export default function SettleCashPage({
     [citizen, paymentId],
   );
 
-  const payer = useSharedBillPayer({ payment, tenant, paymentId, base, token, citizenId, citizen });
+  // `?payer=`: opened from the owner's file on a previous holder's debt (D15), who pays it and is named on the receipt.
+  const payerParam = useSearchParams().get('payer');
+  const payer = useSharedBillPayer({ payment, tenant, paymentId, base, token, citizenId, citizen, payerParam });
   const { receiptCitizen, payerBlocked } = payer;
 
   const tender = useCashTender({ settings, payment, today, finance, locale });
@@ -356,8 +358,8 @@ export default function SettleCashPage({
 
       {/*
         What the cash settles, line by line (0129, BF-14): the fees before the penalties, the oldest period first.
-        The manager may write off one line on a council decision (BF-79) while two or more still owe; the last one
-        is the bill's own «شطب» below.
+        The manager may write off one line on a council decision (BF-79), a late penalty's among them (BF-44), while
+        two or more still owe; the last one is the bill's own «شطب» below.
       */}
       <BillChargeLines
         charges={payment?.charges}
@@ -425,6 +427,7 @@ export default function SettleCashPage({
             chargeId: chargeToWriteOff.chargeId,
             owed: chargeToWriteOff.owed,
             place: <ChargeUnitPlace unitCode={chargeToWriteOff.unitCode} propertyNumber={chargeToWriteOff.propertyNumber} />,
+            penalty: chargeToWriteOff.kind === 'LATE_PENALTY',
           }}
           requestNumber={linkedRequest?.requestNumber ?? null}
           onWrittenOff={async (settledRequest, result) => {
@@ -434,7 +437,9 @@ export default function SettleCashPage({
                 ? settledRequest
                   ? tWriteOff('doneWithRequest', { number: settledRequest.requestNumber })
                   : tWriteOff('done')
-                : tWriteOff('chargeDone'),
+                : chargeToWriteOff.kind === 'LATE_PENALTY'
+                  ? tWriteOff('penaltyDone')
+                  : tWriteOff('chargeDone'),
             );
             void queryClient.invalidateQueries({ queryKey: ['requests', tenant] });
             void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
@@ -501,6 +506,8 @@ export default function SettleCashPage({
             locale={locale}
             // The payer's file on a shared unit bill (`receiptCitizen`), loaded before the press could be made.
             citizen={receiptCitizen ?? citizen}
+            // A previous holder's debt paid by the owner: the money is received from him, on the debtor's account (D15).
+            paidBy={payer.thirdParty?.file.data ? { name: payer.thirdParty.file.data.fullName, phone: payer.thirdParty.file.data.phone } : null}
             payment={receipt ? { ...payment, remaining: receipt.remaining } : null}
             recorded={receipt}
             municipalityName={municipalityName}

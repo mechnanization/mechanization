@@ -6,6 +6,7 @@ import { Download, Loader2, MessageCircle, Printer, X } from 'lucide-react';
 import { ar, normalizeDigits } from '@mechanization/shared-schemas';
 import type { CitizenProfile, CitizenProfilePayment, CitizenProfileProperty } from '@/lib/api-client';
 import { arrearsFeeName, isArrearsPenalty } from '@/lib/arrears-bill';
+import { receiptPayerLines } from '@/lib/third-party-payer';
 import { formatForeign, formatLbp, formatMoney } from '@/lib/currency';
 import { formatDate } from '@/lib/dates';
 import { paymentReceiptMessage } from '@/lib/payment-receipt-message';
@@ -173,6 +174,7 @@ export function PaymentReceipt({
   tenant,
   citizen,
   payment: billRow,
+  paidBy,
   municipalityName,
   governorate,
   district,
@@ -199,6 +201,11 @@ export function PaymentReceipt({
   tenant?: string;
   citizen: CitizenProfile;
   payment: CitizenProfilePayment | null;
+  /**
+   * Someone other than the bill's citizen paid it (a previous holder's debt paid by the unit's owner today, D15): the money is
+   * printed as received from him, «عن ذمة» the citizen, and his phone replaces the citizen's. Absent, the receipt is the citizen's.
+   */
+  paidBy?: { name: string; phone: string | null } | null;
   municipalityName: string;
   /** المحافظة — from settings, not hardcoded: every municipality sits under a different one. */
   governorate?: string | null;
@@ -290,12 +297,14 @@ export function PaymentReceipt({
     0,
   );
 
+  // Who the money is received from, and for whom (D15): the citizen's own, unless the owner paid a previous holder's debt.
+  const payerLines = receiptPayerLines(citizen, paidBy);
   const wa = whatsappNumber(citizen.whatsapp ?? citizen.phone);
 
   const message = paymentReceiptMessage({
     municipalityName,
     number,
-    payerName: citizen.fullName,
+    payerName: payerLines.onBehalfOf ? `${payerLines.receivedFrom} (عن ${payerLines.onBehalfOf})` : payerLines.receivedFrom,
     title: payment.title,
     amount,
     tenderLine,
@@ -361,6 +370,7 @@ export function PaymentReceipt({
             {useImageTemplate ? (
               <ImageFacsimile
                 citizen={citizen}
+                payerLines={payerLines}
                 payment={payment}
                 amount={amount}
                 number={number}
@@ -376,6 +386,7 @@ export function PaymentReceipt({
             ) : (
               <DrawnFacsimile
                 citizen={citizen}
+                payerLines={payerLines}
                 payment={payment}
                 amount={amount}
                 number={number}
@@ -465,6 +476,8 @@ export function PaymentReceipt({
 /** What both facsimiles need from the payment beyond the raw record. */
 interface FacsimileProps {
   citizen: CitizenProfile;
+  /** Who paid and for whom (`receiptPayerLines`): the citizen's own receipt, or the owner's payment of a previous holder's debt. */
+  payerLines: ReturnType<typeof receiptPayerLines>;
   payment: CitizenProfilePayment;
   amount: number;
   /** The ledger's RCP number for a payment just recorded; the bill reference on a reprint. */
@@ -483,6 +496,7 @@ interface FacsimileProps {
 /** The hand-drawn CSS approximation every tenant but Al-Bazourieh gets. */
 function DrawnFacsimile({
   citizen,
+  payerLines,
   payment,
   amount,
   property,
@@ -544,15 +558,21 @@ function DrawnFacsimile({
             <div className="flex flex-wrap items-center gap-3">
               <DottedField
                 label="إستلمنا من السيد / السيدة"
-                value={citizen.fullName}
+                value={payerLines.receivedFrom}
                 flex="flex-[3]"
               />
               <DottedField
                 label="رقم الهاتف"
-                value={citizen.phone || citizen.whatsapp || '—'}
+                value={payerLines.phone}
                 flex="flex-[2]"
               />
             </div>
+
+            {payerLines.onBehalfOf ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <DottedField label="عن ذمة السيد / السيدة" value={payerLines.onBehalfOf} flex="flex-1" />
+              </div>
+            ) : null}
 
             <div className="flex flex-wrap items-center gap-3">
               <DottedField
@@ -889,6 +909,7 @@ function ImageCheckbox({ field, checked }: { field: ImageField; checked: boolean
  */
 function ImageFacsimile({
   citizen,
+  payerLines,
   payment,
   amount,
   number,
@@ -940,7 +961,7 @@ function ImageFacsimile({
           </span>
         </ImageOverlay>
         <ImageOverlay field={IMAGE_FIELDS.payerName} type="name">
-          {citizen.fullName}
+          {payerLines.onBehalfOf ? `${payerLines.receivedFrom} — عن ${payerLines.onBehalfOf}` : payerLines.receivedFrom}
         </ImageOverlay>
         {/* The ليرة pill is the credit; the dollar pill, the dollars actually handed over. */}
         <ImageOverlay field={IMAGE_FIELDS.amountLbp} type="amount">
@@ -1071,6 +1092,7 @@ export function ReceiptChargeLines({
               ) : null}
               {row.status ? <span>{row.status}</span> : null}
             </span>
+            {row.penaltyNote ? <span className="basis-full text-xs">{row.penaltyNote}</span> : null}
           </li>
         ))}
       </ul>

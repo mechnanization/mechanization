@@ -2496,3 +2496,8 @@ no migration removes them.
 
 **Where they came from is unknown.** If another tool or session is building
 finance in parallel, that work and this will collide again.
+
+
+### The late penalty on screen (BF-44, 2026-12-06)
+
+A bill's late penalty is read, never stored, as «N months at 2%»: `BillChargeLine.penalty` is worked out when the bill is read by the same rule the nightly job runs (docs/billing-charges-plan.md §8). It shows on the citizen file, the portal, the counter, bulk settle, the bill page and the printed receipt, **growing** while the penalised charge is unpaid and **frozen** once it is paid, written off or cancelled. The portal says in one sentence that it is 2% for each month under art. 109. «شطب» of a penalty alone is the manager's, on a council decision (`POST fees/charges/:chargeId/write-off`). `GET fees/summary` names `penaltyOwedTotal` and `penaltyOwedCount`: part of `unpaidTotal`, never added to it.

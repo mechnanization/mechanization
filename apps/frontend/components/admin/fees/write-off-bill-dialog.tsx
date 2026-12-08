@@ -25,7 +25,8 @@ import { Textarea } from '@/components/ui/textarea';
  *
  * With `charge`, one line of the bill is written off instead (BF-79): the same
  * decision fields and roles, what is left on that line alone, and the rest of the
- * bill stays owed (`writeOffCharge`).
+ * bill stays owed (`writeOffCharge`). A late penalty is such a line (BF-44), named as the
+ * penalty it is.
  */
 export function WriteOffBillDialog({
   open,
@@ -44,8 +45,11 @@ export function WriteOffBillDialog({
   token: string | null;
   locale: string;
   bill: { id: string; remaining: number; paidAmount: number; currency: string };
-  /** One line of the bill to write off, and where it falls, or absent for the bill's rest. */
-  charge?: { chargeId: string; owed: number; place: React.ReactNode } | null;
+  /**
+   * One line of the bill to write off, and where it falls, or absent for the bill's rest. `penalty` marks a late
+   * penalty (BF-44), which the dialog names as such.
+   */
+  charge?: { chargeId: string; owed: number; place: React.ReactNode; penalty?: boolean } | null;
   /** The municipal request this bill is the fee of, when it is one: writing it off sends that request to review. */
   requestNumber: string | null;
   /**
@@ -82,15 +86,20 @@ export function WriteOffBillDialog({
   };
 
   const figure = charge ? charge.owed : bill.remaining;
+  const copy = charge?.penalty
+    ? ({ title: 'penaltyTitle', description: 'penaltyDescription', confirm: 'penaltyConfirm' } as const)
+    : charge
+      ? ({ title: 'chargeTitle', description: 'chargeDescription', confirm: 'chargeConfirm' } as const)
+      : ({ title: 'title', description: 'description', confirm: 'confirm' } as const);
   const amount = bill.currency === 'LBP' ? formatLbp(figure, locale) : `${figure} ${bill.currency}`;
 
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={charge ? t('chargeTitle') : t('title')}
-      description={charge ? t('chargeDescription') : t('description')}
-      confirmLabel={charge ? t('chargeConfirm') : t('confirm')}
+      title={t(copy.title)}
+      description={t(copy.description)}
+      confirmLabel={t(copy.confirm)}
       cancelLabel={t('keep')}
       busyLabel={t('busy')}
       destructive
@@ -101,7 +110,7 @@ export function WriteOffBillDialog({
         {charge ? (
           <>
             {charge.place ? <span className="block font-medium">{charge.place}</span> : null}
-            {t('chargeAmount', { amount })}
+            {t(charge.penalty ? 'penaltyAmount' : 'chargeAmount', { amount })}
           </>
         ) : bill.paidAmount > 0 ? (
           t('amountPartPaid', { amount })

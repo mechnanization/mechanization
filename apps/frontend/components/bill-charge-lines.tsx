@@ -20,16 +20,20 @@ import { Money } from "@/components/ui/money";
  * bill's own citizen.
  *
  * `action` draws something at the end of a line — the counter page's «شطب» of one
- * charge (BF-79) — or null for a line that takes none. The portal passes none.
+ * charge (BF-79), a late penalty's among them (BF-44) — or null for a line that takes
+ * none. The portal passes none, and `explainPenalty` instead.
  */
 export function BillChargeLines({
   charges,
   className,
   action,
+  explainPenalty = false,
 }: {
   charges: readonly BillChargeLine[] | null | undefined;
   className?: string;
   action?: (charge: BillChargeLine) => React.ReactNode;
+  /** The portal: one sentence under the lines citing the law behind a late penalty (BF-44). */
+  explainPenalty?: boolean;
 }): React.JSX.Element | null {
   const t = useTranslations("billCharges");
   const tCommon = useTranslations("common");
@@ -84,10 +88,35 @@ export function BillChargeLines({
               ) : null}
               {action ? action(charge) : null}
             </span>
+            {charge.penalty ? <PenaltyReading penalty={charge.penalty} /> : null}
           </li>
         );
       })}
+      {explainPenalty && charges.some((charge) => charge.penalty) ? (
+        <li className="text-xs text-muted-foreground">
+          {t("penaltyLaw", { rate: charges.find((charge) => charge.penalty)!.penalty!.ratePercent })}
+        </li>
+      ) : null}
     </ul>
+  );
+}
+
+/** Under a late penalty: its months and rate, the last day without one, and whether it still grows (art. 109, BF-44). */
+function PenaltyReading({ penalty }: { penalty: NonNullable<BillChargeLine["penalty"]> }): React.JSX.Element {
+  const t = useTranslations("billCharges");
+  return (
+    <span className="basis-full space-x-2 text-xs text-muted-foreground rtl:space-x-reverse">
+      <span>{t("penaltyReading", { months: penalty.months, rate: penalty.ratePercent })}</span>
+      <span>
+        {t("penaltyDeadline")}{" "}
+        <bdi dir="ltr" className="whitespace-nowrap tabular-nums">
+          {penalty.deadline}
+        </bdi>
+      </span>
+      <span className={penalty.frozen ? "text-success" : "text-destructive"}>
+        {penalty.frozen ? t("penaltyFrozen") : t("penaltyGrowing")}
+      </span>
+    </span>
   );
 }
 

@@ -89,7 +89,7 @@ import { assertLiveCollector } from './live-collector';
 import { AuditService, type AuditEntryInput } from '../audit/audit.service';
 import { writeOffView } from './bill-write-off';
 import { ARREARS_LINE_SELECT, arrearsView } from './bill-arrears';
-import { BILL_CHARGES_SELECT, billChargeLines } from './bill-charges';
+import { BILL_CHARGES_SELECT, billChargeLines, readPublicHolidays } from './bill-charges';
 import { APP_CONFIG } from '../../common/app.config';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
@@ -2447,6 +2447,7 @@ export class FeesService {
 
   /** What one citizen owes: their own bills and the shared unit bills they are a debtor on, newest obligation first. */
   async listForCitizen(citizenId: string): Promise<PaymentSummary[]> {
+    const holidays = await withConnectionRetry(() => readPublicHolidays(this.db));
     const rows = await withConnectionRetry(() =>
       this.db.citizenPayment.findMany({
         where: billsOwedBy(citizenId),
@@ -2486,7 +2487,7 @@ export class FeesService {
       // The portal's own list: the old books' reference stays with the municipality.
       arrears: arrearsView(row, 'CITIZEN'),
       // The citizen's own charges: their units, parts and what each owes (BF-14).
-      charges: billChargeLines(row),
+      charges: billChargeLines(row, new Date(), holidays),
     }));
   }
 
@@ -3178,7 +3179,7 @@ export class FeesService {
     const responsible = responsibleDebtorId(row.unit);
     return {
       ...this.toAdminPaymentItem(row, new Date()),
-      charges: billChargeLines(row),
+      charges: billChargeLines(row, new Date(), await withConnectionRetry(() => readPublicHolidays(this.db))),
       sharedDebtors: row.debtors.map((debtor) => ({
         citizenId: debtor.citizenId,
         name: citizenDisplayName(debtor.citizen, { middleName: true }),
@@ -3481,7 +3482,9 @@ export class FeesService {
             : [{ paymentStatus: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }],
           take,
           skip,
-          include: this.ADMIN_PAYMENT_INCLUDE,
+          // The page's bills with their charges (BF-14): a row opens onto them. Only this page's, so a register of
+          // thousands reads no more than its page.
+          include: { ...this.ADMIN_PAYMENT_INCLUDE, ...BILL_CHARGES_SELECT },
         }),
         await this.db.citizenPayment.count({ where: scoped(where) }),
         /**
@@ -3510,7 +3513,8 @@ export class FeesService {
     );
 
     // The same `now` the tab predicate used — see the note above `where`.
-    const items = rows.map((row) => this.toAdminPaymentItem(row, now));
+    const holidays = await withConnectionRetry(() => readPublicHolidays(this.db));
+    const items = rows.map((row) => ({ ...this.toAdminPaymentItem(row, now), charges: billChargeLines(row, now, holidays) }));
 
     const methodCount = (method: string) =>
       byMethod.find((group) => group.paymentMethod === method)?._count._all ?? 0;
@@ -3842,10 +3846,16 @@ export class FeesService {
       pendingReviewCount: number;
       paidTotal: number;
       paidCount: number;
+      penaltyOwedTotal: number;
+      penaltyOwedCount: number;
     }>(key);
     if (cached) return cached;
 
-    const [unpaid, pending, collected, settledCount] = await Promise.all([
+    // Art. 109's penalties still owed, on their own line (BF-44): an OPEN «غرامة تأخير» charge on an unpaid bill,
+    // less what its allocations have taken. They are already inside `unpaidTotal` (the nightly job raises the bill's
+    // amount), so this is the part of it, never an addition.
+    const openPenalties = { kind: 'LATE_PENALTY', status: 'OPEN', bill: { paymentStatus: 'UNPAID' } } as const;
+    const [unpaid, pending, collected, settledCount, penalties, penaltiesTaken] = await Promise.all([
       this.db.citizenPayment.aggregate({
         where: { paymentStatus: 'UNPAID' },
         // Both sums, because a part-paid invoice owes its *balance*, not its
@@ -3860,6 +3870,8 @@ export class FeesService {
       // it out of "collected" entirely.
       this.db.citizenPayment.aggregate({ _sum: { paidAmount: true } }),
       this.db.citizenPayment.count({ where: { paymentStatus: 'PAID' } }),
+      this.db.feeCharge.aggregate({ where: openPenalties, _sum: { amount: true }, _count: { _all: true } }),
+      this.db.paymentAllocation.aggregate({ where: { charge: openPenalties }, _sum: { amount: true } }),
     ]);
 
     const result = {
@@ -3869,6 +3881,8 @@ export class FeesService {
       pendingReviewCount: pending,
       paidTotal: Number(collected._sum.paidAmount ?? 0),
       paidCount: settledCount,
+      penaltyOwedTotal: Math.max(Number(penalties._sum.amount ?? 0) - Number(penaltiesTaken._sum.amount ?? 0), 0),
+      penaltyOwedCount: penalties._count._all,
     };
     await this.cache.set(key, result, APP_CONFIG.cache.feeSummaryTtlSeconds);
     return result;

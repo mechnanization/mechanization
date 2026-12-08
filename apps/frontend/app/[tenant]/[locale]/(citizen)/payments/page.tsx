@@ -354,7 +354,7 @@ function CitizenPayments({
                   </div>
 
                   {/* A bill of charges (0129, BF-14): its lines, full width under the title and the figure. */}
-                  <BillChargeLines charges={item.charges} className="border-t pt-3" />
+                  <BillChargeLines charges={item.charges} className="border-t pt-3" explainPenalty />
 
                   {/* A note on a refused claim is about paying; a cancelled bill takes no payment. */}
                   {item.reviewNote && item.paymentStatus !== 'PAID' && !cancelled ? (

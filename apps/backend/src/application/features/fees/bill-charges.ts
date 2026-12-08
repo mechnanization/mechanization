@@ -1,5 +1,17 @@
 import type { BillChargeLine, FeeChargeKindValue, FeeChargeStatusValue } from '@mechanization/shared-schemas';
-import type { Prisma } from '../../../generated/tenant-client';
+import { municipalToday } from '@mechanization/shared-schemas';
+import type { Prisma, PrismaClient } from '../../../generated/tenant-client';
+import { ART_109_PERCENT_PER_MONTH, latePenaltyOf, type PublicHolidays } from './late-penalty';
+
+/**
+ * The municipality's public holidays (0132), `YYYY-MM-DD`, as `latePenaltyOf` reads them: the nightly job and every
+ * reader of a bill's lines take the same list, so the deadline a screen shows is the one the job charged by. A short
+ * list, read whole.
+ */
+export async function readPublicHolidays(db: Pick<PrismaClient, 'publicHoliday'>): Promise<PublicHolidays> {
+  const rows = await db.publicHoliday.findMany({ select: { day: true } });
+  return new Set(rows.map((row) => row.day.toISOString().slice(0, 10)));
+}
 
 /**
  * A bill's charges (0129) as every reader of a bill shows them (BF-14): one line per
@@ -21,7 +33,11 @@ export const BILL_CHARGES_SELECT = {
       partDenominator: true,
       penaltyOfChargeId: true,
       amount: true,
-      allocations: { select: { amount: true } },
+      currency: true,
+      // What a penalty reads of the charge it penalises: its bill's due day and its type's switch (BF-44).
+      bill: { select: { dueDate: true } },
+      feeType: { select: { lateFeeApplies: true } },
+      allocations: { select: { amount: true, paymentTransaction: { select: { occurredAt: true } } } },
     },
     orderBy: [{ periodKey: 'asc' }, { raisedAt: 'asc' }, { id: 'asc' }],
   },
@@ -30,6 +46,7 @@ export const BILL_CHARGES_SELECT = {
 type ChargeRow = Prisma.CitizenPaymentGetPayload<{ select: typeof BILL_CHARGES_SELECT }>['charges'][number];
 
 interface LineLike {
+  source?: unknown;
   propertyNumber?: unknown;
   unitCode?: unknown;
   units?: unknown;
@@ -42,8 +59,45 @@ const asLine = (value: unknown): LineLike | null =>
 /** Money in cents and back, so a charge's parts never drift by a piastre. */
 const cents = (value: unknown): number => Math.round(Number(value) * 100);
 
+/**
+ * How a late penalty was reached, by the rule the nightly job runs (`latePenaltyOf`) on the charge it
+ * penalises and that charge's receipts by their own moments. A month with nothing unpaid at its start
+ * added nothing, so it is not counted. Null when the penalised charge is not on this bill's lines or
+ * art. 109 does not reach it.
+ */
+function penaltyReading(parent: ChargeRow | undefined, now: Date, holidays: PublicHolidays): BillChargeLine['penalty'] {
+  if (!parent) return null;
+  // Receipts only, as the job reads them (its JOIN on payment_transactions): a credit's rows (0131) carry none.
+  const payments = parent.allocations.flatMap((allocation) =>
+    allocation.paymentTransaction ? [{ at: allocation.paymentTransaction.occurredAt, amount: Number(allocation.amount) }] : [],
+  );
+  const verdict = latePenaltyOf(
+    {
+      kind: parent.kind,
+      status: parent.status,
+      lateFeeApplies: parent.feeType?.lateFeeApplies ?? true,
+      amount: Number(parent.amount),
+      currency: parent.currency,
+      dueDate: parent.bill.dueDate,
+      // An old debt's or a request's DIRECT charge takes none (BF-85), as the job judges it.
+      source: text(asLine(parent.line)?.source),
+    },
+    payments,
+    municipalToday(now),
+    holidays,
+  );
+  if (!verdict.applies) return null;
+  const unpaidNow = cents(parent.amount) - payments.reduce((sum, payment) => sum + cents(payment.amount), 0);
+  return {
+    months: verdict.months.filter((month) => month.unpaid > 0).length,
+    ratePercent: ART_109_PERCENT_PER_MONTH,
+    deadline: verdict.deadline,
+    frozen: parent.status !== 'OPEN' || unpaidNow <= 0,
+  };
+}
+
 /** One charge as a bill line: its unit (or a person-level charge's units), part, and what is paid and owed. */
-function billChargeLine(charge: ChargeRow): BillChargeLine {
+function billChargeLine(charge: ChargeRow, penalty: BillChargeLine['penalty']): BillChargeLine {
   const line = asLine(charge.line);
   const units = Array.isArray(line?.units)
     ? line.units.map(asLine).map((unit) => ({ propertyNumber: text(unit?.propertyNumber), unitCode: text(unit?.unitCode) }))
@@ -60,6 +114,7 @@ function billChargeLine(charge: ChargeRow): BillChargeLine {
     units,
     part: { numerator: charge.partNumerator, denominator: charge.partDenominator },
     penaltyOfChargeId: charge.penaltyOfChargeId,
+    penalty,
     amount: amount / 100,
     paid: paid / 100,
     owed: charge.status === 'OPEN' ? Math.max(amount - paid, 0) / 100 : 0,
@@ -68,10 +123,19 @@ function billChargeLine(charge: ChargeRow): BillChargeLine {
 
 /**
  * A bill's lines. A penalty takes its charge's unit when it has none of its own, so the
- * line reads «غرامة تأخير — 0101» rather than a line with no place.
+ * line reads «غرامة تأخير — 0101» rather than a line with no place. `holidays` (`readPublicHolidays`) moves a
+ * penalty's deadline as the job moves it; without them, weekends only.
  */
-export function billChargeLines(row: { charges?: readonly ChargeRow[] }): BillChargeLine[] {
-  const lines = (row.charges ?? []).map(billChargeLine);
+export function billChargeLines(
+  row: { charges?: readonly ChargeRow[] },
+  now: Date = new Date(),
+  holidays: PublicHolidays = new Set(),
+): BillChargeLine[] {
+  const charges = row.charges ?? [];
+  const chargeById = new Map(charges.map((charge) => [charge.id, charge]));
+  const lines = charges.map((charge) =>
+    billChargeLine(charge, charge.penaltyOfChargeId ? penaltyReading(chargeById.get(charge.penaltyOfChargeId), now, holidays) : null),
+  );
   const byId = new Map(lines.map((line) => [line.chargeId, line]));
   return lines.map((line) => {
     const of = line.penaltyOfChargeId ? byId.get(line.penaltyOfChargeId) : undefined;

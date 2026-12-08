@@ -48,7 +48,7 @@ export function useCashSubmit({
   const queryClient = useQueryClient();
   const toast = useToast();
   const { problem, local, foreign, foreignCurrency, rateOverridden, exchangeRate, paidOn, needsReason, reason, note, credit, change } = tender;
-  const { payerBlocked, shared, paidBy } = payer;
+  const { payerBlocked, shared, paidBy, thirdParty } = payer;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<RecordedMovement | null>(null);
@@ -115,7 +115,7 @@ export function useCashSubmit({
           chosen above, this file's citizen unless the clerk chose another (the
           ledger checks they are one). Refused on any other bill.
         */
-        ...(shared ? { paidByCitizenId: paidBy } : {}),
+        ...(shared ? { paidByCitizenId: paidBy } : thirdParty ? { paidByCitizenId: thirdParty.id } : {}),
         clientRequestId: heldKey(tenant, keyScope),
         /*
           The credit and the change this page shows (finding F18). The server

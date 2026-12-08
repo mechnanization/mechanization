@@ -17,6 +17,7 @@ import {
   type ChargePayment,
   type PublicHolidays,
 } from './late-penalty';
+import { readPublicHolidays } from './bill-charges';
 import { PaymentLedgerService } from './payment-ledger.service';
 
 /** What one night's run did in one municipality. */
@@ -180,10 +181,9 @@ export class LatePenaltyService {
     return result;
   }
 
-  /** The municipality's public holidays (0132), as the rule reads them: `YYYY-MM-DD`. A short list, read whole. */
+  /** The municipality's public holidays (0132), as the rule and a bill's lines read them (`readPublicHolidays`). */
   private async publicHolidays(): Promise<PublicHolidays> {
-    const rows = await this.db.publicHoliday.findMany({ select: { day: true } });
-    return new Set(rows.map((row) => row.day.toISOString().slice(0, 10)));
+    return readPublicHolidays(this.db);
   }
 
   /**

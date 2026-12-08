@@ -27,6 +27,7 @@ import { readView } from '@/lib/read-view';
 import { Alert } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
+import { canOpenCharges, renderBillCharges } from '@/components/admin/fees/bill-charges-row';
 import { Money } from '@/components/ui/money';
 import { PageHeader } from '@/components/ui/page-header';
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -408,6 +409,8 @@ export default function PaymentsPage({
             labels={tableLabels}
             columnStorageKey="payments"
             getRowId={(row) => row.id}
+            getRowCanExpand={canOpenCharges}
+            renderSubRow={renderBillCharges}
             loading={paymentsQuery.loading}
             error={ledger.state === 'failed' ? ledger.error : null}
             onRetry={paymentsQuery.refetch}

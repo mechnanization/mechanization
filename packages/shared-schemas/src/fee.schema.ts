@@ -1932,6 +1932,13 @@ export interface BillChargeLine {
   part: { numerator: number; denominator: number };
   /** On a late penalty, the charge it is the penalty of (on this bill). */
   penaltyOfChargeId: string | null;
+  /**
+   * On a late penalty, how it was reached (art. 109, BF-44), worked out when the bill is read
+   * by the same rule the nightly job runs: the months that counted, the percent each adds,
+   * the last day without a penalty, and whether it has stopped growing (the charge it
+   * penalises is paid, written off or cancelled). Null on any other line.
+   */
+  penalty: { months: number; ratePercent: number; deadline: string; frozen: boolean } | null;
   amount: number;
   /** What payments settled on it (its allocations, BF-13). */
   paid: number;

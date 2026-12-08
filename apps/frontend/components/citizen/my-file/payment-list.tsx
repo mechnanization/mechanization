@@ -108,7 +108,7 @@ export function PaymentList({
                       </p>
                     ) : null}
                     {/* A bill of charges (0129, BF-14): each of its lines, with what is still owed on it. */}
-                    <BillChargeLines charges={payment.charges} />
+                    <BillChargeLines charges={payment.charges} explainPenalty />
                     <p className="text-xs text-muted-foreground">
                       {settled && payment.paidAt ? (
                         <>{t('paidOn', { date: formatDate(payment.paidAt) })}</>

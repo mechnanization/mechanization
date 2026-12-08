@@ -45,6 +45,7 @@ import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-ur
 import { readView } from '@/lib/read-view';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
+import { canOpenCharges, renderBillCharges } from '@/components/admin/fees/bill-charges-row';
 import { PageHeader } from '@/components/ui/page-header';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { LoadingState } from '@/components/ui/states';
@@ -497,6 +498,8 @@ export default function FeesPage({
             labels={tableLabels}
             columnStorageKey="fees"
             getRowId={(row) => row.id}
+            getRowCanExpand={canOpenCharges}
+            renderSubRow={renderBillCharges}
             loading={loading}
             error={ledger.state === 'failed' ? ledger.error : null}
             onRetry={paymentsQuery.refetch}

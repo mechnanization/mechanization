@@ -451,6 +451,9 @@ export interface FeeSummary {
   pendingReviewCount: number;
   paidTotal: number;
   paidCount: number;
+  /** Art. 109's penalties still owed — part of `unpaidTotal`, never added to it (BF-44). */
+  penaltyOwedTotal: number;
+  penaltyOwedCount: number;
 }
 
 export function getFeeSummary(tenant: string, token: string) {
@@ -745,6 +748,8 @@ export interface AdminPaymentItem {
   writeOff?: BillWriteOffView | null;
   /** «متأخرات سنوات سابقة»: the line behind an «ARR-» bill, with the old books' reference (staff only); null on any other bill. */
   arrears?: BillArrearsView | null;
+  /** The bill's charges (0129, BF-14): a register row opens onto them. Absent from an older API and from one bill's own read. */
+  charges?: BillChargeLine[];
   /**
    * Last write to the row. Stands in for the payment time on a *partial*
    * settlement, which never gets a `paidAt` — see the note on the server.
@@ -990,7 +995,7 @@ export async function writeOffBill(tenant: string, token: string, id: string, in
  * «شطب» of one charge (BF-13, BF-79): one line of a bill forgiven on the same council decision a bill's «شطب»
  * takes (`BILL_WRITE_OFF_ROLES`); the rest of the bill stays owed. The amount is not sent: it is what is left of
  * the charge when the server looks. When it was the last line still owing, the bill's rest is written off with it
- * and the bill answers WRITTEN_OFF. Refused with `FEE_CHARGE_NOT_FOUND`, `FEE_CHARGE_NOT_OPEN` and the bill's own
+ * and the bill answers WRITTEN_OFF. A late penalty is one such line: BF-44's «شطب» of the penalty goes through here. Refused with `FEE_CHARGE_NOT_FOUND`, `FEE_CHARGE_NOT_OPEN` and the bill's own
  * write-off refusals. Answers like `writeOffBill`.
  */
 export async function writeOffCharge(tenant: string, token: string, chargeId: string, input: WriteOffBillInput) {

@@ -28,7 +28,7 @@ import { TenantContextService } from '../../../infrastructure/context/tenant-con
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { ARREARS_LINE_SELECT, arrearsView } from '../fees/bill-arrears';
-import { BILL_CHARGES_SELECT, billChargeLines } from '../fees/bill-charges';
+import { BILL_CHARGES_SELECT, billChargeLines, readPublicHolidays } from '../fees/bill-charges';
 import { writeOffView } from '../fees/bill-write-off';
 import { attachOccupancies } from '../fees/fees.service';
 import { billsOwedBy, SHARED_BILL_INCLUDE, sharedUnitView } from '../fees/shared-bill-view';
@@ -803,6 +803,7 @@ export class CitizenProfileService {
       and the shared unit bills they are a debtor on (0099, D5), so it is read
       by that rule rather than through the citizen's own `payments`.
     */
+    const holidays = await withConnectionRetry(() => readPublicHolidays(this.db));
     const ledger = await withConnectionRetry(() =>
       this.db.citizenPayment.findMany({
         where: billsOwedBy(citizen.id),
@@ -892,7 +893,7 @@ export class CitizenProfileService {
         : null,
       // A shared unit bill this person owes with others: the unit and how many, never who (O2).
       sharedUnit: sharedUnitView(payment),
-      charges: billChargeLines(payment),
+      charges: billChargeLines(payment, new Date(), holidays),
     }));
 
     // Summed from the rows just mapped rather than by a second set of

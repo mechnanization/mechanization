@@ -41,6 +41,7 @@ function charge(over: Partial<BillChargeLine>): BillChargeLine {
     units: [],
     part: { numerator: 1, denominator: 1 },
     penaltyOfChargeId: null,
+    penalty: null,
     amount: 100_000,
     paid: 0,
     owed: 100_000,
