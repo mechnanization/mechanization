@@ -1488,8 +1488,10 @@ export const settlePaymentSchema = z
     /**
      * On a shared unit bill (0099, D5), which of its debtors paid: the server
      * requires it there (`SHARED_BILL_PAYER_REQUIRED`), checks it is one of the
-     * bill's debtors, and refuses it on a citizen's own bill. Kept on the
-     * receipt's transaction.
+     * bill's debtors. On a citizen's own bill it names someone else who paid
+     * it (D15, BF-13: an owner settling a tenant's charge), never the bill's
+     * own citizen (`PAYMENT_PAYER_IS_BILL_CITIZEN`). Kept on the receipt's
+     * transaction; the charge stays the liable person's.
      */
     paidByCitizenId: uuid.optional(),
     /**

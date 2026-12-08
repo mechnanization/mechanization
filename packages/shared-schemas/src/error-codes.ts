@@ -90,9 +90,10 @@ export const ERROR_CODES = [
   'EXCHANGE_RATE_OVERRIDE_BEYOND_TOLERANCE',
   // A bill cancelled by the manager takes no payment, claim or checkout.
   'PAYMENT_BILL_CANCELLED',
-  // A shared unit bill (0099) is paid by one of its debtors, named; a citizen's own bill names no payer.
+  // A shared unit bill (0099) is paid by one of its debtors, named.
   'SHARED_BILL_PAYER_REQUIRED',
   'SHARED_BILL_PAYER_NOT_DEBTOR',
+  // Retired by BF-13 (D15): another citizen may now pay one's own bill. Kept, a code is API; nothing throws it.
   'SHARED_BILL_PAYER_ON_OWN_BILL',
   // A debtor's claim or online payment on a shared unit bill: it is paid at the office.
   'SHARED_BILL_PAY_AT_OFFICE',
@@ -104,6 +105,13 @@ export const ERROR_CODES = [
   'BILL_ALREADY_WRITTEN_OFF',
   'PAYMENT_BILL_WRITTEN_OFF',
   'PAYMENT_REVERSAL_BILL_WRITTEN_OFF',
+  // BF-13: part of the receipt paid a charge written off since («شطب» of one charge); `details.chargeId`.
+  'PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF',
+  // BF-13: a payer named on a citizen's own bill is that citizen; the payer is left out instead.
+  'PAYMENT_PAYER_IS_BILL_CITIZEN',
+  // BF-13: «شطب» of one charge — no such charge; or it is not open (`params.status`: PAID, CANCELLED, WRITTEN_OFF).
+  'FEE_CHARGE_NOT_FOUND',
+  'FEE_CHARGE_NOT_OPEN',
   // Nothing is left on the bill to write off: it is paid.
   'BILL_WRITE_OFF_NOTHING_LEFT',
   // The council's decision is dated after today (`params.today`).
