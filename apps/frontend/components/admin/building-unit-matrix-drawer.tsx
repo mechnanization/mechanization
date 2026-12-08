@@ -109,6 +109,7 @@ import { DamageReadFailed } from './damage/damage-read-failed';
 import { ReinspectNotice } from './damage/reinspect-notice';
 import { damageInput, isUninhabitableNow } from '@/lib/damage-reading';
 import { FEE_EXEMPTION_GRANT_ROLES, hasRole } from '@/lib/staff-roles';
+import { useFeatureShown } from '@/lib/tenant-features';
 
 /**
  * One building's units, floor by floor, with the things an officer standing in
@@ -192,6 +193,10 @@ export function BuildingUnitMatrixDrawer({
   locale?: string;
 }) {
   const en = locale === 'en';
+  // D3-201: a follow-up case is Cases', the exemption and the owners' split of a bill are Fees'.
+  const casesShown = useFeatureShown('cases');
+  const feesShown = useFeatureShown('fees');
+  const cadastreShown = useFeatureShown('cadastre');
   const { adminPath = '' } = useParams<{ adminPath?: string }>();
   const base = `/${tenant}/${locale}/${adminPath}`;
   const tOwnerBilling = useTranslations('ownerBilling');
@@ -743,7 +748,8 @@ export function BuildingUnitMatrixDrawer({
           ? [
               building.name,
               en ? `Parcel ${building.parcelNumber}` : `عقار ${building.parcelNumber}`,
-              building.zoneName,
+              // A sector is Cadastre's (D3-201).
+              cadastreShown ? building.zoneName : null,
             ]
               .filter(Boolean)
               .join(' — ')
@@ -1225,16 +1231,18 @@ export function BuildingUnitMatrixDrawer({
               />
 
               {/* «معفاة من الرسوم» — shown to all; granted and lifted by a SUPER_ADMIN. */}
-              <FeeExemptionPanel
-                unit={selectedUnit}
-                locale={locale}
-                busy={busy}
-                canGrant={hasRole(FEE_EXEMPTION_GRANT_ROLES, role)}
-                onSave={(input) => void saveFeeExemption(selectedUnit, input)}
-              />
+              {feesShown ? (
+                <FeeExemptionPanel
+                  unit={selectedUnit}
+                  locale={locale}
+                  busy={busy}
+                  canGrant={hasRole(FEE_EXEMPTION_GRANT_ROLES, role)}
+                  onSave={(input) => void saveFeeExemption(selectedUnit, input)}
+                />
+              ) : null}
 
               {/* «توزيع الرسم على المالكين» — a flat several people own. */}
-              {showsOwnerBilling(selectedUnit) ? (
+              {feesShown && showsOwnerBilling(selectedUnit) ? (
                 <OwnerBillingPanel
                   unit={selectedUnit}
                   locale={locale}
@@ -1332,18 +1340,20 @@ export function BuildingUnitMatrixDrawer({
                         <ShieldAlert className="size-4" aria-hidden />
                         {en ? 'Assess this unit' : 'كشف ضرر على الوحدة'}
                       </Button>
-                      <Button
-                        size="sm"
-                        variant={action === 'case' ? 'default' : 'outline'}
-                        disabled={busy}
-                        onClick={() => {
-                          setActionError(null);
-                          setAction(action === 'case' ? null : 'case');
-                        }}
-                      >
-                        <ClipboardList className="size-4" aria-hidden />
-                        {en ? 'Open a follow-up case' : 'فتح حالة متابعة'}
-                      </Button>
+                      {casesShown ? (
+                        <Button
+                          size="sm"
+                          variant={action === 'case' ? 'default' : 'outline'}
+                          disabled={busy}
+                          onClick={() => {
+                            setActionError(null);
+                            setAction(action === 'case' ? null : 'case');
+                          }}
+                        >
+                          <ClipboardList className="size-4" aria-hidden />
+                          {en ? 'Open a follow-up case' : 'فتح حالة متابعة'}
+                        </Button>
+                      ) : null}
                     </>
                   ) : null}
 
@@ -1449,7 +1459,7 @@ export function BuildingUnitMatrixDrawer({
                 />
               ) : null}
 
-              {action === 'case' ? (
+              {casesShown && action === 'case' ? (
                 <CaseForm
                   busy={busy}
                   locale={locale}

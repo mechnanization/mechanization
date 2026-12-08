@@ -11,6 +11,7 @@ import { CurrentActor } from '../decorators/current-actor.decorator';
 import { StaffActor } from '../../application/common/actor';
 import { Roles } from '../decorators/roles.decorator';
 import { UuidPipe } from '../pipes/uuid.pipe';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «حذف تصحيحي» — corrections the ordinary routes refuse on purpose.
@@ -23,6 +24,7 @@ import { UuidPipe } from '../pipes/uuid.pipe';
  * one place that bypasses the census's delete guards is easy to find and to
  * review, and its role cannot drift to `WRITE_ROLES` with the routes around it.
  */
+@Feature('buildings')
 @Controller('t/:tenantSlug/corrections')
 export class CorrectionsController {
   constructor(private readonly units: UnitCorrectionService) {}

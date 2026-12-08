@@ -1,9 +1,10 @@
 'use client';
 
-import { use, useRef, useState } from 'react';
+import { use, useRef, useState, type ComponentProps } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Loader2, Receipt } from 'lucide-react';
+import { PortalFeatureGuard } from '@/lib/portal-features';
 import { ApiRequestError, loginByReference, logApiError } from '@/lib/api-client';
 import { saveSession } from '@/lib/session';
 import { Alert } from '@/components/ui/alert';
@@ -22,7 +23,7 @@ import { Input } from '@/components/ui/input';
  * facts that must agree is the weakest bar this data can sit behind, and it
  * costs the citizen one field they already know by heart.
  */
-export default function PaymentsLogin({
+function PaymentsLogin({
   params,
 }: {
   params: Promise<{ tenant: string; locale: string }>;
@@ -127,5 +128,17 @@ export default function PaymentsLogin({
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+/**
+ * The page of a feature the platform may have switched off (D3-201): the app's own not-found when it is, drawn
+ * and read before nothing.
+ */
+export default function PaymentsLoginPage(props: ComponentProps<typeof PaymentsLogin>) {
+  return (
+    <PortalFeatureGuard feature="fees">
+      <PaymentsLogin {...props} />
+    </PortalFeatureGuard>
   );
 }
