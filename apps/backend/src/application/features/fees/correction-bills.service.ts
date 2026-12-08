@@ -377,9 +377,10 @@ export class CorrectionBillsService {
 
     /*
       A FLAT bill aimed at a category reads the register too since 0077: a
-      holder whose every unit of the category became exempt or uninhabitable,
-      or another co-owner's to pay under «مالك مسؤول», owes nothing for it
-      (`flatCategoryCharge`).
+      holder who no longer bears any unit of the category by the payer table —
+      every one exempt, uninhabitable, out of the notice's states, another's to
+      pay, or none held at all (BF-21) — owes nothing for it
+      (`flatCategoryCharge`, the rule the run reads).
     */
     const flatByCategory = flat.filter((bill) => scopes.get(bill.id)!.categories);
     /*
@@ -447,6 +448,9 @@ export class CorrectionBillsService {
         ? flatCategoryCharge(holding.entries, {
             amount: Math.round(Number(notice.amount)),
             targetCategories: scope.categories,
+            // Who bears it (BF-21): the payer table under the notice's bearer, as the run reads it.
+            bearer: notice.bearer as FeeBearer,
+            unitStates: scope.unitStates,
           })
         : { amount: Math.round(Number(notice.amount)), assessment: null };
       figures.set(bill.id, { kind: 'ASSESSED', amount: charge.amount, assessment: charge.assessment });

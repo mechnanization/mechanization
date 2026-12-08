@@ -1,6 +1,9 @@
 # Billing scenarios: the test town
 
-Last verified against the code: `feat/billing-foundation` (on `develop@e503633c`), 2026-12-03.
+Last verified against the code: `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`): no shared unit
+bill since BF-12, the cases BF-12, BF-21 and BF-29 added (parts under TIERED, the FLAT payer, once per fee type, the
+race, the supplementary charge, an archived file), 2026-12-04; `feat/billing-foundation` (on `develop@e503633c`),
+2026-12-03.
 
 The billing scenario harness (Jira BF-03). One synthetic town of about forty named households, and
 one rule for every case: a notice must bill exactly the people and amounts the case names, three times
@@ -34,10 +37,10 @@ CI runs it with the other database suites (`localhost:5432/test`).
 `expectBills` issues an annual notice first due 2026-03-31, then runs the recurring biller for 2027, and
 checks:
 
-1. **The bills.** Each person's own bill and each shared unit bill, for 2026 and again for 2027, equal
-   the case's `expected`. A household the case leaves out must be billed nothing. A failure prints a diff
+1. **The bills.** Each person's bill, for 2026 and again for 2027, equals the case's `expected`. Since BF-12 no
+   shared unit bill is written (D16): co-owners pay parts on their own bills, and `sharedBills` is 0. A household the case leaves out must be billed nothing. A failure prints a diff
    household by household.
-2. **The preview matches the issue.** The billed people, the shared bills, the revenue and the people
+2. **The preview matches the issue.** The billed people, the revenue and the people
    «تعذّر احتساب رسمهم» are the same in the preview as in what the issue wrote.
 3. **The invariants** (not under FLAT, whose bills name no unit):
    - no unit is charged in full more than once per notice and period;

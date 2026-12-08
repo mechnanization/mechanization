@@ -33,6 +33,7 @@ const A = bracket({ code: 'A', labelAr: 'الفئة أ', minArea: '0', maxArea: 
 const B = bracket({ code: 'B', labelAr: 'الفئة ب', minArea: '101', maxArea: '', amount: '1,500,000' });
 
 const draft = (over: Partial<NoticeDraft> = {}): NoticeDraft => ({
+  feeTypeId: '',
   title: 'رسم النظافة',
   amount: '500,000',
   basis: 'PER_UNIT',

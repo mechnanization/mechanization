@@ -421,6 +421,12 @@ export function matrixIssues(drafts: readonly BracketDraft[]): {
 
 /** The wizard's fields, as typed. */
 export interface NoticeDraft {
+  /**
+   * «نوع الرسم» (0127, BF-29): the fee type's id, or '' for a notice with none. A
+   * typed notice charges a unit once per type and period across notices; its
+   * frequency is the type's, which the server holds it to.
+   */
+  feeTypeId: string;
   title: string;
   amount: string;
   /** What `amount` is per — see `FEE_BASIS`. */
@@ -478,6 +484,7 @@ export function noticePayload(values: NoticeDraft): FeeNoticePreviewInput {
   const states = unitStatesOf(values);
   const everyResidence = CITIZEN_RESIDENCE.every((kind) => values.residences.includes(kind));
   return {
+    feeTypeId: values.feeTypeId || undefined,
     title: values.title,
     amount: tiered ? 0 : typedAmount(values.amount),
     basis: values.basis,

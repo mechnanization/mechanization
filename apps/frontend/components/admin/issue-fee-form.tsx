@@ -29,7 +29,15 @@ import {
   FEE_TARGET_CATEGORY,
   payerPresetOf,
 } from '@mechanization/shared-schemas';
-import type { FeeBasis, FeeFrequency, FeeNoticePreviewResult, FeePayerPreset } from '@mechanization/shared-schemas';
+import {
+  compareFeeTypes,
+  feeTypeName,
+  type FeeBasis,
+  type FeeFrequency,
+  type FeeNoticePreviewResult,
+  type FeePayerPreset,
+  type FeeTypeView,
+} from '@mechanization/shared-schemas';
 import { FormSection } from '@/components/admin/fees/form-section';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
 import { NoticeScopeFields, SCOPE_FIELD_ID, ScopeWarnings } from '@/components/admin/fees/notice-scope';
@@ -61,6 +69,7 @@ import { useToast } from '@/components/ui/toast';
 import { BillTypeSelect } from '@/components/admin/bill-type-select';
 import { CitizenPicker, type PickedCitizen } from '@/components/admin/citizen-picker';
 import { formatTypedAmount } from '@/lib/currency';
+import { useFeeTypes } from '@/lib/fee-types';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
 import { cn } from '@/lib/utils';
 
@@ -68,6 +77,7 @@ import { cn } from '@/lib/utils';
 export type IssueFeeValues = NoticeDraft;
 
 const EMPTY: IssueFeeValues = {
+  feeTypeId: '',
   title: '',
   amount: '',
   // Flat by default, deliberately. Moving a fee onto a per-unit basis changes
@@ -119,6 +129,9 @@ const AUDIENCE_ICON = {
 
 /** How long a refused «التالي» stays said at the foot of the screen: the toast's warning default. */
 const REFUSAL_TOAST_MS = 7000;
+
+/** «دون نوع» in the fee type picker: a select item cannot carry ''. */
+const NO_FEE_TYPE = 'NONE';
 
 /** The fields whose change makes the scope's warnings, and so their confirmation, another question. */
 const SCOPE_INPUTS = ['basis', 'bearer', 'audience', 'categories', 'unitStates', 'residences'] as const;
@@ -275,6 +288,29 @@ export function IssueFeeForm({
     onEdit?.();
   };
 
+  /** «أنواع الرسوم», the active ones, in the order every list of them is read (BF-29). */
+  const feeTypesQuery = useFeeTypes(tenant, base, token, { errorMessage: t('feeTypesLoadError') });
+  const feeTypes = [...(feeTypesQuery.data ?? [])].sort(compareFeeTypes);
+  const feeType = feeTypes.find((type) => type.id === values.feeTypeId);
+  /**
+   * A type picked fills what it decides: the frequency (the server holds a typed
+   * notice to it), the payer and the basis it suggests, and the name on the bill
+   * while the clerk has not typed one of their own. Back to «دون نوع» keeps them.
+   */
+  const pickFeeType = (id: string) => {
+    if (id === NO_FEE_TYPE) return set({ feeTypeId: '' });
+    const type = feeTypes.find((candidate) => candidate.id === id);
+    if (!type) return;
+    const named = values.title.trim() === '' || (feeType !== undefined && values.title === feeTypeName(feeType, locale));
+    set({
+      feeTypeId: type.id,
+      frequency: type.frequency,
+      ...(type.defaultBearer !== values.bearer ? { bearer: type.defaultBearer } : {}),
+      ...(type.defaultBasis ? { basis: type.defaultBasis } : {}),
+      ...(named ? { title: feeTypeName(type, locale) } : {}),
+    });
+  };
+
   const chosen = picked && picked.id === values.targetCitizenId ? picked : undefined;
   const recurring = values.frequency !== 'ONCE';
   const flat = values.basis === 'FLAT';
@@ -397,6 +433,23 @@ export function IssueFeeForm({
             // Two questions, each a row (`FormSection`): what is charged, then when it falls due and how it is paid.
             <div className="divide-y">
               <FormSection title={t('sections.fee.title')} description={t('sections.fee.hint')}>
+                {/* «نوع الرسم» (BF-29): what decides once per period across notices, so it is asked first. */}
+                <Field label={t('feeType')} htmlFor="fee-type">
+                  <Select value={values.feeTypeId || NO_FEE_TYPE} onValueChange={pickFeeType} disabled={feeTypesQuery.loading}>
+                    <SelectTrigger id="fee-type">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_FEE_TYPE}>{t('feeTypeNone')}</SelectItem>
+                      {feeTypes.map((type: FeeTypeView) => (
+                        <SelectItem key={type.id} value={type.id}>
+                          {feeTypeName(type, locale)} · {labels.feeFrequency[type.frequency]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+
                 <Field label={t('title')} htmlFor="fee-title" required error={fieldError('title')} errorElsewhere>
                   <BillTypeSelect
                     id="fee-title"
@@ -509,9 +562,11 @@ export function IssueFeeForm({
                   </Field>
 
                   <Field label={t('frequency')} htmlFor="fee-frequency" required>
+                    {/* A typed notice bills on its type's frequency: the server refuses any other, so it is not asked. */}
                     <Select
                       value={values.frequency}
                       onValueChange={(next) => set({ frequency: next as FeeFrequency })}
+                      disabled={Boolean(feeType)}
                     >
                       <SelectTrigger id="fee-frequency">
                         <SelectValue />
@@ -524,6 +579,7 @@ export function IssueFeeForm({
                         ))}
                       </SelectContent>
                     </Select>
+                    {feeType ? <p className="text-xs text-muted-foreground">{t('frequencyFromType')}</p> : null}
                   </Field>
                 </div>
 
@@ -616,6 +672,7 @@ export function IssueFeeForm({
               base={base}
               token={token}
               chosen={chosen}
+              feeTypeName={feeType ? feeTypeName(feeType, locale) : undefined}
               ready={detailsOk && bracketsOk && targetOk}
               onPreview={onPreview}
               onEdit={(step) => goTo(steps.findIndex((candidate) => candidate.id === step))}

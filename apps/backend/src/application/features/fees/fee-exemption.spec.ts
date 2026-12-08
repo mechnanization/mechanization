@@ -170,7 +170,38 @@ describe('a FLAT notice aimed at a category (`flatCategoryCharge`)', () => {
     });
   });
 
-  it('charges a holder the register shows nothing of the category for — targeting decides that, not this', () => {
-    expect(flatCategoryCharge([card({})], notice)).toEqual({ amount: 50_000, assessment: null });
+  it('charges nobody the register shows nothing of the category for (BF-21, audit finding 3c)', () => {
+    // Only an office (the mosque's card): no shop, so no «رسم المحلات».
+    expect(flatCategoryCharge([card({})], notice)).toMatchObject({ amount: 0 });
+  });
+
+  describe('who bears the shop, by the payer table (BF-21, audit finding 3b)', () => {
+    const let_ = (occupancyType: string, status: string) => ({
+      ...shop({ unitStatus: status }, 'shop-9'),
+      occupancyType,
+      units: [{ ...shop({ unitStatus: status }, 'shop-9').units![0]!, unitStatus: status }],
+    });
+
+    it('charges the tenant of a let shop under «الشاغل الفعلي», not its owner', () => {
+      const occupant = { ...notice, bearer: 'OCCUPANT' as const };
+      expect(flatCategoryCharge([let_('TENANT', 'RENTED')], occupant).amount).toBe(50_000);
+      expect(flatCategoryCharge([let_('OWNER', 'RENTED')], occupant)).toMatchObject({
+        amount: 0,
+        assessment: { excludedUnitCount: 1 },
+      });
+    });
+
+    it('charges the owner under «المالك», not the tenant', () => {
+      const owner = { ...notice, bearer: 'OWNER' as const };
+      expect(flatCategoryCharge([let_('OWNER', 'RENTED')], owner).amount).toBe(50_000);
+      expect(flatCategoryCharge([let_('TENANT', 'RENTED')], owner).amount).toBe(0);
+    });
+
+    it('lets off an owner whose only shop is in a state the fee does not charge, and counts it out of scope', () => {
+      expect(flatCategoryCharge([let_('OWNER', 'VACANT')], { ...notice, bearer: 'OCCUPANT' })).toMatchObject({
+        amount: 0,
+        assessment: { outOfScopeUnitCount: 1 },
+      });
+    });
   });
 });

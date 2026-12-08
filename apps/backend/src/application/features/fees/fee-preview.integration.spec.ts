@@ -187,15 +187,16 @@ describeIfDb('the notice preview', () => {
     };
   }
 
-  it('previews a bracket notice: the shop once to the three brothers, the flat to its owner, nothing written (T-9)', async () => {
+  it('previews a bracket notice: the shop in thirds to the three brothers, the flat to its owner, nothing written (T-9, D16)', async () => {
     const before = await written();
 
     const preview = await within(() => feeNotices.previewNotice(tieredNotice));
 
     expect(preview).toMatchObject({
       targetedCitizens: 5,
-      billedCitizens: 1,
-      sharedBills: 1,
+      // Each brother pays his third of the shop on his own bill; the eldest his flat with it (D16).
+      billedCitizens: 3,
+      sharedBills: 0,
       expectedRevenue: 31_500_000,
       currency: 'LBP',
       brackets: [

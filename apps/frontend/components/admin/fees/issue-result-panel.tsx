@@ -70,6 +70,8 @@ export function IssueResultPanel({
     result.coOwnerPaidUnits ? tFees('issue.coOwnerPaid', { count: result.coOwnerPaidUnits }) : null,
     // Under TIERED_AREA, units of a type the bracket table never names: outside the notice (D11).
     result.outsideTableUnits ? tFees('issue.outsideTable', { count: result.outsideTableUnits }) : null,
+    // Charged this period already for the notice's fee type (BF-29, D6): a unit is never charged twice.
+    result.alreadyChargedUnits ? tFees('issue.alreadyCharged', { count: result.alreadyChargedUnits }) : null,
   ].filter((line): line is string => line !== null);
 
   const unassessable = result.unassessable ?? [];

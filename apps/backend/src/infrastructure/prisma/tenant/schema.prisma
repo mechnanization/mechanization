@@ -407,6 +407,17 @@ model User {
   unitTypesCreated            UnitTypeEntry[]    @relation("UnitTypeCreatedBy")
   /// Fee types this staff member added (0127).
   feeTypesCreated             FeeType[]          @relation("FeeTypeCreatedBy")
+  /// Charges this person is liable for (0129, D15: never moved to another person).
+  feeChargesOwed              FeeCharge[]        @relation("FeeChargeLiable")
+  /// Charges this staff member raised (0129); the nightly run's carry none.
+  feeChargesRaised            FeeCharge[]        @relation("FeeChargeRaisedBy")
+  /// Violation types this staff member added (0130).
+  violationTypesCreated       ViolationType[]    @relation("ViolationTypeCreatedBy")
+  /// Fines on this person (0130), and the fines this staff member recorded, approved or cancelled.
+  violationFines              ViolationFine[]    @relation("ViolationFineCitizen")
+  violationFinesRecorded      ViolationFine[]    @relation("ViolationFineRecordedBy")
+  violationFinesApproved      ViolationFine[]    @relation("ViolationFineApprovedBy")
+  violationFinesCancelled     ViolationFine[]    @relation("ViolationFineCancelledBy")
 
   /// Staff email is unique within the municipality (i.e. within this schema).
   @@unique([email])
@@ -879,6 +890,11 @@ model PropertyEntry {
   filedRegistrationId String?       @db.Uuid
   filedRegistration   Registration? @relation("CardFiledOn", fields: [filedRegistrationId], references: [id], onDelete: SetNull)
 
+  /// Charges raised on this card's unit when it had no census row (0129, S6).
+  feeCharges FeeCharge[]
+  /// Fines tied to this card's property (0130).
+  violationFines ViolationFine[]
+
   /// Every read of a citizen's cards joins on it (0118, audit PERF-03).
   @@index([registrationId])
   @@index([propertyType])
@@ -960,6 +976,8 @@ model BuildingUnit {
 
   /// Municipal requests filed for this unit line (0092).
   citizenRequests CitizenRequest[]
+  /// Charges raised on this line's unit when it had no census row (0129, S6).
+  feeCharges      FeeCharge[]
 
   @@index([propertyEntryId])
   @@index([unitId])
@@ -1688,6 +1706,10 @@ model Unit {
   vacancies         UnitVacancyConfirmation[]
   /// Shared unit bills raised for this unit (0099, TIERED_AREA only).
   sharedBills       CitizenPayment[]
+  /// The unit's charges (0129): what it was charged, per fee type and period.
+  feeCharges        FeeCharge[]
+  /// Fines tied to this unit (0130): an unpaid one blocks its «براءة ذمة».
+  violationFines    ViolationFine[]
 
   @@unique([buildingId, floor, sequence])
   @@index([buildingId])
@@ -2369,6 +2391,7 @@ model FeeType {
   updatedAt      DateTime     @default(now()) @updatedAt
 
   notices FeeNotice[]
+  charges FeeCharge[]
 
   @@index([createdById])
   @@map("fee_types")
@@ -2443,6 +2466,8 @@ model FeeNotice {
   payments  CitizenPayment[]
   /// Every period this notice's recurring run attempted (migration 0056).
   billingRuns BillingRunEntry[]
+  /// The unit charges this notice raised (0129).
+  charges     FeeCharge[]
 
   @@index([targetType])
   @@index([feeTypeId])
@@ -2541,6 +2566,11 @@ model CitizenPayment {
   /// cannot depend on it remembering to check first.
   periodKey String @default("ONCE")
 
+  /// 1 for a person's first bill of a notice and period; 2, 3… for a
+  /// supplementary bill raised later in the same period for units found since
+  /// (0129, D7). In the unique key below; ≥ 1 (CHECK citizen_payments_bill_sequence).
+  billSequence Int @default(1)
+
   /// Read-only, generated. The invoice's own searchable text — its title and
   /// the Whish reference — folded by the same rules as `User.searchText`, which
   /// see. The payer is reached through the join, not copied in here.
@@ -2594,6 +2624,10 @@ model CitizenPayment {
 
   /// Every movement of money against this invoice, oldest first.
   transactions PaymentTransaction[]
+  /// The unit charges this bill groups (0129).
+  charges      FeeCharge[]
+  /// The fine whose approval raised this bill (0130).
+  violationFine ViolationFine?
 
   /// One invoice per citizen, per notice, **per period**. Re-running July's
   /// billing is a no-op; August's is a new row. Without the period the
@@ -2603,7 +2637,7 @@ model CitizenPayment {
   /// The municipal request whose fee this bill charges, if any (0092).
   citizenRequest CitizenRequest?
 
-  @@unique([citizenId, feeNoticeId, periodKey])
+  @@unique([citizenId, feeNoticeId, periodKey, billSequence], map: "citizen_payments_citizen_notice_period_sequence_key")
   /// The portal's main read: this citizen's outstanding balance.
   @@index([citizenId, paymentStatus])
   /// The Whish callback matches on this; without an index it was a sequential
@@ -2735,6 +2769,9 @@ model PaymentTransaction {
   settlementId String?            @db.Uuid
   settlement   PaymentSettlement? @relation(fields: [settlementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  /// Which charges this receipt paid, and how much of each (0129).
+  allocations PaymentAllocation[]
+
   note String?
 
   /// When the money moved, which is not always when the row was written: a
@@ -2800,6 +2837,256 @@ model PaymentSettlement {
   @@index([collectedById])
   @@index([recordedById])
   @@map("payment_settlements")
+}
+
+/// What a charge is (0129; docs/billing-charges-plan.md §2.1).
+enum FeeChargeKind {
+  /// A notice's period, charged on its issue or the recurring run.
+  PERIODIC
+  /// A unit first billable after its period was billed (D7, S10).
+  SUPPLEMENTARY
+  /// «تكليف مباشر»: raised on one person, no notice.
+  DIRECT
+  /// An approved violation fine (BF-40, BF-41).
+  FINE
+  /// Art. 109's late penalty on another charge (BF-40, BF-42).
+  LATE_PENALTY
+}
+
+/// Where a charge stands. What was paid on it is the sum of its allocations.
+enum FeeChargeStatus {
+  OPEN
+  PAID
+  CANCELLED
+  WRITTEN_OFF
+}
+
+/// Why a supplementary charge was raised (S10): it decides the months charged.
+enum FeeChargeCause {
+  /// Occupied before the period began, found or released late: the whole period.
+  BILLABLE_BEFORE_PERIOD
+  /// Occupancy began during the period: the months left, the first counted whole (art. 11).
+  BEGAN_IN_PERIOD
+}
+
+/// A charge (0129, BF-10; decisions D13–D16): one unit × one fee type × one
+/// period, naming the person liable and their part. A bill (`CitizenPayment`)
+/// groups one person's charges; a payment settles charges through
+/// `PaymentAllocation`. Written by the planner (`fees/charge-plan.ts`), never
+/// by a person.
+///
+/// Once per unit, fee type (or, for an old notice with no type, notice) and
+/// period, per person — and person-level (FLAT) once per person, fee type and
+/// period: four partial unique indexes Prisma cannot express
+/// (`fee_charges_unit_type_period_key`, `fee_charges_unit_notice_period_key`,
+/// `fee_charges_person_type_period_key`, `fee_charges_person_notice_period_key`),
+/// none counting a CANCELLED charge. That a unit's parts add up to 1, and that
+/// nobody new is charged once any part exists (D14), is the planner's, under a
+/// per-unit advisory lock.
+model FeeCharge {
+  id   String        @id @default(uuid()) @db.Uuid
+  kind FeeChargeKind
+
+  /// NULL for a notice issued before 0127 with no type: its key is the notice.
+  feeTypeId   String?    @db.Uuid
+  feeType     FeeType?   @relation(fields: [feeTypeId], references: [id], onDelete: Restrict)
+  /// Set on PERIODIC and SUPPLEMENTARY (CHECK fee_charges_notice_kinds); NULL on
+  /// a direct charge or a fine.
+  feeNoticeId String?    @db.Uuid
+  feeNotice   FeeNotice? @relation(fields: [feeNoticeId], references: [id], onDelete: Restrict)
+  /// As on the bill: `2027`, `2027-03`, `2027-H1`, `ONCE`.
+  periodKey   String
+
+  /// `unit:<unitId>`, else `line:<buildingUnitId>`, else `card:<propertyEntryId>`
+  /// (S6); NULL on a person-level charge (CHECKs fee_charges_unit_key_*). Kept
+  /// when the card or line it names is deleted.
+  unitKey         String?
+  /// The census unit; a `unit:` key names it and nothing else does
+  /// (CHECK fee_charges_unit_key_names_unit). RESTRICT.
+  unitId          String?        @db.Uuid
+  unit            Unit?          @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  /// The card, and the card line, the unit was charged from. SET NULL: the
+  /// citizen form deletes a card it removes, and the charge stands.
+  propertyEntryId String?        @db.Uuid
+  propertyEntry   PropertyEntry? @relation(fields: [propertyEntryId], references: [id], onDelete: SetNull)
+  buildingUnitId  String?        @db.Uuid
+  buildingUnit    BuildingUnit?  @relation(fields: [buildingUnitId], references: [id], onDelete: SetNull)
+
+  /// Who owes it. Never changes (D15). RESTRICT.
+  liableCitizenId String @db.Uuid
+  liableCitizen   User   @relation("FeeChargeLiable", fields: [liableCitizenId], references: [id], onDelete: Restrict)
+  /// Their part of the unit (D16): 1/1 when they bear it alone; 0 < n ≤ d (CHECK fee_charges_part).
+  partNumerator   Int    @default(1)
+  partDenominator Int    @default(1)
+
+  /// The part's amount, after the largest-remainder split; ≥ 0.
+  amount   Decimal @db.Decimal(14, 2)
+  currency String  @default("LBP")
+  /// What the charge was raised on (`FeeAssessmentLine`): written once, never recomputed.
+  line     Json?
+
+  /// The bill that groups it. RESTRICT.
+  billId String         @db.Uuid
+  bill   CitizenPayment @relation(fields: [billId], references: [id], onDelete: Restrict)
+
+  status        FeeChargeStatus @default(OPEN)
+  /// On a SUPPLEMENTARY charge only, and always there (CHECK fee_charges_supplementary).
+  cause         FeeChargeCause?
+  /// The months a supplementary charge charges, 1–12; NULL for the whole period.
+  monthsCharged Int?
+
+  /// On a LATE_PENALTY, the charge it penalises (0130): one penalty per charge,
+  /// never on a penalty or a fine (CHECK fee_charges_penalty_link, trigger
+  /// fee_charges_penalty_guard).
+  penaltyOfChargeId String?    @unique @db.Uuid
+  penaltyOf         FeeCharge? @relation("ChargePenalty", fields: [penaltyOfChargeId], references: [id], onDelete: Restrict)
+  penalty           FeeCharge? @relation("ChargePenalty")
+  /// On a FINE, its fine (0130): exactly there (CHECK fee_charges_fine_link), one charge per fine.
+  violationFineId   String?        @unique @db.Uuid
+  violationFine     ViolationFine? @relation(fields: [violationFineId], references: [id], onDelete: Restrict)
+
+  raisedAt   DateTime @default(now()) @db.Timestamptz(3)
+  /// NULL for the nightly run (actor SYSTEM).
+  raisedById String?  @db.Uuid
+  raisedBy   User?    @relation("FeeChargeRaisedBy", fields: [raisedById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  allocations PaymentAllocation[]
+
+  @@index([billId])
+  @@index([liableCitizenId, status])
+  @@index([unitKey, periodKey])
+  @@index([unitId])
+  @@index([propertyEntryId])
+  @@index([buildingUnitId])
+  @@index([feeNoticeId, periodKey])
+  @@index([feeTypeId, periodKey])
+  @@index([raisedById])
+  @@map("fee_charges")
+}
+
+/// Where a violation fine stands (0130).
+enum ViolationFineStatus {
+  /// Recorded by a clerk; owes nothing until the manager approves it.
+  PENDING_APPROVAL
+  /// Approved: it has its «FIN-» number and its FINE charge.
+  APPROVED
+  /// Cancelled, with a reason, before or after approval.
+  CANCELLED
+}
+
+/// «أنواع المخالفات» (0130, BF-40): the manager's list of violations a fine is
+/// recorded under. Switched off, never deleted (the fines' key is RESTRICT).
+model ViolationType {
+  id             String   @id @default(uuid()) @db.Uuid
+  /// Unique; trimmed and not empty (CHECK violation_types_names_trimmed).
+  nameAr         String   @unique
+  nameEn         String?
+  /// As the law or decision is cited. Trimmed, not empty, or NULL.
+  legalBasis     String?
+  /// What the form fills in; > 0 when set.
+  defaultAmount  Decimal? @db.Decimal(14, 2)
+  /// باب وبند الموازنة: a fine reports under its own line (D11). NULL until entered.
+  revenueArticle String?
+  isActive       Boolean  @default(true)
+  sortOrder      Int      @default(100)
+  createdById    String?  @db.Uuid
+  createdBy      User?    @relation("ViolationTypeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  fines ViolationFine[]
+
+  @@index([createdById])
+  @@map("violation_types")
+}
+
+/// «غرامة مخالفة» (0130, BF-40; D9–D10, plan §7): recorded by a clerk on a
+/// reference, approved by the manager, then owed through one FINE charge. An
+/// unpaid fine tied to a property blocks its «براءة ذمة». Never penalised (D11).
+/// Citizen data: it names a person and what they were fined for.
+model ViolationFine {
+  id                 String              @id @default(uuid()) @db.Uuid
+  /// «FIN-YYMM-NNNN» (S4), drawn on approval; unique; NULL until then (CHECK violation_fines_approval).
+  number             String?             @unique
+  citizenId          String              @db.Uuid
+  citizen            User                @relation("ViolationFineCitizen", fields: [citizenId], references: [id], onDelete: Restrict)
+  violationTypeId    String              @db.Uuid
+  violationType      ViolationType       @relation(fields: [violationTypeId], references: [id], onDelete: Restrict)
+  /// > 0.
+  amount             Decimal             @db.Decimal(14, 2)
+  currency           String              @default("LBP")
+  /// رقم محضر الضبط or the decision's number: required, trimmed (CHECK violation_fines_reference).
+  referenceNumber    String
+  referenceDate      DateTime?           @db.Date
+  violationDate      DateTime            @db.Date
+  reason             String?
+  /// The property it is tied to, if any: the census unit (RESTRICT), the card
+  /// (SET NULL: the citizen form deletes a card it removes) and its رقم العقار.
+  unitId             String?             @db.Uuid
+  unit               Unit?               @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  propertyEntryId    String?             @db.Uuid
+  propertyEntry      PropertyEntry?      @relation(fields: [propertyEntryId], references: [id], onDelete: SetNull)
+  propertyNumber     String?
+  status             ViolationFineStatus @default(PENDING_APPROVAL)
+  recordedById       String              @db.Uuid
+  recordedBy         User                @relation("ViolationFineRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  recordedAt         DateTime            @default(now()) @db.Timestamptz(3)
+  /// Together, and set exactly once approved (CHECK violation_fines_approval).
+  approvedById       String?             @db.Uuid
+  approvedBy         User?               @relation("ViolationFineApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt         DateTime?           @db.Timestamptz(3)
+  /// Together, exactly on a CANCELLED fine, the reason never blank (CHECK violation_fines_cancellation).
+  cancelledById      String?             @db.Uuid
+  cancelledBy        User?               @relation("ViolationFineCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+  cancelledAt        DateTime?           @db.Timestamptz(3)
+  cancellationReason String?
+  /// The bill raised on approval; unique, RESTRICT.
+  billId             String?             @unique @db.Uuid
+  bill               CitizenPayment?     @relation(fields: [billId], references: [id], onDelete: Restrict)
+  /// The recording form's retry key; unique.
+  clientRequestId    String?             @unique @db.Uuid
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @default(now()) @updatedAt
+
+  /// Its FINE charge, once approved.
+  charge FeeCharge?
+
+  @@index([citizenId, status])
+  @@index([status, recordedAt])
+  @@index([violationTypeId])
+  @@index([unitId])
+  @@index([propertyEntryId])
+  @@index([recordedById])
+  @@index([approvedById])
+  @@index([cancelledById])
+  @@map("violation_fines")
+}
+
+/// How much of which charge a receipt paid (0129, BF-10). Append-only, like
+/// the ledger (triggers payment_allocations_no_update / _no_delete): a
+/// reversal is an opposing row (`reversalOfId`, negative), never an edit. A
+/// charge's paid amount is the sum of its rows.
+model PaymentAllocation {
+  id                   String             @id @default(uuid()) @db.Uuid
+  paymentTransactionId String             @db.Uuid
+  paymentTransaction   PaymentTransaction @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+  chargeId             String             @db.Uuid
+  charge               FeeCharge          @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  /// In the charge's currency. Money in is > 0 with no reversal; a reversal is
+  /// < 0 (CHECK payment_allocations_sign).
+  amount               Decimal            @db.Decimal(14, 2)
+  /// The allocation this row reverses; unique, so one is reversed once.
+  reversalOfId         String?            @unique @db.Uuid
+  reversalOf           PaymentAllocation? @relation("AllocationReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy           PaymentAllocation? @relation("AllocationReversal")
+  createdAt            DateTime           @default(now())
+
+  @@unique([paymentTransactionId, chargeId])
+  @@index([chargeId])
+  @@map("payment_allocations")
 }
 
 enum BloodType {
