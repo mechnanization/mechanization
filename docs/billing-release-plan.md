@@ -1,6 +1,6 @@
 # The billing sprint: the release plan, the pre-flight counts, the staging pass
 
-Last verified against the code: `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`, #387), the production counts of §4 taken 2026-12-08, with every
+Last verified against the code: `chore/merge-train-2026-12-08`: §2's train and the meetings resolved on it, §5 not walked before `develop`, §6's B1 decided and the credit × penalty finding, 2026-12-08; `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`, #387), the production counts of §4 taken 2026-12-08, with every
 open pull request's head and base read from GitHub and every billing migration read on `chore/migration-0133` (#388),
 2026-12-08 (BF-72, BF-71). **Nothing below has been run: no pull request of the sprint is merged, every box is
 unchecked, and the file says so until a person ticks one with evidence.** Code wins: where this file and the code
@@ -24,6 +24,14 @@ production, the candidate and cutover) is [database-environments.md](database-en
 - **Two are drafts:** #366 (Abed, BF-14's rest), which the credits chain stands on, and #375 (Abed, BF-77).
 
 ## 2. The pull requests, and the order they merge into `develop`
+
+**2026-12-08: built as one merge train.** The user chose to merge everything into `develop` with the console, and
+there is no staging API to walk first. `chore/merge-train-2026-12-08` is taken from `develop@df816dc6`. It merges
+the leaves, and each leaf brings its whole stack: #301, #388 (0126–0133), #390 (#304…#387), #380, #381, #371,
+#389, #349, #375, and #378's two later doc commits. Every conflict is resolved once, on the train, and git rerere
+recorded the resolutions. All 62 open pull requests' heads are in it. The meetings below are resolved on the train
+as each row says. The train merges into `develop` after #388, the migrations alone; then GitHub shows every pull
+request it carries as merged.
 
 Merge each with a **merge commit, never a squash**: every child already holds its parent's commits, and a squash would
 make each child replay them and conflict. When a base merges, GitHub retargets its children to `develop`. A pull
@@ -60,10 +68,10 @@ into `develop`, with its tests run):
 
 | Meeting | What to do |
 |---|---|
-| #371 meets #377 and #380 | `penaltyReading` in #371 must pass the municipality's holidays (BF-80) and each charge's `source` (BF-85) to `latePenaltyOf`, or the screens show a different figure from the nightly job. |
-| #366 meets #380 | The sources #366 writes for old debts («ARR-») and request fees must be the ones `UNPENALISED_DIRECT_SOURCES` names; a mismatch makes old debts draw art. 109 twice (BF-85). |
-| #375 meets #382–#385 | The FLAT cells held as `it.failing('… (BF-77)')` in the matrix must pass: flip them to `it`. |
-| #378 meets #389 | The rules doc's §12.4 says «دمج ملف فيه رصيد دائن مفتوح يُرفض حتى الآن (BF-83)»; after #389 the merge carries the credit. Rewrite that sentence (and add the carried credits to «دمج ملفين» in §12). |
+| #371 meets #377 and #380 | `penaltyReading` in #371 must pass the municipality's holidays (BF-80) and each charge's `source` (BF-85) to `latePenaltyOf`, or the screens show a different figure from the nightly job. **Done on the train:** `billChargeLines(row, now, holidays)`, with `readPublicHolidays` shared by the job and the three readers, and receipts only, as the job reads them. BF-44's and BF-79's two «شطب» of one charge became one: BF-79's line action, with BF-44's wording on a penalty. |
+| #366 meets #380 | The sources #366 writes for old debts («ARR-») and request fees must be the ones `UNPENALISED_DIRECT_SOURCES` names; a mismatch makes old debts draw art. 109 twice (BF-85). **Checked on the train:** `ARREARS` and `REQUEST`, as named. |
+| #375 meets #382–#385 | The FLAT cells held as `it.failing('… (BF-77)')` in the matrix must pass: flip them to `it`. **Done on the train**, and the matrix passes on Postgres 17. |
+| #378 meets #389 | **Done on the train.** The rules doc's §12.4 said «دمج ملف فيه رصيد دائن مفتوح يُرفض حتى الآن (BF-83)»; after #389 the merge carries the credit. Rewrite that sentence (and add the carried credits to «دمج ملفين» in §12). |
 | #387 meets #388 | 0132's header comment says a settled bill is never reopened; BF-87 reverses that. Applied migrations are never edited, so the rule lives in the rules doc §10.1 and open-decisions §32; nothing to change in SQL. |
 | Any two siblings | The docs' «Last verified» lines conflict. Keep both entries; split the line on `` ; `branch` ( ``, never on `` ; ` `` (an entry can hold `` ; `symbol` ``). |
 
@@ -224,6 +232,10 @@ bounds (a debtor row hangs off a notice bill).
 
 ## 5. The staging pass (BF-71, before B3)
 
+**2026-12-08: not walked before `develop`.** No staging API runs (the user), so the sprint went into `develop` on the
+train's own checks: typecheck, lint, the unit and integration suites on a throwaway Postgres 17, and a rendering of
+`fees/holidays` and `fees/types`. The walk below now comes before B3 reaches `main`.
+
 **Preconditions, none of them checked here.** A staging API runs the code of B3 against the staging database (whether
 a staging API process exists is unverified, as for the console); staging holds 0126–0133; the municipality holds the
 repository's synthetic seed, never real citizens, and nothing moves in or out (non-negotiable 4). Walk it in Arabic,
@@ -247,14 +259,19 @@ Then the written report (BF-71): what was walked, what failed, the tickets opene
 
 These are not settled by this file; each is a person's call.
 
-- **When B1 can go.** `develop` already holds B0 (0124/0125 and the console), and a release takes all of `develop`.
-  Either B1 follows the console's releases, or B1 is cut from `main` as its own release branch, which departs from
-  "a release is `develop` → `main`". For the user and the console's owner.
+- **When B1 can go: decided 2026-12-08 (the user).** The sprint goes into `develop` with the console, and the next
+  release to `main` takes both. There is no B1 cut from `main`.
+- **A credit and the late penalty (found on the train, 2026-12-08).** The nightly job reads a fee's payments through
+  `payment_allocations JOIN payment_transactions`, but a credit used on a charge (0131, BF-74) writes an allocation with
+  no receipt. When a credit pays part of a fee, the job does not see that part, and the penalty runs on the whole
+  unpaid amount. A credit that pays the whole fee is not affected: the charge is PAID, and no receipt reaches past the
+  deadline. What date counts for a credit's use (the use's own moment?) is for the product owner. The bill's screen
+  reads the same way as the job, so the two agree until this is decided.
 - **The legal adviser's confirmation** of D14 (a periodic fee falls on whoever holds the unit when it falls) and S9.
 - **Readings for the product owner** (plan §8 and §11): a receipt dated before a counted month lowers the penalty; a
   «شطب» of a penalty ends art. 109 on that fee (no amnesty to a date); a card-only co-owned house has no أسهم; a FLAT
   notice aimed at a category reaches estates and institutions.
-- **The drafts** #366 and #375 out of draft, with their meetings of §2.
+- **The drafts** #366 and #375 out of draft. Their meetings of §2 are done on the train.
 - **معركة's counts** (§4): a wider read-only view, or a person on the box.
 
 ## 7. After B3
