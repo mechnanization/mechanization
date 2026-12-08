@@ -1,6 +1,6 @@
 import type { AuditEntry } from '../api-client';
 import type { ParcelDues } from '@mechanization/shared-schemas';
-import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput } from '@mechanization/shared-schemas';
+import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
 
@@ -1098,3 +1098,43 @@ export function setNoticeActive(
   );
 }
 
+// ─────────────────────────  «أنواع الرسوم» (0127, BF-28)  ─────────────────────────
+
+/** The municipality's fee types: the active ones (the notice wizard), or all of them for the screen that edits the list. */
+export async function getFeeTypes(
+  tenant: string,
+  token: string,
+  options: { includeInactive?: boolean } = {},
+  signal?: AbortSignal,
+): Promise<FeeTypeView[]> {
+  return apiFetch<FeeTypeView[]>(tenant, `/fee-types${options.includeInactive ? '?includeInactive=true' : ''}`, {
+    token,
+    signal,
+  });
+}
+
+/** Adds a fee type. The manager's (`FEE_TYPE_ADMIN_ROLES`). */
+export async function createFeeType(
+  tenant: string,
+  token: string,
+  input: CreateFeeTypeInput,
+  signal?: AbortSignal,
+): Promise<FeeTypeView> {
+  return apiFetch<FeeTypeView>(tenant, '/fee-types', { token, method: 'POST', body: JSON.stringify(input), signal });
+}
+
+/** Edits, switches off or on a fee type; its frequency only while no notice names it. The manager's. */
+export async function updateFeeType(
+  tenant: string,
+  token: string,
+  id: string,
+  input: UpdateFeeTypeInput,
+  signal?: AbortSignal,
+): Promise<FeeTypeView> {
+  return apiFetch<FeeTypeView>(tenant, `/fee-types/${encodeURIComponent(id)}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(input),
+    signal,
+  });
+}

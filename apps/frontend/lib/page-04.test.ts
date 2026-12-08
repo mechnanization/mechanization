@@ -112,6 +112,8 @@ describe('each link in the menu keeps its own role check', () => {
   const EXPECTED = (role: string): string[] => [
     ...(has(PAYMENT_REVIEW_READ_ROLES, role) ? ['/t/ar/a/fees/corrections'] : []),
     '/t/ar/a/fees/notices',
+    // «أنواع الرسوم» (BF-28): every staff role reads the list, as «إشعارات الرسوم».
+    '/t/ar/a/fees/types',
     ...(has(FEE_EXEMPTION_READ_ROLES, role) ? ['/t/ar/a/fees/exemptions'] : []),
     ...(has(ARREARS_PREPARE_ROLES, role) ? ['/t/ar/a/fees/arrears'] : []),
     ...(has(ARREARS_REPORT_ROLES, role) ? ['/t/ar/a/fees/arrears/report'] : []),

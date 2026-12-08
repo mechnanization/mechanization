@@ -2512,6 +2512,12 @@ whatever it is drawn as.
 Not covered: a custom type on a citizen's property card or on `building-unit-picker` (they choose a base),
 the ledger's, the map's and the dashboard's unit-type breakdowns (they read the base), and the type's own fee.
 
+**On the card (0128, BF-22; decision D2 of 2026-12-01).** `property_entries.unitTypeId` and
+`building_units.unitTypeId` hold the type a card's unit, or a card line, was filed as: nullable, RESTRICT to
+`unit_types`, indexed. NULL is read as the system type of the row's own `unitType`, so no card was backfilled and
+every card keeps its meaning. No form writes them yet: the property card picking a real type is BF-23
+(docs/billing-charges-plan.md), and a notice aimed at a real type reaching a card is BF-24.
+
 Tests: `infrastructure/prisma/unit-types.integration.spec.ts` (0109: the system rows against the SQL enum,
 the backfill, the trigger, the keys), `features/buildings/unit-types.spec.ts` (the resolver),
 `features/buildings/unit-types.integration.spec.ts` (a unit filed under its type, the base taken from it, an
