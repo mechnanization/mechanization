@@ -749,6 +749,46 @@ describeIfDb('CitizenMergeService', () => {
     expect((await db.citizenRequest.findUniqueOrThrow({ where: { id: own.id } })).citizenId).toBe(f.absorbId);
   });
 
+  it('moves the absorbed person’s violation fines, and their FINE charges, onto the kept file, and back on undo (migration 0130)', async () => {
+    const f = await filedTwice();
+    const type = await db.violationType.create({ data: { nameAr: `مخالفة ${randomUUID().slice(0, 6)}` }, select: { id: true } });
+    const billId = (
+      await db.citizenPayment.create({
+        data: { citizenId: f.absorbId, title: 'غرامة', amount: 500_000, dueDate: new Date('2026-12-01T00:00:00.000Z'), invoiceNumber: `FIN-2612-${randomUUID().slice(0, 4)}` },
+        select: { id: true },
+      })
+    ).id;
+    const fine = await db.violationFine.create({
+      data: {
+        citizenId: f.absorbId,
+        violationTypeId: type.id,
+        amount: 500_000,
+        referenceNumber: 'محضر 55',
+        violationDate: new Date('2026-11-30T00:00:00.000Z'),
+        status: 'APPROVED',
+        recordedById: adminId,
+        approvedById: adminId,
+        approvedAt: new Date(),
+        number: `FIN-2612-${randomUUID().slice(0, 4)}`,
+        billId,
+      },
+      select: { id: true },
+    });
+    await db.feeCharge.create({
+      data: { kind: 'FINE', periodKey: 'ONCE', liableCitizenId: f.absorbId, amount: 500_000, billId, violationFineId: fine.id, raisedById: adminId },
+    });
+
+    await mergeIt(f);
+    expect((await db.violationFine.findUniqueOrThrow({ where: { id: fine.id } })).citizenId).toBe(f.keepId);
+    expect((await db.feeCharge.findUniqueOrThrow({ where: { violationFineId: fine.id } })).liableCitizenId).toBe(f.keepId);
+    // The fine's bill moved with the person's bills, as every bill does.
+    expect((await db.citizenPayment.findUniqueOrThrow({ where: { id: billId } })).citizenId).toBe(f.keepId);
+
+    await undoOf(f.absorbId);
+    expect((await db.violationFine.findUniqueOrThrow({ where: { id: fine.id } })).citizenId).toBe(f.absorbId);
+    expect((await db.feeCharge.findUniqueOrThrow({ where: { violationFineId: fine.id } })).liableCitizenId).toBe(f.absorbId);
+  });
+
   it('hands «المالك المسؤول» to the kept file, and back on undo (migration 0075)', async () => {
     const f = await filedTwice();
     // A co-owner beside the absorbed person on flat 2, and the absorbed person named to pay for both.

@@ -48,6 +48,8 @@ export const ERROR_CODES = [
   // build) or a value out of shape. The notice is billed by nobody rather than unfiltered (BF-02). `params.noticeId`,
   // `params.keys` the unknown keys if any.
   'FEE_NOTICE_SCOPE_UNREADABLE',
+  // The payers' export would hold more people than `FEE_PREVIEW_PAYERS_EXPORT_MAX` (BF-33a). `params.total`, `params.max`.
+  'FEE_PREVIEW_EXPORT_TOO_LARGE',
   'PAYMENT_NOT_FOUND',
   'PAYMENT_ALREADY_PAID',
   'PAYMENT_ALREADY_UNDER_REVIEW',
@@ -289,6 +291,19 @@ export const ERROR_CODES = [
   'FEE_TYPE_FREQUENCY_MISMATCH',
   'PUBLIC_HOLIDAY_NOT_FOUND',
   'PUBLIC_HOLIDAY_DAY_TAKEN',
+  // «غرامة مخالفة» (migration 0130, BF-41): a fine or a violation type that does not exist; a name taken
+  // (`params.name`); a type switched off; a fine already approved or cancelled (`params.status`); the person who
+  // recorded a fine approving it (when the switch is on); a property the person does not hold; a retry key another
+  // fine used (`details.fineId`); a fine cancelled while money is on its bill.
+  'VIOLATION_TYPE_NOT_FOUND',
+  'VIOLATION_TYPE_NAME_TAKEN',
+  'VIOLATION_TYPE_INACTIVE',
+  'VIOLATION_FINE_NOT_FOUND',
+  'VIOLATION_FINE_NOT_PENDING',
+  'VIOLATION_FINE_ALREADY_CANCELLED',
+  'VIOLATION_FINE_SELF_APPROVAL',
+  'VIOLATION_FINE_PROPERTY_NOT_HELD',
+  'VIOLATION_FINE_REQUEST_REUSED',
   /** A filing attached to a file conflicts with a card on its earlier filing (BF-62): `reason` ROLE, LINK or TOO_MANY. */
   'FILING_EARLIER_CARDS_CONFLICT',
   // «تركة (ورثة المرحوم)» (migration 0076)

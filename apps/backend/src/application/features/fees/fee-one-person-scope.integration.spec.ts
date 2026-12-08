@@ -8,6 +8,7 @@ import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-cli
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { feeServices } from './fee-services.testing';
 import type { FeeNoticesService } from './fee-notices.service';
+import type { FeesService } from './fees.service';
 import type { RecurringBillingService } from './recurring-billing.service';
 
 /**
@@ -31,6 +32,7 @@ describeIfDb('a notice to one person narrowed to some of what he holds (BF-25)',
   let ddl: Client;
   let db: TenantPrismaClient;
   let context: TenantContextService;
+  let fees: FeesService;
   let feeNotices: FeeNoticesService;
   let recurringBilling: RecurringBillingService;
   const officerId = randomUUID();
@@ -49,7 +51,7 @@ describeIfDb('a notice to one person narrowed to some of what he holds (BF-25)',
     await migrateTenantSchema(ddl, SCHEMA);
     db = tenantTestClient(TEST_DATABASE_URL!, SCHEMA);
     context = new TenantContextService();
-    ({ feeNotices, recurringBilling } = feeServices(
+    ({ fees, feeNotices, recurringBilling } = feeServices(
       context,
       new EventEmitter2(),
       {} as never,
@@ -155,6 +157,23 @@ describeIfDb('a notice to one person narrowed to some of what he holds (BF-25)',
     expect(await chargedUnits(issued.noticeId, '2027')).toEqual(first);
     return { first, issued };
   }
+
+  it('lists the units he holds for choosing among them, each by the id a notice names it by, and none of another person’s (BF-32)', async () => {
+    const listed = await within(() => fees.chargeableUnitsOf(he, '2026-03-31'));
+    expect(listed.map((unit) => unit.id).sort()).toEqual([units.office, units.shopA, units.shopB].sort());
+    expect(listed.find((unit) => unit.id === units.shopA)).toMatchObject({
+      unitCode: '0002',
+      propertyNumber: '70',
+      unitType: 'SHOP',
+      area: 50,
+      capacity: 'OWNER',
+      state: 'OWNER_OCCUPIED',
+    });
+    // Whatever the list offers, a notice to him accepts.
+    const issued = await issue(aimedAt({ unitIds: listed.map((unit) => unit.id) }));
+    expect(await chargedUnits(issued.noticeId)).toEqual(listed.map((unit) => unit.id).sort());
+    await expect(within(() => fees.chargeableUnitsOf(randomUUID(), '2026-03-31'))).rejects.toMatchObject({ code: 'CITIZEN_NOT_FOUND' });
+  });
 
   it('charges all he holds when the notice narrows nothing, and never another person’s unit', async () => {
     const { first } = await chargedBy(aimedAt({}));

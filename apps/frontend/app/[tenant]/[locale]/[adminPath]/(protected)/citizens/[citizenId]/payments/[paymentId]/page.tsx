@@ -46,6 +46,7 @@ import { BillChargeLines, ChargeUnitPlace } from '@/components/bill-charge-lines
 import { writableCharges } from '@/lib/charge-write-off';
 import type { BillChargeLine } from '@mechanization/shared-schemas';
 import { ApplyCreditOffer } from '@/components/admin/fees/credits/apply-credit-offer';
+import { FineBillMark } from '@/components/fine-bill-mark';
 import {
   BILL_CANCEL_ROLES,
   BILL_WRITE_OFF_ROLES,
@@ -349,6 +350,13 @@ export default function SettleCashPage({
           ) : null
         }
       />
+
+      {payment?.fine ? (
+        // A violation fine (0130, BF-41): what it is for, the report it rests on and its «FIN-» number.
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <FineBillMark fine={payment.fine} invoiceNumber={payment.invoiceNumber} />
+        </div>
+      ) : null}
 
       {payment?.arrears ? (
         // An old debt (task 10): what it is for and where it is held, and the old books' reference the clerk may need to quote.

@@ -1,7 +1,7 @@
 import type { BillablePropertyEntry } from '../../../domain/entities/billable-unit';
 import { billsFromCharges } from './charge-bills';
 import { planCharges, type ChargeHolder, type ChargePlanNotice } from './charge-plan';
-import { leftOutPage, payerCharges, payersPage, roleKindOf, summariseBreakdowns, summariseLeftOut, summarisePeople } from './preview-summary';
+import { leftOutPage, payerCharges, payersMatching, payersPage, roleKindOf, summariseBreakdowns, summariseLeftOut, summarisePeople } from './preview-summary';
 
 /**
  * BF-33's figures, read from the plan the issue writes: who a notice reaches and what becomes of them, the money
@@ -181,6 +181,13 @@ describe('the list of payers', () => {
     expect(payersPage(bills, names, { search: 'احمد', limit: 10, offset: 0 }).total).toBe(1);
     expect(payersPage(bills, names, { search: 'rima', limit: 1, offset: 0 })).toMatchObject({ total: 1 });
     expect(payersPage(bills, names, { search: 'nobody', limit: 10, offset: 0 })).toEqual({ items: [], total: 0 });
+  });
+
+  it('exports the same rows in the same order as the pages, whole, and with the same search (BF-33a)', () => {
+    const pages = [0, 1, 2].flatMap((offset) => payersPage(bills, names, { limit: 1, offset }).items);
+    expect(payersMatching(bills, names)).toEqual(pages);
+    expect(payersMatching(bills, names, 'ابراهيم').map((row) => row.citizenId)).toEqual(['c2']);
+    expect(payersMatching(bills, names, 'nobody')).toEqual([]);
   });
 
   it('names no رقم مرجعي and nothing but what a row needs', () => {

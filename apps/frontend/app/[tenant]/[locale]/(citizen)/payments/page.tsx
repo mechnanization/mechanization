@@ -46,6 +46,7 @@ import { signOutCitizen } from '@/lib/citizen-sign-out';
 import { arrearsGroupKey, groupArrearsByYear, isArrearsLumpBill, splitArrears } from '@/lib/arrears-bill';
 import { ArrearsBillMark } from '@/components/arrears-bill-mark';
 import { BillChargeLines } from '@/components/bill-charge-lines';
+import { FineBillMark } from '@/components/fine-bill-mark';
 
 /*
   A bill the municipality cancelled (CANCELLED) is muted: it stays on the list,
@@ -320,6 +321,7 @@ function CitizenPayments({
                       <p className="font-semibold">{item.title}</p>
                       {/* The year, the fee and the «ARR-» number; never the old books' reference, which the API keeps from the portal. */}
                       <ArrearsBillMark arrears={item.arrears} invoiceNumber={item.invoiceNumber} />
+                      <FineBillMark fine={item.fine} invoiceNumber={item.invoiceNumber} />
                       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                         <span className="inline-flex items-center gap-1.5">
                           <CalendarClock className="size-3.5" aria-hidden />

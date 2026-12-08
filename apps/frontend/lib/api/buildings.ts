@@ -1,5 +1,5 @@
 import { getZone, getZones } from './zones';
-import { type BillChargeLine, type PriorHolderDebt, type HouseGrowth, type OwnerBillingFallback,type CitizenResidence, type DamageLevel, type DamageSource, type FeeAssessment, type BuildingTypeView, type UnitTypeView, type CreateUnitTypeInput, type UpdateUnitTypeInput, type CreateBuildingTypeInput, type FeeExemptionCitizenUnits, type FeeExemptionListQuery, type FeeExemptionListResult, type FeeExemptionReason, type FeeExemptionUnitView, type FieldFlag, type SharedUnitBillView, type OccupancyEndReason, type OccupancyRole, type OwnerBillingMode, type OwnerBillingState, type RequestStatus, type RequestType, type SetOwnerBillingInput, type SetUnitFeeExemptionInput, type UpdateBuildingTypeInput, type BuildingLifecycle, type StructureType, type SurveyStatus, type UnitStatus, type UnitType, type VacancyBasis, type VacancyEndReason, type RecordedVacancyEndReason, type BillArrearsView, type BillWriteOffView } from '@mechanization/shared-schemas';
+import { type BillChargeLine, type PriorHolderDebt, type HouseGrowth, type OwnerBillingFallback, type CitizenResidence, type DamageLevel, type DamageSource, type FeeAssessment, type BuildingTypeView, type UnitTypeView, type CreateUnitTypeInput, type UpdateUnitTypeInput, type CreateBuildingTypeInput, type FeeExemptionCitizenUnits, type FeeExemptionListQuery, type FeeExemptionListResult, type FeeExemptionReason, type FeeExemptionUnitView, type FieldFlag, type SharedUnitBillView, type OccupancyEndReason, type OccupancyRole, type OwnerBillingMode, type OwnerBillingState, type RequestStatus, type RequestType, type SetOwnerBillingInput, type SetUnitFeeExemptionInput, type UpdateBuildingTypeInput, type BuildingLifecycle, type StructureType, type SurveyStatus, type UnitStatus, type UnitType, type VacancyBasis, type VacancyEndReason, type RecordedVacancyEndReason, type BillArrearsView, type BillWriteOffView, type BillFineView } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests, peekCachedRequest } from '../request-cache';
 import { ApiRequestError, apiFetch, type DuplicateBuildingCandidate } from './core';
 
@@ -1967,6 +1967,8 @@ export interface CitizenProfilePayment {
    * reference on a staff read (the portal's is null); null on any other bill. Optional for an older API.
    */
   arrears?: BillArrearsView | null;
+  /** «غرامة مخالفة» (0130, BF-41): the fine behind the bill, with its type, reference and property; null on any other bill. Optional for an older API. */
+  fine?: BillFineView | null;
   /**
    * The municipal request whose fee this bill is (0092), or null. Cancelling the
    * bill cancels the request while it is still open (AWAITING_PAYMENT or

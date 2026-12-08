@@ -37,6 +37,7 @@ import {
   feeNoticePreviewSchema,
   feePreviewLeftOutQuerySchema,
   feePreviewPayerChargesSchema,
+  feePreviewPayersExportSchema,
   feePreviewPayersQuerySchema,
   noticeActiveSchema,
   PAYMENT_METHOD,
@@ -55,12 +56,16 @@ import {
   type ChargeCitizen,
   type CreateFeeNotice,
   type DeclarePayment,
+  municipalToday,
+  type FeeCitizenUnit,
   type FeeNoticePreviewInput,
   type FeeNoticePreviewResult,
   type FeePreviewChargeRow,
   type FeePreviewLeftOutPage,
   type FeePreviewLeftOutQuery,
   type FeePreviewPayerChargesInput,
+  type FeePreviewPayersExport,
+  type FeePreviewPayersExportQuery,
   type FeePreviewPayersPage,
   type FeePreviewPayersQuery,
   type ParcelDuesQuery,
@@ -263,6 +268,20 @@ export class FeesController {
   }
 
   /**
+   * Every person the previewed notice would bill, in one answer (BF-33a), for the review's CSV: a hundred-row page read the
+   * preview again each time, 50 calls and about 85 s at 5,000 people. At most `FEE_PREVIEW_PAYERS_EXPORT_MAX`, else refused. The
+   * same roles and the same row as the page: names only, never a رقم مرجعي. Declared before `:citizenId`, which would take it.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Post('notices/preview/payers/export')
+  @HttpCode(200)
+  async previewPayersExport(
+    @Body(new ZodValidationPipe(feePreviewPayersExportSchema)) body: FeePreviewPayersExportQuery,
+  ): Promise<FeePreviewPayersExport> {
+    return this.notices.previewPayersExport(body);
+  }
+
+  /**
    * The units the previewed notice leaves out under one reason, a page of them and searchable by unit code or رقم العقار
    * (BF-33). Units, not people: it names no citizen. The same roles as the preview it belongs to.
    */
@@ -284,6 +303,16 @@ export class FeesController {
     @Body(new ZodValidationPipe(feePreviewPayerChargesSchema)) body: FeePreviewPayerChargesInput,
   ): Promise<{ items: FeePreviewChargeRow[] }> {
     return { items: await this.notices.previewPayerCharges(body, citizenId) };
+  }
+
+  /**
+   * The units one person holds, for choosing among them on a notice to him (BF-25, BF-32). The notice's own roles: it is his
+   * file as billing reads it, and the same people may issue a fee to him. Read-only; names nobody.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Get('citizens/:citizenId/units')
+  async citizenUnits(@Param('citizenId', new UuidPipe()) citizenId: string): Promise<{ items: FeeCitizenUnit[] }> {
+    return { items: await this.fees.chargeableUnitsOf(citizenId, municipalToday()) };
   }
 
   @Roles(...FEE_READ_ROLES)

@@ -12,6 +12,7 @@ import { describeAssessment } from '@/lib/fee-assessment';
 import { arrearsGroupKey, groupArrearsByYear, isArrearsLumpBill, splitArrears } from '@/lib/arrears-bill';
 import { ArrearsBillMark } from '@/components/arrears-bill-mark';
 import { BillChargeLines } from '@/components/bill-charge-lines';
+import { FineBillMark } from '@/components/fine-bill-mark';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -90,6 +91,7 @@ export function PaymentList({
                     <p className="font-medium">{payment.title}</p>
                     {/* The year, the fee and the «ARR-» number; the API keeps the old books' reference from the portal. */}
                     <ArrearsBillMark arrears={payment.arrears} invoiceNumber={payment.invoiceNumber} />
+                    <FineBillMark fine={payment.fine} invoiceNumber={payment.invoiceNumber} />
                     {/*
                       «ليش عليّ هالمبلغ؟» — the only question anyone asks about a
                       bill, answered on the bill.

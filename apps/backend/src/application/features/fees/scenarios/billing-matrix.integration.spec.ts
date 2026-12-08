@@ -350,11 +350,10 @@ describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices
   // unit-pricing refusals (rule 8, `UNSURVEYED`) never arise. H38's card is only judged by its state, «يشغلها المالك»,
   // which none of these presets charges.
   //
-  // `it.failing` until BF-77 (#375) lands: the issue bills these people, but the stored scope drops the states under
-  // FLAT, so the recurring run bills every holder of a built unit for 2027. Run against #375's backend change, all
-  // three pass (2026-12-07); the day it meets this branch they turn red: make them ordinary `it`.
+  // These were `it.failing` until BF-77 (#375): the stored scope dropped the states under FLAT, so the recurring run
+  // billed every holder of a built unit for 2027. They became ordinary cases in the merge train of 2026-12-08.
 
-  it.failing('FLAT × «المستأجرون فقط»: each tenant once (BF-77)', async () => {
+  it('FLAT × «المستأجرون فقط»: each tenant once (BF-77)', async () => {
     await expectBills(
       harness,
       notice({ basis: 'FLAT', amount: 100_000, targetCategories: BUILT, ...preset('TENANTS_ONLY') }),
@@ -362,7 +361,7 @@ describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices
     );
   });
 
-  it.failing('FLAT × «الشاغلون بتسامح فقط»: the free occupant once (BF-77)', async () => {
+  it('FLAT × «الشاغلون بتسامح فقط»: the free occupant once (BF-77)', async () => {
     await expectBills(
       harness,
       notice({ basis: 'FLAT', amount: 100_000, targetCategories: BUILT, ...preset('FREE_OCCUPANTS_ONLY') }),
@@ -370,7 +369,7 @@ describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices
     );
   });
 
-  it.failing('FLAT × «الوحدات الشاغرة»: each owner of an empty or unfinished flat once (BF-77)', async () => {
+  it('FLAT × «الوحدات الشاغرة»: each owner of an empty or unfinished flat once (BF-77)', async () => {
     await expectBills(
       harness,
       notice({ basis: 'FLAT', amount: 100_000, targetCategories: BUILT, ...preset('VACANT_UNITS') }),
@@ -724,7 +723,7 @@ describeIfDb('the billing matrix: each basis × each payer preset (BF-70, slices
   // The narrow presets' people (slices 1 and 2) are few, and each sits somewhere known: the tenants H03 (b1-02, Z1),
   // H29 (the pharmacy, Z1) and H32 (b3-01, Z2); the free occupant H05 (b1-03, Z1); the owners of the empty and
   // unfinished flats H07, H08, H09 and H25, all on parcel 101 in Z1. FLAT stays out of this slice: its narrow presets
-  // are `it.failing` until BF-77.
+  // are slice 4's (BF-77).
 
   it('«المستأجرون فقط» × «صيدلية»: the pharmacy\'s tenant', async () => {
     await expectBills(

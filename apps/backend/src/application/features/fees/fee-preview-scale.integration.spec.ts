@@ -174,12 +174,16 @@ describeIfScale(`the notice preview on ${SCALE} households`, () => {
     const first = await timed('previewPayers (page 1)', () => within(() => feeNotices.previewPayers({ notice, limit: 25, offset: 0 })));
     expect(first.total).toBe(SCALE);
     await timed('previewPayers (a search)', () => within(() => feeNotices.previewPayers({ notice, search: 'مواطن42', limit: 25, offset: 0 })));
+    const exported = await timed('previewPayersExport', () => within(() => feeNotices.previewPayersExport({ notice })));
+    expect(exported.items).toHaveLength(SCALE);
+    expect(exported.total).toBe(SCALE);
+    expect(exported.items[0]).toEqual(first.items[0]);
     await timed('previewPayerCharges', () => within(() => feeNotices.previewPayerCharges({ notice }, first.items[0]!.citizenId)));
     // A notice that leaves a lot out: a vacant-only notice charges none of the owner-occupied flats.
     const vacant = { ...notice, unitStates: ['VACANT'] } as FeeNoticePreviewInput;
     const left = await timed('previewLeftOut', () => within(() => feeNotices.previewLeftOut({ notice: vacant, reason: 'OUT_OF_SCOPE', limit: 25, offset: 0 })));
     expect(left.total).toBe(SCALE);
-    for (const label of ['previewPayers (page 1)', 'previewPayers (a search)', 'previewPayerCharges', 'previewLeftOut']) {
+    for (const label of ['previewPayers (page 1)', 'previewPayers (a search)', 'previewPayersExport', 'previewPayerCharges', 'previewLeftOut']) {
       expect(timings[label]).toBeLessThan(120_000);
     }
   });

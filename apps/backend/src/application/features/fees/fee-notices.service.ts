@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { citizenDisplayName, feeNoticeScopeSchema, municipalDayStart, municipalToday } from '@mechanization/shared-schemas';
+import { citizenDisplayName, FEE_PREVIEW_PAYERS_EXPORT_MAX, feeNoticeScopeSchema, feeStatesApply, municipalDayStart, municipalToday } from '@mechanization/shared-schemas';
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../../../generated/tenant-client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -17,6 +17,8 @@ import type {
   FeePreviewLeftOutPage,
   FeePreviewLeftOutQuery,
   FeePreviewPayerChargesInput,
+  FeePreviewPayersExport,
+  FeePreviewPayersExportQuery,
   FeePreviewPayersPage,
   FeePreviewPayersQuery,
 } from '@mechanization/shared-schemas';
@@ -36,6 +38,7 @@ import { sameMonth, sameTarget, unconfirmed } from './duplicate-notice';
 import {
   leftOutPage,
   payerCharges,
+  payersMatching,
   payersPage,
   summariseBreakdowns,
   summariseLeftOut,
@@ -68,10 +71,14 @@ import { EVENTS, publish } from '../../common/events';
  * The scope a notice is issued with, as stored in `fee_notices.scope`: only
  * what departs from the defaults, so a notice that names none of it stores
  * NULL and reads back exactly as before. One category is `targetCategory`'s;
- * a list goes here. The statuses are not stored under FLAT, which ignores them.
+ * a list goes here. The statuses are stored where they decide something (`feeStatesApply`): not under a FLAT notice to
+ * everyone, which has no unit to judge; a FLAT notice aimed at units keeps them (BF-77), so the recurring run reads
+ * what the preview and the issue did.
  */
 function storedScope(input: {
   basis: FeeBasis;
+  targetType?: string;
+  targetCategory?: string;
   targetCategories?: readonly string[];
   unitTypeIds?: readonly string[];
   unitIds?: readonly string[];
@@ -90,7 +97,7 @@ function storedScope(input: {
     // The place (BF-26): sectors by id, lower-cased, and pasted parcels already folded to Latin digits by the schema.
     ...(input.zoneIds?.length ? { zoneIds: input.zoneIds.map((id) => id.toLowerCase()) } : {}),
     ...(input.propertyNumbers?.length ? { propertyNumbers: input.propertyNumbers.map((number) => parcelNumberKey(number)) } : {}),
-    ...(input.unitStates && input.basis !== 'FLAT' ? { unitStates: [...input.unitStates] } : {}),
+    ...(input.unitStates && feeStatesApply(input) ? { unitStates: [...input.unitStates] } : {}),
     ...(input.residences ? { residences: [...input.residences] } : {}),
     ...(input.acknowledgedWarnings?.length ? { acknowledgedWarnings: [...input.acknowledgedWarnings] } : {}),
   };
@@ -630,6 +637,24 @@ export class FeeNoticesService {
     return payersPage(notice.bills, notice.names, { search: input.search, limit: input.limit, offset: input.offset });
   }
 
+  /**
+   * Every person the previewed notice would bill, in one answer (BF-33a): the page's rows in the page's order, for the review's
+   * «تصدير CSV». The preview is read once, where a hundred-row page read it again each time. At most
+   * `FEE_PREVIEW_PAYERS_EXPORT_MAX` people; more is refused, never cut, so a file is whole or not made.
+   */
+  async previewPayersExport(input: FeePreviewPayersExportQuery): Promise<FeePreviewPayersExport> {
+    const { notice } = await this.readPreview(input.notice);
+    const items = payersMatching(notice.bills, notice.names, input.search);
+    if (items.length > FEE_PREVIEW_PAYERS_EXPORT_MAX) {
+      throw new ValidationError({
+        code: 'FEE_PREVIEW_EXPORT_TOO_LARGE',
+        message: 'The export would hold more people than one file may; narrow the notice or the search.',
+        params: { total: items.length, max: FEE_PREVIEW_PAYERS_EXPORT_MAX },
+      });
+    }
+    return { items, total: items.length };
+  }
+
   /** One person's charges unit by unit: code, رقم العقار, type, area or bracket, part, amount, and why (BF-33). */
   async previewPayerCharges(input: FeePreviewPayerChargesInput, citizenId: string): Promise<FeePreviewChargeRow[]> {
     const { notice } = await this.readPreview(input.notice);
@@ -696,6 +721,11 @@ export class FeeNoticesService {
       billedCitizens: notice.bills.length,
       // D16: a new notice raises no shared unit bill; co-owners are charged their parts.
       sharedBills: 0,
+      // Each unit once: a co-owned unit is several charges and one unit. Null under FLAT, which charges a person.
+      chargedUnits:
+        input.basis === 'FLAT'
+          ? null
+          : new Set(notice.bills.flatMap((bill) => bill.charges.flatMap((charge) => (charge.unitKey ? [charge.unitKey] : [])))).size,
       expectedRevenue: notice.bills.reduce((sum, bill) => sum + bill.amount, 0),
       // Every notice is issued in pounds: the notice form has no currency (`createFeeNoticeSchema`).
       currency: 'LBP',
@@ -1486,7 +1516,7 @@ export class FeeNoticesService {
       sameSet(stored.propertyNumbers, input.propertyNumbers?.length ? input.propertyNumbers.map((number) => parcelNumberKey(number)) : undefined) &&
       // The units one person is charged for (BF-25): a key that issued a notice on two flats does not answer for three.
       sameSet(stored.unitIds, input.unitIds?.length ? input.unitIds.map((id) => id.toLowerCase()) : undefined) &&
-      sameSet(stored.unitStates, input.basis === 'FLAT' ? undefined : input.unitStates) &&
+      sameSet(stored.unitStates, feeStatesApply(input) ? input.unitStates : undefined) &&
       sameSet(stored.residences, input.residences) &&
       notice.dueDate.getTime() === new Date(input.dueDate).getTime();
     if (!same) {

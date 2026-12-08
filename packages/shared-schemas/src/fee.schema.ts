@@ -34,6 +34,8 @@ export const FEE_NOTICES_PAGE_MAX = 200;
 /** The preview's list of payers (BF-33): a page of the people the notice would bill, never all of them at once. */
 export const FEE_PREVIEW_PAYERS_PAGE_DEFAULT = 25;
 export const FEE_PREVIEW_PAYERS_PAGE_MAX = 100;
+/** The most people one export of the payers list may hold (BF-33a): four times the 5,000 households measured; more is refused, never cut. */
+export const FEE_PREVIEW_PAYERS_EXPORT_MAX = 20_000;
 
 export const FEE_FREQUENCY = ['ONCE', 'MONTHLY', 'HALF_YEARLY', 'ANNUALLY'] as const;
 const feeFrequencySchema = z.enum(FEE_FREQUENCY, {
@@ -299,18 +301,52 @@ export function feeUnitState(unit: { occupancyType: string; unitStatus: string |
 }
 
 /**
+ * Whether a notice's «حالة الوحدة» decides anything (BF-77). Every rate-based basis reads it. A FLAT notice charges a
+ * person, and reads it only when it is aimed at units — a kind, a type, a place or chosen units — where the payer
+ * table decides which of the person's units make them liable (BF-21); a FLAT notice to everyone has no unit to judge.
+ */
+export function feeStatesApply(notice: {
+  basis: FeeBasis;
+  targetType?: string;
+  targetCategory?: string;
+  targetCategories?: readonly string[];
+  unitTypeIds?: readonly string[];
+  unitIds?: readonly string[];
+  zoneIds?: readonly string[];
+  propertyNumbers?: readonly string[];
+}): boolean {
+  if (notice.basis !== 'FLAT') return true;
+  if (notice.targetType === 'ALL_CITIZENS') return false;
+  return Boolean(
+    notice.targetCategory ||
+      notice.targetCategories?.length ||
+      notice.unitTypeIds?.length ||
+      notice.unitIds?.length ||
+      notice.zoneIds?.length ||
+      notice.propertyNumbers?.length,
+  );
+}
+
+/**
  * What the clerk must confirm before a notice with this scope is issued, in the
  * order the step asks: none for a notice that charges what the law charges.
- * Under FLAT only the residence is read, as the statuses decide nothing there.
+ * The statuses are read where they decide something (`feeStatesApply`): not under a FLAT notice to everyone.
  */
 export function feeScopeWarnings(notice: {
   basis: FeeBasis;
   bearer: FeeBearer;
   unitStates?: readonly string[];
   residences?: readonly string[];
+  targetType?: string;
+  targetCategory?: string;
+  targetCategories?: readonly string[];
+  unitTypeIds?: readonly string[];
+  unitIds?: readonly string[];
+  zoneIds?: readonly string[];
+  propertyNumbers?: readonly string[];
 }): FeeScopeWarning[] {
   const warnings: FeeScopeWarning[] = [];
-  if (notice.basis !== 'FLAT' && notice.unitStates) {
+  if (feeStatesApply(notice) && notice.unitStates) {
     const states = notice.unitStates;
     if (notice.bearer === 'OCCUPANT' && UNOCCUPIED_UNIT_STATUS.some((state) => states.includes(state))) {
       warnings.push('UNOCCUPIED_CHARGED');
@@ -1237,6 +1273,11 @@ export const FEE_NOT_BILLED_REASON = [
   'NOT_BORNE',
   'OUTSIDE_TABLE',
   'CONFLICT',
+  // The filters' own (BF-33): units a person holds that the notice does not aim at.
+  'NOT_TICKED',
+  'UNCONFIRMED_TYPE',
+  'OUTSIDE_PLACE',
+  'NOT_CHOSEN',
   'NOTHING_HELD',
 ] as const;
 export type FeeNotBilledReason = (typeof FEE_NOT_BILLED_REASON)[number];
@@ -1299,6 +1340,17 @@ export const FEE_UNIT_LEFT_OUT_REASON = [
   'ALREADY_CHARGED',
   'OUTSIDE_TABLE',
   'CONFLICT',
+  /** A kind or a type the clerk did not tick (BF-33). */
+  'NOT_TICKED',
+  /**
+   * A unit nobody gave a type that may be one the clerk ticked: it is read as its base's system type, so a notice on a
+   * custom type of that base does not charge it («نوع غير مؤكد», BF-33).
+   */
+  'UNCONFIRMED_TYPE',
+  /** Outside the sectors and parcels the notice is aimed at (BF-26). */
+  'OUTSIDE_PLACE',
+  /** One of a person's units the notice to him did not choose (BF-25). */
+  'NOT_CHOSEN',
 ] as const;
 export type FeeUnitLeftOutReason = (typeof FEE_UNIT_LEFT_OUT_REASON)[number];
 
@@ -1345,6 +1397,13 @@ export const feePreviewPayersQuerySchema = z.object({
 });
 export type FeePreviewPayersQuery = z.infer<typeof feePreviewPayersQuerySchema>;
 
+/** `POST fees/notices/preview/payers/export` (BF-33a): the same notice and search, and every person it would bill in one answer. */
+export const feePreviewPayersExportSchema = z.object({
+  notice: feeNoticePreviewSchema,
+  search: z.string().trim().max(100).optional(),
+});
+export type FeePreviewPayersExportQuery = z.infer<typeof feePreviewPayersExportSchema>;
+
 /** `POST fees/notices/preview/payers/:citizenId`: the same notice, to read one person's charges unit by unit. */
 export const feePreviewPayerChargesSchema = z.object({ notice: feeNoticePreviewSchema });
 export type FeePreviewPayerChargesInput = z.infer<typeof feePreviewPayerChargesSchema>;
@@ -1363,6 +1422,12 @@ export interface FeePreviewPayersPage {
   total: number;
 }
 
+/** Every person the search matches, in the list's order; at most `FEE_PREVIEW_PAYERS_EXPORT_MAX`, else the server refuses. */
+export interface FeePreviewPayersExport {
+  items: FeePreviewPayerRow[];
+  total: number;
+}
+
 /** One charge of one person: the unit, the part, the money, and why it is theirs (the role and the unit's state). */
 export interface FeePreviewChargeRow {
   unitCode: string | null;
@@ -1377,6 +1442,25 @@ export interface FeePreviewChargeRow {
   role: FeePayerRoleKind | null;
   state: string | null;
 }
+
+/**
+ * One of the units a person holds, as the step «على من» lists them for choosing (BF-25, BF-32): what a notice to that person
+ * may name in `unitIds`. `id` is the id the notice carries: the census unit's, else its card line's, else its card's. The
+ * capacity is the card's role (`FEE_PAYER_ROLE`'s own words) and `state` the unit's حالة الوحدة as a notice reads it
+ * (`feeUnitState`). Names nobody: it is one person's own file, read by those who may issue a fee.
+ */
+export const feeCitizenUnitSchema = z.object({
+  id: z.string(),
+  unitCode: z.string().nullable(),
+  propertyNumber: z.string().nullable(),
+  propertyType: z.string(),
+  unitType: z.string().nullable(),
+  unitTypeId: z.string().nullable(),
+  area: z.number().nullable(),
+  capacity: z.string(),
+  state: z.string(),
+});
+export type FeeCitizenUnit = z.infer<typeof feeCitizenUnitSchema>;
 
 /**
  * What the preview answers: what issuing this notice now would bill, read by
@@ -1398,6 +1482,11 @@ export const feeNoticePreviewResultSchema = z.object({
   billedCitizens: z.number().int().nonnegative(),
   /** Units billed once to everyone charged for them (TIERED_AREA, D5). */
   sharedBills: z.number().int().nonnegative(),
+  /**
+   * The units the notice charges, each once however many people pay a part of it (BF-34: the screen does no arithmetic of its
+   * own). Null under FLAT, whose charge is a person's and has no unit to count, and from a server that does not send it.
+   */
+  chargedUnits: z.number().int().nonnegative().nullable().default(null),
   expectedRevenue: z.number().nonnegative(),
   currency: z.string(),
   brackets: z.array(

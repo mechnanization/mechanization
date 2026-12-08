@@ -10,6 +10,7 @@ import {
   claimsVacancyRelief,
   feeNoticeScopeSchema,
   feeUnitState,
+  type FeeCitizenUnit,
   payerRoleOfCard,
   unitPayer,
   isFeeExemptOn,
@@ -23,6 +24,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   BillArrearsView,
   BillChargeLine,
+  BillFineView,
   DeclarePayment,
   FeeAssessment,
   FeeBasis,
@@ -90,6 +92,7 @@ import { AuditService, type AuditEntryInput } from '../audit/audit.service';
 import { writeOffView } from './bill-write-off';
 import { ARREARS_LINE_SELECT, arrearsView } from './bill-arrears';
 import { BILL_CHARGES_SELECT, billChargeLines, readPublicHolidays } from './bill-charges';
+import { VIOLATION_FINE_SELECT, fineView } from './bill-fine';
 import { APP_CONFIG } from '../../common/app.config';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
@@ -1098,6 +1101,8 @@ export interface PaymentSummary {
   arrears: BillArrearsView | null;
   /** The bill's charges (0129, BF-14): its units, parts and what each still owes; empty on a bill with none. */
   charges: BillChargeLine[];
+  /** «غرامة مخالفة» (BF-41): the fine behind the bill, or null. */
+  fine: BillFineView | null;
 }
 
 /**
@@ -1721,20 +1726,23 @@ export class FeesService {
   }
 
   /**
-   * Who holds a unit of one type by id (BF-24): its own type on a card, a card line or the census unit, and, for a system
-   * type, the units nobody gave a type whose base it is — so a notice on «محل» still reaches a card-only shop. A
-   * superset, as the category branches are: the planner makes the exact call.
+   * Who holds a unit of one type by id (BF-24): its own type on a card, a card line or the census unit, and the units nobody
+   * gave a type whose base it is. For a system type those are charged — a notice on «محل» still reaches a card-only shop;
+   * for a custom type they are only reached, and the planner leaves them out as «نوع غير مؤكد» (BF-33): the clerk is told
+   * that units on that base were never typed, instead of the notice seeming to know nobody. A superset, as the category
+   * branches are: the planner makes the exact call.
    */
   private typeHolderWhere(typeId: string, types: UnitTypeTargets): Prisma.UserWhereInput[] {
     const base = types.baseById.get(typeId);
-    const system = base !== undefined && types.systemIdByBase.get(base) === typeId;
+    // An id that names no type has no base to read untyped units by: it reaches nothing of them.
+    const withUntyped = base !== undefined;
     const untyped = { unitTypeId: null, unitType: base as never };
     const card = {
       endedAt: null,
       OR: [
         { unitTypeId: typeId },
         { units: { some: { endedAt: null, OR: [{ unitTypeId: typeId }, { unit: { unitTypeId: typeId } }] } } },
-        ...(system
+        ...(withUntyped
           ? [
               untyped,
               { units: { some: { endedAt: null, ...untyped } } },
@@ -1743,7 +1751,7 @@ export class FeesService {
           : []),
       ],
     };
-    const occupancy = { some: { toDate: null, unit: system ? { OR: [{ unitTypeId: typeId }, untyped] } : { unitTypeId: typeId } } };
+    const occupancy = { some: { toDate: null, unit: withUntyped ? { OR: [{ unitTypeId: typeId }, untyped] } : { unitTypeId: typeId } } };
     return [{ registrations: { some: { properties: { some: card } } } }, { unitOccupancies: occupancy }];
   }
 
@@ -1796,6 +1804,36 @@ export class FeesService {
       { registrations: { some: { properties: { some: propertyWhere } } } },
       ...(occupancyWhere ? [{ unitOccupancies: occupancyWhere }] : []),
     ];
+  }
+
+  /**
+   * The units a person holds that a notice to them may choose (BF-25, BF-32), one row each, as the step «على من» lists them:
+   * read through `holdingsOf` like every charge, so a unit shown is a unit that can be charged. A citizen whose file takes no
+   * new fees is refused as the notice itself would be (`chargeableCitizen`).
+   */
+  async chargeableUnitsOf(citizenId: string, exemptOn: string): Promise<FeeCitizenUnit[]> {
+    const id = await this.chargeableCitizen(citizenId);
+    const rows = new Map<string, FeeCitizenUnit>();
+    for await (const batch of this.holdingsOf([id], { exemptOn })) {
+      for (const holding of batch) {
+        for (const unit of holding.entries.flatMap(billableUnits)) {
+          const key = unit.unitId ?? unit.buildingUnitId ?? unit.propertyEntryId;
+          if (!key || rows.has(key)) continue;
+          rows.set(key, {
+            id: key,
+            unitCode: unit.unitCode ?? null,
+            propertyNumber: unit.parcelNumber ?? unit.propertyNumber,
+            propertyType: unit.propertyType,
+            unitType: unit.unitType,
+            unitTypeId: unit.unitTypeId ?? null,
+            area: unit.unitArea,
+            capacity: unit.occupancyType,
+            state: feeUnitState(unit),
+          });
+        }
+      }
+    }
+    return [...rows.values()];
   }
 
   /**
@@ -2455,6 +2493,7 @@ export class FeesService {
         include: {
           feeNotice: { select: { frequency: true } },
           arrearsLine: ARREARS_LINE_SELECT,
+          violationFine: VIOLATION_FINE_SELECT,
           ...SHARED_BILL_INCLUDE,
           ...BILL_CHARGES_SELECT,
         },
@@ -2488,6 +2527,8 @@ export class FeesService {
       arrears: arrearsView(row, 'CITIZEN'),
       // The citizen's own charges: their units, parts and what each owes (BF-14).
       charges: billChargeLines(row, new Date(), holidays),
+      // «غرامة مخالفة» (BF-41): its type and reference, the property it is tied to.
+      fine: fineView(row),
     }));
   }
 
@@ -2896,7 +2937,8 @@ export class FeesService {
    * promises («لا رسوم جديدة»), and the biller and every notice for a group
    * already skip it. Each refusal says which it is.
    */
-  private async chargeableCitizen(citizenId: string | undefined): Promise<string> {
+  /** The person a fee may be raised on: a citizen whose file is open and not folded into another (the notice's, the charge's and a fine's rule). */
+  async chargeableCitizen(citizenId: string | undefined): Promise<string> {
     const citizen = await this.db.user.findFirst({
       where: { id: citizenId, kind: 'CITIZEN' },
       select: { id: true, isActive: true },
@@ -3058,6 +3100,8 @@ export class FeesService {
     feeNotice: { select: { frequency: true } },
     // An old debt's line (task 10): its year, fee and old ledger reference.
     arrearsLine: ARREARS_LINE_SELECT,
+    // «غرامة مخالفة» (BF-41).
+    violationFine: VIOLATION_FINE_SELECT,
     ...SHARED_BILL_INCLUDE,
     // On a shared unit bill (0099): the debtor who last paid on it, whose file the receipt is reprinted from.
     transactions: {
@@ -3098,6 +3142,8 @@ export class FeesService {
       writeOff: writeOffView(row),
       /** «متأخرات سنوات سابقة» (task 10): the line behind an «ARR-» bill, with the old ledger reference; null on any other bill. */
       arrears: arrearsView(row, 'STAFF'),
+      /** «غرامة مخالفة» (BF-41): the fine behind the bill; null on any other. */
+      fine: fineView(row),
       /**
        * Exposed because `paidAt` is not the whole answer.
        *

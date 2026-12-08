@@ -619,6 +619,25 @@ option and the balance after under it, the amount up to what the credit holds, a
 
 ---
 
+### 3.9 «غرامة مخالفة» — a fine's bill (built 2026-12-06, BF-41, server half)
+
+A violation fine ([billing-charges-plan.md](billing-charges-plan.md) §7) is a decided amount on a «محضر ضبط» or a decision,
+not a fee. Recorded by a clerk it owes **nothing**; the manager's approval raises its bill, one `FINE` charge, in one
+transaction, and a Tier 1 row.
+
+- **The bill.** A `citizen_payments` row like any other: `invoiceNumber` its «FIN-YYMM-NNNN» (its own book, never «INV-»;
+  S4), `periodKey` `ONCE`, due the day it is approved, no notice, no period. It is settled, part-paid, reversed and
+  written off at the counter by the same services as every bill (`settleInPerson`, bulk settlement, `reverseTransaction`,
+  `writeOffBill`); a receipt is the ordinary «RCP-».
+- **Revenue apart from fees.** Its own line: `GET violation-fines/summary` answers what is waiting, approved, cancelled, and
+  what the approved fines have brought in and still owe. The fee figures' own lines count the bill like any bill; the
+  fines' line is the one that names them. The type's `revenueArticle` is the budget code it reports under. **Not built:** a
+  fines line in the treasury's own reports (`TreasuryMovementsService`, the daily report), which read vouchers, not bills.
+- **Cancelling.** Only with a reason, by cancelling the bill (`billCancelRefusal`: a bill with money on it is not cancelled;
+  the receipt is reversed first, as for any bill). A cancelled fine keeps its record and owes nothing.
+- **Never penalised.** `lateFeeApplies` is false for a fine; the art. 109 job (BF-42) skips a `FINE` charge, and the
+  database refuses a penalty on one (`fee_charges_penalty_guard`).
+
 ## 4. Income — manual vouchers (Step 2)
 
 ### 4.1 What it is

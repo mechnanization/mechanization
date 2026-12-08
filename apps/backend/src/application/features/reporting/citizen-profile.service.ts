@@ -29,6 +29,7 @@ import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-re
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { ARREARS_LINE_SELECT, arrearsView } from '../fees/bill-arrears';
 import { BILL_CHARGES_SELECT, billChargeLines, readPublicHolidays } from '../fees/bill-charges';
+import { VIOLATION_FINE_SELECT, fineView } from '../fees/bill-fine';
 import { writeOffView } from '../fees/bill-write-off';
 import { attachOccupancies } from '../fees/fees.service';
 import { billsOwedBy, SHARED_BILL_INCLUDE, sharedUnitView } from '../fees/shared-bill-view';
@@ -843,6 +844,7 @@ export class CitizenProfileService {
           },
           // An old debt's line (task 10).
           arrearsLine: ARREARS_LINE_SELECT,
+          violationFine: VIOLATION_FINE_SELECT,
           ...SHARED_BILL_INCLUDE,
           // Its charges and what was paid on each (BF-14).
           ...BILL_CHARGES_SELECT,
@@ -880,6 +882,7 @@ export class CitizenProfileService {
       writeOff: writeOffView(payment),
       // Staff read the old ledger reference too; `CitizenController.mySummary` clears it before the portal sees it.
       arrears: arrearsView(payment, 'STAFF'),
+      fine: fineView(payment),
       frequency: payment.feeNotice?.frequency ?? null,
       assessment: (payment.assessment as FeeAssessment | null) ?? null,
       request: payment.citizenRequest

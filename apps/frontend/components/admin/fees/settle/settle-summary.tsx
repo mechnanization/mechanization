@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ArrearsBillMark } from '@/components/arrears-bill-mark';
 import { BillChargeLines } from '@/components/bill-charge-lines';
 import type { BillChargeLine } from '@mechanization/shared-schemas';
+import { FineBillMark } from '@/components/fine-bill-mark';
 import type { Method, SettleResult } from './settle-model';
 
 /**
@@ -73,6 +74,11 @@ export function SettleSummary({
             <span className="text-muted-foreground">{t('charge')}</span>
             <span className="font-semibold text-foreground">{payment.title}</span>
           </div>
+          {payment.fine ? (
+            <div className="flex justify-end">
+              <FineBillMark fine={payment.fine} invoiceNumber={payment.invoiceNumber} />
+            </div>
+          ) : null}
           {payment.arrears ? (
             <div className="flex justify-end">
               <ArrearsBillMark arrears={payment.arrears} invoiceNumber={payment.invoiceNumber} showOldReference />

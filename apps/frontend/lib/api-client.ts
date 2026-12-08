@@ -235,6 +235,7 @@ export {
   cancelFeeNotice,
   getFeeNoticePeriods,
   previewFeeNotice,
+  getCitizenFeeUnits,
   getFeeSummary,
   getFeeTypeRevenue,
   getPendingPayments,
@@ -271,6 +272,14 @@ export {
   createPublicHoliday,
   updatePublicHoliday,
   deletePublicHoliday,
+  getViolationTypes,
+  createViolationType,
+  updateViolationType,
+  getViolationFines,
+  getViolationFineSummary,
+  recordViolationFine,
+  approveViolationFine,
+  cancelViolationFine,
 } from './api/fees';
 export * from './api/fees';
 

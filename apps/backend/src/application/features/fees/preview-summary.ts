@@ -40,6 +40,11 @@ const REASON_ORDER: Array<[FeeNotBilledReason, (notes: PersonNotes) => boolean]>
   ['NOT_BORNE', (notes) => notes.notBorne > 0],
   ['OUTSIDE_TABLE', (notes) => notes.outsideTable > 0],
   ['CONFLICT', (notes) => notes.conflicting > 0],
+  // What the notice does not aim at: after every rule that judged a unit it does (BF-33).
+  ['OUTSIDE_PLACE', (notes) => notes.outsidePlace > 0],
+  ['NOT_CHOSEN', (notes) => notes.notChosen > 0],
+  ['UNCONFIRMED_TYPE', (notes) => notes.unconfirmedType > 0],
+  ['NOT_TICKED', (notes) => notes.notTicked > 0],
 ];
 
 /** Why one reached person is billed nothing. `UNASSESSABLE` first: their record stopped the issue before any rule. */
@@ -155,17 +160,26 @@ function payerRow(bill: PlannedBill, names: ReadonlyMap<string, string>): FeePre
 /** The fold a search compares under: Arabic spellings together, case ignored. */
 const fold = (text: string) => normalizeArabic(text).toLowerCase();
 
+/** Every payer the search matches, searchable by name, the largest bill first: the order of the page and of the export. */
+export function payersMatching(
+  bills: readonly PlannedBill[],
+  names: ReadonlyMap<string, string>,
+  search?: string,
+): FeePreviewPayerRow[] {
+  const needle = search ? fold(search) : '';
+  return bills
+    .map((bill) => payerRow(bill, names))
+    .filter((row) => !needle || fold(row.name).includes(needle))
+    .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'ar') || a.citizenId.localeCompare(b.citizenId));
+}
+
 /** A page of the payers, searchable by name, the largest bill first. `total` counts the search's matches. */
 export function payersPage(
   bills: readonly PlannedBill[],
   names: ReadonlyMap<string, string>,
   query: { search?: string; limit: number; offset: number },
 ): FeePreviewPayersPage {
-  const needle = query.search ? fold(query.search) : '';
-  const rows = bills
-    .map((bill) => payerRow(bill, names))
-    .filter((row) => !needle || fold(row.name).includes(needle))
-    .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'ar') || a.citizenId.localeCompare(b.citizenId));
+  const rows = payersMatching(bills, names, query.search);
   return { items: rows.slice(query.offset, query.offset + query.limit), total: rows.length };
 }
 
@@ -205,6 +219,10 @@ const LEFT_OUT_REASON: Record<keyof ChargePlanCounts, FeeUnitLeftOutReason> = {
   alreadyCharged: 'ALREADY_CHARGED',
   outsideTable: 'OUTSIDE_TABLE',
   conflicting: 'CONFLICT',
+  notTicked: 'NOT_TICKED',
+  unconfirmedType: 'UNCONFIRMED_TYPE',
+  outsidePlace: 'OUTSIDE_PLACE',
+  notChosen: 'NOT_CHOSEN',
 };
 
 /** The units left out under each reason, in the contract's order, those with none left off. */

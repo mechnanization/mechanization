@@ -700,6 +700,72 @@ describe('the public holiday routes', () => {
 });
 
 /*
+  «أنواع المخالفات» (migration 0130, BF-41): the same shape as the fee types. Read by every staff role — the form that
+  records a fine offers the active types, and the list names no person — and written by the manager alone. No delete.
+*/
+describe('the violation type routes', () => {
+  const EVERY = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'FIELD_INSPECTOR', 'SUPER_ADMIN', 'VIEWER'];
+  const expected: Record<string, string[]> = {
+    'ViolationTypesController.list': EVERY,
+    'ViolationTypesController.create': ['SUPER_ADMIN'],
+    'ViolationTypesController.update': ['SUPER_ADMIN'],
+  };
+  const all = routes();
+
+  it.each(Object.entries(expected))('%s admits exactly its roles', (name, roles) => {
+    const route = all.find((candidate) => candidate.name === name);
+    expect(route).toBeDefined();
+    expect([...(route?.roles ?? [])].sort()).toEqual([...roles].sort());
+  });
+
+  it('knows every violation type handler, and deletes none', () => {
+    const handlers = all.filter((route) => route.name.startsWith('ViolationTypesController.'));
+    expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
+    expect(handlers.some((route) => route.method === RequestMethod.DELETE)).toBe(false);
+  });
+});
+
+/*
+  «غرامات المخالفات» (migration 0130, BF-41; docs/billing-charges-plan.md §7). A clerk who raises a bill (the manager and the
+  accountant) records a fine, which owes nothing; **only the manager approves it** — which raises its bill and charge — and
+  only the manager cancels it, so approving is pinned by name beside `issue` and `charge`. The register and the queue name
+  people: the manager, the administrative officer, the accountant and the auditor read them, and nobody else, «مشاهد فقط» and
+  the collector included. No handler deletes a fine.
+*/
+describe('violation fines: who may call what', () => {
+  const all = routes();
+  const read = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'SUPER_ADMIN'];
+  const record = ['ACCOUNTANT', 'SUPER_ADMIN'];
+  const manage = ['SUPER_ADMIN'];
+  const expected: Record<string, { method: RequestMethod; path: string; roles: string[] }> = {
+    'ViolationFinesController.list': { method: RequestMethod.GET, path: '/', roles: read },
+    'ViolationFinesController.summary': { method: RequestMethod.GET, path: 'summary', roles: read },
+    'ViolationFinesController.get': { method: RequestMethod.GET, path: ':id', roles: read },
+    'ViolationFinesController.record': { method: RequestMethod.POST, path: '/', roles: record },
+    'ViolationFinesController.approve': { method: RequestMethod.POST, path: ':id/approve', roles: manage },
+    'ViolationFinesController.cancel': { method: RequestMethod.POST, path: ':id/cancel', roles: manage },
+  };
+
+  it.each(Object.entries(expected))('%s is %s', (name, { method, path, roles }) => {
+    const route = all.find((candidate) => candidate.name === name);
+    expect(route).toBeDefined();
+    expect(route).toMatchObject({ method, path, isPublic: false });
+    expect([...(route?.roles ?? [])].sort()).toEqual([...roles].sort());
+  });
+
+  it('knows every fine handler, and deletes none', () => {
+    const handlers = all.filter((route) => route.name.startsWith('ViolationFinesController.'));
+    expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
+    expect(handlers.some((route) => route.method === RequestMethod.DELETE)).toBe(false);
+  });
+
+  it('declares «summary» before «:id», so the summary is not read as a fine’s id', () => {
+    const names = all.filter((route) => route.name.startsWith('ViolationFinesController.')).map((route) => route.path);
+    expect(names.indexOf('summary')).toBeLessThan(names.indexOf(':id'));
+  });
+});
+
+/*
   Old debts («متأخرات سنوات سابقة», docs/old-debts-plan.md §9): the accountant and the
   manager prepare, and only the manager approves, returns, reads the review and sets the
   cutoff. Approving raises bills on citizens' files, so it is pinned by name.
@@ -864,6 +930,13 @@ describe('the routes that raise a bill', () => {
     expect([...(preview?.roles ?? [])].sort()).toEqual([...(issue?.roles ?? [])].sort());
   });
 
+  it('lets the units one person holds be read by the roles that may issue a fee to him: it is his file as billing reads it (BF-32)', () => {
+    const issue = all.find((candidate) => candidate.name === 'FeesController.issue');
+    const units = all.find((candidate) => candidate.name === 'FeesController.citizenUnits');
+    expect(units).toMatchObject({ method: RequestMethod.GET, path: 'citizens/:citizenId/units', isPublic: false });
+    expect([...(units?.roles ?? [])].sort()).toEqual([...(issue?.roles ?? [])].sort());
+  });
+
   it('lets the preview’s list of payers and one payer’s charges be read by the same roles as the preview: they name citizens (BF-33)', () => {
     const preview = all.find((candidate) => candidate.name === 'FeesController.previewNotice');
     const payers = all.find((candidate) => candidate.name === 'FeesController.previewPayers');
@@ -872,6 +945,11 @@ describe('the routes that raise a bill', () => {
     expect(charges).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/payers/:citizenId', isPublic: false });
     expect([...(payers?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
     expect([...(charges?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    // BF-33a: the export is the page's twin, and is declared before ':citizenId', which would otherwise take 'export'.
+    const exported = all.find((candidate) => candidate.name === 'FeesController.previewPayersExport');
+    expect(exported).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/payers/export', isPublic: false });
+    expect([...(exported?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    expect(all.indexOf(exported!)).toBeLessThan(all.indexOf(charges!));
     const leftOut = all.find((candidate) => candidate.name === 'FeesController.previewLeftOut');
     expect(leftOut).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/left-out', isPublic: false });
     expect([...(leftOut?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());

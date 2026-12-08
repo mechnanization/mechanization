@@ -423,7 +423,7 @@ Built on `feat/tiered-fees-cancel-and-wizard`.
 
 Built on `feat/tiered-fees-cancel-and-wizard`, in three commits:
 
-- **The wizard** (`components/admin/issue-fee-form.tsx`): `TIERED_AREA` as a
+- **The wizard** (`components/admin/claim-form.tsx`, `issue-fee-form.tsx` until BF-30): `TIERED_AREA` as a
   basis, the bracket editor (`components/admin/fees/tiered-matrix-editor.tsx`:
   kit primitives only, checked by `feeMatrixSchema` through `matrixIssues`), and
   «معاينة قبل الإصدار» (`components/admin/fees/notice-preview.tsx`) as a

@@ -7,7 +7,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { getLabels } from '@mechanization/shared-schemas';
 import {
   ApiRequestError,
-  chargeCitizen,
   getAllPayments,
   getCitizenProfile,
   getFeeFilterOptions,
@@ -27,8 +26,8 @@ import en from '../messages/en.json';
   words, columns and writes moved. It mounts the real page in both languages and pins the register's heading, its
   columns, the status tabs, every row action a bill can carry (confirm or reject a declared transfer, record a payment,
   the receipt, a shared bill's receipts), the table's own words, and what three writes send and say: a decision on a
-  transfer, a direct charge with its retry key, and a reprinted receipt. The header's menu, the charge and review
-  dialogs, the receipt, the bill-type filter and the bulk bar are stood in for; they have their own tests.
+  transfer and a reprinted receipt (the direct charge, with its retry key, moved to `claim-flow-dom.test.ts` with BF-30).
+  The header's menu, the review dialog, the receipt, the bill-type filter and the bulk bar are stood in for; they have their own tests.
 
   The test runner's React is 18.3, which has no `use`; the test stands one in that reads already-resolved params.
 */
@@ -59,29 +58,9 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   getMunicipalitySettings: vi.fn(),
   getTenantConfig: vi.fn(),
   getCitizenProfile: vi.fn(),
-  chargeCitizen: vi.fn(),
   reviewPayment: vi.fn(),
 }));
-vi.mock('@/components/admin/fees/fees-header-actions', async () => {
-  const { createElement: h } = await import('react');
-  return {
-    FeesHeaderActions: ({ onDirectCharge }: { onDirectCharge: () => void }) =>
-      h('button', { type: 'button', 'data-direct-charge': true, onClick: onDirectCharge }),
-  };
-});
-vi.mock('@/components/admin/charge-citizen-dialog', async () => {
-  const { createElement: h } = await import('react');
-  return {
-    ChargeCitizenDialog: ({ open, onSubmit }: { open: boolean; onSubmit: (values: unknown) => void }) =>
-      open
-        ? h('button', {
-            type: 'button',
-            'data-charge': true,
-            onClick: () => onSubmit({ citizenId: 'c1', title: 'رسم نفايات', amount: '1,500,000', dueDate: '2026-12-31' }),
-          })
-        : null,
-  };
-});
+vi.mock('@/components/admin/fees/fees-header-actions', () => ({ FeesHeaderActions: () => null }));
 vi.mock('@/components/admin/fees/payment-review-dialog', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -195,7 +174,6 @@ beforeEach(() => {
   vi.mocked(getMunicipalitySettings).mockReset().mockResolvedValue({ governorate: 'الجنوب', contactPhone: '07 1' } as never);
   vi.mocked(getTenantConfig).mockReset().mockResolvedValue({ name: 'Bazourieh', nameAr: 'البازورية' } as never);
   vi.mocked(getCitizenProfile).mockReset();
-  vi.mocked(chargeCitizen).mockReset();
   vi.mocked(reviewPayment).mockReset();
 });
 afterEach(() => {
@@ -274,19 +252,6 @@ describe('«الرسوم والجباية», in both languages (the net)', () =>
     expect(vi.mocked(getAllPayments).mock.calls.length).toBeGreaterThan(1);
   });
 
-  it.each(['ar', 'en'] as const)('a direct charge carries its held key, in %s', async (locale) => {
-    const messages = locale === 'en' ? en : ar;
-    vi.mocked(chargeCitizen).mockResolvedValue({ replayed: false, invoiceNumber: 'INV-1' } as never);
-    await mount(locale);
-    await click(document.body.querySelector('[data-direct-charge]'));
-    await click(document.body.querySelector('[data-charge]'));
-    expect(chargeCitizen).toHaveBeenCalledTimes(1);
-    const body = vi.mocked(chargeCitizen).mock.calls[0][2];
-    expect(body).toMatchObject({ citizenId: 'c1', title: 'رسم نفايات', amount: 1_500_000, dueDate: '2026-12-31' });
-    expect(body.clientRequestId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(text()).toContain(messages.fees.charge.done);
-  });
-
   it.each(['ar', 'en'] as const)('a receipt is rebuilt from the citizen’s file, in %s', async (locale) => {
     const words = WORDS[locale];
     vi.mocked(getCitizenProfile).mockResolvedValue({ id: 'c3', payments: [{ id: 'p-paid' }] } as never);
@@ -326,39 +291,5 @@ describe('«الرسوم والجباية»’s contract (PAGE-11)', () => {
     await mount('en');
     expect(text()).not.toContain('Ali Nour');
     expect(text()).toContain(en.fees.register.table.loadError);
-  });
-
-  it('two presses of the charge make one bill', async () => {
-    let answer: (value: unknown) => void = () => {};
-    vi.mocked(chargeCitizen).mockReturnValue(new Promise((resolve) => (answer = resolve)) as never);
-    await mount('ar');
-    await click(document.body.querySelector('[data-direct-charge]'));
-    const press = document.body.querySelector('[data-charge]') as HTMLButtonElement;
-    await act(async () => {
-      press.click();
-      press.click();
-    });
-    expect(chargeCitizen).toHaveBeenCalledTimes(1);
-    await act(async () => answer({ replayed: false, invoiceNumber: 'INV-1' }));
-    await settle();
-  });
-
-  it('the charge’s key outlives a lost answer, and is spent once the bill exists', async () => {
-    vi.mocked(chargeCitizen)
-      .mockRejectedValueOnce(offline())
-      .mockResolvedValueOnce({ replayed: true, invoiceNumber: 'INV-7' } as never)
-      .mockResolvedValueOnce({ replayed: false, invoiceNumber: 'INV-8' } as never);
-    await mount('en');
-    await click(document.body.querySelector('[data-direct-charge]'));
-    await click(document.body.querySelector('[data-charge]'));
-    await click(document.body.querySelector('[data-charge]'));
-    const [first, retry] = vi.mocked(chargeCitizen).mock.calls.map((call) => call[2].clientRequestId);
-    expect(retry).toBe(first);
-    // A replay is said as one: nothing new was billed.
-    expect(text()).toContain(en.fees.charge.replayed.replace('{number}', 'INV-7'));
-
-    await click(document.body.querySelector('[data-direct-charge]'));
-    await click(document.body.querySelector('[data-charge]'));
-    expect(vi.mocked(chargeCitizen).mock.calls[2][2].clientRequestId).not.toBe(first);
   });
 });

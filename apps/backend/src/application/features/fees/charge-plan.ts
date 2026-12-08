@@ -23,7 +23,7 @@ import {
 } from '../../../domain/entities/billable-unit';
 import { unassessableUnit, type UnassessableUnit } from './tiered-area';
 import { inPlace, type Place } from './place-targets';
-import { isUnitTypeId, NO_UNIT_TYPES, unitHasType, type UnitTypeTargets } from './unit-type-targets';
+import { couldBeTypeOf, isUnitTypeId, NO_UNIT_TYPES, unitHasType, type UnitTypeTargets } from './unit-type-targets';
 
 /**
  * The charge planner (BF-11; docs/billing-charges-plan.md §2–§4, decisions D13,
@@ -170,6 +170,14 @@ export interface ChargePlanCounts {
   outsideTable: number;
   /** Units whose parts in this run come to more than the whole, or whose copies disagree on the amount: held. */
   conflicting: number;
+  /** Units of a kind or type the notice does not tick (BF-33). */
+  notTicked: number;
+  /** Units nobody typed that may be a type the notice names: read as their base's, so left out (BF-33). */
+  unconfirmedType: number;
+  /** Units outside the place the notice is aimed at (BF-26). */
+  outsidePlace: number;
+  /** Units of one person the notice to him did not choose (BF-25). */
+  notChosen: number;
 }
 
 /**
@@ -239,6 +247,21 @@ export function unitChosen(unit: BillableUnit, unitIds: readonly string[] | unde
 /** The ids of every unit a person holds that a notice to them could choose (BF-25): what `unitIds` is checked against. */
 export function chooseableUnitIds(units: readonly BillableUnit[]): Set<string> {
   return new Set(units.flatMap(unitIdsOf));
+}
+
+/**
+ * Why a unit the notice does not aim at is left out, or null when it does (BF-33). The place comes first, then the units a
+ * person chose, then the kinds and types; a unit nobody typed that a ticked custom type might describe is its own reason.
+ */
+function untargeted(
+  unit: BillableUnit,
+  notice: Pick<ChargePlanNotice, 'places' | 'unitIds' | 'unitTypes'>,
+  categories: readonly string[] | undefined,
+): 'outsidePlace' | 'notChosen' | 'unconfirmedType' | 'notTicked' | null {
+  if (!inPlace(notice.places, unit.parcelNumber)) return 'outsidePlace';
+  if (!unitChosen(unit, notice.unitIds)) return 'notChosen';
+  if (unitMatches(unit, categories, notice.unitTypes)) return null;
+  return couldBeTypeOf(unit, categories, notice.unitTypes ?? NO_UNIT_TYPES) ? 'unconfirmedType' : 'notTicked';
 }
 
 /** `assessCitizen`'s `unitMatches`: a category names a نوع العقار or a نوع الوحدة. */
@@ -447,7 +470,11 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
     let index = 0;
     for (const unit of holder.entries.flatMap(billableUnits)) {
       const key = keyOf(unit, holder.citizenId, index++);
-      if (!unitMatches(unit, categories, notice.unitTypes) || !unitChosen(unit, notice.unitIds) || !inPlace(notice.places, unit.parcelNumber)) continue;
+      const aimedAt = untargeted(unit, notice, categories);
+      if (aimedAt) {
+        note(aimedAt, key, holder.citizenId, unit);
+        continue;
+      }
       if (unit.exempt) {
         note('exempt', key, holder.citizenId, unit);
         continue;
@@ -548,7 +575,17 @@ function lineOf(unit: BillableUnit, basis: FeeBasis): FeeAssessmentLine {
 }
 
 /** Why a unit in a FLAT notice's scope does not make its holder liable. */
-type FlatLetOff = 'exempt' | 'uninhabitable' | 'underReview' | 'outOfScope' | 'notBorne' | 'coOwnerPaid';
+type FlatLetOff =
+  | 'exempt'
+  | 'uninhabitable'
+  | 'underReview'
+  | 'outOfScope'
+  | 'notBorne'
+  | 'coOwnerPaid'
+  | 'outsidePlace'
+  | 'notChosen'
+  | 'unconfirmedType'
+  | 'notTicked';
 
 /**
  * A FLAT notice aimed at a type, a property kind or a payer (BF-21, D5 of
@@ -589,12 +626,11 @@ export function flatBearing(
   let index = 0;
   for (const unit of entries.flatMap(billableUnits)) {
     const key = keyOf(unit, citizenId, index++);
-    if (
-      !unitMatches(unit, categories, notice.unitTypes) ||
-      !unitChosen(unit, notice.unitIds) ||
-      !inPlace(notice.places, unit.parcelNumber) ||
-      seenKeys.has(key)
-    ) {
+    if (seenKeys.has(key)) continue;
+    const aimedAt = untargeted(unit, notice, categories);
+    if (aimedAt) {
+      seenKeys.add(key);
+      letOff.push({ reason: aimedAt, key, unit });
       continue;
     }
     seenKeys.add(key);
@@ -669,6 +705,10 @@ function emptyNotes(): Record<keyof ChargePlanCounts, Set<string>> {
     alreadyCharged: new Set(),
     outsideTable: new Set(),
     conflicting: new Set(),
+    notTicked: new Set(),
+    unconfirmedType: new Set(),
+    outsidePlace: new Set(),
+    notChosen: new Set(),
   };
 }
 
@@ -684,5 +724,9 @@ function countsOf(seen: Record<keyof ChargePlanCounts, Set<string>>, borne: Read
     alreadyCharged: seen.alreadyCharged.size,
     outsideTable: seen.outsideTable.size,
     conflicting: seen.conflicting.size,
+    notTicked: seen.notTicked.size,
+    unconfirmedType: seen.unconfirmedType.size,
+    outsidePlace: seen.outsidePlace.size,
+    notChosen: seen.notChosen.size,
   };
 }

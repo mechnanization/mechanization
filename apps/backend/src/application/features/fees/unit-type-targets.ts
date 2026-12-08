@@ -54,6 +54,20 @@ export function unitHasType(
   return types.systemIdByBase.get(unit.unitType)?.toLowerCase() === typeId.toLowerCase();
 }
 
+/**
+ * Whether a unit nobody gave a type could be one of the types a notice names (BF-33): it carries no type of its own and a
+ * named type sits on its base. It is read as its base's system type, so a notice on that custom type does not charge it,
+ * and the preview says its type is unconfirmed rather than that a type was not ticked.
+ */
+export function couldBeTypeOf(
+  unit: { unitTypeId?: string | null; unitType: string | null },
+  targets: readonly string[] | undefined,
+  types: UnitTypeTargets,
+): boolean {
+  if (unit.unitTypeId || !unit.unitType) return false;
+  return (targets ?? []).some((target) => isUnitTypeId(target) && types.baseById.get(target.toLowerCase()) === unit.unitType);
+}
+
 /** The base categories a set of targets reaches by type: each named type's base, for the duplicate guard's overlap. */
 export function basesOfTypeTargets(targets: readonly string[] | undefined, types: UnitTypeTargets): Set<string> {
   const bases = new Set<string>();

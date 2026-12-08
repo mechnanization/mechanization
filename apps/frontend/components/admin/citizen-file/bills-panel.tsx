@@ -12,6 +12,7 @@ import { DataTable } from '@/components/ui/data-table';
 import { Money } from '@/components/ui/money';
 import { ArrearsBillMark, useArrearsPropertyText } from '@/components/arrears-bill-mark';
 import { BillChargeLines } from '@/components/bill-charge-lines';
+import { FineBillMark } from '@/components/fine-bill-mark';
 import { BillCheckbox } from '@/components/admin/bulk-settle/bill-checkbox';
 import { describeAssessment } from '@/lib/fee-assessment';
 import { formatDate } from '@/lib/dates';
@@ -103,6 +104,7 @@ export function BillsPanel({
               ) : null}
               <div className="min-w-0 space-y-0.5">
                 <p className="break-words font-semibold">{payment.title}</p>
+                {payment.fine ? <FineBillMark fine={payment.fine} invoiceNumber={payment.invoiceNumber} /> : null}
                 {payment.arrears ? (
                   // An old debt (task 10): the chip, its year and fee, the «ARR-» number, the parcel and the old books' reference.
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

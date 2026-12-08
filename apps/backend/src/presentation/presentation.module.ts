@@ -13,6 +13,8 @@ import { BuildingTypesController } from './controllers/building-types.controller
 import { UnitTypesController } from './controllers/unit-types.controller';
 import { FeeTypesController } from './controllers/fee-types.controller';
 import { PublicHolidaysController } from './controllers/public-holidays.controller';
+import { ViolationFinesController } from './controllers/violation-fines.controller';
+import { ViolationTypesController } from './controllers/violation-types.controller';
 import { NewsArticlesController } from './controllers/news-articles.controller';
 import { NewsController } from './controllers/news.controller';
 import { NewsMediaController } from './controllers/news-media.controller';
@@ -81,6 +83,8 @@ import { SingleQueryValuePipe } from './pipes/single-query-value.pipe';
     UnitTypesController,
     FeeTypesController,
     PublicHolidaysController,
+    ViolationTypesController,
+    ViolationFinesController,
     NewsController,
     NewsArticlesController,
     NewsMediaController,

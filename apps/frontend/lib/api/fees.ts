@@ -11,7 +11,7 @@ import type {
   RefundCreditInput,
   RefundCreditResult,
 } from '@mechanization/shared-schemas';
-import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type FeeTypeRevenue, type CreateFeeTypeInput, type UpdateFeeTypeInput, type PublicHolidayView, type CreatePublicHolidayInput, type UpdatePublicHolidayInput } from '@mechanization/shared-schemas';
+import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type FeeTypeRevenue, type CreateFeeTypeInput, type UpdateFeeTypeInput, type PublicHolidayView, type CreatePublicHolidayInput, type UpdatePublicHolidayInput, type FeePreviewChargeRow, type FeePreviewPayersExport, type FeePreviewPayersPage, type FeePreviewLeftOutPage, type FeeUnitLeftOutReason, type FeeCitizenUnit, type CreateViolationTypeInput, type UpdateViolationTypeInput, type ViolationTypeView, type ViolationFineView, type ViolationFinesPage, type ViolationFineSummary, type RecordViolationFineInput, type BillFineView, type ListViolationFinesQuery } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
 
@@ -456,6 +456,84 @@ export function previewFeeNotice(tenant: string, token: string, input: FeeNotice
   });
 }
 
+/**
+ * The units one person holds, for choosing among them on a notice to him (BF-25, BF-32): each by the id the notice names it
+ * by. His file as billing reads it; a file that takes no new fees is refused as the notice would be.
+ */
+export function getCitizenFeeUnits(tenant: string, token: string, citizenId: string, signal?: AbortSignal) {
+  return apiFetch<{ items: FeeCitizenUnit[] }>(tenant, `/fees/citizens/${encodeURIComponent(citizenId)}/units`, { token, signal });
+}
+
+/**
+ * The people the previewed notice would bill, a page of them (BF-33): the same notice the preview takes, so the list
+ * is the register as the preview read it, plus a name search and a page. Names only, never a رقم مرجعي.
+ */
+/**
+ * Every person the previewed notice would bill, in one call (BF-33a), for the review's «تصدير CSV»: the page's rows in the page's
+ * order and with the same search, read from one preview. A notice that would bill more than `FEE_PREVIEW_PAYERS_EXPORT_MAX` is
+ * refused (`FEE_PREVIEW_EXPORT_TOO_LARGE`), never cut.
+ */
+export function previewFeePayersExport(
+  tenant: string,
+  token: string,
+  query: { notice: FeeNoticePreviewInput; search?: string },
+  signal?: AbortSignal,
+) {
+  return apiFetch<FeePreviewPayersExport>(tenant, '/fees/notices/preview/payers/export', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(query),
+    signal,
+  });
+}
+
+export function previewFeePayers(
+  tenant: string,
+  token: string,
+  query: { notice: FeeNoticePreviewInput; search?: string; limit: number; offset: number },
+  signal?: AbortSignal,
+) {
+  return apiFetch<FeePreviewPayersPage>(tenant, '/fees/notices/preview/payers', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(query),
+    signal,
+  });
+}
+
+/**
+ * The units the previewed notice leaves out under one reason, a page of them (BF-33): each unit once, searchable by unit
+ * code or رقم العقار. Units, never people.
+ */
+export function previewFeeLeftOut(
+  tenant: string,
+  token: string,
+  query: { notice: FeeNoticePreviewInput; reason: FeeUnitLeftOutReason; search?: string; limit: number; offset: number },
+  signal?: AbortSignal,
+) {
+  return apiFetch<FeePreviewLeftOutPage>(tenant, '/fees/notices/preview/left-out', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(query),
+    signal,
+  });
+}
+
+/** One of those people's charges, unit by unit: the bill they would receive, as the preview reads it (BF-33). */
+export function previewFeePayerCharges(
+  tenant: string,
+  token: string,
+  notice: FeeNoticePreviewInput,
+  citizenId: string,
+  signal?: AbortSignal,
+) {
+  return apiFetch<{ items: FeePreviewChargeRow[] }>(
+    tenant,
+    `/fees/notices/preview/payers/${encodeURIComponent(citizenId)}`,
+    { token, method: 'POST', body: JSON.stringify({ notice }), signal },
+  );
+}
+
 export interface FeeSummary {
   unpaidTotal: number;
   unpaidCount: number;
@@ -653,6 +731,8 @@ export interface CitizenPaymentItem {
   writeOff?: BillWriteOffView | null;
   /** «متأخرات سنوات سابقة»: the year, the fee and the رقم العقار of an old debt, without the old books' reference; null on any other bill. */
   arrears?: BillArrearsView | null;
+  /** «غرامة مخالفة» (0130, BF-41): the fine behind the bill, with its type, reference and property; null on any other bill. Optional for an older API. */
+  fine?: BillFineView | null;
   frequency: string | null;
   /**
    * How this amount was arrived at — «6 محل تجاري × 100,000 ل.ل».
@@ -761,6 +841,8 @@ export interface AdminPaymentItem {
   arrears?: BillArrearsView | null;
   /** The bill's charges (0129, BF-14): a register row opens onto them. Absent from an older API and from one bill's own read. */
   charges?: BillChargeLine[];
+  /** «غرامة مخالفة» (0130, BF-41): the fine behind the bill, with its type, reference and property; null on any other bill. Optional for an older API. */
+  fine?: BillFineView | null;
   /**
    * Last write to the row. Stands in for the payment time on a *partial*
    * settlement, which never gets a `paidAt` — see the note on the server.
@@ -1277,5 +1359,91 @@ export function refundCredit(tenant: string, token: string, creditId: string, in
     token,
     method: 'POST',
     body: JSON.stringify(input),
+  });
+}
+
+// ─────────────────────────  «غرامة مخالفة» (0130, BF-41)  ─────────────────────────
+
+/** «أنواع المخالفات»: the active ones (the form that records a fine), or all of them for the screen that edits the list. */
+export async function getViolationTypes(
+  tenant: string,
+  token: string,
+  options: { includeInactive?: boolean } = {},
+  signal?: AbortSignal,
+): Promise<ViolationTypeView[]> {
+  return apiFetch<ViolationTypeView[]>(tenant, `/violation-types${options.includeInactive ? '?includeInactive=true' : ''}`, { token, signal });
+}
+
+/** Adds a violation type. The manager's (`VIOLATION_TYPE_ADMIN_ROLES`). */
+export async function createViolationType(tenant: string, token: string, input: CreateViolationTypeInput, signal?: AbortSignal): Promise<ViolationTypeView> {
+  return apiFetch<ViolationTypeView>(tenant, '/violation-types', { token, method: 'POST', body: JSON.stringify(input), signal });
+}
+
+/** Edits, switches off or on a violation type. The manager's. */
+export async function updateViolationType(
+  tenant: string,
+  token: string,
+  id: string,
+  input: UpdateViolationTypeInput,
+  signal?: AbortSignal,
+): Promise<ViolationTypeView> {
+  return apiFetch<ViolationTypeView>(tenant, `/violation-types/${encodeURIComponent(id)}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+/** A page of fines: the queue waiting for the manager (`status`), one person's, or the register. */
+export async function getViolationFines(
+  tenant: string,
+  token: string,
+  query: Partial<ListViolationFinesQuery> = {},
+  signal?: AbortSignal,
+): Promise<ViolationFinesPage> {
+  const params = new URLSearchParams();
+  if (query.status) params.set('status', query.status);
+  if (query.citizenId) params.set('citizenId', query.citizenId);
+  if (query.search) params.set('search', query.search);
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.offset !== undefined) params.set('offset', String(query.offset));
+  const suffix = params.toString();
+  return apiFetch<ViolationFinesPage>(tenant, `/violation-fines${suffix ? `?${suffix}` : ''}`, { token, signal });
+}
+
+/** Fines apart from fees: what is waiting, approved and cancelled, and what the approved ones have brought in. */
+export async function getViolationFineSummary(tenant: string, token: string, signal?: AbortSignal): Promise<ViolationFineSummary> {
+  return apiFetch<ViolationFineSummary>(tenant, '/violation-fines/summary', { token, signal });
+}
+
+/** Records a fine; it owes nothing until the manager approves it. Carries its retry key (`recordViolationFineSchema`). */
+export async function recordViolationFine(
+  tenant: string,
+  token: string,
+  input: RecordViolationFineInput,
+  signal?: AbortSignal,
+): Promise<ViolationFineView> {
+  return apiFetch<ViolationFineView>(tenant, '/violation-fines', { token, method: 'POST', body: JSON.stringify(input), signal });
+}
+
+/** The manager approves a fine: it takes its «FIN-» number and raises its bill. */
+export async function approveViolationFine(tenant: string, token: string, id: string, signal?: AbortSignal): Promise<ViolationFineView> {
+  return apiFetch<ViolationFineView>(tenant, `/violation-fines/${encodeURIComponent(id)}/approve`, { token, method: 'POST', signal });
+}
+
+/** The manager cancels a fine, with a reason; an approved one is cancelled with its bill. */
+export async function cancelViolationFine(
+  tenant: string,
+  token: string,
+  id: string,
+  reason: string,
+  signal?: AbortSignal,
+): Promise<ViolationFineView> {
+  return apiFetch<ViolationFineView>(tenant, `/violation-fines/${encodeURIComponent(id)}/cancel`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+    signal,
   });
 }

@@ -18,6 +18,7 @@ import { Money } from '@/components/ui/money';
 import { BillCheckbox } from '@/components/admin/bulk-settle/bill-checkbox';
 import { ArrearsBillMark } from '@/components/arrears-bill-mark';
 import { BillChargesToggle } from '@/components/admin/fees/bill-charges-row';
+import { FineBillMark } from '@/components/fine-bill-mark';
 
 /** Two letters for a citizen's avatar: the first and last names' initials. */
 function initials(fullName: string): string {
@@ -182,6 +183,7 @@ export function useFeeRegisterColumns({
             <div className="space-y-1">
               <p className="font-medium text-foreground">{payment.title}</p>
               <ArrearsBillMark arrears={payment.arrears} invoiceNumber={payment.invoiceNumber} showOldReference />
+              <FineBillMark fine={payment.fine} invoiceNumber={payment.invoiceNumber} />
               {breakdown ? (
                 <p className="font-mono text-xs text-muted-foreground">
                   <bdi dir="ltr">{breakdown}</bdi>

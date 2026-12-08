@@ -10,6 +10,7 @@ import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ActionTooltip } from '@/components/ui/tooltip';
 import { ArrearsBillMark } from '@/components/arrears-bill-mark';
+import { FineBillMark } from '@/components/fine-bill-mark';
 import { MoneyList } from './money-list';
 
 /**
@@ -64,6 +65,7 @@ export function BulkBillsTable({
                 <TableCell className="min-w-32 whitespace-normal py-2">
                   {bill.title}
                   {bill.arrears ? <ArrearsBillMark arrears={bill.arrears} className="mt-1 flex" /> : null}
+                  {bill.fine ? <FineBillMark fine={bill.fine} className="mt-1 flex" /> : null}
                 </TableCell>
                 <TableCell className="py-2 text-xs tabular-nums">{formatDate(bill.dueDate)}</TableCell>
                 <TableCell className="py-2 text-end">

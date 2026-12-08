@@ -111,6 +111,11 @@ interface MergeFootprint {
   arrearsLines?: string[];
   arrearsSet?: string[];
   /**
+   * The absorbed person's violation fines (`violation_fines`, 0130), now the kept person's, with their `FINE` charges; the
+   * fines' bills moved with `payments`. Absent on a merge recorded before fines existed.
+   */
+  violationFines?: string[];
+  /**
    * Shared unit bills (0099) the absorbed person was a debtor on, now owed by
    * the kept one. Absent on a merge recorded before shared bills existed.
    */
@@ -1079,6 +1084,20 @@ export class CitizenMergeService {
     return { lines, set: set.map((row) => row.id) };
   }
 
+  /**
+   * Moves the absorbed person's violation fines to the kept person, and their `FINE` charges with them (a fine is owed by
+   * the person its bill is on, and the bill moves with `payments`); what moved. None collides: a fine has no key beside its own.
+   */
+  private async moveFines(keepId: string, absorbId: string): Promise<string[]> {
+    const rows = await this.db.violationFine.findMany({ where: { citizenId: absorbId }, select: { id: true } });
+    const ids = rows.map((row) => row.id);
+    if (ids.length > 0) {
+      await this.db.violationFine.updateMany({ where: { id: { in: ids } }, data: { citizenId: keepId } });
+      await this.db.feeCharge.updateMany({ where: { violationFineId: { in: ids } }, data: { liableCitizenId: keepId } });
+    }
+    return ids;
+  }
+
   private async apply(loaded: Loaded): Promise<MergeFootprint> {
     const { plan, keep, absorb } = loaded;
     const at = new Date();
@@ -1342,6 +1361,8 @@ export class CitizenMergeService {
       index): it stays on the absorbed file, as a colliding bill does.
     */
     const { lines: arrearsLines, set: arrearsSet } = await this.moveArrears(keep.id, absorb.id);
+    // Fines follow the person, as their bills do (BF-41).
+    const violationFines = await this.moveFines(keep.id, absorb.id);
 
     await db.user.update({
       where: { id: absorb.id },
@@ -1376,6 +1397,7 @@ export class CitizenMergeService {
       requests,
       arrearsLines,
       arrearsSet,
+      violationFines,
       sharedBillDebts: loaded.sharedBillDebts,
       charges,
       credits,
@@ -1592,6 +1614,10 @@ export class CitizenMergeService {
     if ((footprint.arrearsSet ?? []).length > 0) {
       await db.arrearsBatchCitizen.updateMany({ where: { id: { in: footprint.arrearsSet }, citizenId: keepId }, data: { citizenId: absorbId } });
     }
+    if ((footprint.violationFines ?? []).length > 0) {
+      await db.violationFine.updateMany({ where: { id: { in: footprint.violationFines }, citizenId: keepId }, data: { citizenId: absorbId } });
+      await db.feeCharge.updateMany({ where: { violationFineId: { in: footprint.violationFines }, liableCitizenId: keepId }, data: { liableCitizenId: absorbId } });
+    }
 
     for (const write of footprint.flagWrites) {
       await db.registration.update({
@@ -1782,7 +1808,7 @@ export class CitizenMergeService {
   private async assertAbsorbedEmpty(loaded: Loaded): Promise<void> {
     const absorbId = loaded.absorb.id;
     const leftBehind = billsLeftBehind(loaded);
-    const [registrations, spells, cases, notices, links, bills, strayLines, straySet, charges, credits] = await Promise.all([
+    const [registrations, spells, cases, notices, links, bills, strayLines, straySet, charges, credits, strayFines] = await Promise.all([
       this.db.registration.count({ where: { citizenId: absorbId } }),
       this.db.unitOccupancy.count({ where: { citizenId: absorbId } }),
       this.db.case.count({ where: { resolvedCitizenId: absorbId } }),
@@ -1799,6 +1825,7 @@ export class CitizenMergeService {
       this.db.feeCharge.findMany({ where: { liableCitizenId: absorbId }, select: { billId: true } }),
       // Every credit moved (BF-83); one on the file now was raised while the merge ran.
       this.db.citizenCredit.count({ where: { citizenId: absorbId } }),
+      this.db.violationFine.count({ where: { citizenId: absorbId } }),
     ]);
     const strayBills = bills.filter((bill) => !leftBehind.has(bill.id)).length;
     const strayCharges = charges.filter((charge) => !leftBehind.has(charge.billId)).length;
@@ -1813,7 +1840,7 @@ export class CitizenMergeService {
     const strayArrears = strayLines.filter(
       (line) => !(line.decision === 'KEEP' && line.discardedAt === null && keptLive.has(arrearsLineKey({ ...line, citizenId: loaded.keep.id }))),
     ).length;
-    if (registrations + spells + cases + notices + links + strayBills + strayCharges + strayArrears + straySet + credits > 0) {
+    if (registrations + spells + cases + notices + links + strayBills + strayCharges + strayArrears + straySet + credits + strayFines > 0) {
       throw new ConflictError({
         code: 'MERGE_ABSORBED_CHANGED',
         message: 'The file being merged changed during the merge (something new was recorded on it). Reopen the preview and try again.',

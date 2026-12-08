@@ -1,7 +1,7 @@
 # قواعد احتساب الرسوم البلدية وجبايتها، كما يطبّقها النظام
 ## Municipal fee rules, as the system applies them
 
-Last verified against the code: `fix/billing-penalty-missed-nights` (on `fix/billing-newest-filing-tie-break`): §10.1, a fee paid during missed nights still draws its penalty, a removed holiday reaches a settled bill (BF-87), 2026-12-08; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`), with the rules of
+Last verified against the code: `chore/merge-train-2026-12-08`: §10.1's exemption of old debts and request fees from art. 109 as decided (BF-85), §12.4's credits carried by «دمج ملفين» (BF-83), 2026-12-08; `fix/billing-penalty-missed-nights` (on `fix/billing-newest-filing-tie-break`): §10.1, a fee paid during missed nights still draws its penalty, a removed holiday reaches a settled bill (BF-87), 2026-12-08; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`), with the rules of
 #366, #373 and #374 (BF-14's rest and BF-74) read on `feat/billing-credits-screens`, 2026-12-07 (BF-63, audit finding
 21). Nothing here is on `main` yet: this is the billing sprint's stack before its release (BF-72).
 
@@ -200,9 +200,9 @@ Last verified against the code: `fix/billing-penalty-missed-nights` (on `fix/bil
 (`late-penalty.ts`)، `LatePenaltyService` كل ليلة 02:30 UTC، `public_holidays` (0132). **قراءة المنفّذ تنتظر تأكيد
 المالك:** تخفيض الغرامة بوصل مؤرَّخ قبلها ([billing-charges-plan.md](billing-charges-plan.md) §8).
 
-**تحذير قبل الإطلاق:** على فرع #366 تصير ديون السنوات السابقة («ARR-») ورسوم الطلبات بنوداً من نوع `DIRECT`، والمهمة
-الليلية تفرض المادة 109 على `DIRECT`. ديون السنوات السابقة تحمل غرامتها من الدفاتر، فتُغرَّم مرتين متى اجتمع الفرعان.
-مرفوع: BF-85.
+**ما لا تبلغه المادة 109:** دين سنوات سابقة («ARR-») يحمل غرامته من الدفاتر، فلا تُفرض عليه
+غرامة التأخير، ولا على رسم الطلب. التكليف المباشر الذي يصدره الموظف يُغرَّم كأي رسم. (قرار المالك 2026-12-07، BF-85؛
+`UNPENALISED_DIRECT_SOURCES` في `late-penalty.ts`، والمهمة الليلية وشاشة الفاتورة تقرآنه معاً.)
 
 ### 10.2 غرامة المخالفة
 
@@ -237,7 +237,7 @@ Last verified against the code: `fix/billing-penalty-missed-nights` (on `fix/bil
    بسبب مكتوب. رقم أعلى لا يُرفع تلقائياً؛ الفرق يحتاج «تكليفاً مباشراً».
 4. **الرصيد الدائن:** تخفيض بند مدفوع ينقل الزائد عن الفاتورة إلى **رصيد دائن في ملف الشخص**. يُستعمل في الصندوق على
    فواتيره التالية، أو يُصرف نقداً **بسند صرف يوافق عليه المدير** من الخزينة. المال يبقى في الصندوق حتى يُصرف. الرصيد
-   الدائن لا يمنع براءة الذمة. دمج ملف فيه رصيد دائن مفتوح يُرفض حتى الآن (BF-83).
+   الدائن لا يمنع براءة الذمة. «دمج ملفين» ينقل أرصدة الملف المدموج الدائنة إلى الملف الباقي، والتراجع عن الدمج يعيدها (BF-83).
 
 القرار: S7 (2026-12-03) وجوابا المالك في 2026-12-06. في الشيفرة: `BillLifecycleService` (`cancelBill`، `writeOffCharge`)،
 `CorrectionBillsService`، `CitizenCreditsService`، `citizen_credits` (0131).
@@ -312,5 +312,4 @@ Last verified against the code: `fix/billing-penalty-missed-nights` (on `fix/bil
 | عفو عن الغرامات حتى تاريخ مع سريانها بعده | المالك | §11 من الخطة |
 | منزل على بطاقتين بلا وحدة إحصاء: الأسهم | المالك | §11 من الخطة |
 | وحدة تعود صالحة في منتصف فترة مكلَّفة: الفترة كلها، أم الأشهر الباقية، أم لا شيء | المالك | BF-84 |
-| غرامة التأخير على ديون السنوات السابقة ورسوم الطلبات (`DIRECT`) | المالك، قبل دمج #366 مع BF-42 | BF-85 |
 | «رسم النظافة» والمادة 78 كأنواع مُدرجة مسبقاً | المالك | الخطة §6 |

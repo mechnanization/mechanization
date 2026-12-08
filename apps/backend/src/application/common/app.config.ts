@@ -133,6 +133,12 @@ export const APP_CONFIG = {
    */
   latePenalty: { billsPerTransaction: 200 },
 
+  /**
+   * «غرامة مخالفة» (BF-41). `approverMustDifferFromRecorder`: whoever recorded a fine does not approve it (maker ≠ checker).
+   * **Off**, as old debts' is: with one manager it would make an accountant record every fine. The one place it is turned on.
+   */
+  violationFines: { approverMustDifferFromRecorder: false },
+
   http: {
     /** The JSON body parser's cap (`createApiApp`). Uploads are multipart and capped per route. */
     bodyLimit: '1mb',

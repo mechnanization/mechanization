@@ -198,6 +198,25 @@ export const FEE_EXEMPTION_GRANT_ROLES = ['SUPER_ADMIN'] as const satisfies read
 export const FEE_ADMIN_ROLES = ['SUPER_ADMIN', 'ACCOUNTANT'] as const satisfies readonly StaffRole[];
 
 /**
+ * «غرامات المخالفات» (migration 0130, BF-41). Read the register and the queue: the manager, the administrative officer, the
+ * accountant and the auditor, since a fine names a person (as the fee-exemption list does). Record one: those who raise a bill
+ * (`FEE_ISSUE_ROLES`, no set of its own). Approve and cancel: the manager alone, so the person who recorded a fine is not the only one who made it
+ * owed.
+ */
+export const VIOLATION_FINE_READ_ROLES = [
+  'SUPER_ADMIN',
+  'ADMINISTRATIVE_OFFICER',
+  'ACCOUNTANT',
+  'AUDITOR',
+] as const satisfies readonly StaffRole[];
+export const VIOLATION_FINE_MANAGE_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
+/** Read «أنواع المخالفات» (`GET violation-types`): every staff role, since the list names no person. */
+export const VIOLATION_TYPE_READ_ROLES: readonly StaffRole[] = EVERY_STAFF_ROLE;
+/** Add, edit, switch off or on a violation type: the manager's, as the fee types are. */
+export const VIOLATION_TYPE_ADMIN_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
+/**
  * «إلغاء الفاتورة» (finance audit B3): withdrawing a bill nothing was paid on.
  * The manager's alone, like reversing a receipt — a debt struck off the register
  * is a decision, not counter work.

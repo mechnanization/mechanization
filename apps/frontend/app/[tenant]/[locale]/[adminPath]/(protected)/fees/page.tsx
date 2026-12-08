@@ -9,6 +9,7 @@ import {
   FEE_EXEMPTION_READ_ROLES,
   PAYMENT_SETTLE_ROLES,
   REFERENCE_SEND_ROLES,
+  VIOLATION_FINE_READ_ROLES,
   hasRole,
 } from '@/lib/staff-roles';
 import { fromAdminPayment, isBulkSettleable } from '@/lib/bulk-settle';
@@ -50,7 +51,6 @@ import { PageHeader } from '@/components/ui/page-header';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { LoadingState } from '@/components/ui/states';
 import { useToast } from '@/components/ui/toast';
-import { ChargeCitizenDialog } from '@/components/admin/charge-citizen-dialog';
 import { BillTypeFilter } from '@/components/admin/bill-type-select';
 import { PaymentReceipt } from '@/components/admin/payment-receipt';
 import { BulkSettleBar } from '@/components/admin/bulk-settle/bulk-settle-bar';
@@ -58,7 +58,6 @@ import { FeesHeaderActions } from '@/components/admin/fees/fees-header-actions';
 import { FeesSummaryStrip } from '@/components/admin/fees/fees-summary-strip';
 import { FeeTypeRevenueSection } from '@/components/admin/fees/fee-type-revenue';
 import { PaymentReviewDialog } from '@/components/admin/fees/payment-review-dialog';
-import { useDirectCharge } from '@/components/admin/fees/use-direct-charge';
 import { useFeeRegisterColumns } from '@/components/admin/fees/use-fee-register-columns';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { navLabel } from '@/components/admin/nav';
@@ -111,7 +110,7 @@ function buildStatusFilters(
  * «الرسوم والجباية»: the register of every bill, its figures, and the acts on a bill.
  *
  * PAGE-11 (cleanup sprint, 2026-12-01): its words in `fees.register`, the columns in
- * `components/admin/fees/use-fee-register-columns.tsx`, the direct charge in `use-direct-charge.ts`; a failed re-read
+ * `components/admin/fees/use-fee-register-columns.tsx`; «تكليف مباشر» is `fees/new?kind=charge` since BF-30; a failed re-read
  * of the register keeps its rows with a notice (`readView`), where it used to swap them for an error.
  */
 export default function FeesPage({
@@ -184,6 +183,8 @@ export default function FeesPage({
   /** «المتأخرات» (old debts, task 7): the accountant and the manager prepare them. */
   const canPrepareArrears = hasRole(ARREARS_PREPARE_ROLES, role);
   const canReadArrearsReport = hasRole(ARREARS_REPORT_ROLES, role);
+  /** «غرامات المخالفات» (0130, BF-41): the manager, the administrative officer, the accountant and the auditor. */
+  const canReadFines = hasRole(VIOLATION_FINE_READ_ROLES, role);
   /** «تسجيل دفعة» — `PAYMENT_SETTLE_ROLES` (`SUPER_ADMIN`, `ACCOUNTANT`, `COLLECTOR`). */
   const canSettle = hasRole(PAYMENT_SETTLE_ROLES, role);
   /** «تسديد الفواتير المحددة» — `BULK_SETTLE_ROLES`, as the route's `@Roles`; the server is the enforcement. */
@@ -269,8 +270,7 @@ export default function FeesPage({
     Everything on this screen that is not the ledger: the headline figures and
     the office details a reprinted وصل carries. `allSettled` rather than `all`,
     kept from the original, because a receipt's phone number failing to load
-    must not blank the table beside it. The charge dialog searches the register
-    itself, on the server (`useCitizenSearch`).
+    must not blank the table beside it.
   */
   const contextQuery = useStaffQuery({
     queryKey: ['fees-context', tenant],
@@ -380,8 +380,6 @@ export default function FeesPage({
     [tenant, token, toast, load, queryClient, tReview],
   );
 
-  const charge = useDirectCharge({ tenant, token, onCharged: () => void load() });
-
   const labels = getLabels(locale);
 
   const askReview = useCallback((payment: AdminPaymentItem, confirmed: boolean) => setReview({ payment, confirmed }), []);
@@ -416,11 +414,11 @@ export default function FeesPage({
             base={base}
             locale={locale}
             canIssue={canIssue}
-            onDirectCharge={() => charge.setOpen(true)}
             canReadCorrections={canReadCorrections}
             canReadExemptions={canReadExemptions}
             canPrepareArrears={canPrepareArrears}
             canReadArrearsReport={canReadArrearsReport}
+            canReadFines={canReadFines}
           />
         }
       />
@@ -516,19 +514,6 @@ export default function FeesPage({
           />
         </CardContent>
       </Card>
-
-      {/* Charge Citizen Dialog */}
-      <ChargeCitizenDialog
-        open={charge.open}
-        onOpenChange={charge.setOpen}
-        tenant={tenant}
-        token={token}
-        submitting={charge.charging}
-        error={null}
-        onSubmit={charge.submit}
-        locale={locale}
-        existingTitles={feeTitles}
-      />
 
       {/* Receipt Modal Dialog */}
       <PaymentReceipt
