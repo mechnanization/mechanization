@@ -831,6 +831,11 @@ model PropertyEntry {
   /// all a HOUSE or a LAND ever has. A BUILDING reads its units from
   /// `units` instead — see BuildingUnit.
   unitType       UnitType?
+  /// The «أنواع الوحدات» type the card's unit was filed as (0128, D2). NULL is
+  /// read as the system type of `unitType`; the server writes it with
+  /// `unitType` from the type's `baseType`. RESTRICT.
+  unitTypeId     String?        @db.Uuid
+  unitTypeEntry  UnitTypeEntry? @relation("PropertyEntryUnitType", fields: [unitTypeId], references: [id], onDelete: Restrict)
   landType       LandType?
   buildingName   String?
   floor          String?
@@ -877,6 +882,7 @@ model PropertyEntry {
   /// Every read of a citizen's cards joins on it (0118, audit PERF-03).
   @@index([registrationId])
   @@index([propertyType])
+  @@index([unitTypeId])
   @@index([propertyNumber])
   @@index([latitude, longitude])
   @@index([buildingId])
@@ -910,6 +916,10 @@ model BuildingUnit {
   /// price a PER_AREA notice against a unit with no recorded area rather than
   /// reading the absence as zero.
   unitType     UnitType?
+  /// The line's «أنواع الوحدات» type (0128, D2). NULL is read as the system type
+  /// of `unitType`; written with `unitType` from the type's `baseType`. RESTRICT.
+  unitTypeId    String?        @db.Uuid
+  unitTypeEntry UnitTypeEntry? @relation("BuildingUnitUnitType", fields: [unitTypeId], references: [id], onDelete: Restrict)
   floor        String?
   side         String?
   unitArea     Decimal? @db.Decimal(12, 2)
@@ -954,6 +964,7 @@ model BuildingUnit {
   @@index([propertyEntryId])
   @@index([unitId])
   @@index([filedById])
+  @@index([unitTypeId])
   @@map("building_units")
 }
 
@@ -1457,6 +1468,9 @@ model UnitTypeEntry {
   updatedAt   DateTime @default(now()) @updatedAt
 
   units Unit[]
+  /// Cards and card lines filed under the type (0128).
+  propertyEntries PropertyEntry[] @relation("PropertyEntryUnitType")
+  buildingUnits   BuildingUnit[]  @relation("BuildingUnitUnitType")
 
   @@index([createdById])
   @@map("unit_types")
