@@ -359,6 +359,50 @@ describeIfDb('credits on a file (BF-74)', () => {
         ),
       ).rejects.toMatchObject({ code: 'EXPENSE_CATEGORY_RESERVED' });
     });
+
+    it('refuses a refund whose credit «دمج ملفين» carried to another file while the refund waited for its lock (BF-83)', async () => {
+      const holder = await citizen('نادين');
+      const paid = await billWithCharges(holder, [100_000], '2026');
+      await cash(paid.billId, 100_000);
+      const creditOfHolder = (await lower(paid.chargeIds[0]!, 60_000)).credit!.id; // credit 40,000
+      const kept = await citizen('نادين');
+      const lockKey = `${SCHEMA}:citizen-credit:${holder}`;
+
+      // Stands in for the merge: it holds the holder's credit lock, as the merge does, and moves the credit under it.
+      const merger = new Client({ connectionString: TEST_DATABASE_URL });
+      await merger.connect();
+      try {
+        await merger.query('BEGIN');
+        await merger.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockKey]);
+        const outcome = scoped(() =>
+          credits.refund(creditOfHolder, { accountId: safeLbpId, amount: 10_000, clientRequestId: randomUUID() }, MANAGER()),
+        ).then(
+          () => null,
+          (error: unknown) => error,
+        );
+        // The refund has read the holder and is waiting for the holder's lock.
+        let waiting = false;
+        for (let attempt = 0; attempt < 200 && !waiting; attempt += 1) {
+          const { rows } = await merger.query<{ waiting: boolean }>(
+            `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+                              AND objid::bigint = (hashtext($1)::bigint & 4294967295)) AS "waiting"`,
+            [lockKey],
+          );
+          waiting = rows[0]!.waiting;
+          if (!waiting) await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        expect(waiting).toBe(true);
+        await merger.query(`UPDATE "${SCHEMA}"."citizen_credits" SET "citizenId" = $2 WHERE "id" = $1`, [creditOfHolder, kept]);
+        await merger.query('COMMIT');
+
+        expect(await outcome).toMatchObject({ code: 'CREDIT_MOVED' });
+      } finally {
+        await merger.end();
+      }
+      // Nothing was paid out: the credit is whole, on the file it moved to.
+      expect(await balanceOf(kept)).toEqual([{ currency: 'LBP', balance: 40_000 }]);
+      expect(await db.citizenCreditUse.count({ where: { creditId: creditOfHolder } })).toBe(0);
+    });
   });
   describe('the credit on «المستحق على عقار»', () => {
     it("names the credit of a bill's holder beside the parcel's dues, and never takes it off them", async () => {

@@ -276,6 +276,17 @@ export interface CitizenMergePreview {
   };
   /** Bills both files carry for the same notice and period, left on the absorbed file. */
   billsLeftBehind: CitizenMergeBillLine[];
+  /**
+   * The absorbed file's credits (0131), carried to the kept file with what was used of them (0133, BF-83), per
+   * currency: how many, spent ones included, and what is left to use. Empty when the absorbed file holds none.
+   */
+  creditsCarried: CitizenMergeCreditLine[];
+}
+
+export interface CitizenMergeCreditLine {
+  currency: string;
+  credits: number;
+  balance: number;
 }
 
 export interface CitizenMergeResult {

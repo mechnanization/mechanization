@@ -131,6 +131,13 @@ third-party card locked:
 - Census spells, bills, Whish checkouts, cases, individual fee notices, tenants'
   landlord links (and their footprints and mints) and «ليس هذا المالك» answers
   follow the person. Open «مُعاد للتصحيح» returns move to the newest filing.
+- **Credits on the file (0131) follow the person**, every one, spent or not, with
+  their uses (0133, BF-83; the product owner's choice of 2026-12-08): what a
+  credit holds is owed to this person, whichever file raised it. The dialog says
+  how many move and what is left of them to use. Both people's credit locks are
+  taken first, so nothing is spent from either file while they move; a refund
+  that read the credit before the merge is refused (`CREDIT_MOVED`) and is done
+  again on the file the credit is on.
 - **A bill both files carry for the same notice and period stays on the
   absorbed file, untouched.** The register allows one per person per period;
   the manager may withdraw the duplicate with «إلغاء الفاتورة» (finance audit
@@ -165,7 +172,9 @@ resulting cards, or a preview that went stale.
 
 Reverts exactly what the footprint recorded, **refused once either file
 changed** (compared by row content, not timestamps, so a chain of merges undoes
-in reverse order). Flag reasons kept for the undo are redacted once it has run.
+in reverse order). A credit raised, used or paid out on either file since is a
+change; a file with no credit hashes as it did before credits moved, so an older
+merge's stored versions still match. Flag reasons kept for the undo are redacted once it has run.
 
 ### A merged-away file
 

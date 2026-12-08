@@ -1058,9 +1058,9 @@
     "CREDIT_BILL_NOT_PAYABLE": "Credit cannot be used on this bill: nothing is left on it, it is in another currency, or it is not the credit holder's own bill.",
     "CREDIT_REFUND_ABOVE_BALANCE": "The amount is more than what is left of the credit ({balance}).",
     "CREDIT_REFUND_CURRENCY_MISMATCH": "The credit is in {currency}: choose a wallet in the same currency.",
-    "MERGE_ABSORBED_HAS_CREDIT": "The file to be merged holds a credit, so it cannot be merged yet. Use or pay out the credit first.",
     "CREDIT_NOT_FOUND": "Credit not found.",
     "CREDIT_REQUEST_REUSED": "This request was already sent for another action. Reopen the dialog and try again.",
+    "CREDIT_MOVED": "This credit moved to another file when the two files were merged. Open the file it is on now and try again.",
     "PAYMENT_REVERSAL_CHARGE_CREDITED": "This receipt paid part of a charge lowered since, whose difference became a credit, so it cannot be reversed.",
     "BILL_WRITE_OFF_NOTHING_LEFT": "Nothing is left on this bill to write off: it is paid.",
     "BILL_WRITE_OFF_DECISION_IN_FUTURE": "The council decision is dated after today ({today}).",
@@ -3640,6 +3640,7 @@
       "spells": "{moved, plural, one {{moved} census occupancy record moves} other {{moved} census occupancy records move}} across{ended, plural, =0 {} one {, and {ended} of them is ended as a duplicate} other {, and {ended} of them are ended as duplicates}}.",
       "bills": "{count, plural, one {{count} bill moves} other {{count} bills move}} to the file that stays.",
       "billsLeftBehind": "Billed on both files for the same fee and period — left untouched on the folded file for the accountant: <list></list>",
+      "creditsCarried": "{count, plural, one {{count} credit moves} other {{count} credits move}} to the file that stays, with what was used of them. Left to use: <list></list>",
       "tenantLinks": "{count, plural, one {{count} tenant card names the folded file as landlord; it now names the file that stays.} other {{count} tenant cards name the folded file as landlord; they now name the file that stays.}}",
       "casesAndNotices": "{cases, plural, one {{cases} case} other {{cases} cases}} and {notices, plural, one {{notices} individual fee notice} other {{notices} individual fee notices}} follow the person.",
       "flagsAnswered": "«Possible existing record» is answered by this merge and cleared."

@@ -24,6 +24,7 @@ import { PaymentLedgerService } from './payment-ledger.service';
 import { planAllocation, settleChargeStatuses, type AllocatableCharge } from './charge-allocation';
 import { pairCredits } from './citizen-credit.plan';
 import { openCreditBalances } from './citizen-credit-balance';
+import { lockCitizenCredits } from './citizen-credit-lock';
 
 /**
  * Credits on a person's file (0131, S7 of 2026-12-03, BF-74;
@@ -43,7 +44,9 @@ import { openCreditBalances } from './citizen-credit-balance';
  * (`<schema>:citizen-credit:<citizenId>`, an advisory lock that serialises
  * every read-then-spend of one person's credits), then the bill's row
  * (`lockInvoices`), or the voucher's own order (retry key, settings, wallets).
- * Nothing takes the credit lock after a row lock.
+ * Nothing takes the credit lock after a row lock. «دمج ملفين» and its undo take both people's, in id order, before
+ * theirs, and carry the credits across (0133, BF-83); a path that read a credit's owner before its lock reads it again
+ * under it (`CREDIT_MOVED`, or `BILL_MOVED` for a bill).
  */
 @Injectable()
 export class CitizenCreditsService {
@@ -311,6 +314,9 @@ export class CitizenCreditsService {
       });
       if (!credit) throw new NotFoundError({ code: 'CREDIT_NOT_FOUND', message: `Credit ${creditId} was not found` });
       await this.lockCredits(tx, credit.citizenId);
+      // Carried to another file by «دمج ملفين» between the read and the lock (BF-83): the lock taken is the old file's.
+      const owner = await tx.citizenCredit.findUniqueOrThrow({ where: { id: creditId }, select: { citizenId: true } });
+      if (owner.citizenId !== credit.citizenId) throw moved();
 
       const earlier = await tx.citizenCreditUse.findUnique({
         where: { clientRequestId: key },
@@ -467,10 +473,9 @@ export class CitizenCreditsService {
 
   // ─────────────────────────────  internals  ─────────────────────────────
 
-  /** Serialises every read-then-spend of one person's credits; taken before any row lock. */
+  /** Serialises every read-then-spend of one person's credits; taken before any row lock (`lockCitizenCredits`). */
   private async lockCredits(tx: Prisma.TransactionClient, citizenId: string): Promise<void> {
-    const lockKey = `${this.tenantContext.schemaName}:citizen-credit:${citizenId.toLowerCase()}`;
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+    await lockCitizenCredits(tx, this.tenantContext.schemaName, [citizenId]);
   }
 
   /** One credit's balance, in cents: its amount less its uses (a use taken back counts negative). */
@@ -563,6 +568,14 @@ function notPayable(reason: string): ConflictError {
     code: 'CREDIT_BILL_NOT_PAYABLE',
     message: 'Credit cannot be used on this bill.',
     params: { reason },
+  });
+}
+
+/** The credit was carried to another file by «دمج ملفين» while this act waited (BF-83); reopen the file it is on. */
+function moved(): ConflictError {
+  return new ConflictError({
+    code: 'CREDIT_MOVED',
+    message: 'This credit moved to another file (the two files were merged). Open the file it is on and try again.',
   });
 }
 

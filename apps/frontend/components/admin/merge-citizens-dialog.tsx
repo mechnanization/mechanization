@@ -430,6 +430,20 @@ function WhatHappens({ preview }: { preview: CitizenMergePreview }) {
             })}
           </Line>
         ) : null}
+        {preview.creditsCarried.length > 0 ? (
+          <Line>
+            {t.rich('what.creditsCarried', {
+              count: preview.creditsCarried.reduce((sum, line) => sum + line.credits, 0),
+              list: () =>
+                preview.creditsCarried.map((line, index) => (
+                  <span key={line.currency}>
+                    {index > 0 ? separator : ''}
+                    {line.balance.toLocaleString('en-US')} {line.currency}
+                  </span>
+                )),
+            })}
+          </Line>
+        ) : null}
         {counts.tenantLinks > 0 ? <Line>{t('what.tenantLinks', { count: counts.tenantLinks })}</Line> : null}
         {counts.cases + counts.feeNotices > 0 ? (
           <Line>{t('what.casesAndNotices', { cases: counts.cases, notices: counts.feeNotices })}</Line>

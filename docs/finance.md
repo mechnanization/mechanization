@@ -3,7 +3,7 @@
 Status: **DESIGN, with stages 1 to 5 built, settling several bills at once (§3.7), «شطب» a bill's
 remainder (§3.8, 2026-11-21), payments settling unit charges and «شطب» of one charge (§3.8, §3.9, BF-13,
 2026-12-05, `feat/billing-payments-settle`), credits on a file (§3.10, BF-74 part 1, and part 2's screens on `feat/billing-credits-screens`, 2026-12-06,
-`feat/billing-credits`, migration 0131), and one
+`feat/billing-credits`, migration 0131; carried by «دمج ملفين», BF-83, 2026-12-08, `feat/billing-merge-carries-credits`, migration 0133), and one
 register for income and expenses with its own recording page (§4.6, 2026-10-12) (see section 14).** It records the design agreed in discussion, 2026-10-06. The §7.2 adjustment
 entry, an opening balance for a wallet added after go-live, and transfer write-offs are not
 built, and every table, column, enum value and error code for them is a *proposal* until its
@@ -589,7 +589,9 @@ allocation, no receipt, no wallet entry — the money already sits in the safe f
 wallet of the credit's currency, the wallet debited like any voucher, and a REFUNDED use beside it in one
 transaction; cancelling the voucher puts the money back in the wallet and the credit back on the file (an opposing
 use). A receipt that paid a charge lowered into a credit since cannot be reversed
-(`PAYMENT_REVERSAL_CHARGE_CREDITED`). Rules and figures: [billing-charges-plan.md](billing-charges-plan.md) §2.4.
+(`PAYMENT_REVERSAL_CHARGE_CREDITED`). «دمج ملفين» carries the absorbed file's credits to the kept one and its undo
+carries them back (0133, BF-83): no money moves, the credit is owed to the same person. Rules and figures:
+[billing-charges-plan.md](billing-charges-plan.md) §2.4.
 
 The screens (BF-74 part 2, `feat/billing-credits-screens`): «صرف رصيد دائن» is a button on each credit of the
 person's file, for the manager alone (`RefundCreditDialog`): a wallet in the credit's currency, its balance on each

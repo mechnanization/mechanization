@@ -559,6 +559,119 @@ describeIfDb('CitizenMergeService', () => {
     expect(await liable(keptOwn.chargeId)).toBe(f.keepId);
   });
 
+  // ─────────────────────────────  Credits (0131, 0133, BF-83)  ─────────────────────────────
+
+  /** A credit on `citizenId`'s file, raised off a charge of theirs, with uses of it on that charge. */
+  const creditOn = async (citizenId: string, amount: number, used: number[] = []) => {
+    const bill = await db.citizenPayment.create({
+      data: { citizenId, title: 'رسم القيمة التأجيرية', amount: 500_000, periodKey: '2026', dueDate: new Date('2026-03-31') },
+    });
+    const charge = await db.feeCharge.create({
+      data: { kind: 'DIRECT', periodKey: '2026', liableCitizenId: citizenId, amount: 500_000, billId: bill.id },
+    });
+    const credit = await db.citizenCredit.create({
+      data: {
+        citizenId,
+        amount,
+        sourceChargeId: charge.id,
+        chargeAmountBefore: 500_000 + amount,
+        chargeAmountAfter: 500_000,
+        reason: 'اعتراض مقبول على المساحة',
+        raisedById: adminId,
+      },
+    });
+    const uses: string[] = [];
+    for (const part of used) {
+      const use = await db.citizenCreditUse.create({
+        data: { creditId: credit.id, kind: 'APPLIED', amount: part, chargeId: charge.id, recordedById: adminId },
+      });
+      uses.push(use.id);
+    }
+    return { creditId: credit.id, uses };
+  };
+  const ownerOf = async (creditId: string) =>
+    (await db.citizenCredit.findUniqueOrThrow({ where: { id: creditId }, select: { citizenId: true } })).citizenId;
+  const usesOf = async (creditId: string) =>
+    (await db.citizenCreditUse.findMany({ where: { creditId }, select: { id: true }, orderBy: { id: 'asc' } })).map((use) => use.id);
+
+  it('carries every credit of the absorbed file — open, part-used, spent — with its uses, and gives them back on undo', async () => {
+    const f = await filedTwice();
+    const open = await creditOn(f.absorbId, 40_000);
+    const partUsed = await creditOn(f.absorbId, 30_000, [10_000]);
+    const spent = await creditOn(f.absorbId, 20_000, [20_000]);
+    const keptOwn = await creditOn(f.keepId, 5_000);
+
+    const { preview } = await mergeIt(f);
+    // What moves, and what is left of it to use: 40,000 + 20,000 + 0.
+    expect(preview.creditsCarried).toEqual([{ currency: 'LBP', credits: 3, balance: 60_000 }]);
+    expect(preview.blocks).toEqual([]);
+
+    for (const credit of [open, partUsed, spent]) {
+      expect(await ownerOf(credit.creditId)).toBe(f.keepId);
+      expect(await usesOf(credit.creditId)).toEqual([...credit.uses].sort());
+    }
+    expect(await ownerOf(keptOwn.creditId)).toBe(f.keepId);
+    expect(await db.citizenCredit.count({ where: { citizenId: f.absorbId } })).toBe(0);
+    // The amounts, the source charge and the reason are as they were raised (0133 lets only the owner change).
+    const row = await db.citizenCredit.findUniqueOrThrow({ where: { id: open.creditId } });
+    expect({ amount: Number(row.amount), reason: row.reason, raisedById: row.raisedById }).toEqual({
+      amount: 40_000,
+      reason: 'اعتراض مقبول على المساحة',
+      raisedById: adminId,
+    });
+    const trail = await db.auditLogEntry.findFirstOrThrow({ where: { action: 'CITIZEN_MERGED', entityId: f.keepId } });
+    expect(trail.after).toMatchObject({ credits: 3 });
+
+    await undoOf(f.absorbId);
+
+    for (const credit of [open, partUsed, spent]) {
+      expect(await ownerOf(credit.creditId)).toBe(f.absorbId);
+      expect(await usesOf(credit.creditId)).toEqual([...credit.uses].sort());
+    }
+    expect(await ownerOf(keptOwn.creditId)).toBe(f.keepId);
+  });
+
+  it('shows no credit line when the absorbed file holds none', async () => {
+    const f = await filedTwice();
+    await creditOn(f.keepId, 5_000);
+    const preview = await within(() => merges.preview({ keepId: f.keepId, absorbId: f.absorbId }));
+    expect(preview.creditsCarried).toEqual([]);
+  });
+
+  it('refuses the undo once a carried credit has been used on the kept file since', async () => {
+    const f = await filedTwice();
+    const carried = await creditOn(f.absorbId, 40_000);
+    await mergeIt(f);
+    const charge = await db.feeCharge.findFirstOrThrow({ where: { liableCitizenId: f.keepId }, select: { id: true } });
+    await db.citizenCreditUse.create({
+      data: { creditId: carried.creditId, kind: 'APPLIED', amount: 15_000, chargeId: charge.id, recordedById: adminId },
+    });
+
+    const { into } = await within(() => merges.mergesOf(f.absorbId));
+    expect((await within(() => merges.unmergePreview(into!.id))).blocks.map((block) => block.code)).toEqual(['CHANGED_SINCE']);
+    expect(await ownerOf(carried.creditId)).toBe(f.keepId);
+  });
+
+  it('refuses a merge whose absorbed file gained a credit since the preview, and writes nothing', async () => {
+    const f = await filedTwice();
+    const preview = await within(() => merges.preview({ keepId: f.keepId, absorbId: f.absorbId }));
+    const late = await creditOn(f.absorbId, 25_000);
+
+    await expect(
+      within(() =>
+        merges.merge({
+          keepId: f.keepId,
+          absorbId: f.absorbId,
+          reason: 'الشخص نفسه — تحقق من السجل',
+          expected: { keep: preview.keep.version, absorb: preview.absorb.version },
+          tenantSlug: 'merge',
+          actor: actor(),
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'MERGE_PREVIEW_STALE' });
+    expect(await ownerOf(late.creditId)).toBe(f.absorbId);
+  });
+
   it('takes «لا يملك رقم هاتف» onto a kept file with no answer, and gives it back on undo', async () => {
     const f = await filedTwice();
     await db.user.update({

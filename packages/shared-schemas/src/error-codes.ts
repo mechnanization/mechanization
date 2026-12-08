@@ -125,12 +125,11 @@ export const ERROR_CODES = [
   'CREDIT_REFUND_CURRENCY_MISMATCH',
   'CREDIT_NOT_FOUND',
   'CREDIT_REQUEST_REUSED',
+  // BF-83: «دمج ملفين» carried the credit to another file while this act waited for it; reopen the file it is on.
+  'CREDIT_MOVED',
   // BF-74: part of this receipt paid a charge lowered since into a credit; reversing it would take back money the
   // credit already holds (`details.chargeId`).
   'PAYMENT_REVERSAL_CHARGE_CREDITED',
-  // BF-74: «دمج ملفين» of a file that holds a credit. Credits are written once (0131) and stay on the file that
-  // raised them, so a merge would leave one on a merged-away file; refused until the merge carries credits.
-  'MERGE_ABSORBED_HAS_CREDIT',
   // Nothing is left on the bill to write off: it is paid.
   'BILL_WRITE_OFF_NOTHING_LEFT',
   // The council's decision is dated after today (`params.today`).
