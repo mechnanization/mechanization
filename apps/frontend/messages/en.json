@@ -1826,6 +1826,7 @@
     "FEE_EXEMPTION_LIFT_REASON_REQUIRED": "Write why the exemption is lifted",
     "UNIT_HAS_FEE_EXEMPTION_HISTORY": "Unit {unitCode} has a fee exemption history, which deleting it would erase. Correct the unit instead of deleting it",
     "UNIT_HAS_CHARGES": "Unit {unitCode} has charges on its bills, even cancelled or written-off ones, which deleting it would cut loose. Correct the unit instead of deleting it",
+    "UNIT_HAS_VIOLATION_FINES": "Unit {unitCode} is named by a violation fine, even one not yet approved or cancelled, which deleting it would cut loose. Correct the unit instead of deleting it",
     "BUILDING_TYPE_NOT_FOUND": "This building type does not exist",
     "BUILDING_TYPE_INACTIVE": "The type “{name}” is switched off and cannot be chosen for a new building. Choose another, or switch it back on under Building types",
     "BUILDING_TYPE_NAME_TAKEN": "Another type is already called “{name}”",

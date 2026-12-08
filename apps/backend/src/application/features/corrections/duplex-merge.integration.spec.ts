@@ -7,7 +7,7 @@ import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-cli
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { PrismaAuditRepository } from '../../../infrastructure/repositories/audit.repository';
 import { UnitCorrectionService } from './unit-correction.service';
-import { chargeUnit } from '../fees/charged-units.testing';
+import { chargeUnit, fineUnit } from '../fees/charged-units.testing';
 import { StaffActor } from '../../common/actor';
 
 /**
@@ -227,6 +227,20 @@ describeIfDb('«دمج كدوبلكس»', () => {
     expect(await db.unit.count({ where: { id: upper.id } })).toBe(1);
     expect((await db.unit.findUniqueOrThrow({ where: { id: lower.id } })).levels).toBe(1);
     expect((await db.feeCharge.findUniqueOrThrow({ where: { id: chargeId } })).unitId).toBe(upper.id);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the upper flat is named by a fine not yet approved: it is not moved onto the home (BF-81)', async () => {
+    const { lower, upper, nafe } = await seed();
+    const { fineId } = await fineUnit(db, upper.id, nafe, adminId);
+    const preview = await within(() => service.previewMerge(lower.id));
+
+    expect(
+      await refusal(within(() => service.applyMerge(lower.id, { fingerprint: preview.fingerprint, reason: 'دوبلكس عليه غرامة', confirmCode: '0101' }, admin))),
+    ).toMatchObject({ code: 'UNIT_HAS_VIOLATION_FINES', params: { unitCode: '0101' } });
+    expect(await db.unit.count({ where: { id: upper.id } })).toBe(1);
+    expect((await db.unit.findUniqueOrThrow({ where: { id: lower.id } })).levels).toBe(1);
+    expect((await db.violationFine.findUniqueOrThrow({ where: { id: fineId } })).unitId).toBe(upper.id);
     expect(events.emit).not.toHaveBeenCalled();
   });
 

@@ -115,6 +115,9 @@ export const ERROR_CODES = [
   // BF-75: a unit delete, a building delete, «حذف تصحيحي» or «دمج كدوبلكس» would strand a unit's charges, in any
   // status (`fee_charges.unitId` is RESTRICT, 0129); `params.unitCode` names the first unit charged.
   'UNIT_HAS_CHARGES',
+  // BF-81: the same four paths would strand a violation fine tied to the unit, in any status, approved or not
+  // (`violation_fines.unitId` is RESTRICT, 0130); `params.unitCode` names the first unit fined.
+  'UNIT_HAS_VIOLATION_FINES',
   // Nothing is left on the bill to write off: it is paid.
   'BILL_WRITE_OFF_NOTHING_LEFT',
   // The council's decision is dated after today (`params.today`).
