@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { citizenDisplayName, feeNoticeScopeSchema, municipalToday } from '@mechanization/shared-schemas';
+import { citizenDisplayName, feeNoticeScopeSchema, municipalDayStart, municipalToday } from '@mechanization/shared-schemas';
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../../../generated/tenant-client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -22,6 +22,8 @@ import { allocateDocumentNumbers } from '../../common/document-number';
 import { cancelRequestOfCancelledBill } from '../citizen-requests/cancelled-bill';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { billingDayOfPeriod } from '../buildings/fee-exemption';
+import { habitableAgainSince } from '../buildings/habitability';
+import { addDaysToDay } from './late-penalty';
 import { planCharges, type ChargePlan, type PlannedCharge } from './charge-plan';
 import { assessmentOf, billsFromCharges, monthsLeftInPeriod, refusalReason, type PlannedBill } from './charge-bills';
 import { sameMonth, sameTarget, unconfirmed } from './duplicate-notice';
@@ -1172,8 +1174,11 @@ export class FeeNoticesService {
    * the period on a unit the census already knew — a first tenant, a new owner
    * of a flat nobody paid for this period — the month it began counted whole
    * (art. 11); **the whole period** otherwise: a unit surveyed late, released
-   * from review, habitable again, or known only from its card. The census
-   * records a spell from the day it learns of it, so a unit and its first spell
+   * from review, or known only from its card. **A unit habitable again** (BF-84,
+   * the product owner's decision of 2026-12-07) was exempt on the period's first
+   * day by a reading of «غير صالحة للسكن», and is charged **the months left** from
+   * the visit that read it habitable, as occupancy beginning then (a later start
+   * than its occupancy's wins). The census records a spell from the day it learns of it, so a unit and its first spell
    * recorded the same day read as found late, never as new.
    */
   private async supplementaryCauses(
@@ -1198,11 +1203,24 @@ export class FeeNoticesService {
           `;
     const spellOf = new Map(spells.map((spell) => [`${spell.unitId}:${spell.citizenId}`, spell]));
     const firstDay = billingDayOfPeriod(periodKey, today);
+    // Unlivable on the period's first day (the end of it: the reading in force when the day closed), livable now.
+    const habitableAgain = await habitableAgainSince(
+      tx,
+      this.S,
+      unitIds,
+      municipalDayStart(addDaysToDay(firstDay, 1)),
+    );
     for (const charge of charges) {
       const spell = charge.unitId ? spellOf.get(`${charge.unitId}:${charge.liableCitizenId}`) : undefined;
-      const began = spell ? municipalToday(spell.fromDate) : null;
+      const occupancyBegan = spell ? municipalToday(spell.fromDate) : null;
+      const occupancyCounts =
+        spell && occupancyBegan && occupancyBegan > firstDay && municipalToday(spell.unitCreatedAt) < occupancyBegan;
+      const readAt = charge.unitId ? habitableAgain.get(charge.unitId) : undefined;
+      const habitableOn = readAt && municipalToday(readAt) > firstDay ? municipalToday(readAt) : null;
+      // Whichever started the charge last is when it starts.
+      const began = [occupancyCounts ? occupancyBegan : null, habitableOn].filter((day): day is string => day !== null).sort().pop() ?? null;
       const left = began ? monthsLeftInPeriod(periodKey, began) : null;
-      if (spell && began && left && began > firstDay && municipalToday(spell.unitCreatedAt) < began) {
+      if (began && left) {
         causes.set(charge, {
           cause: 'BEGAN_IN_PERIOD',
           monthsCharged: left.months,
