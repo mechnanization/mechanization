@@ -2,7 +2,8 @@
 
 Status: **DESIGN, with stages 1 to 5 built, settling several bills at once (§3.7), «شطب» a bill's
 remainder (§3.8, 2026-11-21), payments settling unit charges and «شطب» of one charge (§3.8, §3.9, BF-13,
-2026-12-05, `feat/billing-payments-settle`), and one
+2026-12-05, `feat/billing-payments-settle`), the art. 109 late penalty as a charge on its fee's bill (§3.10, BF-42,
+2026-12-06, `feat/billing-late-penalty`), and one
 register for income and expenses with its own recording page (§4.6, 2026-10-12) (see section 14).** It records the design agreed in discussion, 2026-10-06. The §7.2 adjustment
 entry, an opening balance for a wallet added after go-live, and transfer write-offs are not
 built, and every table, column, enum value and error code for them is a *proposal* until its
@@ -575,6 +576,21 @@ collector's round, a settlement of several bills, a confirmed claim, Whish — a
 the bill's citizen may pay it (D15): `paidByCitizenId` names them, an open citizen file other than the bill's own
 (`PAYMENT_PAYER_IS_BILL_CITIZEN`, `CITIZEN_NOT_FOUND`), and the charge stays the liable person's. Design:
 [billing-charges-plan.md](billing-charges-plan.md) §2.1, §2.3.
+
+### 3.10 The late penalty is a charge, not money (BF-42, 2026-12-06, `feat/billing-late-penalty`)
+
+Art. 109's 2% a month is kept by a nightly job (`LatePenaltyJob` → `LatePenaltyService`) as one `LATE_PENALTY` charge
+per overdue fee, on the fee's own bill, whose `amount` moves with it. It posts nothing: no `payment_transactions`
+row, no allocation, no `treasury_entries`, so it never touches a wallet and a closed treasury day does not stop it.
+The money arrives as for any charge, by a receipt, which settles the fee before its penalty (`allocationOrder`, S3).
+
+What is unpaid each month is read by the receipts' own `occurredAt`, so a receipt dated on an earlier day (a
+collector's round entered late, `BACKDATE_WINDOW_DAYS`) counts from the day it is dated, and may **lower** a penalty
+already raised. A bill that such a lowering leaves fully paid becomes PAID with no money moving that night:
+`PaymentLedgerService.settleIfCovered`, the ledger's own rule (the currency's tolerance, `paidAt` the last receipt
+that still stands, so the bill reads as paid on the day its money arrived). The night's acts are Tier 1 audit rows
+(`FEE_LATE_PENALTY_RAISED` / `_GROWN` / `_LOWERED`, `FEE_LATE_PENALTIES_RUN`), actor SYSTEM. Rules and limits:
+[billing-charges-plan.md](billing-charges-plan.md) §8.
 
 ---
 

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { SESSION_TOKEN_ALGORITHM } from './features/identity/session-token';
 import { OtpCleanupJob } from './background-jobs/otp-cleanup.job';
+import { LatePenaltyJob } from './background-jobs/late-penalty.job';
 import { RecurringBillingJob } from './background-jobs/recurring-billing.job';
 import { StaffRefreshTokenCleanupJob } from './background-jobs/staff-refresh-token-cleanup.job';
 import { ProvisioningJob } from './background-jobs/provisioning.job';
@@ -58,6 +59,7 @@ import { TenantService } from './features/tenant/tenant.service';
 import { FeesService } from './features/fees/fees.service';
 import { FeeNoticesService } from './features/fees/fee-notices.service';
 import { RecurringBillingService } from './features/fees/recurring-billing.service';
+import { LatePenaltyService } from './features/fees/late-penalty.service';
 import { BillLifecycleService } from './features/fees/bill-lifecycle.service';
 import { WhishCheckoutService } from './features/fees/whish-checkout.service';
 import { CorrectionBillsService } from './features/fees/correction-bills.service';
@@ -154,6 +156,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     FeesService,
     FeeNoticesService,
     RecurringBillingService,
+    LatePenaltyService,
     BillLifecycleService,
     WhishCheckoutService,
     CorrectionBillsService,
@@ -205,6 +208,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     DataQualityService,
     OtpCleanupJob,
     RecurringBillingJob,
+    LatePenaltyJob,
     StaffRefreshTokenCleanupJob,
     ProvisioningJob,
   ],
@@ -241,6 +245,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     FeesService,
     FeeNoticesService,
     RecurringBillingService,
+    LatePenaltyService,
     BillLifecycleService,
     WhishCheckoutService,
     CorrectionBillsService,
@@ -292,6 +297,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     DataQualityService,
     OtpCleanupJob,
     RecurringBillingJob,
+    LatePenaltyJob,
     StaffRefreshTokenCleanupJob,
     ProvisioningJob,
     JwtModule,

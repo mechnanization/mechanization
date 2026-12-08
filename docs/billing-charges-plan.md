@@ -1,6 +1,9 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): a supplementary
+Last verified against the code: `feat/billing-late-penalty` (on `fix/billing-supplementary-due-date`): the art. 109
+late penalty kept nightly — the deadline, the months, the unpaid amount by the receipts' own dates, a penalty lowered by
+a receipt dated before a month it counted, the job, its audit rows and event (BF-42, §8, §11), 2026-12-06;
+`fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): a supplementary
 bill's due date, the period's own grace from the day it is raised (BF-76, §3.5, §9, §11), 2026-12-06;
 `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the invariant across
 the readers of what is owed and the printed receipt's «تفصيل الفاتورة» (BF-14 part 4, §2.3), the BF-13 finding on a
@@ -46,10 +49,11 @@ payments settling charges, a third-party payer and «شطب» of one charge (BF-
 from its charges and «دمج ملفين» moving them (BF-14 part 1, §2.3); then a bill's charges in every bill view, the
 previous holder's debts on the owner's file and a refused «براءة ذمة» naming its bills (BF-14 part 2, §2.3, §3.1),
 and the screens that show them (BF-14 part 3); then the invariant that every reader of what is owed agrees with the
-charges, and the printed receipt listing them (BF-14 part 4); then a supplementary bill's due date (BF-76, §9). The rest of BF-14 (the registers listing charges, the
-corrections list judging TIERED and paid bills by charge), the
-JSON readers' retirement (BF-15), fines' routes, the late penalty and scope v2 are still to come, and nothing here
-describes production.
+charges, and the printed receipt listing them (BF-14 part 4); then a supplementary bill's due date (BF-76, §9); then
+the late penalty of art. 107 and 109, kept by a nightly job (BF-42, §8). The rest of BF-14 (the registers listing
+charges, the corrections list judging TIERED and paid bills by charge), the
+JSON readers' retirement (BF-15), fines' routes, a manager's list of public holidays (§8) and scope v2 are still to
+come, and nothing here describes production.
 
 ---
 
@@ -540,6 +544,70 @@ charge), ending at the close of the
 - **Waivers.** Only by «شطب» with a decision (an amnesty by budget law is one decision over many charges).
 - Only on a charge whose fee type says `lateFeeApplies`.
 
+**Built (BF-42, 2026-12-06).** The rule is `latePenaltyOf` in `fees/late-penalty.ts` (pure, `late-penalty.spec.ts`);
+the nightly run is `LatePenaltyService.run` behind `LatePenaltyJob` (`background-jobs/late-penalty.job.ts`, 02:30
+UTC, half an hour after the recurring run, every municipality through `TenantRunner.runAsTenant`, one failing never
+stopping the others). No migration: 0129 and 0130 hold everything it writes. How the bullets above are read:
+
+- **The deadline** is the date two months after the bill's due day, clamped to the month's last day (due 31 December
+  gives 28 February), then moved past a Saturday or a Sunday (`paymentDeadline`). Only the weekend is a holiday today
+  (the user's decision of 2026-12-06); a list of public holidays the manager keeps is its own ticket, BF-80 (D3-663, §11).
+- **The months.** The first begins the day after the deadline; the k-th (k ≥ 2) the day after the date k + 1 months
+  after the due day, each anchored on the due day so a clamped month never drifts the next (`lateMonthStarts`). Due 31
+  January: nothing until 31 March, 2% from 1 April, 4% from 1 May.
+- **What is unpaid** is measured as each month begins, at 00:00 on the municipality's clock (`municipalDayStart`): the
+  charge less its allocations whose receipts' `occurredAt` came before that instant, reversals included. Each month's
+  2% is summed, then rounded once: whole pounds for LBP, cents otherwise.
+- **Where it stands.** On its charge's own bill, whose `amount` grows by the same figure, so the bill stays the sum of
+  its standing charges and every reader of what is owed sees it without a change (BF-14). A penalty is a charge, never
+  money: no ledger row, no allocation, no treasury entry, so a closed treasury day does not stop it.
+- **Frozen, and lowered only by a receipt's date.** "Never reduced afterwards" is read by the receipts' own dates: a
+  payment dated today never lowers the figure, since the months before it began unpaid. A receipt dated earlier — a
+  collector's round entered days later, which any clerk may date up to `BACKDATE_WINDOW_DAYS` (30) back, or a
+  receipt reversed and entered again with the day it was taken — says the fee was paid by then, so the months it
+  covers were never late. The job lowers the penalty to what that history gives, never below what has been paid toward
+  it (status PAID when that is all of it), and CANCELLED, keeping the figure it was raised at, when that is nothing; a
+  bill the lowering leaves fully paid is settled by the ledger's own rule (`PaymentLedgerService.settleIfCovered`:
+  PAID, `paidAt` the last receipt that still stands). Without it, a town whose bills share one due date would owe a
+  month's 2% on every payment taken in the deadline's last week and entered after the 1st. **This reading is the
+  implementer's, made on 2026-12-06 with no one to ask; it is for the product owner to confirm** (the alternative,
+  never lowering, leaves those penalties standing until each is written off with a decision).
+- **What it never touches.** A fine or a penalty (the kinds are `PERIODIC`, `SUPPLEMENTARY`, `DIRECT`); a charge
+  cancelled or written off on its own (its penalty stays as it stood, neither grown nor lowered); a fee type with
+  `lateFeeApplies` off (from the night it is switched off, the same); a penalty no longer OPEN (paid, cancelled, or
+  waived by «شطب»); a bill CANCELLED, WRITTEN_OFF or PAID; a bill waiting for a clerk's review of a reported transfer
+  (PENDING_REVIEW), left for a later night. A cancelled bill cancels its penalty with its other open charges
+  (`cancelChargesOfBills`). Bills with no charges («ARR-», a request's fee, «تكليف مباشر», notices issued before 0129)
+  carry no penalty: an old debt's penalty comes from the books (old-debts plan). No code writes a `DIRECT` charge yet;
+  when one does, whether a request's fee should draw a penalty is to be decided then.
+- **A typeless charge** (a notice issued before 0127) is penalised: the law binds the municipality to collect, and only
+  a type can say otherwise.
+- **Idempotent and safe to run twice.** The figure is computed from history and written only when it differs from what
+  is held. Bills are read without a lock, then batched (`APP_CONFIG.latePenalty.billsPerTransaction`, 200), each batch
+  one transaction behind the bills' `FOR UPDATE` in id order (`lockInvoices`, as every payment takes them) and read
+  again under it, so a payment or a second process between the read and the write is counted, and two processes
+  (several pm2 instances) write once. A missed night costs nothing: the next one counts every month since, at the same
+  figures.
+- **The night of the 1st.** The run sees the day at 02:30 UTC (04:30 or 05:30 in Beirut). A bill paid in full in the
+  hours between midnight and the run is PAID when the run looks and is never penalised for that month, though by the
+  rule it began unpaid. The citizen is favoured by a few hours, once a month; moving the run would only move the window.
+- **Recorded.** One Tier 1 audit row per penalty — `FEE_LATE_PENALTY_RAISED`, `FEE_LATE_PENALTY_GROWN`,
+  `FEE_LATE_PENALTY_LOWERED` (with `paidToward`, and `billSettled` when the lowering settled the bill) — filed as
+  `FeeCharge` by the penalty's id, the actor SYSTEM, the facts in ids and figures (the charge, the bill and its number,
+  the liable citizen's id, the period, the deadline, the months, the amount, the night), never a name; and one
+  `FEE_LATE_PENALTIES_RUN` row for a night that wrote anything, filed as `LatePenaltyRun` with the day as its id and the
+  night's counts. Not a `billing_run_entries` row: that table keys on a notice (NOT NULL, one per notice and period),
+  and a night spans every notice. The event `fee.late-penalties.changed` (`EVENTS.LATE_PENALTIES_CHANGED`, counts only)
+  clears the dashboard's cache.
+- **One penalty per fee** (0130's unique key). «شطب» of the penalty alone therefore ends art. 109 on that fee: later
+  months add nothing while the fee stays unpaid (§11).
+- **Pinned** by `late-penalty.spec.ts` (the deadline, a year of months, the acceptance, part payments, reversals, the
+  boundary instants in summer and winter, rounding, what it does not reach) and on PG17 by
+  `scenarios/late-penalty.integration.spec.ts`: eleven bills due 31 January 2027 judged night by night to February
+  2028 — unpaid, paid on 10 May, part-paid, cancelled, written off, a type switched off, paid in time, a receipt dated
+  before the 1st and entered after it, one entered in part, one reversed and entered again, a penalty waived — with the
+  money tables untouched and each bill's amount the sum of its standing charges throughout.
+
 ## 9. Due dates and days
 
 A due date is a calendar day (BF-43). It stays a `TIMESTAMP(3)` holding 00:00 UTC of the day, read with
@@ -604,4 +672,6 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | BF-78 (D3-661) |
 | BF-13 | «شطب» of one charge lowers the bill's `amount`, so until the reports read charges (BF-14) the forgiven part counts as never billed rather than written off, and the bill's `assessment` lines still list the forgiven unit (BF-15) | Checked in BF-14 part 4: the town's figures leave every write-off out of what was billed, a bill's `writeOffAmount` and a charge's alike, so the two agree (the invariant suite holds it); the `assessment` lines stay BF-15 |
 | BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | BF-79 (D3-662) |
+| BF-42 | Art. 107's period runs to the next working day, and only Saturday and Sunday are known as non-working: a public holiday the deadline falls on is counted as a working day until the manager can keep a list of them | BF-80 (D3-663) |
+| BF-42 | One penalty per fee (0130's unique `penaltyOfChargeId`): «شطب» of a penalty on its own with a decision ends art. 109 on that fee, so later months add nothing while the fee stays unpaid. An amnesty that forgives the penalties accrued to a date and lets later ones run cannot be expressed | not filed: for the product owner to decide whether such an amnesty is wanted (raised in the BF-42 PR) |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |
