@@ -267,6 +267,10 @@ export {
   getFeeTypes,
   createFeeType,
   updateFeeType,
+  getPublicHolidays,
+  createPublicHoliday,
+  updatePublicHoliday,
+  deletePublicHoliday,
 } from './api/fees';
 export * from './api/fees';
 

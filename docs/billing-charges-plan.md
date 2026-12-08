@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
+Last verified against the code: `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
 (`GET fee-types/revenue`, «الرسوم حسب النوع») and the once-per-type check reading every notice's bills from before 0129
 (BF-78, §3.6, §11), 2026-12-06; `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the cash
 page offers «شطب البند» on one charge; «دفعها شخص آخر» is #366's (BF-14), not this branch's (BF-79, §2.3, §11), 2026-12-06;
@@ -65,8 +65,8 @@ charges, and the printed receipt listing them (BF-14 part 4); then a supplementa
 the late penalty of art. 107 and 109, kept by a nightly job (BF-42, §8); then a charged unit refused by every path
 that deletes it (BF-75, §11); then a citizen's cards filed by real unit type, which BF-24 reads (BF-23, 0128). The rest of BF-14 (the registers listing
 charges, the corrections list judging TIERED and paid bills by charge), the
-JSON readers' retirement (BF-15), fines' routes, a manager's list of public holidays (§8) and scope v2 are still to
-come, and nothing here describes production.
+JSON readers' retirement (BF-15), fines' routes and scope v2 are still to
+come (the manager's list of public holidays came with BF-80, §8), and nothing here describes production.
 
 ---
 
@@ -572,14 +572,28 @@ charge), ending at the close of the
 - **Waivers.** Only by «شطب» with a decision (an amnesty by budget law is one decision over many charges).
 - Only on a charge whose fee type says `lateFeeApplies`.
 
+**Built (BF-80, 2026-12-06; D3-663, found in BF-42).** «العطل الرسمية» (`fees/holidays`): the days the office is
+closed, kept by the manager (`FEE_TYPE_ADMIN_ROLES`, read by every staff role), a day and its names, listed once
+(`PUBLIC_HOLIDAY_DAY_TAKEN`), corrected or deleted freely, Tier 1 (`PUBLIC_HOLIDAY_CREATED` / `_UPDATED` /
+`_DELETED`). Table `public_holidays`, migration 0132, nothing seeded. `PublicHolidaysService` keeps it; the nightly
+`LatePenaltyService.run` reads the whole list once and hands it to `latePenaltyOf`, whose `holidays` argument defaults
+to none, so a reader that states a penalty must pass the same list or it disagrees with the job on a deadline that
+falls on a holiday (Abed's #371 explainer, `penaltyReading` in `bill-charges.ts`, still passes none). A day listed after
+a month was counted moves the deadline, so the job lowers the penalty by the history rule below (a fee paid on the day
+the holiday makes the last day is in time); a day taken off the list raises it again on a bill still owed, and never
+reopens a settled bill or a penalty no longer open, because the job reads neither. Cases: `late-penalty.spec.ts` (a
+deadline on a listed day, a listed Friday running to Monday, two listed days in a row) and the PG17 suite
+`scenarios/public-holidays.integration.spec.ts` (listed ahead, taken off, listed after its night).
+
 **Built (BF-42, 2026-12-06).** The rule is `latePenaltyOf` in `fees/late-penalty.ts` (pure, `late-penalty.spec.ts`);
 the nightly run is `LatePenaltyService.run` behind `LatePenaltyJob` (`background-jobs/late-penalty.job.ts`, 02:30
 UTC, half an hour after the recurring run, every municipality through `TenantRunner.runAsTenant`, one failing never
 stopping the others). No migration: 0129 and 0130 hold everything it writes. How the bullets above are read:
 
 - **The deadline** is the date two months after the bill's due day, clamped to the month's last day (due 31 December
-  gives 28 February), then moved past a Saturday or a Sunday (`paymentDeadline`). Only the weekend is a holiday today
-  (the user's decision of 2026-12-06); a list of public holidays the manager keeps is its own ticket, BF-80 (D3-663, §11).
+  gives 28 February), then moved past a Saturday or a Sunday (the user's decision of 2026-12-06) and past a public
+  holiday the municipality lists (`paymentDeadline`; BF-80, below), as many days as it takes: a holiday on a Friday runs
+  to the Monday. Only the first late month waits on the deadline; the later ones stay anchored on the due day.
 - **The months.** The first begins the day after the deadline; the k-th (k ≥ 2) the day after the date k + 1 months
   after the due day, each anchored on the due day so a clamped month never drifts the next (`lateMonthStarts`). Due 31
   January: nothing until 31 March, 2% from 1 April, 4% from 1 May.
@@ -700,7 +714,7 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | Fixed in BF-78 (D3-661): `GET fee-types/revenue` and «الرسوم حسب النوع»; `chargedInPeriod` reads every notice of the type's legacy bills (§3.6) |
 | BF-13 | «شطب» of one charge lowers the bill's `amount`, so until the reports read charges (BF-14) the forgiven part counts as never billed rather than written off, and the bill's `assessment` lines still list the forgiven unit (BF-15) | Checked in BF-14 part 4: the town's figures leave every write-off out of what was billed, a bill's `writeOffAmount` and a charge's alike, so the two agree (the invariant suite holds it); the `assessment` lines stay BF-15 |
 | BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | «شطب» of one charge: fixed in BF-79 (D3-662), «شطب البند» on the cash page. The payer: #366 (BF-14) |
-| BF-42 | Art. 107's period runs to the next working day, and only Saturday and Sunday are known as non-working: a public holiday the deadline falls on is counted as a working day until the manager can keep a list of them | BF-80 (D3-663) |
+| BF-42 | Art. 107's period runs to the next working day, and only Saturday and Sunday are known as non-working: a public holiday the deadline falls on is counted as a working day until the manager can keep a list of them | Fixed in BF-80 (D3-663): `public_holidays` (0132), the screen `fees/holidays`, read by the nightly job (§8) |
 | BF-42 | One penalty per fee (0130's unique `penaltyOfChargeId`): «شطب» of a penalty on its own with a decision ends art. 109 on that fee, so later months add nothing while the fee stays unpaid. An amnesty that forgives the penalties accrued to a date and lets later ones run cannot be expressed | not filed: for the product owner to decide whether such an amnesty is wanted (raised in the BF-42 PR) |
 | BF-75 | `violation_fines.unitId` is RESTRICT too (0130): a fine recorded on a unit and not yet a charge (awaiting approval, or cancelled before it) would make the same four delete paths fail on the key. Nothing writes `violation_fines` yet; BF-41 is the first writer | Fixed in BF-81 (D3-664): `assertNoViolationFines` (`UNIT_HAS_VIOLATION_FINES`) on the same four paths, a fine in any status; the duplex merge refuses rather than moving it |
 | BF-23 | A منزل card has no أسهم (`PROPERTY_FIELD_MAP.HOUSE`), so a house two people hold on their own cards with no census unit behind it is a `card:` unit key on each, each billed whole (audit 8c). D16's parts come from the census unit's owner spells, which a surveyed house has; the plan does not say whether a card-only house asks for أسهم | not built, not filed: for the product owner to decide whether a card-only co-owned house asks for أسهم or waits for its census unit (raised in the BF-23 PR) |

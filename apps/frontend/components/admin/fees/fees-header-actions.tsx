@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ChevronDown, FileBarChart, FileWarning, History, Megaphone, Plus, ShieldCheck, Tags, UserPlus, type LucideIcon } from 'lucide-react';
+import { CalendarOff, ChevronDown, FileBarChart, FileWarning, History, Megaphone, Plus, ShieldCheck, Tags, UserPlus, type LucideIcon } from 'lucide-react';
 import { navLabel } from '@/components/admin/nav';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -50,6 +50,7 @@ export function FeesHeaderActions({
   const tExemptions = useTranslations('feeExemptions');
   const tArrears = useTranslations('arrears');
   const tTypes = useTranslations('feeTypes');
+  const tHolidays = useTranslations('publicHolidays');
 
   const links: Array<{ show: boolean; href: string; icon: LucideIcon; label: string }> = [
     // «فواتير تأثّرت بتصحيحات»: reached from here only since NAV-07.
@@ -58,6 +59,8 @@ export function FeesHeaderActions({
     { show: true, href: '/fees/notices', icon: Megaphone, label: tNotices('title') },
     // «أنواع الرسوم» (0127, BF-28): every staff role reads the list; the manager edits it.
     { show: true, href: '/fees/types', icon: Tags, label: tTypes('link') },
+    // «العطل الرسمية» (0132, BF-80): the days art. 107's deadline moves past; every staff role reads them.
+    { show: true, href: '/fees/holidays', icon: CalendarOff, label: tHolidays('link') },
     { show: canReadExemptions, href: '/fees/exemptions', icon: ShieldCheck, label: tExemptions('link') },
     { show: canPrepareArrears, href: '/fees/arrears', icon: History, label: tArrears('link') },
     { show: canReadArrearsReport, href: '/fees/arrears/report', icon: FileBarChart, label: tArrears('report.link') },

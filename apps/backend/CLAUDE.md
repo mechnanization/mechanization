@@ -1,6 +1,6 @@
 # apps/backend — the NestJS API
 
-Last verified against the code: `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): `GET fee-types/revenue` (`FeeTypesService.revenue`, `FEE_READ_ROLES`) and `chargedInPeriod` reading every notice of the type's bills from before 0129 (BF-78), 2026-12-06; `fix/billing-unit-delete-fines` (on `fix/billing-card-census-add-type`): every path that
+Last verified against the code: `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» — `PublicHolidaysService` and `PublicHolidaysController` (`t/:tenantSlug/public-holidays`), `PUBLIC_HOLIDAY_NOT_FOUND` / `PUBLIC_HOLIDAY_DAY_TAKEN`, and `LatePenaltyService.run` reading the list for `latePenaltyOf`'s `holidays` (BF-80), 2026-12-07; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): `GET fee-types/revenue` (`FeeTypesService.revenue`, `FEE_READ_ROLES`) and `chargedInPeriod` reading every notice of the type's bills from before 0129 (BF-78), 2026-12-06; `fix/billing-unit-delete-fines` (on `fix/billing-card-census-add-type`): every path that
 deletes a unit or a building asks `assertNoViolationFines` beside `assertNoCharges` (`UNIT_HAS_VIOLATION_FINES`; BF-81),
 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): a citizen's cards
 filed by unit type — `resolveCardUnitTypes` (`citizens/card-unit-types.ts`) in `RegistrationService.submit` and
@@ -716,6 +716,11 @@ Data access for new code (decided):
   `GET revenue` (BF-78, `FEE_READ_ROLES`: money figures, not the field inspector) sums the charges by type and the
   bills with no charge (`FeeTypesService.revenue`); `chargedInPeriod` also reads the period's bills from before 0129 of
   every notice of the type (docs/billing-charges-plan.md §3.6).
+  **Public holidays** (0132, BF-80): `PublicHolidaysService` and `PublicHolidaysController`
+  (`t/:tenantSlug/public-holidays`: `GET` for `FEE_TYPE_READ_ROLES`; `POST`, `PATCH :id`, `DELETE :id` (204) for
+  `FEE_TYPE_ADMIN_ROLES`; Tier 1 `PUBLIC_HOLIDAY_CREATED` / `_UPDATED` / `_DELETED` filed as `PublicHoliday`, the row
+  locked FOR UPDATE before an edit or a delete). A day is listed once (`PUBLIC_HOLIDAY_DAY_TAKEN`, the unique index's
+  refusal); a missing one is `PUBLIC_HOLIDAY_NOT_FOUND`.
   **A second filing** (BF-62): `PrismaRegistrationRepository.submit` calls the filing's `onAttached` hook
   (`RegistrationRepository` port) inside its own transaction after the cards are written; `RegistrationService` passes
   `CarryForwardService.onAttached` (`citizens/carry-forward.service.ts`), which moves the person's earlier filings' open
@@ -759,8 +764,8 @@ Data access for new code (decided):
   The scenario harness (`fees/scenarios/README.md`, BF-03) runs a notice through the preview, the issue and the recurring
   run on a synthetic town and checks the billing invariants; each billing change adds its cases there.
 - **The late penalty, art. 109** (BF-42; docs/billing-charges-plan.md §8). The rule is pure, `latePenaltyOf` in
-  `fees/late-penalty.ts`: the deadline two months after the due day, clamped and moved past a weekend
-  (`paymentDeadline`), the months anchored on the due day (`lateMonthStarts`), 2% of what was unpaid as each month began
+  `fees/late-penalty.ts`: the deadline two months after the due day, clamped and moved past a weekend and past a
+  listed public holiday (`paymentDeadline`; the list read once per run by `LatePenaltyService`, BF-80), the months anchored on the due day (`lateMonthStarts`), 2% of what was unpaid as each month began
   on the municipality's clock, by the receipts' own `occurredAt`, rounded once. `LatePenaltyJob`
   (`background-jobs/late-penalty.job.ts`, `@Cron('30 2 * * *', UTC)`) walks every municipality through
   `TenantRunner.runAsTenant`, one failure logged and the others still run, and calls `LatePenaltyService.run(now)`

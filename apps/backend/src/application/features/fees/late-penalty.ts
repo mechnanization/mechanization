@@ -8,8 +8,8 @@ import { municipalDayStart } from '@mechanization/shared-schemas';
  *
  * - **The deadline** is the date two months after the bill's due day (clamped to the month's last day: due
  *   31 December gives 28 February), moved on past a Saturday or a Sunday, which are not working days (the
- *   product owner's decision of 2026-12-06; a public-holiday list the manager keeps is its own ticket). Up to
- *   and including the deadline, no penalty.
+ *   product owner's decision of 2026-12-06), and past a public holiday the manager has listed («العطل الرسمية»,
+ *   0132, BF-80). Up to and including the deadline, no penalty.
  * - **The late months.** The first begins the day after the deadline; the k-th (k ≥ 2) the day after the date
  *   k + 1 months after the due day. Due 31 January: 2% from 1 April, 4% from 1 May, 6% from 1 June. Each
  *   is anchored on the due day, never chained, so a clamped month does not drift the next.
@@ -57,27 +57,41 @@ export function addDaysToDay(day: string, days: number): string {
   return new Date(Date.UTC(year, month, date) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-/** Saturday and Sunday: the days a period of art. 107 cannot end on (decision of 2026-12-06). */
-export function isNonWorkingDay(day: string): boolean {
+/** The municipality's listed public holidays, `YYYY-MM-DD` (0132). Empty: weekends only. */
+export type PublicHolidays = ReadonlySet<string>;
+
+const NO_HOLIDAYS: PublicHolidays = new Set<string>();
+
+/**
+ * The days a period of art. 107 cannot end on: Saturday and Sunday (decision of 2026-12-06), and every public
+ * holiday the municipality lists (BF-80).
+ */
+export function isNonWorkingDay(day: string, holidays: PublicHolidays = NO_HOLIDAYS): boolean {
   const [year, month, date] = dayParts(day);
   const weekday = new Date(Date.UTC(year, month, date)).getUTCDay();
-  return weekday === 0 || weekday === 6;
+  return weekday === 0 || weekday === 6 || holidays.has(day);
 }
 
-/** The last day a charge due on `dueDay` may be paid without a penalty (art. 107). */
-export function paymentDeadline(dueDay: string): string {
+/**
+ * The last day a charge due on `dueDay` may be paid without a penalty (art. 107): two months on, moved past every
+ * day the office is closed, so a holiday followed by a weekend runs to the Monday after.
+ */
+export function paymentDeadline(dueDay: string, holidays: PublicHolidays = NO_HOLIDAYS): string {
   let deadline = addMonthsToDay(dueDay, ART_107_GRACE_MONTHS);
-  while (isNonWorkingDay(deadline)) deadline = addDaysToDay(deadline, 1);
+  while (isNonWorkingDay(deadline, holidays)) deadline = addDaysToDay(deadline, 1);
   return deadline;
 }
 
-/** The first day of each late month that has begun by `today`, oldest first; empty while the deadline stands. */
-export function lateMonthStarts(dueDay: string, today: string): string[] {
+/**
+ * The first day of each late month that has begun by `today`, oldest first; empty while the deadline stands. Only
+ * the first month waits on the deadline; the later ones stay anchored on the due day.
+ */
+export function lateMonthStarts(dueDay: string, today: string, holidays: PublicHolidays = NO_HOLIDAYS): string[] {
   const starts: string[] = [];
   for (let month = 1; ; month++) {
     const start =
       month === 1
-        ? addDaysToDay(paymentDeadline(dueDay), 1)
+        ? addDaysToDay(paymentDeadline(dueDay, holidays), 1)
         : addDaysToDay(addMonthsToDay(dueDay, ART_107_GRACE_MONTHS + month - 1), 1);
     if (start > today) return starts;
     starts.push(start);
@@ -114,11 +128,16 @@ export type LatePenaltyVerdict =
 
 const cents = (value: number) => Math.round(value * 100);
 
-/** What art. 109 adds to `charge` by the municipal day `today`. Pure. */
+/**
+ * What art. 109 adds to `charge` by the municipal day `today`. Pure. `holidays` is the municipality's list: every
+ * reader that states a penalty passes the one the nightly job reads, or it and the job disagree on a deadline
+ * that falls on a holiday.
+ */
 export function latePenaltyOf(
   charge: PenalisableCharge,
   payments: readonly ChargePayment[],
   today: string,
+  holidays: PublicHolidays = NO_HOLIDAYS,
 ): LatePenaltyVerdict {
   if (!(PENALISED_CHARGE_KINDS as readonly string[]).includes(charge.kind)) return { applies: false, reason: 'KIND' };
   if (charge.status !== 'OPEN' && charge.status !== 'PAID') return { applies: false, reason: 'STATUS' };
@@ -126,7 +145,7 @@ export function latePenaltyOf(
 
   const dueDay = charge.dueDate.toISOString().slice(0, 10);
   const principal = cents(charge.amount);
-  const months = lateMonthStarts(dueDay, today).map((start): LateMonth & { unpaidCents: number } => {
+  const months = lateMonthStarts(dueDay, today, holidays).map((start): LateMonth & { unpaidCents: number } => {
     const before = municipalDayStart(start).getTime();
     const paid = payments.reduce((sum, payment) => (payment.at.getTime() < before ? sum + cents(payment.amount) : sum), 0);
     const unpaidCents = Math.min(principal, Math.max(0, principal - paid));
@@ -138,7 +157,7 @@ export function latePenaltyOf(
   const amountCents = charge.currency === 'LBP' ? Math.round(exact / 10_000) * 100 : Math.round(exact / 100);
   return {
     applies: true,
-    deadline: paymentDeadline(dueDay),
+    deadline: paymentDeadline(dueDay, holidays),
     months: months.map(({ start, unpaid }) => ({ start, unpaid })),
     amount: amountCents / 100,
   };
