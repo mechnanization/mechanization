@@ -416,6 +416,8 @@ model User {
   creditUsesRecorded           CitizenCreditUse[]         @relation("CitizenCreditUseRecordedBy")
   /// Violation types this staff member added (0130).
   violationTypesCreated       ViolationType[]    @relation("ViolationTypeCreatedBy")
+  /// Public holidays this staff member entered (0132).
+  publicHolidaysCreated       PublicHoliday[]    @relation("PublicHolidayCreatedBy")
   /// Fines on this person (0130), and the fines this staff member recorded, approved or cancelled.
   violationFines              ViolationFine[]    @relation("ViolationFineCitizen")
   violationFinesRecorded      ViolationFine[]    @relation("ViolationFineRecordedBy")
@@ -3010,6 +3012,25 @@ model ViolationType {
   @@map("violation_types")
 }
 
+/// «العطل الرسمية» (0132, BF-80; plan §8): a day the municipality's office is
+/// closed. Art. 107's deadline moves past it as past a weekend
+/// (`paymentDeadline`). Kept by the manager, Tier 1; edited and deleted freely.
+model PublicHoliday {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// Listed once (public_holidays_day_key).
+  day         DateTime @unique @db.Date
+  /// Trimmed and not empty (CHECK public_holidays_names_trimmed).
+  nameAr      String
+  nameEn      String?
+  createdById String?  @db.Uuid
+  createdBy   User?    @relation("PublicHolidayCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([createdById])
+  @@map("public_holidays")
+}
+
 /// «غرامة مخالفة» (0130, BF-40; D9–D10, plan §7): recorded by a clerk on a
 /// reference, approved by the manager, then owed through one FINE charge. An
 /// unpaid fine tied to a property blocks its «براءة ذمة». Never penalised (D11).
@@ -3115,8 +3136,9 @@ enum CitizenCreditUseKind {
 
 /// A credit on a person's file (0131; S7, BF-74): money paid on a charge that was
 /// lowered afterwards. It stays in the safe and is owed back: used against the
-/// person's next charges, or paid out by a voucher the manager approves. Append-only;
-/// its balance is `amount` less its live uses.
+/// person's next charges, or paid out by a voucher the manager approves. Append-only,
+/// but `citizenId` moves alone with «دمج ملفين» and its undo (0133, BF-83); its balance
+/// is `amount` less its live uses.
 model CitizenCredit {
   id                 String    @id @default(uuid()) @db.Uuid
   citizenId          String    @db.Uuid
