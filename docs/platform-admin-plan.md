@@ -184,6 +184,11 @@ controllers hold about 311 routes in all.
 | `ComplaintsReportsController` | `complaints` | 11 | News and complaints (Day3ati) |
 | `ComplaintsSetupController` | `complaints` | 16 | News and complaints (Day3ati) |
 
+The billing sprint, merged with the console on 2026-12-08 (`chore/merge-train-2026-12-08`), adds four controllers,
+all `@Feature('fees')`: `FeeTypesController` (`fee-types`), `PublicHolidaysController` (`public-holidays`),
+`ViolationTypesController` (`violation-types`) and `ViolationFinesController` (`violation-fines`). The class-level
+feature of every controller is pinned in `route-inventory.spec.ts`.
+
 `HealthController` (2 routes) and `MetricsController` (1) are outside `/t/` and public, and so are not in the
 table. Two things the table shows: the feature folders under `application/features` and the controllers do not
 line up one to one (`treasury` has five controllers, `citizens` has two controllers on one prefix), and several
