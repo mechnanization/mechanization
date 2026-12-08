@@ -377,40 +377,84 @@ describeIfDb('money and races on one town, the invariants after every step (BF-7
     const night = (day: string) => within(() => penalties.run(new Date(`${day}T02:30:00.000Z`)));
     const figures = async (billId: string) =>
       (await chargesOf(billId)).map((charge) => ({ kind: charge.kind, status: charge.status, amount: Number(charge.amount) }));
+    const billState = async (billId: string) => {
+      const bill = await db.citizenPayment.findUniqueOrThrow({
+        where: { id: billId },
+        select: { amount: true, paidAmount: true, paymentStatus: true, paidAt: true },
+      });
+      return { amount: Number(bill.amount), paidAmount: Number(bill.paidAmount), paymentStatus: bill.paymentStatus, paid: bill.paidAt !== null };
+    };
 
-    it('a payment on 1 April recorded while that night’s job judges the bill: one of the two outcomes §8 allows, and the books agree', async () => {
+    it('a payment on 1 April recorded while that night’s job judges the bill: April’s 2% either way, and the books agree', async () => {
       const bill = await lateBill('رسم سنوي — سباق الليلة');
       // 04:00 in Beirut on 1 April: late, and before the night's run at 05:30.
       const raced = await Promise.allSettled([night('2027-04-01'), cash(bill.id, 100_000, { occurredAt: new Date('2027-04-01T01:00:00.000Z') })]);
       expect(raced.map((outcome) => outcome.status)).toEqual(['fulfilled', 'fulfilled']);
       await holds();
       await night('2027-04-02');
-      // The night first: April's 2% raised, the fee paid before it and the penalty left to pay. The payment first: the
-      // bill was paid when the night looked, and «the night of the 1st» lets the citizen off that month (plan §8).
-      expect([
-        [{ kind: 'PERIODIC', status: 'PAID', amount: 100_000 }],
-        [
-          { kind: 'PERIODIC', status: 'PAID', amount: 100_000 },
-          { kind: 'LATE_PENALTY', status: 'OPEN', amount: 2_000 },
-        ],
-      ]).toContainEqual(await figures(bill.id));
-      await holds();
-    });
-
-    /*
-      Found writing this suite (BF-70), filed as BF-87 (D3-670), for the product owner: plan §8
-      says «a missed night costs nothing: the next one counts every month since». It does while the fee is open. A fee
-      paid late during the missed nights is PAID when the next night looks, with no penalty yet to grow, and
-      `billsPastDeadline` reads only an open fee or an open penalty: the month it was late is never charged.
-    */
-    it.failing('a fee paid on 20 April while the job missed every April night still draws April’s 2% (plan §8)', async () => {
-      const bill = await lateBill('رسم سنوي — ليالٍ فائتة');
-      await cash(bill.id, 100_000, { occurredAt: new Date('2027-04-20T09:00:00.000Z') });
-      await night('2027-05-02');
+      /*
+        The night first: April's 2% raised, the fee paid before it and the penalty left to pay. The payment first:
+        the bill was PAID when the night looked, and the night reads a paid fee whose receipt came after its deadline
+        (BF-87), so the same 2% is raised and the bill reopens. Before BF-87 the second order let the citizen off.
+      */
       expect(await figures(bill.id)).toEqual([
         { kind: 'PERIODIC', status: 'PAID', amount: 100_000 },
         { kind: 'LATE_PENALTY', status: 'OPEN', amount: 2_000 },
       ]);
+      await holds();
+    });
+
+    /*
+      Found writing this suite (BF-70), fixed by BF-87 (D3-670; the product owner's choice of 2026-12-08): plan §8
+      says «a missed night costs nothing: the next one counts every month since». A fee paid late during the missed
+      nights was PAID when the next night looked, with no penalty to grow, and `billsPastDeadline` read only an open
+      fee or an open penalty. It now reads a paid fee with no penalty whose receipts reach past the deadline, raises
+      what the history gives, and the bill reopens for it.
+    */
+    it('a fee paid on 20 April while the job missed every April night still draws April’s 2% (plan §8)', async () => {
+      const bill = await lateBill('رسم سنوي — ليالٍ فائتة');
+      await cash(bill.id, 100_000, { occurredAt: new Date('2027-04-20T09:00:00.000Z') });
+      expect(await billState(bill.id)).toMatchObject({ paymentStatus: 'PAID', paid: true });
+      const result = await night('2027-05-02');
+      expect(result).toMatchObject({ penaltiesRaised: 1, billsReopened: 1 });
+      // 1 May began with the fee paid: April's 2% only, never May's.
+      expect(await figures(bill.id)).toEqual([
+        { kind: 'PERIODIC', status: 'PAID', amount: 100_000 },
+        { kind: 'LATE_PENALTY', status: 'OPEN', amount: 2_000 },
+      ]);
+      // Reopened as a reversed receipt reopens a bill: UNPAID, no paidAt, the 2,000 left to pay.
+      expect(await billState(bill.id)).toEqual({ amount: 102_000, paidAmount: 100_000, paymentStatus: 'UNPAID', paid: false });
+      const raisedRow = await db.auditLogEntry.findFirstOrThrow({
+        where: { action: 'FEE_LATE_PENALTY_RAISED', after: { path: ['billId'], equals: bill.id } },
+        select: { after: true },
+      });
+      // `monthsLate` counts the late months begun (April and May); only April began unpaid.
+      expect(raisedRow.after).toMatchObject({ billReopened: true, monthsLate: 2, amount: 2_000 });
+      await holds();
+
+      // The next night finds a penalty already held: nothing more, and the paid penalty settles the bill.
+      expect(await night('2027-05-03')).toMatchObject({ penaltiesRaised: 0, penaltiesGrown: 0, billsReopened: 0 });
+      await cash(bill.id, 2_000, { occurredAt: new Date('2027-05-04T09:00:00.000Z') });
+      expect(await billState(bill.id)).toEqual({ amount: 102_000, paidAmount: 102_000, paymentStatus: 'PAID', paid: true });
+      // A month later (other bills of the town grow): this one is frozen at April's 2% and stays PAID.
+      await night('2027-06-02');
+      expect(await figures(bill.id)).toEqual([
+        { kind: 'PERIODIC', status: 'PAID', amount: 100_000 },
+        { kind: 'LATE_PENALTY', status: 'PAID', amount: 2_000 },
+      ]);
+      expect((await billState(bill.id)).paymentStatus).toBe('PAID');
+      await holds();
+    });
+
+    it('a fee paid on its deadline day stays PAID: the night reads it and finds no late month', async () => {
+      const bill = await lateBill('رسم سنوي — في المهلة');
+      // 31 March 2027, 14:00 in Beirut: the last day of art. 107's two months.
+      await cash(bill.id, 100_000, { occurredAt: new Date('2027-03-31T11:00:00.000Z') });
+      const result = await night('2027-05-02');
+      expect(result).toMatchObject({ penaltiesRaised: 0, billsReopened: 0 });
+      expect(await figures(bill.id)).toEqual([{ kind: 'PERIODIC', status: 'PAID', amount: 100_000 }]);
+      expect(await billState(bill.id)).toEqual({ amount: 100_000, paidAmount: 100_000, paymentStatus: 'PAID', paid: true });
+      await holds();
     });
   });
 });

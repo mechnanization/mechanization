@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `fix/billing-newest-filing-tie-break` (on `chore/billing-matrix-slice-5`): BF-86 fixed in §11 and §12.7, the tie case in §12.2 held, 2026-12-08; `chore/billing-matrix-slice-5` (on `chore/billing-matrix-slice-4`): §12, the matrix's fifth slice, the invariants after every step, thirteen months, money, races and a 5,000-household town (§12.1 to §12.7); BF-86 and BF-87 in §11 and §8 (BF-70), 2026-12-07; `chore/billing-matrix-slice-4` (on `chore/billing-matrix-slice-3`): §12, the matrix's fourth slice, each target × the other bases, a union and its intersection, the kinds of file, 2026-12-07; `chore/billing-matrix-slice-3` (on `chore/billing-matrix-slice-2`, `feat/billing-place-filters` merged in): §12, the matrix's third slice, unit types, the place and one person, 2026-12-07; `feat/billing-place-filters` (on `feat/billing-one-person-scope`, BF-26): §5.1's `zoneIds` and `propertyNumbers` built, 2026-12-06; `feat/billing-one-person-scope` (on `feat/billing-unit-type-targets`, BF-25): §5.1's `unitIds` built, one person's units and kinds, 2026-12-05; `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `chore/billing-matrix-slice-2` (on `chore/billing-matrix-slice-1`): §12, the matrix's second slice, and the FLAT cells held as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
+Last verified against the code: `fix/billing-penalty-missed-nights` (on `fix/billing-newest-filing-tie-break`): §8, a fee paid in full during missed nights still draws its penalty and a PAID bill reopens for it, a day taken off the holiday list reaches a settled bill, the night of the 1st closed; §11 and §12.3/§12.7 (BF-87), 2026-12-08; `fix/billing-newest-filing-tie-break` (on `chore/billing-matrix-slice-5`): BF-86 fixed in §11 and §12.7, the tie case in §12.2 held, 2026-12-08; `chore/billing-matrix-slice-5` (on `chore/billing-matrix-slice-4`): §12, the matrix's fifth slice, the invariants after every step, thirteen months, money, races and a 5,000-household town (§12.1 to §12.7); BF-86 and BF-87 in §11 and §8 (BF-70), 2026-12-07; `chore/billing-matrix-slice-4` (on `chore/billing-matrix-slice-3`): §12, the matrix's fourth slice, each target × the other bases, a union and its intersection, the kinds of file, 2026-12-07; `chore/billing-matrix-slice-3` (on `chore/billing-matrix-slice-2`, `feat/billing-place-filters` merged in): §12, the matrix's third slice, unit types, the place and one person, 2026-12-07; `feat/billing-place-filters` (on `feat/billing-one-person-scope`, BF-26): §5.1's `zoneIds` and `propertyNumbers` built, 2026-12-06; `feat/billing-one-person-scope` (on `feat/billing-unit-type-targets`, BF-25): §5.1's `unitIds` built, one person's units and kinds, 2026-12-05; `feat/billing-unit-type-targets` (on `feat/billing-charges-issue`, BF-24): §5.1's `unitTypeIds` built, with the rule for what a unit's type is, 2026-12-05; `chore/billing-matrix-slice-2` (on `chore/billing-matrix-slice-1`): §12, the matrix's second slice, and the FLAT cells held as `it.failing` until BF-77 (BF-70), 2026-12-07; `chore/billing-matrix-slice-1` (on `docs/billing-rules-rewrite`): §12, the test matrix and its first slice (BF-70), 2026-12-07; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`): BF-84 and BF-85 in §11, found writing BF-63, 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
 (`GET fee-types/revenue`, «الرسوم حسب النوع») and the once-per-type check reading every notice's bills from before 0129
 (BF-78, §3.6, §11), 2026-12-06; `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the cash
 page offers «شطب البند» on one charge; «دفعها شخص آخر» is #366's (BF-14), not this branch's (BF-79, §2.3, §11), 2026-12-06;
@@ -611,8 +611,10 @@ closed, kept by the manager (`FEE_TYPE_ADMIN_ROLES`, read by every staff role), 
 to none, so a reader that states a penalty must pass the same list or it disagrees with the job on a deadline that
 falls on a holiday (Abed's #371 explainer, `penaltyReading` in `bill-charges.ts`, still passes none). A day listed after
 a month was counted moves the deadline, so the job lowers the penalty by the history rule below (a fee paid on the day
-the holiday makes the last day is in time); a day taken off the list raises it again on a bill still owed, and never
-reopens a settled bill or a penalty no longer open, because the job reads neither. Cases: `late-penalty.spec.ts` (a
+the holiday makes the last day is in time); a day taken off the list raises it again the next night, on a settled bill
+too: the job reads a paid fee with no penalty (BF-87) and reopens its bill, so the list as it stands is the one rule (the
+product owner, 2026-12-08; a day removed by mistake is undone by «شطب» of the penalty). A penalty no longer open is
+never touched again. Cases: `late-penalty.spec.ts` (a
 deadline on a listed day, a listed Friday running to Monday, two listed days in a row) and the PG17 suite
 `scenarios/public-holidays.integration.spec.ts` (listed ahead, taken off, listed after its night).
 
@@ -648,7 +650,8 @@ stopping the others). No migration: 0129 and 0130 hold everything it writes. How
 - **What it never touches.** A fine or a penalty (the kinds are `PERIODIC`, `SUPPLEMENTARY`, `DIRECT`); a charge
   cancelled or written off on its own (its penalty stays as it stood, neither grown nor lowered); a fee type with
   `lateFeeApplies` off (from the night it is switched off, the same); a penalty no longer OPEN (paid, cancelled, or
-  waived by «شطب»); a bill CANCELLED, WRITTEN_OFF or PAID; a bill waiting for a clerk's review of a reported transfer
+  waived by «شطب»); a bill CANCELLED or WRITTEN_OFF; a PAID bill, unless its fee was paid after the deadline with no
+  penalty yet (below, BF-87); a bill waiting for a clerk's review of a reported transfer
   (PENDING_REVIEW), left for a later night. A cancelled bill cancels its penalty with its other open charges
   (`cancelChargesOfBills`). Bills with no charges («ARR-», a request's fee, «تكليف مباشر», notices issued before 0129)
   carry no penalty: an old debt's penalty comes from the books (old-debts plan). No code writes a `DIRECT` charge yet;
@@ -660,12 +663,15 @@ stopping the others). No migration: 0129 and 0130 hold everything it writes. How
   one transaction behind the bills' `FOR UPDATE` in id order (`lockInvoices`, as every payment takes them) and read
   again under it, so a payment or a second process between the read and the write is counted, and two processes
   (several pm2 instances) write once. A missed night costs nothing: the next one counts every month since, at the same
-  figures. **Not when the fee is paid in full during the missed nights.** The next night finds it PAID with no penalty
-  and never reads it, so the months it was late are never charged. This is BF-87 (D3-670), for the product owner: the
-  code reads such bills, or this sentence changes (§12.7).
+  figures, **a fee paid in full during the missed nights included** (BF-87, D3-670; the product owner, 2026-12-08). The
+  job also reads a fee charge PAID with no penalty whose receipts reach past the due day plus two months (the earliest a
+  deadline can fall), on a bill owed or PAID; the history raises what was late, and a PAID bill reopens for it (UNPAID,
+  no `paidAt`, as a reversed receipt reopens one; the audit row says `billReopened`, the night's row counts
+  `billsReopened`). A fee paid in time gives 0 and nothing is written. Every penalised bill therefore carries a penalty
+  row from its first late night, and is read again only while the fee or the penalty is open.
 - **The night of the 1st.** The run sees the day at 02:30 UTC (04:30 or 05:30 in Beirut). A bill paid in full in the
-  hours between midnight and the run is PAID when the run looks and is never penalised for that month, though by the
-  rule it began unpaid. The citizen is favoured by a few hours, once a month; moving the run would only move the window.
+  hours between midnight and the run is PAID when the run looks; since BF-87 the same run reads it as a paid fee past
+  its deadline and raises the month it began unpaid, so the citizen is no longer let off those few hours.
 - **Recorded.** One Tier 1 audit row per penalty — `FEE_LATE_PENALTY_RAISED`, `FEE_LATE_PENALTY_GROWN`,
   `FEE_LATE_PENALTY_LOWERED` (with `paidToward`, and `billSettled` when the lowering settled the bill) — filed as
   `FeeCharge` by the penalty's id, the actor SYSTEM, the facts in ids and figures (the charge, the bill and its number,
@@ -755,7 +761,7 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-63 | A unit read habitable again mid-period is charged the whole period by the supplementary run (`supplementaryCauses` calls it «habitable again», `BILLABLE_BEFORE_PERIOD`), the months it was exempt included; S10 does not cover it, and `building-census-plan.md` still says a period already billed stays so | BF-84 (D3-668): for the product owner (the months left, the whole period, or nothing) |
 | BF-63 | #366 writes old debts («ARR-») and request fees as `DIRECT` charges, and BF-42's job penalises `DIRECT`: merged, old debts carrying their books' penalty are penalised again, and request fees draw a penalty nobody decided | BF-85 (D3-667): for the product owner, before #366 meets the BF-42 chain |
 | BF-70 | Billing reads a person's newest filing with no tie-break, while «دمج ملفين» breaks the tie by id: two filings submitted at the same instant can leave a merged flat charged to nobody (§12.7) | BF-86 (D3-669): fixed, every reader orders by `NEWEST_FILING_FIRST` |
-| BF-70 | §8's "a missed night costs nothing" fails for a fee paid in full during the missed nights: no penalty is ever raised (§12.7) | BF-87 (D3-670): for the product owner |
+| BF-70 | §8's "a missed night costs nothing" fails for a fee paid in full during the missed nights: no penalty is ever raised (§12.7) | BF-87 (D3-670): fixed, the job reads a paid fee past its deadline and reopens its bill (the product owner, 2026-12-08) |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |
 
 ## 12. The test matrix (BF-70)
@@ -926,7 +932,7 @@ here.
 |---|---|---|
 | Two clerks issue the same notice at once | one issues; the other is refused (`FEE_NOTICE_DUPLICATE` or `FEE_NOTHING_TO_CHARGE`); one charge per unit | the issue lock, D14 |
 | A sale written while the run charges its unit | one 2027 charge, to the seller or the buyer, never both | D14, D15 |
-| A payment on 1 April while that night's job judges the bill | the fee PAID, with either no penalty or 2,000 OPEN: the two outcomes "the night of the 1st" allows | §8 |
+| A payment on 1 April while that night's job judges the bill | the fee PAID and 2,000 OPEN, whichever goes first: the night reads a paid fee past its deadline (BF-87) | §8 |
 
 Two runs racing and an issue racing a run are `billing-scenarios`'s (BF-12).
 
@@ -958,5 +964,5 @@ A budget, if one is wanted, is for the product owner to set; these figures are t
 | Found in | What | Ticket |
 |---|---|---|
 | Time | Billing reads a person's newest filing by `submittedAt` alone (`holdingsOf`, `fees.service.ts`); «دمج ملفين» breaks a tie by id (`newestOf`). Two filings submitted at the same instant can leave a merged flat on the filing billing does not read: charged to nobody. Twelve other reads had no tie-break; `unit-status.ts` had one | BF-86 (D3-669): fixed, `NEWEST_FILING_FIRST` (`infrastructure/prisma/newest-filing.ts`) in every reader and `, r.id DESC` in the raw SQL; the case in `billing-time` is an `it` |
-| Money | §8's "a missed night costs nothing" fails for a fee paid in full during the missed nights: `billsPastDeadline` reads only an open fee or an open penalty, so the months it was late are never charged | BF-87 (D3-670), for the product owner; `it.failing` in `billing-money` |
+| Money | §8's "a missed night costs nothing" fails for a fee paid in full during the missed nights: `billsPastDeadline` reads only an open fee or an open penalty, so the months it was late are never charged | BF-87 (D3-670): fixed, the product owner's choice of 2026-12-08; the case in `billing-money` |
 

@@ -23,8 +23,9 @@ import { throwawayDatabaseUrl } from './throwaway-database.testing';
  *
  * - 31 March listed ahead: the deadline moves to Thursday 1 April, so a fee paid on 1 April is in time, and a fee
  *   half paid on 1 April starts its first late month (2 April) owing 50,000: 1,000.
- * - The day taken off the list: the half-paid bill, still owed, goes back to 2,000; the bill paid on 1 April is
- *   settled and is never reopened.
+ * - The day taken off the list: the half-paid bill, still owed, goes back to 2,000; the bill paid in full on 1 April
+ *   was paid a day late by the list as it now stands, so it draws 2,000 and reopens (BF-87: one rule, the current
+ *   list; the product owner, 2026-12-08). A manager who took the day off by mistake can «شطب» the penalty.
  * - 26 April listed after its night: the 2% raised on 27 April for a fee paid that morning is lowered to nothing,
  *   and the bill settles.
  *
@@ -184,17 +185,18 @@ describeIfDb('public holidays and the art. 107 deadline (BF-80)', () => {
     expect(await billOfCase('ON_THE_DAY')).toEqual([100_000, 100_000, 'PAID']);
   });
 
-  it('the day taken off the list: a bill still owed is judged without it, a settled one is never reopened', async () => {
+  it('the day taken off the list: every bill is judged without it, a settled one included (BF-87)', async () => {
     await within(() => holidays.remove(annunciationEve, manager()));
     expect(await within(() => holidays.list())).toEqual([]);
     expect(await codeOf(within(() => holidays.remove(annunciationEve, manager())))).toBe('PUBLIC_HOLIDAY_NOT_FOUND');
 
-    // 1 April began with the fee unpaid once 31 March is a working day again: 2% of 100,000.
-    expect(await night('2027-04-03')).toMatchObject({ penaltiesRaised: 0, penaltiesGrown: 1, penaltiesLowered: 0 });
+    // 1 April began with the fee unpaid once 31 March is a working day again: 2% of 100,000. The bill paid in full
+    // on 1 April was paid after that start: it draws the same 2% and reopens for it.
+    expect(await night('2027-04-03')).toMatchObject({ penaltiesRaised: 1, penaltiesGrown: 1, penaltiesLowered: 0, billsReopened: 1 });
     expect(await penaltyOf('HALF')).toEqual({ status: 'OPEN', amount: 2_000 });
     expect(await penaltyOf('UNPAID')).toEqual({ status: 'OPEN', amount: 2_000 });
-    expect(await penaltyOf('ON_THE_DAY')).toBeNull();
-    expect(await billOfCase('ON_THE_DAY')).toEqual([100_000, 100_000, 'PAID']);
+    expect(await penaltyOf('ON_THE_DAY')).toEqual({ status: 'OPEN', amount: 2_000 });
+    expect(await billOfCase('ON_THE_DAY')).toEqual([102_000, 100_000, 'UNPAID']);
     expect(await db.auditLogEntry.count({ where: { action: 'PUBLIC_HOLIDAY_DELETED' } })).toBe(1);
   });
 

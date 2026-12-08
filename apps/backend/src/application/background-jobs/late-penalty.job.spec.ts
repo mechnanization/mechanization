@@ -29,6 +29,7 @@ describe('LatePenaltyJob', () => {
     penaltiesLowered: 0,
     billsChanged: 0,
     billsSettled: 0,
+    billsReopened: 0,
     ...over,
   });
 

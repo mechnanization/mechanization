@@ -28,6 +28,8 @@ export interface LatePenaltyRunResult {
   billsChanged: number;
   /** Bills a lowering left fully paid, now PAID by the ledger's own rule. */
   billsSettled: number;
+  /** PAID bills reopened for a penalty the missed nights never raised (BF-87). */
+  billsReopened: number;
 }
 
 interface CandidateRow {
@@ -51,7 +53,8 @@ interface CandidateRow {
 
 /**
  * Law 60/1988 art. 109, kept nightly (BF-42; docs/billing-charges-plan.md §8). For every open fee charge on a
- * bill still owed (UNPAID or OVERDUE) past art. 107's deadline, one `LATE_PENALTY` charge linked by
+ * bill still owed (UNPAID or OVERDUE) past art. 107's deadline, and every fee paid in full after it with no penalty
+ * yet (a night missed, BF-87), one `LATE_PENALTY` charge linked by
  * `penaltyOfChargeId` (one per charge: 0130's unique key) holds what `latePenaltyOf` says, on the charge's
  * own bill, whose `amount` grows by the same figure. A payment settles the fee before its penalty
  * (`allocationOrder`, S3).
@@ -69,11 +72,17 @@ interface CandidateRow {
  *
  * **Reads the holiday list** («العطل الرسمية», 0132, BF-80) once per run: art. 107's deadline moves past a listed
  * day as past a weekend. A day listed after a month was counted moves the deadline, so the figure is lowered by
- * the same history rule as an earlier-dated receipt; a day taken off the list raises it again the next night on a
- * bill still owed (a settled bill, or a penalty no longer open, is never reopened).
+ * the same history rule as an earlier-dated receipt; a day taken off the list raises it again the next night, on a
+ * settled bill too (one rule, the list as it stands: the product owner, 2026-12-08). A penalty no longer open is
+ * never touched again.
  *
- * **Frozen**: once the fee is paid (no later month starts unpaid), once it is written off on its own («شطب» of
- * the charge), and once its fee type's `lateFeeApplies` is switched off; the last two neither grow nor lower. A
+ * **A missed night costs nothing** (BF-87): a fee paid in full while the job did not run is still read, if its
+ * receipts reach past the deadline and it holds no penalty. The history raises what it owes; a PAID bill reopens
+ * for it (UNPAID, no `paidAt`, as a reversed receipt reopens one), and the audit row says `billReopened`.
+ *
+ * **Frozen**: once the fee is paid (no later month starts unpaid; the months before still count), once it is
+ * written off on its own («شطب» of the charge), and once its fee type's `lateFeeApplies` is switched off; the last
+ * two neither grow nor lower. A
  * cancelled bill cancels its penalty with its other open charges (`cancelChargesOfBills`). A bill waiting for a
  * clerk's review of a reported transfer (PENDING_REVIEW) is left for a later night: the claim is judged on what
  * the bill owed when it was made. Old debts («ARR-») and the other bills without charges carry no penalty: their
@@ -119,6 +128,7 @@ export class LatePenaltyService {
       penaltiesLowered: 0,
       billsChanged: 0,
       billsSettled: 0,
+      billsReopened: 0,
     };
 
     const size = APP_CONFIG.latePenalty.billsPerTransaction;
@@ -130,6 +140,7 @@ export class LatePenaltyService {
       result.penaltiesLowered += done.lowered;
       result.billsChanged += done.billsChanged;
       result.billsSettled += done.billsSettled;
+      result.billsReopened += done.billsReopened;
     }
 
     if (result.penaltiesRaised + result.penaltiesGrown + result.penaltiesLowered > 0) {
@@ -154,7 +165,8 @@ export class LatePenaltyService {
       });
       this.logger.log(
         `Late penalties on ${day}: ${result.penaltiesRaised} raised, ${result.penaltiesGrown} grown, ` +
-          `${result.penaltiesLowered} lowered, on ${result.billsChanged} bill(s), ${result.billsSettled} settled`,
+          `${result.penaltiesLowered} lowered, on ${result.billsChanged} bill(s), ${result.billsSettled} settled, ` +
+          `${result.billsReopened} reopened`,
       );
     }
     return result;
@@ -167,11 +179,37 @@ export class LatePenaltyService {
   }
 
   /**
-   * The bills holding a fee whose due day is at least 59 days back, open or paid with its penalty still owed (a
-   * receipt dated earlier may lower it): art. 107's two months are never fewer (31 January → 31 March,
-   * 31 December → 28 February; a holiday only moves it later), so no bill past its deadline is missed. The exact
-   * deadline is the rule's. Read without a lock; each batch reads again under one, by the same conditions
-   * (`CHARGE_TO_JUDGE`).
+   * The charges a night judges, read the same way before the lock and under it (`c` the fee charge, `p` its
+   * penalty, `b` its bill):
+   *  - a fee still open, or paid with its penalty still owed (a receipt dated earlier may lower it), on a bill still
+   *    owed;
+   *  - a fee paid in full with no penalty yet, whose receipts reach past art. 107's two months, on a bill owed or PAID
+   *    (BF-87, decided 2026-12-08). The job missed the nights that would have raised it, and the history still says the
+   *    fee was unpaid when a late month began. The rule decides from the receipts' dates; a fee paid in time gives 0
+   *    and nothing is written. The bound is the due day plus two months, the earliest a deadline can fall, so a
+   *    receipt on the deadline day itself is read and judged on time.
+   */
+  private chargeToJudge(): Prisma.Sql {
+    return Prisma.sql`(
+      ((c."status" = 'OPEN' OR (c."status" = 'PAID' AND p."status" = 'OPEN'))
+        AND b."paymentStatus" IN ('UNPAID', 'OVERDUE'))
+      OR (c."status" = 'PAID' AND p."id" IS NULL
+        AND b."paymentStatus" IN ('UNPAID', 'OVERDUE', 'PAID')
+        AND EXISTS (
+          SELECT 1
+            FROM ${this.S}payment_allocations a
+            JOIN ${this.S}payment_transactions r ON r."id" = a."paymentTransactionId"
+           WHERE a."chargeId" = c."id"
+             AND r."occurredAt" >= b."dueDate" + interval '2 months'
+        ))
+    )`;
+  }
+
+  /**
+   * The bills holding a fee to judge (`chargeToJudge`) whose due day is at least 59 days back: art. 107's two months
+   * are never fewer (31 January → 31 March, 31 December → 28 February; a holiday only moves it later), so no bill
+   * past its deadline is missed. The exact deadline is the rule's. Read without a lock; each batch reads again under
+   * one, by the same conditions.
    */
   private async billsPastDeadline(day: string): Promise<string[]> {
     const dueBefore = dueDayStart(addDaysToDay(day, -58));
@@ -182,8 +220,7 @@ export class LatePenaltyService {
         LEFT JOIN ${this.S}fee_types t ON t."id" = c."feeTypeId"
         LEFT JOIN ${this.S}fee_charges p ON p."penaltyOfChargeId" = c."id"
        WHERE c."kind"::text = ANY(${[...PENALISED_CHARGE_KINDS]}::text[])
-         AND (c."status" = 'OPEN' OR (c."status" = 'PAID' AND p."status" = 'OPEN'))
-         AND b."paymentStatus" IN ('UNPAID', 'OVERDUE')
+         AND ${this.chargeToJudge()}
          AND COALESCE(t."lateFeeApplies", true)
          AND b."dueDate" < ${dueBefore}
        ORDER BY 1
@@ -196,10 +233,11 @@ export class LatePenaltyService {
     day: string,
     now: Date,
     holidays: PublicHolidays,
-  ): Promise<{ raised: number; grown: number; lowered: number; billsChanged: number; billsSettled: number }> {
+  ): Promise<{ raised: number; grown: number; lowered: number; billsChanged: number; billsSettled: number; billsReopened: number }> {
     const tx = this.db as Prisma.TransactionClient;
     // Every allocation and every change of a bill's amount takes the bill's row first.
-    await this.ledger.lockInvoices(tx, [...billIds]);
+    const locked = await this.ledger.lockInvoices(tx, [...billIds]);
+    const statusOf = new Map(locked.map((bill) => [bill.id, bill.paymentStatus]));
 
     const candidates = await tx.$queryRaw<CandidateRow[]>`
       SELECT c."id"::text AS "id", c."kind"::text AS "kind", c."status"::text AS "status",
@@ -215,11 +253,10 @@ export class LatePenaltyService {
         LEFT JOIN ${this.S}fee_charges p ON p."penaltyOfChargeId" = c."id"
        WHERE c."billId" = ANY(${[...billIds]}::uuid[])
          AND c."kind"::text = ANY(${[...PENALISED_CHARGE_KINDS]}::text[])
-         AND (c."status" = 'OPEN' OR (c."status" = 'PAID' AND p."status" = 'OPEN'))
-         AND b."paymentStatus" IN ('UNPAID', 'OVERDUE')
+         AND ${this.chargeToJudge()}
        ORDER BY c."billId", c."id"
     `;
-    if (candidates.length === 0) return { raised: 0, grown: 0, lowered: 0, billsChanged: 0, billsSettled: 0 };
+    if (candidates.length === 0) return { raised: 0, grown: 0, lowered: 0, billsChanged: 0, billsSettled: 0, billsReopened: 0 };
 
     // The fees' allocations by their receipts' moments, and what has been paid toward each penalty.
     const chargeIds = [...candidates.map((row) => row.id), ...candidates.flatMap((row) => (row.penaltyId ? [row.penaltyId] : []))];
@@ -337,16 +374,40 @@ export class LatePenaltyService {
     }
 
     let billsSettled = 0;
+    let billsReopened = 0;
     for (const [billId, delta] of growth) {
       if (delta === 0) continue;
-      const changed = await tx.$executeRaw`
-        UPDATE ${this.S}citizen_payments
-           SET "amount" = "amount" + ${delta}::numeric,
-               "updatedAt" = now()
-         WHERE "id" = ${billId}::uuid
-           AND "paymentStatus" IN ('UNPAID', 'OVERDUE')
-      `;
+      /*
+        A PAID bill reaches here only through a fee paid in full while the job missed its nights, and only to grow
+        (a bill with no penalty has none to lower). It reopens for the penalty, as a reversed receipt reopens one:
+        UNPAID, no paidAt (BF-87).
+      */
+      const reopens = statusOf.get(billId) === 'PAID';
+      if (reopens && delta < 0) throw new Error(`LatePenaltyService: PAID bill ${billId} would be lowered`);
+      const changed = reopens
+        ? await tx.$executeRaw`
+            UPDATE ${this.S}citizen_payments
+               SET "amount" = "amount" + ${delta}::numeric,
+                   "paymentStatus" = 'UNPAID',
+                   "paidAt" = NULL,
+                   "updatedAt" = now()
+             WHERE "id" = ${billId}::uuid
+               AND "paymentStatus" = 'PAID'
+          `
+        : await tx.$executeRaw`
+            UPDATE ${this.S}citizen_payments
+               SET "amount" = "amount" + ${delta}::numeric,
+                   "updatedAt" = now()
+             WHERE "id" = ${billId}::uuid
+               AND "paymentStatus" IN ('UNPAID', 'OVERDUE')
+          `;
       if (changed !== 1) throw new Error(`LatePenaltyService: bill ${billId} passed the checks under its lock and was not changed`);
+      if (reopens) {
+        billsReopened += 1;
+        for (const entry of entries) {
+          if (entry.after?.billId === billId) entry.after.billReopened = true;
+        }
+      }
       if (delta < 0 && (await this.ledger.settleIfCovered(tx, billId))) {
         billsSettled += 1;
         for (const entry of entries) {
@@ -356,7 +417,7 @@ export class LatePenaltyService {
     }
     await this.auditTrail.recordManyInTransaction(entries);
     const billsChanged = [...growth.values()].filter((delta) => delta !== 0).length;
-    return { raised, grown, lowered, billsChanged, billsSettled };
+    return { raised, grown, lowered, billsChanged, billsSettled, billsReopened };
   }
 }
 
