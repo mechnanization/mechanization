@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Money } from '@/components/ui/money';
 import { Textarea } from '@/components/ui/textarea';
 
 /**
@@ -438,7 +439,7 @@ function WhatHappens({ preview }: { preview: CitizenMergePreview }) {
                 preview.creditsCarried.map((line, index) => (
                   <span key={line.currency}>
                     {index > 0 ? separator : ''}
-                    {line.balance.toLocaleString('en-US')} {line.currency}
+                    <Money amount={line.balance} currency={line.currency} exact />
                   </span>
                 )),
             })}
