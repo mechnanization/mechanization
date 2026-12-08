@@ -334,6 +334,47 @@ describeIfDb('the art. 109 late penalty, night by night for thirteen months (BF-
     expect(await penaltyOf('CANCELLED')).toEqual({ status: 'CANCELLED', amount: 4_000 });
   });
 
+  it('an old debt and a request’s fee draw no penalty; a direct charge, and one with no source, do (BF-85)', async () => {
+    // Four bills with no notice, each one DIRECT charge of 100,000 due 31 January 2027 (what #366's writer leaves).
+    const direct = async (source: string | null, who: string) => {
+      const bill = await db.citizenPayment.create({
+        data: { citizenId: town.citizen(who), title: `دين ${source ?? 'بلا مصدر'}`, amount: 100_000, dueDate: new Date('2027-01-31T00:00:00.000Z'), periodKey: 'ONCE' },
+        select: { id: true },
+      });
+      await db.feeCharge.create({
+        data: {
+          kind: 'DIRECT',
+          periodKey: 'ONCE',
+          liableCitizenId: town.citizen(who),
+          amount: 100_000,
+          billId: bill.id,
+          ...(source ? { line: { source, reference: null, units: [] } } : {}),
+        },
+      });
+      return bill.id;
+    };
+    const bills = {
+      ARREARS: await direct('ARREARS', 'LP-UNPAID'),
+      REQUEST: await direct('REQUEST', 'LP-PART'),
+      DIRECT: await direct('DIRECT', 'LP-IN_TIME'),
+      NO_SOURCE: await direct(null, 'LP-WAIVED'),
+    };
+    const penaltyOnBill = async (billId: string) =>
+      db.feeCharge.findFirst({ where: { billId, kind: 'LATE_PENALTY' }, select: { amount: true, status: true } });
+
+    // The suite's last night, 1 February 2028 (the clock has run that far): eleven months late for a fee due 31 January
+    // 2027, so 22% of 100,000 where art. 109 applies, and a night the job has already run writes nothing for the rest.
+    await night('2028-02-01');
+    expect(await penaltyOnBill(bills.ARREARS)).toBeNull();
+    expect(await penaltyOnBill(bills.REQUEST)).toBeNull();
+    expect(Number((await penaltyOnBill(bills.DIRECT))?.amount)).toBe(22_000);
+    expect(Number((await penaltyOnBill(bills.NO_SOURCE))?.amount)).toBe(22_000);
+    // The excluded bills are untouched: still their own 100,000.
+    for (const id of [bills.ARREARS, bills.REQUEST]) {
+      expect(Number((await db.citizenPayment.findUniqueOrThrow({ where: { id }, select: { amount: true } })).amount)).toBe(100_000);
+    }
+  });
+
   it('every bill’s amount is still the sum of its standing charges, and its allocations its paid amount', async () => {
     for (const which of CASES) {
       const bill = await db.citizenPayment.findUniqueOrThrow({

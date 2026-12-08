@@ -20,7 +20,9 @@ import { municipalDayStart } from '@mechanization/shared-schemas';
  * - **How much**: 2% of each late month's unpaid amount, summed, then rounded once: to whole pounds for
  *   LBP, to the cent otherwise.
  *
- * Not on a fine or a penalty (D11, art. 109 is on the fee), not while the charge is cancelled or written
+ * Not on a fine or a penalty (D11, art. 109 is on the fee), **not on an old debt or a request's fee** (a `DIRECT`
+ * charge whose `line.source` is `ARREARS` or `REQUEST`: the books' own penalty is an old debt's penalty, and a request
+ * waits on its fee, the product owner's decision of 2026-12-07, BF-85), not while the charge is cancelled or written
  * off, and not for a fee type whose `lateFeeApplies` is off. A typeless charge (a notice issued before 0127)
  * is penalised: the law binds the municipality to collect it, and only a type can say otherwise.
  *
@@ -37,6 +39,13 @@ const ART_109_PERCENT_PER_MONTH = 2;
 
 /** The kinds art. 109 reaches: a fee, however it was raised. Never a fine (D11) or a penalty. */
 export const PENALISED_CHARGE_KINDS = ['PERIODIC', 'SUPPLEMENTARY', 'DIRECT'] as const;
+
+/**
+ * What a `DIRECT` charge came from (`line.source`, `direct-charge.ts` on #366), when art. 109 does not reach it: an old
+ * debt («ARR-»), which carries its penalty from the old books, and a municipal request's fee. A «تكليف مباشر»
+ * (`DIRECT`), or a charge with no source, is penalised like any fee (BF-85, decided 2026-12-07).
+ */
+export const UNPENALISED_DIRECT_SOURCES = ['ARREARS', 'REQUEST'] as const;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -107,6 +116,8 @@ export interface PenalisableCharge {
   currency: string;
   /** The bill's due date: a calendar day at 00:00 UTC (BF-43). */
   dueDate: Date;
+  /** A `DIRECT` charge's `line.source` (`UNPENALISED_DIRECT_SOURCES`); absent or null on every other charge. */
+  source?: string | null;
 }
 
 /** One live allocation to the charge: money in (> 0) or a reversal (< 0), at its receipt's moment. */
@@ -142,6 +153,9 @@ export function latePenaltyOf(
   if (!(PENALISED_CHARGE_KINDS as readonly string[]).includes(charge.kind)) return { applies: false, reason: 'KIND' };
   if (charge.status !== 'OPEN' && charge.status !== 'PAID') return { applies: false, reason: 'STATUS' };
   if (!charge.lateFeeApplies) return { applies: false, reason: 'FEE_TYPE_OFF' };
+  if (charge.kind === 'DIRECT' && (UNPENALISED_DIRECT_SOURCES as readonly (string | null | undefined)[]).includes(charge.source)) {
+    return { applies: false, reason: 'KIND' };
+  }
 
   const dueDay = charge.dueDate.toISOString().slice(0, 10);
   const principal = cents(charge.amount);

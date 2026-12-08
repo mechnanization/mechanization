@@ -9,7 +9,14 @@ import { withConnectionRetry } from '../../../infrastructure/prisma/with-connect
 import { APP_CONFIG } from '../../common/app.config';
 import { EVENTS, publish } from '../../common/events';
 import { AuditService, type AuditEntryInput } from '../audit/audit.service';
-import { addDaysToDay, latePenaltyOf, PENALISED_CHARGE_KINDS, type ChargePayment, type PublicHolidays } from './late-penalty';
+import {
+  addDaysToDay,
+  latePenaltyOf,
+  PENALISED_CHARGE_KINDS,
+  UNPENALISED_DIRECT_SOURCES,
+  type ChargePayment,
+  type PublicHolidays,
+} from './late-penalty';
 import { PaymentLedgerService } from './payment-ledger.service';
 
 /** What one night's run did in one municipality. */
@@ -45,6 +52,7 @@ interface CandidateRow {
   periodKey: string;
   lateFeeApplies: boolean;
   dueDate: Date;
+  source: string | null;
   invoiceNumber: string | null;
   penaltyId: string | null;
   penaltyAmount: string | null;
@@ -188,9 +196,13 @@ export class LatePenaltyService {
    *    fee was unpaid when a late month began. The rule decides from the receipts' dates; a fee paid in time gives 0
    *    and nothing is written. The bound is the due day plus two months, the earliest a deadline can fall, so a
    *    receipt on the deadline day itself is read and judged on time.
+   * Neither ever reaches an old debt («ARR-») or a request's fee (`UNPENALISED_DIRECT_SOURCES`, BF-85): the exclusion
+   * sits here, not beside each query, so BF-87's paid-fee path spares them too.
    */
   private chargeToJudge(): Prisma.Sql {
     return Prisma.sql`(
+      NOT (c."kind"::text = 'DIRECT' AND COALESCE(c."line"->>'source', '') = ANY(${[...UNPENALISED_DIRECT_SOURCES]}::text[]))
+      AND (
       ((c."status" = 'OPEN' OR (c."status" = 'PAID' AND p."status" = 'OPEN'))
         AND b."paymentStatus" IN ('UNPAID', 'OVERDUE'))
       OR (c."status" = 'PAID' AND p."id" IS NULL
@@ -202,6 +214,7 @@ export class LatePenaltyService {
            WHERE a."chargeId" = c."id"
              AND r."occurredAt" >= b."dueDate" + interval '2 months'
         ))
+      )
     )`;
   }
 
@@ -245,7 +258,7 @@ export class LatePenaltyService {
              c."liableCitizenId"::text AS "liableCitizenId", c."feeTypeId"::text AS "feeTypeId",
              c."feeNoticeId"::text AS "feeNoticeId", c."periodKey",
              COALESCE(t."lateFeeApplies", true) AS "lateFeeApplies",
-             b."dueDate", b."invoiceNumber",
+             b."dueDate", c."line"->>'source' AS "source", b."invoiceNumber",
              p."id"::text AS "penaltyId", p."amount"::text AS "penaltyAmount", p."status"::text AS "penaltyStatus"
         FROM ${this.S}fee_charges c
         JOIN ${this.S}citizen_payments b ON b."id" = c."billId"
@@ -289,6 +302,7 @@ export class LatePenaltyService {
           amount: Number(row.amount),
           currency: row.currency,
           dueDate: row.dueDate,
+          source: row.source,
         },
         paymentsOf.get(row.id) ?? [],
         day,

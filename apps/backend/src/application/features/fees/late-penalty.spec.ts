@@ -91,6 +91,24 @@ describe('a listed public holiday', () => {
   });
 });
 
+/*
+  BF-85: art. 109 does not reach an old debt or a request's fee (both `DIRECT` charges, `line.source`), and does reach a
+  «تكليف مباشر». The product owner's decision of 2026-12-07.
+*/
+describe('a DIRECT charge by where it came from', () => {
+  it.each(['ARREARS', 'REQUEST'])('is never penalised when it is an %s charge', (source) => {
+    expect(latePenaltyOf(charge({ kind: 'DIRECT', source }), [], '2027-12-01')).toEqual({ applies: false, reason: 'KIND' });
+  });
+
+  it.each([['DIRECT'], [null], [undefined]])('is penalised like any fee when its source is %s', (source) => {
+    expect(penaltyOn('2027-04-01', [], { kind: 'DIRECT', source }).amount).toBe(2_000);
+  });
+
+  it('keeps the source from changing any other kind', () => {
+    expect(penaltyOn('2027-04-01', [], { kind: 'PERIODIC', source: 'ARREARS' }).amount).toBe(2_000);
+  });
+});
+
 describe('the months late, across a year', () => {
   // Due 31 January 2027: month k begins the day after the date k + 1 months after the due day.
   const table: Array<[string, number]> = [
