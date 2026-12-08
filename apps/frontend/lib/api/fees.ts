@@ -981,6 +981,23 @@ export async function writeOffBill(tenant: string, token: string, id: string, in
   return result;
 }
 
+/**
+ * «شطب» of one charge (BF-13, BF-79): one line of a bill forgiven on the same council decision a bill's «شطب»
+ * takes (`BILL_WRITE_OFF_ROLES`); the rest of the bill stays owed. The amount is not sent: it is what is left of
+ * the charge when the server looks. When it was the last line still owing, the bill's rest is written off with it
+ * and the bill answers WRITTEN_OFF. Refused with `FEE_CHARGE_NOT_FOUND`, `FEE_CHARGE_NOT_OPEN` and the bill's own
+ * write-off refusals. Answers like `writeOffBill`.
+ */
+export async function writeOffCharge(tenant: string, token: string, chargeId: string, input: WriteOffBillInput) {
+  const result = await apiFetch<WriteOffBillResult>(tenant, `/fees/charges/${encodeURIComponent(chargeId)}/write-off`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  invalidateRequests(`fee-summary:${tenant}`);
+  return result;
+}
+
 export type { BulkSettlePayments, SettlementReceipt, SettlementReceiptItem } from '@mechanization/shared-schemas';
 
 /**

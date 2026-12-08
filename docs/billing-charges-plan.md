@@ -1,6 +1,8 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `fix/billing-unit-delete-fines` (on `fix/billing-card-census-add-type`): a unit named by a
+Last verified against the code: `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the cash
+page offers «شطب البند» on one charge; «دفعها شخص آخر» is #366's (BF-14), not this branch's (BF-79, §2.3, §11), 2026-12-06;
+`fix/billing-unit-delete-fines` (on `fix/billing-card-census-add-type`): a unit named by a
 violation fine, approved or not, is refused by every path that deletes it, `UNIT_HAS_VIOLATION_FINES` (BF-81, §11), 2026-12-06;
 `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): the census card picker's
 «إضافة وحدة» files a new unit under the type chosen, and its tiles name units by type (BF-82, §11), 2026-12-06;
@@ -204,6 +206,12 @@ owing, the bill's rest is written off as by «شطب» of the bill (`writeOffLoc
 charge written off since is not reversed (`PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF`, `details.chargeId`). Suite:
 `charge-allocation.integration.spec.ts`.
 
+**Screens (BF-79).** On the cash page a manager (`BILL_WRITE_OFF_ROLES`) sees «شطب البند» on each open line still
+owing while two or more are (`writableCharges`, `lib/charge-write-off.ts`); with one left, the bill's own «شطب» is the
+action. It opens `WriteOffBillDialog` with the charge (`writeOffCharge`): the same decision fields, the line's place and
+what it owes. Test: `lib/charge-write-off-dom.test.ts`. The counter's «دفعها شخص آخر» was built twice, here and in
+#366 (BF-14, D15); the product owner kept #366's (2026-12-06), so this branch carries none.
+
 **Built (BF-14, part 1): what a parcel owes, from its charges.** «المستحق على عقار» (`ParcelDuesService.dues`, which
 «براءة ذمة» asks before it approves) finds an open bill by its lines **or by a charge on the parcel**: a unit charge's
 own `line.propertyNumber`, or one of a person-level charge's `line.units`. A bill with charges is then read by them
@@ -249,8 +257,8 @@ nothing for a bill with no charges, so it is mounted on every bill: the citizen 
 page's summary, the portal's «مدفوعاتي» and «ملفّي». «ديون على الوحدة من مالك سابق» is `PriorHolderDebtList`
 (`components/prior-holder-debts.tsx`): on the citizen file's fees section with who owes each and, for the money roles
 (the file's `canManage`), a link to that person's bill (its cash page for a cash-counter role, else the settle page); on «ملفّي» with no name and no link (O2). Neither screen offers to pay
-another person's debt: the third-party payer (BF-13) has its route but no form yet, so the copy says a debt is paid on
-its holder's bill. «المستحق على عقار» lists each bill's charges (`ParcelDuesBill.charges`; a person-level one says it is counted whole on the
+another person's debt: the third-party payer (BF-13) has its route, and its form is #366's (BF-14), so the copy says
+a debt is paid on its holder's bill. «المستحق على عقار» lists each bill's charges (`ParcelDuesBill.charges`; a person-level one says it is counted whole on the
 parcel, `parcelDues.personLevel`). The approval dialog of a request reads a refused clearance's `details.bills`
 (`clearanceBlockersOf`, `apps/frontend/lib/clearance-blockers.ts`) and lists each bill — whose, its part on the parcel,
 its charges — under the statement. Labels: `feeChargeKind` and `feeChargeStatus` in the shared `labels.ts`. Test:
@@ -680,7 +688,7 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-21 | The wizard hides «من يدفع» under FLAT and sends no states, so the payer for a FLAT notice aimed at a type comes from the fee type's bearer alone | BF-77 (D3-660) |
 | BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | BF-78 (D3-661) |
 | BF-13 | «شطب» of one charge lowers the bill's `amount`, so until the reports read charges (BF-14) the forgiven part counts as never billed rather than written off, and the bill's `assessment` lines still list the forgiven unit (BF-15) | Checked in BF-14 part 4: the town's figures leave every write-off out of what was billed, a bill's `writeOffAmount` and a charge's alike, so the two agree (the invariant suite holds it); the `assessment` lines stay BF-15 |
-| BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | BF-79 (D3-662) |
+| BF-13 | No screen offers «شطب» of one charge or a payer other than the bill's citizen yet: the route and the ledger take both, the counter pages send a payer only on a shared bill | «شطب» of one charge: fixed in BF-79 (D3-662), «شطب البند» on the cash page. The payer: #366 (BF-14) |
 | BF-42 | Art. 107's period runs to the next working day, and only Saturday and Sunday are known as non-working: a public holiday the deadline falls on is counted as a working day until the manager can keep a list of them | BF-80 (D3-663) |
 | BF-42 | One penalty per fee (0130's unique `penaltyOfChargeId`): «شطب» of a penalty on its own with a decision ends art. 109 on that fee, so later months add nothing while the fee stays unpaid. An amnesty that forgives the penalties accrued to a date and lets later ones run cannot be expressed | not filed: for the product owner to decide whether such an amnesty is wanted (raised in the BF-42 PR) |
 | BF-75 | `violation_fines.unitId` is RESTRICT too (0130): a fine recorded on a unit and not yet a charge (awaiting approval, or cancelled before it) would make the same four delete paths fail on the key. Nothing writes `violation_fines` yet; BF-41 is the first writer | Fixed in BF-81 (D3-664): `assertNoViolationFines` (`UNIT_HAS_VIOLATION_FINES`) on the same four paths, a fine in any status; the duplex merge refuses rather than moving it |

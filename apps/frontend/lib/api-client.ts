@@ -256,6 +256,7 @@ export {
   settlePayment,
   cancelBill,
   writeOffBill,
+  writeOffCharge,
   bulkSettlePayments,
   getPaymentSettlement,
   getPaymentTransactions,

@@ -563,7 +563,8 @@ that was real, and a part-paid bill keeps its receipts.
   on the bill still owes, the bill's `amount` is lowered by what the charge owed (the 0108 CHECKs keep
   `writeOffAmount` for a WRITTEN_OFF bill) and a Tier 1 `FEE_CHARGE_WRITTEN_OFF` row records it; when it is the last
   one owing, the bill's rest is written off as above. A receipt that paid part of a charge written off since is not
-  reversed (`PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF`). No screen offers it yet.
+  reversed (`PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF`). The cash page offers it as «شطب البند» on each open line while
+  two or more still owe (BF-79, 2026-12-06).
 
 ### 3.9 Payments settle charges (BF-13, 2026-12-05, `feat/billing-payments-settle`)
 
