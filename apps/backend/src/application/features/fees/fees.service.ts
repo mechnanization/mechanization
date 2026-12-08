@@ -991,6 +991,28 @@ export function dueDateInCurrentPeriod(original: Date, frequency: string, now: D
   );
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A supplementary bill's due date (BF-76, decided by the product owner 2026-12-06): the same grace the
+ * period's own bills had, counted from the day it is raised — `raisedOn` plus (the period's due date
+ * minus the period's first day) — and never before the period's due date. A unit found billable in
+ * November of a year whose bills fell due on 31 March is due 89 days after it is raised (90 in a leap year), not on a
+ * 31 March already past, which read «متأخرة» the day it was raised and would have drawn the art. 109
+ * late penalty at once (art. 107's two months run from notification, plan §8).
+ *
+ * Equivalently, the period's due date moved on by the days between the period's first day and
+ * `raisedOn`, which keeps its time of day (a due date is a calendar day at 00:00 UTC, BF-43). Pure;
+ * `raisedOn` is a municipal day, `YYYY-MM-DD`.
+ */
+export function supplementaryDueDate(periodDue: Date, periodKey: string, raisedOn: string): Date {
+  const start = Date.parse(`${billingDayOfPeriod(periodKey, raisedOn)}T00:00:00.000Z`);
+  const raised = Date.parse(`${raisedOn}T00:00:00.000Z`);
+  if (Number.isNaN(start) || Number.isNaN(raised)) return new Date(periodDue);
+  const days = Math.max(0, Math.round((raised - start) / DAY_MS));
+  return new Date(periodDue.getTime() + days * DAY_MS);
+}
+
 export interface PaymentSummary {
   id: string;
   title: string;

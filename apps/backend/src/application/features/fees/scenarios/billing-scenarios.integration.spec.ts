@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
-import { municipalToday, type CreateFeeNotice, type FeeMatrixBracket } from '@mechanization/shared-schemas';
+import { isOverdueOn, municipalToday, type CreateFeeNotice, type FeeMatrixBracket } from '@mechanization/shared-schemas';
 import { PrismaClient as TenantPrismaClient } from '../../../../generated/tenant-client';
 import { TenantContextService } from '../../../../infrastructure/context/tenant-context.service';
 import { migrateTenantSchema } from '../../../../infrastructure/prisma/tenant-migrator';
@@ -586,6 +586,47 @@ describeIfDb('billing scenarios on the test town', () => {
       { who: 'G5-OWNER', amount: 120_000, cause: 'BILLABLE_BEFORE_PERIOD', months: null, sequence: 1 },
       { who: 'G5-TENANT', amount: Math.round((120_000 * left) / 12), cause: 'BEGAN_IN_PERIOD', months: left, sequence: 1 },
     ]);
+  });
+
+  it("a supplementary bill gets the period's grace from the day it is raised, never a due date already past (BF-76)", async () => {
+    const { db, feeNotices, recurringBilling, town } = harness;
+    // A yearly fee due 31 March: 2027's bills are raised on its first night, due 2027-03-31.
+    const issued = await feeNotices.issue(
+      noticeInput({ basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 80_000, categories: ['SHOP'] }),
+      { id: town.clerkId, role: 'SUPER_ADMIN' },
+    );
+    await recurringBilling.runRecurringBilling(new Date('2027-02-01T02:00:00.000Z'));
+    // A shop surveyed in the autumn, its owner in it all along: charged on the night of 10 November.
+    await extendTown(town, {
+      households: [{ key: 'G6-OWNER', firstName: 'نزار', lastName: 'خليل' }],
+      buildings: [
+        {
+          key: 'G6',
+          parcel: '907',
+          zone: 'Z2',
+          structureType: 'RESIDENTIAL_BUILDING',
+          units: [{ key: 'g6-shop', unitType: 'SHOP', area: 30, status: 'OWNER_OCCUPIED', owners: [{ household: 'G6-OWNER' }] }],
+        },
+      ],
+    });
+    await recurringBilling.runRecurringBilling(new Date('2027-11-10T02:00:00.000Z'));
+    const bills = await db.citizenPayment.findMany({
+      where: { feeNoticeId: issued.noticeId, periodKey: '2027' },
+      select: { citizenId: true, dueDate: true, charges: { select: { kind: true } } },
+    });
+    await db.feeNotice.update({ where: { id: issued.noticeId }, data: { isActive: false } });
+
+    // The period's own bills keep the period's due date.
+    const periodic = bills.filter((bill) => bill.charges.every((charge) => charge.kind === 'PERIODIC'));
+    expect(periodic.length).toBeGreaterThan(0);
+    expect(new Set(periodic.map((bill) => bill.dueDate.toISOString()))).toEqual(new Set(['2027-03-31T00:00:00.000Z']));
+    // The supplementary bill: raised 2027-11-10, plus the 89 days from 2027-01-01 to 2027-03-31.
+    const supplementary = bills.filter((bill) => bill.charges.some((charge) => charge.kind === 'SUPPLEMENTARY'));
+    expect(supplementary.map((bill) => [town.household(bill.citizenId!), bill.dueDate.toISOString()])).toEqual([
+      ['G6-OWNER', '2028-02-07T00:00:00.000Z'],
+    ]);
+    // So it is not «متأخرة» the day it is raised, and the late-penalty window (BF-42) starts from its own due date.
+    expect(isOverdueOn(supplementary[0]!.dueDate, '2027-11-10')).toBe(false);
   });
 
   it('bills nobody whose file closed between the plan and the write (BF-12, audit finding 20)', async () => {

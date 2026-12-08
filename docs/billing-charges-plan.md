@@ -1,6 +1,8 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-owed-reports` (on `feat/billing-charge-screens`): the invariant across
+Last verified against the code: `fix/billing-supplementary-due-date` (on `feat/billing-owed-reports`): a supplementary
+bill's due date, the period's own grace from the day it is raised (BF-76, §3.5, §9, §11), 2026-12-06;
+`feat/billing-owed-reports` (on `feat/billing-charge-screens`): the invariant across
 the readers of what is owed and the printed receipt's «تفصيل الفاتورة» (BF-14 part 4, §2.3), the BF-13 finding on a
 charge's «شطب» in the reports checked (§11), 2026-12-06; `feat/billing-charge-screens` (on `feat/billing-bill-charge-lines`): the screens of
 part 2 — a bill's lines on the citizen file, the cash and settle pages and the portal, «ديون على الوحدة من مالك سابق» on
@@ -44,7 +46,7 @@ payments settling charges, a third-party payer and «شطب» of one charge (BF-
 from its charges and «دمج ملفين» moving them (BF-14 part 1, §2.3); then a bill's charges in every bill view, the
 previous holder's debts on the owner's file and a refused «براءة ذمة» naming its bills (BF-14 part 2, §2.3, §3.1),
 and the screens that show them (BF-14 part 3); then the invariant that every reader of what is owed agrees with the
-charges, and the printed receipt listing them (BF-14 part 4). The rest of BF-14 (the registers listing charges, the
+charges, and the printed receipt listing them (BF-14 part 4); then a supplementary bill's due date (BF-76, §9). The rest of BF-14 (the registers listing charges, the
 corrections list judging TIERED and paid bills by charge), the
 JSON readers' retirement (BF-15), fines' routes, the late penalty and scope v2 are still to come, and nothing here
 describes production.
@@ -382,6 +384,9 @@ when the spell began after the period's first day on a unit that existed before 
 `monthsLeftInPeriod`, the month it began whole), otherwise `BILLABLE_BEFORE_PERIOD`, the whole period. **Not built:**
 the hold's release as a cause, and the clerk's correction on a preview of the run (there is no such preview yet).
 
+**Its due date (BF-76).** A supplementary bill is due the day it is raised plus the period's own grace, never before
+the period's due date (§9).
+
 ### 3.6 Once per fee type per period, across notices (D6, S5)
 
 A fee type has one frequency. Before charging a unit, the planner looks for any live charge of that unit, fee type and
@@ -521,7 +526,8 @@ which also keeps a system type system and a custom one custom. A taken name is `
 ## 8. The late penalty, art. 109 (BF-42, BF-43, BF-44)
 
 - **When it starts.** The end of the art. 107 period: two months from the day after the charge is notified (its
-  bill's due date for a notice, the notification for a supplementary or direct charge), ending at the close of the
+  bill's due date for a notice — a supplementary bill's is the one §9 sets (BF-76) — and the notification for a direct
+charge), ending at the close of the
   working day; a period ending on a holiday runs to the next working day. «متأخرة» is already read by the municipal
   day (BF-43, built: `isOverdueOn` and its SQL twin `overdueSql`; a due date is a calendar day stored at 00:00 UTC of
   it, never an instant).
@@ -538,6 +544,15 @@ which also keeps a system type system and a custom one custom. A taken name is `
 
 A due date is a calendar day (BF-43). It stays a `TIMESTAMP(3)` holding 00:00 UTC of the day, read with
 `calendarDayOf`; turning the column into `DATE` is a later contract change no ticket needs yet.
+
+**A supplementary bill's due date** (BF-76, the user's decision of 2026-12-06). It is the day the bill is raised plus
+the period's own grace: the period's due date less its first day (`billingDayOfPeriod`). An annual fee due 31 March
+gives 89 days (90 in a leap year), so a unit charged on 10 November 2027 is due 7 February 2028. A bill raised on the
+period's first day is due on the period's due date, and none is ever due before it. `supplementaryDueDate`
+(`fees.service.ts`) is the rule and `FeeNoticesService.writeCharges` applies it to every `SUPPLEMENTARY` bill; a
+`PERIODIC` bill keeps the period's due date. The late penalty then runs from the bill's due date like any other's
+(§8). Before BF-76 a supplementary bill took the period's due date, so a charge raised late in the period was overdue
+the day it was written.
 
 ## 10. Migrations and release
 
@@ -584,7 +599,7 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 | BF-62 | Billing every filing's cards (S8) would charge cards the file, the edit form and the census sync do not read | Decided by the user (2026-12-03): carry the cards forward on attach (§3.7); its own PR |
 | BF-12 | A unit with charges cannot be deleted: `fee_charges.unitId` is RESTRICT, and the delete paths (`UnitsService.deleteUnit`, «حذف تصحيحي» and «دمج كدوبلكس» in `UnitCorrectionService`) do not ask first, so the delete fails on the foreign key rather than with a coded refusal | BF-75 (D3-658) |
 | BF-12 | «دمج ملفين» moves the absorbed person's bills but not their charges (`fee_charges.liableCitizenId`), so a merged bill's charges name the absorbed file | Fixed in BF-14 part 1: the charges move with their bills |
-| BF-12 | A supplementary bill is due on the period's due date (`dueDateInCurrentPeriod`), so a charge raised late in the period may be overdue the day it is raised; art. 107's two months run from notification (§8) | BF-76 (D3-659) |
+| BF-12 | A supplementary bill is due on the period's due date (`dueDateInCurrentPeriod`), so a charge raised late in the period may be overdue the day it is raised; art. 107's two months run from notification (§8) | Fixed in BF-76 (D3-659): due the day it is raised plus the period's own grace, never before the period's due date (§9) |
 | BF-21 | The wizard hides «من يدفع» under FLAT and sends no states, so the payer for a FLAT notice aimed at a type comes from the fee type's bearer alone | BF-77 (D3-660) |
 | BF-29 | Revenue by fee type is not reported, and a period's bills from before 0129 of another notice of the same type are not seen by the once-per-type check | BF-78 (D3-661) |
 | BF-13 | «شطب» of one charge lowers the bill's `amount`, so until the reports read charges (BF-14) the forgiven part counts as never billed rather than written off, and the bill's `assessment` lines still list the forgiven unit (BF-15) | Checked in BF-14 part 4: the town's figures leave every write-off out of what was billed, a bill's `writeOffAmount` and a charge's alike, so the two agree (the invariant suite holds it); the `assessment` lines stay BF-15 |
