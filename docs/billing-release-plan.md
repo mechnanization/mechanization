@@ -1,6 +1,6 @@
 # The billing sprint: the release plan, the pre-flight counts, the staging pass
 
-Last verified against the code: `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`, #387), with every
+Last verified against the code: `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`, #387), the production counts of §4 taken 2026-12-08, with every
 open pull request's head and base read from GitHub and every billing migration read on `chore/migration-0133` (#388),
 2026-12-08 (BF-72, BF-71). **Nothing below has been run: no pull request of the sprint is merged, every box is
 unchecked, and the file says so until a person ticks one with evidence.** Code wins: where this file and the code
@@ -127,19 +127,19 @@ the output in B3's pull request. Queries 4 and 5 are the ones that were run for 
 
 ```sql
 -- 1. Notice bills. Must be 0, as the product owner said; if not, the release stops and the backfill question reopens.
-SELECT count(*) FILTER (WHERE "feeNoticeId" IS NOT NULL)                          AS notice_bills,
-       count(*) FILTER (WHERE "feeNoticeId" IS NOT NULL AND "cancelledAt" IS NULL) AS live_notice_bills
+SELECT count(*) AS bills,
+       count(*) FILTER (WHERE "feeNoticeId" IS NOT NULL) AS notice_bills,
+       (SELECT count(*) FROM readonly_claude.fee_notices) AS notices,
+       (SELECT count(*) FROM readonly_claude.payment_transactions) AS transactions
   FROM readonly_claude.citizen_payments;
 
--- 2. Every other bill, by kind, book and status: the readers of B3 must show each of these.
-SELECT CASE WHEN "feeNoticeId" IS NOT NULL THEN 'notice'
-            WHEN "arrearsLineId" IS NOT NULL THEN 'old debt'
-            ELSE 'request or direct' END                 AS kind,
-       split_part(coalesce("invoiceNumber", '-'), '-', 1) AS book,
-       "paymentStatus"::text                              AS status,
+-- 2. Every bill, by kind and status: the readers of B3 must show each of these. (The view has no `arrearsLineId` or
+--    `invoiceNumber`, so old debts and request bills cannot be told apart here; with 0 bills this is moot.)
+SELECT CASE WHEN "feeNoticeId" IS NOT NULL THEN 'notice' ELSE 'old debt, request or direct' END AS kind,
+       "paymentStatus"::text AS status,
        count(*), sum(amount) AS billed, sum("paidAmount") AS paid
   FROM readonly_claude.citizen_payments
- GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
+ GROUP BY 1, 2 ORDER BY 1, 2;
 
 -- 3. Open cards on each person's newest filing, by base: a card bills as its base until a unit type is set (0128).
 WITH newest AS (
@@ -192,20 +192,32 @@ SELECT count(DISTINCT g."citizenId") AS files, count(*) AS open_cards_on_older_f
 -- 6. Notices: how many, live or stopped, and the scope keys they hold.
 SELECT "isActive", basis::text, bearer::text, frequency::text, "targetType"::text, count(*)
   FROM readonly_claude.fee_notices GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5;
-SELECT k AS scope_key, count(*)
-  FROM readonly_claude.fee_notices, jsonb_object_keys(scope::jsonb) k
- WHERE jsonb_typeof(scope::jsonb) = 'object'
- GROUP BY 1 ORDER BY 1;
+-- (The view has no `scope`, so the scope keys cannot be read here.)
 
--- 7. Units with more than one current owner, by «توزيع الرسم على المالكين» (no mode is EQUAL).
-WITH owners AS (
-  SELECT "unitId" FROM readonly_claude.unit_occupancies
-   WHERE "toDate" IS NULL AND role::text = 'OWNER' GROUP BY 1 HAVING count(*) > 1
-)
-SELECT coalesce(u."ownerBillingMode"::text, 'EQUAL (not set)') AS mode, count(*)
-  FROM owners o JOIN readonly_claude.units u ON u.id = o."unitId"
- GROUP BY 1 ORDER BY 1;
+-- 7. Units with more than one current owner. (The view has no `ownerBillingMode`, so the mode cannot be split out.)
+SELECT count(*) FILTER (WHERE owners > 1) AS units_with_2plus_current_owners,
+       count(*)                           AS units_with_a_current_owner
+  FROM (SELECT "unitId", count(*) AS owners FROM readonly_claude.unit_occupancies
+         WHERE "toDate" IS NULL AND role::text = 'OWNER' GROUP BY 1) x;
 ```
+
+**Counted 2026-12-08, through `prod_ro` with the tunnel a person opened, `tenant_albazourieh` only:**
+
+| Query | Result |
+|---|---|
+| 1 | **0 bills, 0 notice bills, 0 notices, 0 payment transactions.** The release has nothing to backfill, B3 changes no existing amount, and B4's "no row in the old shapes" holds today by being empty. |
+| 2 | no rows (no bills) |
+| 3 | 1,802 open cards on a newest filing are a مبنى (1 with no census unit) and 109 are a منزل «بيت مستقل» (all 109 with no census unit): all bill as their base until a unit type is set |
+| 4 | 569 flats claim vacancy relief; 315 hold a confirmation made in 2026; **254 would be held** if a run were judged now. Unchanged since 2026-12-03. All 569 are held in 2027 until confirmed again. |
+| 5 | 2 files keep 2 open cards on an older filing, as on 2026-12-03 (the BF-62 repair is still to do, by hand) |
+| 6 | no notices |
+| 7 | 11 units have two or more current owners, of 1,992 with a current owner (the mode is not readable) |
+
+**The views are stale.** `readonly_claude` is `SELECT *`, which freezes the column list when a view is created, so a
+column added since is missing from it (`citizen_payments.cancelledAt`, `arrearsLineId`, `invoiceNumber`;
+`fee_notices.scope`; `units.ownerBillingMode`, and every column of the sprint's tables). Rebuilding them is
+`scripts/db/setup-claude-ro.sql`, run by a person on the box; it is not done here. The rows are live, so a count
+over the columns the views do have is exact. معركة is not covered by any view.
 
 Not counted here: the shared unit bills' debtor rows (`citizen_payment_debtors` has no view), which B4 needs and query 1
 bounds (a debtor row hangs off a notice bill).
