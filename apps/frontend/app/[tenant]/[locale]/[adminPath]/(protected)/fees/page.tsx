@@ -55,6 +55,7 @@ import { PaymentReceipt } from '@/components/admin/payment-receipt';
 import { BulkSettleBar } from '@/components/admin/bulk-settle/bulk-settle-bar';
 import { FeesHeaderActions } from '@/components/admin/fees/fees-header-actions';
 import { FeesSummaryStrip } from '@/components/admin/fees/fees-summary-strip';
+import { FeeTypeRevenueSection } from '@/components/admin/fees/fee-type-revenue';
 import { PaymentReviewDialog } from '@/components/admin/fees/payment-review-dialog';
 import { useDirectCharge } from '@/components/admin/fees/use-direct-charge';
 import { useFeeRegisterColumns } from '@/components/admin/fees/use-fee-register-columns';
@@ -430,6 +431,8 @@ export default function FeesPage({
         pendingHref={statusFilter === 'PENDING_REVIEW' ? undefined : `${base}/fees?status=PENDING_REVIEW`}
         locale={locale}
       />
+
+      <FeeTypeRevenueSection tenant={tenant} base={base} token={token} locale={locale} />
 
       {ledger.state === 'ready' && ledger.refreshFailed ? (
         <RefreshFailedAlert message={ledger.refreshFailed} onRetry={paymentsQuery.refetch} />

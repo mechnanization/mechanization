@@ -1,6 +1,6 @@
 import type { AuditEntry } from '../api-client';
 import type { BillChargeLine, ParcelDues } from '@mechanization/shared-schemas';
-import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type CreateFeeTypeInput, type UpdateFeeTypeInput } from '@mechanization/shared-schemas';
+import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type FeeTypeRevenue, type CreateFeeTypeInput, type UpdateFeeTypeInput } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
 
@@ -457,6 +457,11 @@ export function getFeeSummary(tenant: string, token: string) {
   return cachedRequest(`fee-summary:${tenant}`, 30 * 1000, () =>
     apiFetch<FeeSummary>(tenant, '/fees/summary', { token }),
   );
+}
+
+/** The fees by type, from their charges, and the bills with none (BF-78): «الرسوم حسب النوع» on the fee screen. */
+export function getFeeTypeRevenue(tenant: string, token: string, signal?: AbortSignal): Promise<FeeTypeRevenue> {
+  return apiFetch<FeeTypeRevenue>(tenant, '/fee-types/revenue', { token, signal });
 }
 
 export interface PendingPayment {

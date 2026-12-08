@@ -3982,6 +3982,24 @@
         "reference": "Transfer reference",
         "confirmed": "Payment confirmed.",
         "rejected": "Payment rejected; the bill is unpaid again."
+      },
+      "byType": {
+        "title": "Fees by type",
+        "summary": "Charged, collected, written off and still owed, for each fee type",
+        "type": "Fee type",
+        "article": "Article {article}",
+        "untyped": "No type",
+        "withoutCharges": "Bills with no charge lines",
+        "withoutChargesHint": "Raised before bills had charge lines, old debts and request fees",
+        "charged": "Charged",
+        "collected": "Collected",
+        "writtenOff": "Written off",
+        "owed": "Still owed",
+        "total": "Total",
+        "empty": "No fees yet.",
+        "failed": "The fees by type could not be loaded.",
+        "search": "Search a fee type",
+        "emptySearch": "No fee type matches."
       }
     },
     "charge": {

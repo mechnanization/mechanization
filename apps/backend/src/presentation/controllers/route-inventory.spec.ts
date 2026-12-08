@@ -650,6 +650,8 @@ describe('the fee type routes', () => {
     'FeeTypesController.list': EVERY,
     'FeeTypesController.create': ['SUPER_ADMIN'],
     'FeeTypesController.update': ['SUPER_ADMIN'],
+    // Money figures (BF-78): the fee screen's readers, not the field inspector.
+    'FeeTypesController.revenue': ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'SUPER_ADMIN', 'VIEWER'],
   };
   const all = routes();
 

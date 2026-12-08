@@ -493,6 +493,87 @@ describeIfDb('billing scenarios on the test town', () => {
     for (const id of [townWide.noticeId, second.noticeId]) await db.feeNotice.update({ where: { id }, data: { isActive: false } });
   });
 
+  it('a bill from before 0129 of another notice of the same type charges none of its units again, unless it was cancelled (BF-78)', async () => {
+    const { db, feeNotices, town } = harness;
+    const type = await db.feeType.create({ data: { nameAr: `رسم سابق ${randomUUID().slice(0, 6)}`, frequency: 'ANNUALLY' } });
+    // A bracket notice of the type as the build before 0129 wrote it, and its bills for the school: no charge row,
+    // the census unit on the line (D8). A withdrawn one first, then one that stands.
+    const legacy = await db.feeNotice.create({
+      data: {
+        title: 'رسم القيمة التأجيرية القديم',
+        amount: 0,
+        basis: 'TIERED_AREA',
+        bearer: 'OCCUPANT',
+        frequency: 'ANNUALLY',
+        targetType: 'ALL_CITIZENS',
+        dueDate: new Date('2026-03-31T00:00:00Z'),
+        matrixBrackets: [bracket({ code: 'O', unitTypes: ['OFFICE'], minArea: 0, maxArea: null, amount: 300_000 })] as never,
+        issuedById: town.clerkId,
+        feeTypeId: type.id,
+        isActive: false,
+      },
+    });
+    const cancellation = {
+      paymentStatus: 'CANCELLED',
+      cancelledAt: new Date(),
+      cancelledById: town.clerkId,
+      cancellationReason: 'أُصدر خطأً',
+    } as const;
+    const legacyBill = (billSequence: number, withdrawn: boolean) =>
+      db.citizenPayment.create({
+        data: {
+          citizenId: town.citizen('H27'),
+          feeNoticeId: legacy.id,
+          title: legacy.title,
+          amount: 300_000,
+          periodKey: '2026',
+          billSequence,
+          dueDate: new Date('2026-03-31T00:00:00Z'),
+          ...(withdrawn ? cancellation : {}),
+          assessment: {
+            basis: 'TIERED_AREA',
+            rate: 0,
+            lines: [
+              {
+                propertyNumber: '202',
+                propertyType: 'BUILDING',
+                unitType: 'OFFICE',
+                unitArea: 300,
+                unitCode: 'S-1',
+                unitId: town.unit('b2-school'),
+                bracketCode: 'O',
+              },
+            ],
+          },
+        },
+      });
+    const offices = {
+      ...noticeInput({ basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 250_000, categories: ['OFFICE'] }),
+      feeTypeId: type.id,
+    } as CreateFeeNotice;
+    const { clientRequestId: _key, ...asked } = offices;
+
+    // A withdrawn bill charged nothing: the school is charged under the type as if it were not there.
+    await legacyBill(1, true);
+    const withdrawn = await feeNotices.previewNotice(asked);
+    expect(withdrawn.billedCitizens).toBe(1);
+    expect(withdrawn.chargedElsewhere).toEqual([]);
+
+    // A bill that stands charged the school for 2026 under the type: nothing more, and the preview names its notice.
+    const bill = await legacyBill(2, false);
+    const standing = await feeNotices.previewNotice(asked);
+    expect(standing.billedCitizens).toBe(0);
+    expect(standing.notCharged.alreadyChargedUnits).toBe(1);
+    expect(standing.chargedElsewhere).toEqual([{ noticeId: legacy.id, title: legacy.title, unitCount: 1 }]);
+    await expect(feeNotices.issue(offices, { id: town.clerkId, role: 'SUPER_ADMIN' })).rejects.toMatchObject({
+      code: 'FEE_NOTHING_TO_CHARGE',
+      params: expect.objectContaining({ alreadyCharged: 1 }),
+    });
+    expect(await db.feeCharge.count({ where: { feeTypeId: type.id } })).toBe(0);
+    // Withdrawn again, so no later case finds the school's 2026 owed twice.
+    await db.citizenPayment.update({ where: { id: bill.id }, data: cancellation });
+  });
+
   // ─────────  The recurring run: once per period, supplementary charges (BF-12)  ─────────
 
   it('two runs racing charge each unit once, and an issue racing a run of the same type too (BF-12)', async () => {
