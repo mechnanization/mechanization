@@ -1,6 +1,6 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
+Last verified against the code: `fix/billing-habitable-again-months` (on `feat/billing-public-holidays`): a flat read habitable again charged the months left (BF-84, §3.5), 2026-12-07; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`, `chore/migration-0132` merged in): «العطل الرسمية» and art. 107's deadline moved past a listed day (BF-80, §8, §11), 2026-12-06; `fix/billing-fee-type-report-legacy` (on `feat/billing-charge-write-off-payer`): the fees by type
 (`GET fee-types/revenue`, «الرسوم حسب النوع») and the once-per-type check reading every notice's bills from before 0129
 (BF-78, §3.6, §11), 2026-12-06; `feat/billing-charge-write-off-payer` (on `fix/billing-unit-delete-fines`): the cash
 page offers «شطب البند» on one charge; «دفعها شخص آخر» is #366's (BF-14), not this branch's (BF-79, §2.3, §11), 2026-12-06;
@@ -393,6 +393,13 @@ nobody has been charged for it that period.
 
 - **Occupied before the period began, found or released late** (surveyed in June, released from review in May):
   the **whole period**.
+- **A flat read habitable again** (BF-84, decided 2026-12-07): it was exempt on the period's first day by a reading of
+  «غير صالحة للسكن», and a later visit reads it habitable. Charged the **months left** from that visit, the month of the
+  visit counted whole, as for occupancy that begins then (art. 11), not the whole period and not nothing. If its
+  occupancy also began in the period, the later of the two starts the charge. It is a supplementary charge with the
+  cause `BEGAN_IN_PERIOD` (no new cause: a migration would add nothing a reader needs). An unlivable flat still unlivable
+  is charged nothing. `habitableAgainSince` (`buildings/habitability.ts`) answers it: the reading in force when the first
+  day closed, and the one in force now.
 - **Occupancy began during the period** (a new building first occupied in September, a first tenant): the **months
   left**, the month it began counted whole (art. 11): an annual fee of 120,000 for occupancy from 10 September is
   4 months = 40,000.
