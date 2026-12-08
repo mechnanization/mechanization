@@ -12,15 +12,18 @@ import {
   type CorrectionAffectedBill,
 } from '@/lib/api-client';
 import { useRoleGate } from '@/components/admin/use-role-gate';
-import { PAYMENT_REVIEW_READ_ROLES } from '@mechanization/shared-schemas';
+import { CHARGE_LOWER_ROLES, PAYMENT_REVIEW_READ_ROLES } from '@mechanization/shared-schemas';
 import { FEE_ADMIN_ROLES, hasRole } from '@/lib/staff-roles';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { usePagerLabels } from '@/lib/use-pager-labels';
 import { param, useUrlState } from '@/lib/use-url-state';
 import { readView } from '@/lib/read-view';
-import { formatLbp } from '@/lib/currency';
+import { formatLbp, formatMoney } from '@/lib/currency';
+import { useQueryClient } from '@tanstack/react-query';
+import { LowerChargeDialog } from '@/components/admin/fees/credits/lower-charge-dialog';
 import { BillReviewDialog, CorrectionBillCard } from '@/components/admin/correction-bills';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
+import { Alert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pager } from '@/components/ui/pager';
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -64,6 +67,7 @@ export default function CorrectionBillsPage({
   const { tenant, locale, adminPath } = use(params);
   const base = `/${tenant}/${locale}/${adminPath}`;
   const toast = useToast();
+  const queryClient = useQueryClient();
   const t = useTranslations('fees.corrections');
 
   /*
@@ -87,6 +91,10 @@ export default function CorrectionBillsPage({
 
   // AUDITOR reads the list; recording a decision is the accountant's.
   const canReview = hasRole(FEE_ADMIN_ROLES, role);
+  /** «تخفيض البند» (0131, BF-74): the manager's, as the route (`CHARGE_LOWER_ROLES`). */
+  const canLower = hasRole(CHARGE_LOWER_ROLES, role);
+  const [lowering, setLowering] = useState<CorrectionAffectedBill | null>(null);
+  const tCredit = useTranslations('credits.lower');
 
   const pagerLabels = usePagerLabels();
   const listQuery = useStaffQuery({
@@ -175,6 +183,11 @@ export default function CorrectionBillsPage({
         {data && data.total > 0 ? <p className="text-sm text-muted-foreground">{summary}</p> : null}
       </div>
 
+      {/* Bills of a notice this build cannot read (BF-73): left off the list, so say how many. */}
+      {data && data.totals.scopeUnreadable > 0 ? (
+        <Alert variant="warning">{t('scopeUnreadable', { count: data.totals.scopeUnreadable })}</Alert>
+      ) : null}
+
       {view.state === 'ready' && view.refreshFailed ? (
         <RefreshFailedAlert message={view.refreshFailed} onRetry={() => listQuery.refetch()} />
       ) : null}
@@ -195,6 +208,7 @@ export default function CorrectionBillsPage({
                 locale={locale}
                 base={base}
                 canReview={canReview}
+                onLower={canLower ? setLowering : undefined}
                 onReview={(target) => {
                   setReviewError(null);
                   setReviewing(target);
@@ -215,6 +229,33 @@ export default function CorrectionBillsPage({
           />
         </>
       )}
+
+      {lowering ? (
+        <LowerChargeDialog
+          key={lowering.paymentId}
+          open
+          onOpenChange={(next) => {
+            if (!next) setLowering(null);
+          }}
+          tenant={tenant}
+          base={base}
+          token={token}
+          locale={locale}
+          billId={lowering.paymentId}
+          onLowered={async (result) => {
+            toast.success(
+              result.credit
+                ? tCredit('doneWithCredit', { amount: formatMoney(result.credit.amount, result.credit.currency, locale) })
+                : tCredit('done'),
+            );
+            setLowering(null);
+            void queryClient.invalidateQueries({ queryKey: ['citizen-credits', tenant] });
+            void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
+            void queryClient.invalidateQueries({ queryKey: ['citizen-profile', tenant] });
+            listQuery.refetch();
+          }}
+        />
+      ) : null}
 
       <BillReviewDialog
         key={reviewing?.paymentId ?? 'none'}

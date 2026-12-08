@@ -28,6 +28,7 @@ import { metresBetween } from '../buildings/buildings.service';
 import { unitsUnderReview } from '../buildings/unit-status';
 import { currentReadingForUnit, uninhabitableSql } from '../buildings/habitability';
 import { feeExemptSql } from '../buildings/fee-exemption';
+import { unconfirmedVacancyScope } from '../buildings/census-worklists';
 import {
   activeOwnerSpells,
   checkResponsibleOwners,
@@ -45,6 +46,7 @@ import {
 import { LandlordLinkQueueService } from '../citizens/landlord-link-queue.service';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, OnAppEvent, publish } from '../../common/events';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * Two buildings on one parcel closer than this are shown as a possible single
@@ -179,6 +181,8 @@ export class DataQualityService {
       this.houseCardsOnMultiUnitBuildings(),
       this.unitLevelsToConfirm(),
       this.feeExemptionsEnded(),
+      this.recurringNoticesOnClosedFiles(),
+      this.vacanciesToConfirm(),
     ]);
 
     const computed = groups
@@ -519,7 +523,7 @@ export class DataQualityService {
         referenceNumber: true,
         createdAt: true,
         unitOccupancies: { where: { toDate: null }, select: { unitId: true } },
-        registrations: { orderBy: { submittedAt: 'desc' }, take: 1, select: { createdById: true } },
+        registrations: { orderBy: NEWEST_FILING_FIRST, take: 1, select: { createdById: true } },
       },
     }).then((rows) => rows.map((row) => ({ ...row, unitIds: row.unitOccupancies.map((spell) => spell.unitId) })));
 
@@ -600,7 +604,7 @@ export class DataQualityService {
         AND r.id = (
           SELECT newest.id FROM ${this.S}registrations newest
            WHERE newest."citizenId" = r."citizenId"
-           ORDER BY newest."submittedAt" DESC
+           ORDER BY newest."submittedAt" DESC, newest.id DESC
            LIMIT 1
         )
     `;
@@ -1099,6 +1103,98 @@ export class DataQualityService {
         dismissable: false,
       };
     });
+  }
+
+  /**
+   * Active recurring notices for one named citizen whose file is archived or
+   * merged into another (`RECURRING_NOTICE_ON_CLOSED_FILE`, BF-61, audit finding
+   * 17). The recurring run bills nobody for them and records each period
+   * SKIPPED; this says so once, per notice, rather than once a night in the
+   * log. A merge normally re-points the notice to the surviving file, so a
+   * merged target here is a merge the re-pointing missed. Dismissable: the
+   * office may keep the notice for a file it expects to restore.
+   */
+  private async recurringNoticesOnClosedFiles(): Promise<RawFinding[]> {
+    const rows = await this.db.$queryRaw<
+      Array<{
+        noticeId: string;
+        title: string;
+        issuedById: string | null;
+        createdAt: Date;
+        citizenId: string;
+        firstName: string;
+        middleName: string | null;
+        lastName: string;
+        residence: string | null;
+        archived: boolean;
+      }>
+    >`
+      SELECT n.id AS "noticeId", n.title, n."issuedById", n."createdAt",
+             u.id AS "citizenId", u."firstName", u."middleName", u."lastName", u.residence::text AS residence,
+             (NOT u."isActive") AS archived
+        FROM ${this.S}fee_notices n
+        JOIN ${this.S}users u ON u.id = n."targetCitizenId"
+       WHERE n."isActive"
+         AND n.frequency <> 'ONCE'
+         AND n."targetType" = 'INDIVIDUAL_CITIZEN'
+         AND (NOT u."isActive"
+              OR EXISTS (SELECT 1 FROM ${this.S}citizen_merges m
+                          WHERE m."absorbedId" = u.id AND m."undoneAt" IS NULL))
+       ORDER BY n."createdAt"
+    `;
+    return rows.map((row) => ({
+      kind: 'RECURRING_NOTICE_ON_CLOSED_FILE' as const,
+      subjectKey: row.noticeId,
+      severity: 'LOW' as const,
+      detail: row.archived
+        ? `الإشعار المتكرر «${row.title}» موجَّه إلى ملف مؤرشف، والملف المؤرشف لا تُصدَر عليه رسوم — يُسجَّل «تخطٍّ» في كل دورة ولا يُفوتر أحد. أوقف الإشعار من «إشعارات الرسوم»، أو أعِد الملف من الأرشيف إن كان يجب تكليفه`
+        : `الإشعار المتكرر «${row.title}» موجَّه إلى ملف دُمج في ملف آخر ولم يُنقل إليه — يُسجَّل «تخطٍّ» في كل دورة ولا يُفوتر أحد. أوقف الإشعار وأصدره من جديد على الملف الباقي`,
+      subjects: [{ kind: 'citizen' as const, id: row.citizenId, label: fullName(row), secondary: null }],
+      officerIds: row.issuedById ? [row.issuedById] : [],
+      at: row.createdAt.toISOString(),
+      dismissable: true,
+    }));
+  }
+
+  /**
+   * Buildings with flats whose vacancy relief nobody confirmed this year
+   * (`VACANCIES_TO_CONFIRM`, BF-2A): the same flats as «شغور بحاجة إلى تأكيد»
+   * (`unconfirmedVacancyScope`), counted per building, so billing's hold, the
+   * worklist and this say one thing. Keyed by building and year: 1 January
+   * opens a new one for every flat whose confirmation lapsed.
+   */
+  private async vacanciesToConfirm(): Promise<RawFinding[]> {
+    const year = Number(municipalToday().slice(0, 4));
+    const scope = unconfirmedVacancyScope(this.S, year);
+    const rows = await this.db.$queryRaw<
+      Array<{ buildingId: string; code: string; name: string | null; parcelNumber: string | null; createdById: string | null; units: number; lapsed: number }>
+    >`
+      SELECT b.id AS "buildingId", b.code, b.name, b."parcelNumber", b."createdById",
+             count(*)::int AS units, count(standing."observedAt")::int AS lapsed
+      ${scope.from}
+      ${scope.where}
+      GROUP BY b.id, b.code, b.name, b."parcelNumber", b."createdById"
+      ORDER BY b.code
+    `;
+    return rows.map((row) => ({
+      kind: 'VACANCIES_TO_CONFIRM' as const,
+      subjectKey: `${row.buildingId}:${year}`,
+      severity: 'MEDIUM' as const,
+      detail: `${row.units} وحدة في المبنى «شاغرة» أو «قيد الإنجاز» بلا «تأكيد شغور» لسنة ${year}${
+        row.lapsed > 0 ? ` (منها ${row.lapsed} انتهى تأكيدها في 31 كانون الأول)` : ''
+      } — رسوم الإشغال عنها معلَّقة حتى تُؤكَّد. القائمة في «قوائم العمل الميداني» › «شغور بحاجة إلى تأكيد»`,
+      subjects: [
+        {
+          kind: 'building' as const,
+          id: row.buildingId,
+          label: row.name ? `${row.code} — ${row.name}` : row.code,
+          secondary: row.parcelNumber ? `عقار ${row.parcelNumber}` : null,
+        },
+      ],
+      officerIds: row.createdById ? [row.createdById] : [],
+      at: new Date().toISOString(),
+      dismissable: false,
+    }));
   }
 
   private async houseCardsOnMultiUnitBuildings(): Promise<RawFinding[]> {

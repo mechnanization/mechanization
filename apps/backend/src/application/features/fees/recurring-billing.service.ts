@@ -10,9 +10,7 @@ import { runInTenantTransaction } from '../../../infrastructure/context/tenant-t
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { billingDayOfPeriod } from '../buildings/fee-exemption';
-import { splitSharedUnitBills, type SharedUnitBill } from './tiered-area';
 import {
-  CitizenAssessment,
   FeesService,
   dueDateInCurrentPeriod,
   periodBeforeCutoff,
@@ -21,6 +19,7 @@ import {
 } from './fees.service';
 import { FeeNoticesService } from './fee-notices.service';
 import { StaffActor } from '../../common/actor';
+import { DomainError } from '../../common/exceptions';
 import { EVENTS, publish } from '../../common/events';
 
 /**
@@ -34,8 +33,13 @@ import { EVENTS, publish } from '../../common/events';
  * carry no row content and are what an operator actually needs to tell a
  * timeout from a constraint. The message itself goes to the log, on a machine
  * that is allowed to hold it.
+ *
+ * A coded refusal (`DomainError`) is recorded by its code — `FEE_NOTICE_SCOPE_UNREADABLE`
+ * says what to fix where `ConflictError` did not (BF-02). A code is a fixed
+ * identifier from `ERROR_CODES`, never row content.
  */
-function classifyBillingFailure(error: unknown): string {
+export function classifyBillingFailure(error: unknown): string {
+  if (error instanceof DomainError) return error.code;
   if (error && typeof error === 'object') {
     const code = (error as { code?: unknown }).code;
     if (typeof code === 'string' && /^P\d{4}$/.test(code)) return `prisma:${code}`;
@@ -44,6 +48,18 @@ function classifyBillingFailure(error: unknown): string {
     if (typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name)) return name;
   }
   return 'unknown';
+}
+
+/**
+ * The refusals that mean a one-citizen notice's file is closed to new fees —
+ * archived (`FEE_CITIZEN_ARCHIVED`) or merged into another (`CITIZEN_MERGED_AWAY`),
+ * both from `FeesService.chargeableCitizen` — and so a period the run skips,
+ * never one it failed (BF-61).
+ */
+function closedFileRefusal(error: unknown): boolean {
+  return (
+    error instanceof DomainError && (error.code === 'FEE_CITIZEN_ARCHIVED' || error.code === 'CITIZEN_MERGED_AWAY')
+  );
 }
 
 /**
@@ -78,11 +94,13 @@ export class RecurringBillingService {
    * Runs against whichever tenant scope is active — the caller is responsible
    * for establishing one per municipality (see `RecurringBillingJob`).
    *
-   * Safe to run repeatedly. The work is a `createMany ... skipDuplicates`
-   * against a unique (citizen, notice, period) triple, so a second run in the
-   * same month writes nothing; there is no "have I already billed?" flag to
-   * get out of step with reality. That also means a municipality that adds a
-   * resident mid-month gets them billed on the next run rather than never.
+   * Safe to run repeatedly. Each night charges only what the period does not
+   * hold yet (`writeCharges`, BF-12): a unit charged for the fee type and
+   * period is charged to nobody new (D14), so a second run in the same month
+   * writes nothing; there is no "have I already billed?" flag to get out of
+   * step with reality. A unit that becomes billable mid-period — surveyed,
+   * registered, released from review — is charged on the next night as a
+   * supplementary charge (D7) rather than never.
    *
    * `actor` is the staff member who started the run through `POST
    * fees/recurring/run` (no screen calls it: the fees page lost its button in
@@ -132,12 +150,12 @@ export class RecurringBillingService {
         period and the gap closes over with no error and no row.
       */
       try {
-        // The notice's own first period. Anything earlier than the notice's
-        // start would be back-billing someone for a fee that did not exist.
-        if (periodKey === periodKeyFor(notice.frequency, notice.dueDate)) {
-          await this.recordBillingRun(notice.id, periodKey, startedAt, { outcome: 'SKIPPED' });
-          continue;
-        }
+        /*
+          The notice's own first period is run too (BF-12): the issue billed it,
+          so the run charges only what it did not — a unit found billable since,
+          as a supplementary charge (D7). A notice dated in the future is not:
+          anything before its start would be back-billing a fee that did not exist.
+        */
         if (notice.dueDate > now) {
           await this.recordBillingRun(notice.id, periodKey, startedAt, { outcome: 'SKIPPED' });
           continue;
@@ -158,13 +176,37 @@ export class RecurringBillingService {
       // billing, and someone deactivated should drop out of it. Through the
       // scope the notice was issued with (0100), read back like its table.
       const scope = scopeOf(notice);
-      const citizenIds = await this.fees.resolveTargets({
-        targetType: notice.targetType as never,
-        targetCategories: scope.categories,
-        targetCitizenId: notice.targetCitizenId ?? undefined,
-        residences: scope.residences,
-        basis: notice.basis,
-      } as never);
+      let citizenIds: string[];
+      try {
+        citizenIds = await this.fees.resolveTargets({
+          targetType: notice.targetType as never,
+          targetCategories: scope.categories,
+          unitTypeIds: scope.unitTypeIds,
+          // The place is read as the sectors stand tonight (BF-26): one that gained a parcel is billed for it from this period.
+          zoneIds: scope.zoneIds,
+          propertyNumbers: scope.propertyNumbers,
+          targetCitizenId: notice.targetCitizenId ?? undefined,
+          residences: scope.residences,
+          basis: notice.basis,
+        } as never);
+      } catch (error) {
+        /*
+          A notice for one named citizen whose file was archived, or merged into
+          another, bills nobody: that is the right outcome, not a billing failure
+          (BF-61, audit finding 17). Recorded FAILED, it repeated every night and
+          hid the real failures in the ledger. SKIPPED, and said once in
+          «ملاحظات الجودة» (`RECURRING_NOTICE_ON_CLOSED_FILE`); the ledger's CHECK
+          keeps a reason off a SKIPPED row, so the code goes to the log.
+        */
+        if (notice.targetType === 'INDIVIDUAL_CITIZEN' && closedFileRefusal(error)) {
+          this.logger.log(
+            `Recurring "${notice.title}" (${periodKey}): skipped, its one citizen's file takes no new fees (${(error as DomainError).code})`,
+          );
+          await this.recordBillingRun(notice.id, periodKey, startedAt, { outcome: 'SKIPPED' });
+          continue;
+        }
+        throw error;
+      }
 
       if (citizenIds.length === 0) {
         await this.recordBillingRun(notice.id, periodKey, startedAt, { outcome: 'SKIPPED' });
@@ -179,8 +221,7 @@ export class RecurringBillingService {
         a building should stop paying for it. A frozen assessment would make the
         register's accuracy irrelevant to the bill after the first period, which
         is the failure the whole feature exists to correct.
-      */
-      /*
+
         A TIERED_AREA notice is priced by the table it was issued with, read
         back through the same schema that let it in: a stored table that no
         longer parses fails this notice's run, named, rather than pricing the
@@ -188,12 +229,31 @@ export class RecurringBillingService {
       */
       const matrixBrackets =
         notice.basis === 'TIERED_AREA' ? feeMatrixSchema.parse(notice.matrixBrackets) : undefined;
-      // The same reading `issue` and the preview make, shared units split off.
-      const { raw, withheld, billable, shared, conflicts, unassessable, counts } = await this.notices.planNotice(
+      const today = municipalToday(now);
+      /*
+        What the period already holds (D14, BF-29): a unit charged for this fee
+        type and period, by this notice on an earlier night or by another notice
+        of the type, is charged to nobody new — whoever holds it now. Read here
+        for the plan's counts, and again under the write's lock.
+      */
+      const charged = await withConnectionRetry(() =>
+        this.notices.chargedInPeriod(this.db as Prisma.TransactionClient, {
+          noticeId: notice.id,
+          feeTypeId: notice.feeTypeId,
+          periodKey,
+        }),
+      );
+      // The same reading `issue` and the preview make (`planNotice`).
+      const { bills, conflicts, unassessable, counts } = await this.notices.planNotice(
         {
           amount: Number(notice.amount),
           basis: notice.basis as FeeBasis,
           targetCategories: scope.categories,
+          unitTypeIds: scope.unitTypeIds,
+          // The units one person is charged for (BF-25): re-read like the rest, so a unit he sold is simply not charged (D14).
+          unitIds: scope.unitIds,
+          zoneIds: scope.zoneIds,
+          propertyNumbers: scope.propertyNumbers,
           // Re-read from the notice every period, like the basis and the targets
           // above it: a council that changes who bears a fee in March expects
           // April's run to honour it without the notice being reissued.
@@ -203,14 +263,14 @@ export class RecurringBillingService {
         },
         citizenIds,
         // A unit whose exemption runs out before this period starts is billed for it (0104).
-        billingDayOfPeriod(periodKey, municipalToday(now)),
+        billingDayOfPeriod(periodKey, today),
+        charged,
       );
 
       /*
         Flats held under review this period — logged, never silent. They are
-        not charged for this period by this run or any later one (a period's
-        invoice is written once); charging them for it after the review is the
-        municipality's decision, not the job's.
+        not charged for this period by this run; when the review settles, the
+        next night charges them as a supplementary charge (D7).
       */
       const { heldUnits, uninhabitableUnits, feeExemptUnits, coOwnerPaidUnits } = counts;
       if (heldUnits > 0) {
@@ -242,12 +302,12 @@ export class RecurringBillingService {
       if (conflicts.length > 0) {
         // By unit, never by citizen name (docs/security.md, logging).
         this.logger.warn(
-          `Recurring "${notice.title}" (${periodKey}): ${conflicts.length} shared unit(s) not billed — their holders' records put them in different brackets (${conflicts
+          `Recurring "${notice.title}" (${periodKey}): ${conflicts.length} unit(s) not charged — their holders' records disagree (${conflicts
             .map((conflict) => conflict.unitId)
             .join(', ')})`,
         );
       }
-      if (billable.length === 0 && shared.length === 0) {
+      if (bills.length === 0) {
         await this.recordBillingRun(notice.id, periodKey, startedAt, {
           outcome: 'SKIPPED',
           citizensConsidered: citizenIds.length,
@@ -286,40 +346,33 @@ export class RecurringBillingService {
           const [live] = await tx.$queryRaw<Array<{ isActive: boolean }>>`
             SELECT "isActive" FROM ${this.S}fee_notices WHERE "id" = ${notice.id}::uuid FOR UPDATE
           `;
-          if (!live?.isActive) return { count: 0, stopped: true };
+          if (!live?.isActive) return { count: 0, charges: 0, units: 0, stopped: true };
 
           /*
-            A period's bill stands (decision D8, 2026-10-26). The run comes back
-            every night and the register moves between nights: a flat billed to
-            its one owner on the 1st and given a second owner on the 10th would
-            otherwise be billed again on the 11th, as a shared bill, while the
-            first bill still charged it. So the units already on a bill of this
-            notice for this period — cancelled ones too, as the two unique keys
-            treat them — are taken off every bill this run would add; a change of
-            holders counts from the next period.
+            A period's charges stand (D8, D14). The first night of a period
+            raises its periodic charges; every later night of it, only what the
+            period does not hold yet — a unit surveyed, registered, released
+            from review or habitable again since — as a supplementary charge on
+            a bill of its own (D7), whole or for the months left.
           */
-          let own: readonly CitizenAssessment[] = billable;
-          let sharedBills: readonly SharedUnitBill[] = shared;
-          if (notice.basis === 'TIERED_AREA') {
-            const alreadyBilled = await this.notices.unitsBilledInPeriod(tx, notice.id, periodKey);
-            if (alreadyBilled.size > 0) {
-              const split = splitSharedUnitBills(raw, { withheld, alreadyBilled });
-              own = split.own.filter((entry) => entry.amount > 0);
-              sharedBills = split.shared;
-            }
-          }
-
-          const written = await this.notices.writeBills(tx, {
-            noticeId: notice.id,
-            title: notice.title,
+          const billedBefore = await tx.citizenPayment.count({ where: { feeNoticeId: notice.id, periodKey } });
+          const written = await this.notices.writeCharges(tx, {
+            notice: {
+              id: notice.id,
+              feeTypeId: notice.feeTypeId,
+              title: notice.title,
+              amount: Number(notice.amount),
+              basis: notice.basis as FeeBasis,
+            },
             dueDate,
             periodKey,
             // Who started the run (`POST fees/recurring/run`), or nobody for the scheduled run (0091).
             issuedById: actor?.id ?? null,
-            own,
-            shared: sharedBills,
+            kind: billedBefore > 0 ? 'SUPPLEMENTARY' : 'PERIODIC',
+            bills,
+            today,
           });
-          return { count: written.own + written.shared, stopped: false };
+          return { count: written.bills, charges: written.charges, units: written.units, stopped: false };
         },
         // `runInTenantTransaction`'s limits (15 s / 60 s), as on the first issue:
         // a period of a town-wide notice is more than five seconds of work.
@@ -344,6 +397,10 @@ export class RecurringBillingService {
           amount: Number(notice.amount),
           targetType: notice.targetType,
           issuedCount: created.count,
+          chargeCount: created.charges,
+          chargedUnitCount: created.units,
+          feeTypeId: notice.feeTypeId,
+          alreadyChargedUnitCount: counts.alreadyChargedUnits,
           recurring: true,
           periodKey,
           heldUnitCount: heldUnits,

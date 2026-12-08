@@ -24,6 +24,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../common/exce
 import { StaffActor } from '../../common/actor';
 import { APP_CONFIG } from '../../common/app.config';
 import { EVENTS, OnAppEvent, publish, type CitizenChange } from '../../common/events';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * Where a filed record stands with its reviewer.
@@ -210,7 +211,7 @@ export class RecordReviewService {
                r.id, r."citizenId", r."createdById", r."submittedAt", r."updatedAt", r.status
         FROM ${S}registrations r
         JOIN ${S}users u ON u.id = r."citizenId" AND u.kind = 'CITIZEN' AND u."isActive"
-        ORDER BY r."citizenId", r."submittedAt" DESC
+        ORDER BY r."citizenId", r."submittedAt" DESC, r.id DESC
       ),
       classified AS (
         SELECT l.*,
@@ -469,7 +470,7 @@ export class RecordReviewService {
     try {
       const latest = await this.db.registration.findFirst({
         where: { citizenId: payload.citizenId },
-        orderBy: { submittedAt: 'desc' },
+        orderBy: NEWEST_FILING_FIRST,
         select: { id: true },
       });
       if (!latest) return;
@@ -567,7 +568,7 @@ export class RecordReviewService {
   async openReturnFor(citizenId: string) {
     const latest = await this.db.registration.findFirst({
       where: { citizenId },
-      orderBy: { submittedAt: 'desc' },
+      orderBy: NEWEST_FILING_FIRST,
       select: { id: true },
     });
     if (!latest) return null;

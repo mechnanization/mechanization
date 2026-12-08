@@ -173,6 +173,26 @@ export const QUALITY_FINDING_KIND = [
    * exemption is lifted or renewed. No job lifts it.
    */
   'FEE_EXEMPTION_ENDED',
+  /**
+   * An active recurring notice for one named citizen whose file is archived or
+   * merged into another (BF-61, audit finding 17). The run bills nobody for it —
+   * an archived file takes no new fees — and records the period SKIPPED, never
+   * FAILED, so a real failure is not lost among nightly false alarms; this is
+   * where the office hears of it, once, not once a night. LOW, and dismissable:
+   * keeping the notice for a file that may be restored is a choice. It closes
+   * when the notice is stopped («إيقاف الإشعار») or the file restored.
+   */
+  'RECURRING_NOTICE_ON_CLOSED_FILE',
+  /**
+   * A building with flats that read «شاغرة» or «قيد الإنجاز» and no «تأكيد
+   * الشغور» this calendar year (BF-2A, D8): their occupancy fee is held until an
+   * officer confirms them. One per building and year, counting its flats, so a
+   * town of empty flats is a list of buildings to walk, not hundreds of rows;
+   * the flats themselves are on «قوائم العمل الميداني» › «شغور بحاجة إلى تأكيد».
+   * MEDIUM, not dismissable: it closes when the last of them is confirmed, or
+   * found occupied.
+   */
+  'VACANCIES_TO_CONFIRM',
 ] as const;
 export type QualityFindingKind = (typeof QUALITY_FINDING_KIND)[number];
 
@@ -233,6 +253,10 @@ export function qualityLabels(locale: string) {
         : 'بطاقة «منزل» على مبنى من عدّة وحدات',
       UNIT_LEVELS_TO_CONFIRM: en ? 'Levels of a home to confirm' : 'عدد طوابق مسكن للتأكيد',
       FEE_EXEMPTION_ENDED: en ? 'Fee exemption ended, not lifted' : 'إعفاء من الرسوم انتهى ولم يُرفع',
+      RECURRING_NOTICE_ON_CLOSED_FILE: en
+        ? 'Recurring notice on an archived or merged file'
+        : 'إشعار متكرر على ملف مؤرشف أو مدموج',
+      VACANCIES_TO_CONFIRM: en ? 'Vacancies to confirm this year' : 'شغور بحاجة إلى تأكيد هذه السنة',
     } satisfies Record<QualityFindingKind, string>,
     /**
      * What the re-check found, as one word.

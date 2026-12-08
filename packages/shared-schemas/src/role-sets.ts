@@ -85,6 +85,19 @@ export const UNIT_TYPE_READ_ROLES: readonly StaffRole[] = EVERY_STAFF_ROLE;
  */
 export const UNIT_TYPE_ADMIN_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
 
+/**
+ * Read «أنواع الرسوم» (`GET fee-types`, 0127): every staff role — a notice, a
+ * bill and the citizen file name the fee by its type, and the list names no person.
+ */
+export const FEE_TYPE_READ_ROLES: readonly StaffRole[] = EVERY_STAFF_ROLE;
+
+/**
+ * Add, edit, switch off or on a fee type (`POST`/`PATCH fee-types`): the manager's,
+ * as the unit types and the income categories are. A named set because the screen
+ * shows its controls by it.
+ */
+export const FEE_TYPE_ADMIN_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
 /** The register's own administration: zones. */
 export const REGISTER_ADMIN_ROLES = [
   'SUPER_ADMIN',
@@ -185,6 +198,25 @@ export const FEE_EXEMPTION_GRANT_ROLES = ['SUPER_ADMIN'] as const satisfies read
 export const FEE_ADMIN_ROLES = ['SUPER_ADMIN', 'ACCOUNTANT'] as const satisfies readonly StaffRole[];
 
 /**
+ * «غرامات المخالفات» (migration 0130, BF-41). Read the register and the queue: the manager, the administrative officer, the
+ * accountant and the auditor, since a fine names a person (as the fee-exemption list does). Record one: those who raise a bill
+ * (`FEE_ISSUE_ROLES`, no set of its own). Approve and cancel: the manager alone, so the person who recorded a fine is not the only one who made it
+ * owed.
+ */
+export const VIOLATION_FINE_READ_ROLES = [
+  'SUPER_ADMIN',
+  'ADMINISTRATIVE_OFFICER',
+  'ACCOUNTANT',
+  'AUDITOR',
+] as const satisfies readonly StaffRole[];
+export const VIOLATION_FINE_MANAGE_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
+/** Read «أنواع المخالفات» (`GET violation-types`): every staff role, since the list names no person. */
+export const VIOLATION_TYPE_READ_ROLES: readonly StaffRole[] = EVERY_STAFF_ROLE;
+/** Add, edit, switch off or on a violation type: the manager's, as the fee types are. */
+export const VIOLATION_TYPE_ADMIN_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
+/**
  * «إلغاء الفاتورة» (finance audit B3): withdrawing a bill nothing was paid on.
  * The manager's alone, like reversing a receipt — a debt struck off the register
  * is a decision, not counter work.
@@ -197,6 +229,14 @@ export const BILL_CANCEL_ROLES = ['SUPER_ADMIN'] as const satisfies readonly Sta
  * a debt forgiven is a decision, not counter work.
  */
 export const BILL_WRITE_OFF_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
+/**
+ * Credits on a file (BF-74, S7; the product owner's choice of 2026-12-06). «تخفيض البند» on a paid charge, which
+ * raises a credit, and «صرف رصيد دائن», which pays one out from the treasury, are the manager's; using a credit on a
+ * bill is the counter's, `FEE_SETTLE_ROLES` itself; reading them is whoever reads a citizen's bills.
+ */
+export const CHARGE_LOWER_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+export const CREDIT_REFUND_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
 
 /**
  * Old debts, «متأخرات سنوات سابقة» (0108): export the template, import it, submit

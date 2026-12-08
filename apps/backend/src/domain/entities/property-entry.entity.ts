@@ -59,6 +59,12 @@ const NON_OWNER: ReadonlySet<OccupancyType> = new Set(['TENANT', 'FREE_OCCUPANT'
  */
 export interface BuildingUnitProps {
   unitType: UnitType;
+  /**
+   * «نوع الوحدة» from the municipality's list (0128, BF-23): the type `unitType` is the base of. Written by
+   * the server from the type (`resolveCardUnitTypes`); null on a line saved before 0128, read as its base's
+   * system type.
+   */
+  unitTypeId?: string | null;
   floor: string;
   side?: string | null;
   /**
@@ -96,6 +102,8 @@ export interface PropertyEntryProps {
   neighborhood?: string | null;
   propertyNumber?: string | null;
   unitType?: UnitType | null;
+  /** A منزل's type (0128, BF-23), on `INDEPENDENT_HOUSE`; `normalise` clears it on every other card. */
+  unitTypeId?: string | null;
   landType?: LandType | null;
   buildingName?: string | null;
   floor?: string | null;
@@ -416,6 +424,7 @@ export class PropertyEntry {
         `UNIT_TYPE` has no value that would describe them.
       */
       unitType: props.propertyType === 'HOUSE' ? 'INDEPENDENT_HOUSE' : null,
+      unitTypeId: props.propertyType === 'HOUSE' ? (props.unitTypeId ?? null) : null,
       landType: props.propertyType === 'LAND' ? (props.landType ?? null) : null,
       /*
         `|| null` rather than `?? null`, for the reason `landlordPhone` above
@@ -456,6 +465,7 @@ export class PropertyEntry {
             sharedRights: unit.sharedRights ?? [],
             unitStatus: isOwner ? (unit.unitStatus ?? null) : null,
             unitId: unit.unitId ?? null,
+            unitTypeId: unit.unitTypeId ?? null,
           }))
         : [],
       propertyNumber: props.propertyNumber?.trim() || null,

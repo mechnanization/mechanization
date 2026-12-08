@@ -12,13 +12,15 @@ import { PageTabs } from '@/components/admin/page-tabs';
 import { useRoleGate } from '@/components/admin/use-role-gate';
 import { ReinspectionsWorklist } from '@/components/admin/worklists/reinspections-worklist';
 import { UnsurveyedWorklist } from '@/components/admin/worklists/unsurveyed-worklist';
+import { VacanciesWorklist } from '@/components/admin/worklists/vacancies-worklist';
 
 const TAB_URL = { tab: param.oneOf(WORKLIST_TABS, 'unsurveyed') };
 
 /**
  * «قوائم العمل الميداني» — the visits still owed, as the tabs of one page
  * (NAV-04, decided 2026-11-25, open-decisions §25): «وحدات غير ممسوحة»
- * (`?tab=unsurveyed`, the first) and «بانتظار إعادة الكشف» (`?tab=reinspections`).
+ * (`?tab=unsurveyed`, the first), «بانتظار إعادة الكشف» (`?tab=reinspections`) and
+ * «شغور بحاجة إلى تأكيد» (`?tab=vacancies`, BF-2A).
  *
  * They were two rows of the sidebar and two pages with the same shape. Each tab
  * keeps its own page, page size and officer filter in the URL under names of
@@ -63,6 +65,11 @@ export default function FieldWorklistsPage({
             id: 'reinspections',
             label: t('tabs.reinspections'),
             panel: <ReinspectionsWorklist tenant={tenant} locale={locale} adminPath={adminPath} />,
+          },
+          {
+            id: 'vacancies',
+            label: t('tabs.vacancies'),
+            panel: <VacanciesWorklist tenant={tenant} locale={locale} adminPath={adminPath} />,
           },
         ]}
       />

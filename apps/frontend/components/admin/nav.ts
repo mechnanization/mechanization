@@ -11,6 +11,7 @@ import {
   FileCheck,
   FileQuestion,
   FileWarning,
+  Gavel,
   HandCoins,
   KeyRound,
   LandPlot,
@@ -24,6 +25,7 @@ import {
   Newspaper,
   ReceiptText,
   ScanSearch,
+  Scale,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -46,6 +48,7 @@ import {
   REQUEST_READ_ROLES,
   TREASURY_READ_ROLES,
   TREASURY_WORK_ROLES,
+  VIOLATION_FINE_READ_ROLES,
   WORKING_STAFF_ROLES,
 } from '@mechanization/shared-schemas';
 import { featureAllows, type EnabledFeatures, type PageFeature } from '@/lib/feature-gate';
@@ -847,6 +850,8 @@ export const NAV_GROUPS: NavGroup[] = [
  *    unsurveyed worklist, a unit in the matrix, a case, and the palette.
  *  - «فواتير تأثّرت بتصحيحات» (NAV-07): opened from the fees page's header.
  *  - «أمان الحساب» (NAV-06): opened from the user menu.
+ *  - «غرامات المخالفات» and «أنواع المخالفات» (BF-41): opened from the fees page's «المزيد»; named for the crumb, which
+ *    read «التفاصيل» under «الرسوم والجباية» without them.
  *  - «أقسام الأخبار» and «ناشرو الأخبار» (NAV-05): opened from the articles page's header.
  *  - «إحصاءات الشكاوى» and «إعدادات الشكاوى»: opened from the complaints queue's header.
  */
@@ -868,6 +873,24 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
     icon: FileWarning,
     roles: PAYMENT_REVIEW_READ_ROLES,
     keywords: ['تصحيح', 'فاتورة', 'فرق', 'مراجعة', 'corrections', 'bills', 'difference'],
+    inPalette: false,
+  },
+  {
+    path: '/fees/fines',
+    key: 'violationFines',
+    feature: 'fees',
+    icon: Gavel,
+    roles: VIOLATION_FINE_READ_ROLES,
+    keywords: ['غرامة', 'مخالفة', 'اعتماد', 'fines', 'violation'],
+    inPalette: false,
+  },
+  {
+    path: '/fees/violation-types',
+    key: 'violationTypes',
+    feature: 'fees',
+    icon: Scale,
+    roles: EVERY_STAFF_ROLE,
+    keywords: ['مخالفة', 'نوع', 'أنواع', 'violation', 'types'],
     inPalette: false,
   },
   {

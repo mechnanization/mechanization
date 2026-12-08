@@ -1,4 +1,11 @@
-import { citizenDisplayName, citizenStoredName, WORKLIST_PAGE_DEFAULT, WORKLIST_PAGE_MAX } from '@mechanization/shared-schemas';
+import {
+  citizenDisplayName,
+  citizenStoredName,
+  municipalToday,
+  WORKLIST_PAGE_DEFAULT,
+  WORKLIST_PAGE_MAX,
+} from '@mechanization/shared-schemas';
+import { resolveCardUnitTypes } from './card-unit-types';
 import { APP_CONFIG } from '../../common/app.config';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -60,11 +67,13 @@ import { landlordNamesToStore } from '../../common/landlord-name';
 import { assertNotMergedAway } from './merged-away';
 import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 import { billsOwedBy } from '../fees/shared-bill-view';
+import { overdueSql } from '../fees/overdue';
 import { LandlordLinkQueueService } from './landlord-link-queue.service';
 import { LandlordUnlinkService } from './landlord-unlink.service';
 import { CitizenDuplicatesService } from './citizen-duplicates.service';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish, type CitizenChange } from '../../common/events';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * The stored «غير مؤكَّد» flags, read back defensively.
@@ -168,7 +177,8 @@ export interface CitizenListItem {
   /**
    * The slice of `outstandingTotal` whose due date has passed — المتأخرات.
    *
-   * Derived from `dueDate < now()` at read time for the same reason
+   * Derived from the due day at read time (`overdueSql`: due before the
+   * municipal day, BF-43) for the same reason
    * `FeesService` derives the OVERDUE status that way: a stored flag is wrong
    * for every hour between a due date passing and a job next running. This
    * system charges no penalty on top, so a late fee *is* the unpaid fee — it
@@ -426,13 +436,13 @@ export class CitizensService {
         ? Prisma.sql`AND EXISTS (
             SELECT 1 FROM (
               SELECT r.status::text AS status, r."createdById" FROM ${this.S}registrations r
-               WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1
+               WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1
             ) latest
             WHERE latest.status = ${filter.status} AND latest."createdById" = ${owner}::uuid
           )`
         : Prisma.sql`AND (
             SELECT r.status::text FROM ${this.S}registrations r
-             WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1
+             WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1
           ) = ${filter.status}`
       : Prisma.empty;
 
@@ -446,6 +456,10 @@ export class CitizensService {
       cannot use either index, so each figure scanned every bill in the
       municipality once per citizen on the list (review of PR #136).
     */
+    // «متأخرة» by the municipal day, never the clock (`overdueSql`, BF-43), fixed once for every figure below.
+    const today = municipalToday();
+    const pastDue = overdueSql(Prisma.sql`p."dueDate"`, today);
+    const owedPastDue = overdueSql(Prisma.sql`o."dueDate"`, today);
     const owes = Prisma.sql`p.id IN (
       SELECT o.id FROM ${this.S}citizen_payments o WHERE o."citizenId" = u.id
       UNION ALL
@@ -505,10 +519,10 @@ export class CitizensService {
             WHERE r."citizenId" = u.id AND pe."endedAt" IS NULL)
             AS "propertyCount",
           (SELECT r.status::text FROM ${this.S}registrations r
-            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1)
+            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1)
             AS "latestStatus",
           (SELECT r."submittedAt" FROM ${this.S}registrations r
-            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1)
+            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1)
             AS "latestSubmittedAt",
           -- How many «غير مؤكَّد» fields that latest registration carries.
           -- jsonb_typeof guards the count against a row whose column holds
@@ -518,7 +532,7 @@ export class CitizensService {
               CASE WHEN jsonb_typeof(r."flaggedFields") = 'array'
                    THEN jsonb_array_length(r."flaggedFields") ELSE 0 END
              FROM ${this.S}registrations r
-            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1), 0)::int
+            WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1), 0)::int
             AS "unestablishedFieldCount",
           -- Not a cancelled bill (0090): withdrawn, it was never billed (decision of 2026-10-13).
           -- Each figure is what this person owes: their own bills and the shared unit bills they are a debtor on.
@@ -535,12 +549,12 @@ export class CitizensService {
           COALESCE((SELECT sum(p.amount - p."paidAmount") FROM ${this.S}citizen_payments p
                      WHERE ${owes}
                        AND p."paymentStatus" = 'UNPAID'
-                       AND p."dueDate" < now()), 0)::float8
+                       AND ${pastDue}), 0)::float8
             AS "overdueTotal",
           (SELECT count(*)::int FROM ${this.S}citizen_payments p
             WHERE ${owes}
               AND p."paymentStatus" = 'UNPAID'
-              AND p."dueDate" < now())
+              AND ${pastDue})
             AS "overdueCount",
           (SELECT count(*)::int FROM ${this.S}citizen_payments p
             WHERE ${owes} AND p."paymentStatus" = 'PENDING_REVIEW')
@@ -588,13 +602,13 @@ export class CitizensService {
           (SELECT COALESCE(sum(o.amount - o."paidAmount"), 0)::float8 FROM owed o
             WHERE o."paymentStatus" NOT IN ('PAID', 'CANCELLED', 'WRITTEN_OFF')) AS "allOutstanding",
           (SELECT COALESCE(sum(o.amount - o."paidAmount"), 0)::float8 FROM owed o
-            WHERE o."paymentStatus" = 'UNPAID' AND o."dueDate" < now()) AS "allOverdue",
+            WHERE o."paymentStatus" = 'UNPAID' AND ${owedPastDue}) AS "allOverdue",
           -- People in arrears: a shared bill overdue puts each of its debtors there.
           count(*) FILTER (
             WHERE (SELECT count(*) FROM ${this.S}citizen_payments p
                     WHERE ${owes}
                       AND p."paymentStatus" = 'UNPAID'
-                      AND p."dueDate" < now()) > 0
+                      AND ${pastDue}) > 0
           )::int AS "allInArrears",
           /*
             How many records still need finishing, over the whole search — not
@@ -607,7 +621,7 @@ export class CitizensService {
             WHERE EXISTS (
               SELECT 1 FROM (
                 SELECT r.status::text AS status, r."createdById" FROM ${this.S}registrations r
-                 WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC LIMIT 1
+                 WHERE r."citizenId" = u.id ORDER BY r."submittedAt" DESC, r.id DESC LIMIT 1
               ) latest
               WHERE latest.status = 'REQUIRES_REVIEW'
                 ${reviewOwner ? Prisma.sql`AND latest."createdById" = ${reviewOwner}::uuid` : Prisma.empty}
@@ -733,7 +747,7 @@ export class CitizensService {
                     THEN jsonb_array_length(r."flaggedFields") ELSE 0 END AS "openFieldCount"
           FROM ${this.S}registrations r
          WHERE r."citizenId" = u.id
-         ORDER BY r."submittedAt" DESC
+         ORDER BY r."submittedAt" DESC, r.id DESC
          LIMIT 1
       ) latest ON true
       WHERE u.kind = 'CITIZEN'
@@ -799,7 +813,7 @@ export class CitizensService {
   private async fileVersion(citizenId: string): Promise<string> {
     const registration = await this.db.registration.findFirst({
       where: { citizenId },
-      orderBy: { submittedAt: 'desc' },
+      orderBy: NEWEST_FILING_FIRST,
       select: { id: true, updatedAt: true, properties: { select: { updatedAt: true } } },
     });
     if (!registration) return 'none';
@@ -877,7 +891,7 @@ export class CitizensService {
           localContactName: true,
           localContactPhone: true,
           registrations: {
-            orderBy: { submittedAt: 'desc' },
+            orderBy: NEWEST_FILING_FIRST,
             take: 1,
             select: {
               id: true,
@@ -1172,6 +1186,8 @@ export class CitizensService {
             }
           : null,
         propertyType: property.propertyType,
+        // A منزل's type (0128, BF-23); null on every other card.
+        unitTypeId: property.unitTypeId,
         neighborhood: property.neighborhood,
         propertyNumber: property.propertyNumber,
         landType: property.landType,
@@ -1196,6 +1212,8 @@ export class CitizensService {
         units: property.units.map((unit) => ({
           id: unit.id,
           unitType: unit.unitType,
+          // «نوع الوحدة» from the list (0128, BF-23): a re-save keeps the type, even one switched off since.
+          unitTypeId: unit.unitTypeId,
           floor: unit.floor,
           side: unit.side,
           /*
@@ -1516,7 +1534,7 @@ export class CitizensService {
         identityDocType: true,
         contactPhone: true,
         registrations: {
-          orderBy: { submittedAt: 'desc' },
+          orderBy: NEWEST_FILING_FIRST,
           take: 1,
           select: {
             id: true,
@@ -1705,7 +1723,12 @@ export class CitizensService {
       ...(standingDuplicateFlag && !duplicateFlagResolved ? [standingDuplicateFlag] : []),
     ];
 
-    const entries = input.payload.properties.map((property, index) => {
+    // «نوع الوحدة» from the list, as the census writes it: the type decides the base (BF-23).
+    const typedCards = await resolveCardUnitTypes(
+      this.db,
+      input.payload.properties as unknown as Array<Record<string, unknown>>,
+    );
+    const entries = typedCards.map((property, index) => {
       const { id, ...values } = property as { id?: string } & Record<string, unknown>;
       const parcel =
         typeof values.propertyNumber === 'string'
@@ -1932,7 +1955,7 @@ export class CitizensService {
       await assertNotMergedAway(tx, citizen.id);
       const newest = await tx.registration.findFirst({
         where: { citizenId: citizen.id },
-        orderBy: { submittedAt: 'desc' },
+        orderBy: NEWEST_FILING_FIRST,
         select: { id: true },
       });
       if ((newest?.id ?? null) !== (existing?.id ?? null)) {
@@ -2092,6 +2115,7 @@ export class CitizensService {
           neighborhood: p.neighborhood,
           propertyNumber: p.propertyNumber,
           unitType: (p.unitType ?? null) as never,
+          unitTypeId: p.unitTypeId ?? null,
           landType: (p.landType ?? null) as never,
           buildingName: p.buildingName ?? null,
           floor: p.floor ?? null,
@@ -2108,6 +2132,7 @@ export class CitizensService {
 
         const units = (p.units ?? []).map((unit) => ({
           unitType: unit.unitType as never,
+          unitTypeId: unit.unitTypeId ?? null,
           floor: unit.floor,
           side: unit.side ?? null,
           unitArea: unit.unitArea,

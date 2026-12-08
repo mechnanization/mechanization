@@ -63,6 +63,8 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   getCitizenProfile: vi.fn(),
   getTenantConfig: vi.fn(),
   getMunicipalitySettings: vi.fn(),
+  // No credit on these files (BF-74): the section draws nothing, as for anyone who never had one.
+  getCitizenCredits: vi.fn(async () => ({ credits: [], balance: [] })),
 }));
 vi.mock('@/components/admin/citizen-merges', async () => {
   const { createElement: h } = await import('react');

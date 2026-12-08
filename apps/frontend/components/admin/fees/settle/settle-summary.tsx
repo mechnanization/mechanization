@@ -7,6 +7,9 @@ import { formatLbp } from '@/lib/currency';
 import { formatDate } from '@/lib/dates';
 import { Button } from '@/components/ui/button';
 import { ArrearsBillMark } from '@/components/arrears-bill-mark';
+import { BillChargeLines } from '@/components/bill-charge-lines';
+import type { BillChargeLine } from '@mechanization/shared-schemas';
+import { FineBillMark } from '@/components/fine-bill-mark';
 import type { Method, SettleResult } from './settle-model';
 
 /**
@@ -28,7 +31,8 @@ export function SettleSummary({
   billStale,
   onSubmit,
 }: {
-  payment: AdminPaymentItem;
+  /** The bill as `getPaymentById` reads it, with its lines (BF-14). */
+  payment: AdminPaymentItem & { charges?: BillChargeLine[] };
   locale: string;
   /** What the server recorded, once it has. */
   settled: SettleResult | null;
@@ -70,11 +74,18 @@ export function SettleSummary({
             <span className="text-muted-foreground">{t('charge')}</span>
             <span className="font-semibold text-foreground">{payment.title}</span>
           </div>
+          {payment.fine ? (
+            <div className="flex justify-end">
+              <FineBillMark fine={payment.fine} invoiceNumber={payment.invoiceNumber} />
+            </div>
+          ) : null}
           {payment.arrears ? (
             <div className="flex justify-end">
               <ArrearsBillMark arrears={payment.arrears} invoiceNumber={payment.invoiceNumber} showOldReference />
             </div>
           ) : null}
+          {/* What the payment settles, line by line (BF-13 spreads it over these charges: the fees before the penalties, the oldest period first, S3). */}
+          <BillChargeLines charges={payment.charges} className="rounded-lg bg-muted/40 p-2.5" />
           <div className="flex justify-between gap-3">
             <span className="text-muted-foreground">{t('dueDate')}</span>
             <span className="text-foreground">{formatDate(payment.dueDate)}</span>

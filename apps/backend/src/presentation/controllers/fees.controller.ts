@@ -19,6 +19,14 @@ import {
   FEE_NOTICES_PAGE_MAX,
   FEE_READ_ROLES,
   FEE_SETTLE_ROLES,
+  CHARGE_LOWER_ROLES,
+  CREDIT_REFUND_ROLES,
+  lowerChargeSchema,
+  type LowerChargeInput,
+  applyCreditSchema,
+  type ApplyCreditInput,
+  refundCreditSchema,
+  type RefundCreditInput,
   PAYMENT_REVERSE_ROLES,
   PAYMENT_REVIEW_MARK_ROLES,
   PAYMENT_REVIEW_READ_ROLES,
@@ -27,6 +35,10 @@ import {
   createFeeNoticeSchema,
   declarePaymentSchema,
   feeNoticePreviewSchema,
+  feePreviewLeftOutQuerySchema,
+  feePreviewPayerChargesSchema,
+  feePreviewPayersExportSchema,
+  feePreviewPayersQuerySchema,
   noticeActiveSchema,
   PAYMENT_METHOD,
   PAYMENT_STATUS,
@@ -44,8 +56,18 @@ import {
   type ChargeCitizen,
   type CreateFeeNotice,
   type DeclarePayment,
+  municipalToday,
+  type FeeCitizenUnit,
   type FeeNoticePreviewInput,
   type FeeNoticePreviewResult,
+  type FeePreviewChargeRow,
+  type FeePreviewLeftOutPage,
+  type FeePreviewLeftOutQuery,
+  type FeePreviewPayerChargesInput,
+  type FeePreviewPayersExport,
+  type FeePreviewPayersExportQuery,
+  type FeePreviewPayersPage,
+  type FeePreviewPayersQuery,
   type ParcelDuesQuery,
   type SettlePayment,
   type SystemSettingsInput,
@@ -58,6 +80,7 @@ import { FeeNoticesService } from '../../application/features/fees/fee-notices.s
 import { RecurringBillingService } from '../../application/features/fees/recurring-billing.service';
 import { BillLifecycleService } from '../../application/features/fees/bill-lifecycle.service';
 import { WhishCheckoutService } from '../../application/features/fees/whish-checkout.service';
+import { CitizenCreditsService } from '../../application/features/fees/citizen-credits.service';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
 import { CurrentActor } from '../decorators/current-actor.decorator';
@@ -98,6 +121,7 @@ export class FeesController {
     private readonly billLifecycle: BillLifecycleService,
     private readonly whish: WhishCheckoutService,
     private readonly config: ConfigService,
+    private readonly credits: CitizenCreditsService,
   ) {}
 
   // ───────────────────────────  Settings  ───────────────────────────
@@ -227,6 +251,68 @@ export class FeesController {
     @Body(new ZodValidationPipe(feeNoticePreviewSchema)) body: FeeNoticePreviewInput,
   ): Promise<FeeNoticePreviewResult> {
     return this.notices.previewNotice(body);
+  }
+
+  /**
+   * The people the previewed notice would bill, a page of them and searchable by name (BF-33). The same roles as the
+   * preview, and for the same reason: it names citizens. A POST because the notice is a body; nothing is created.
+   * The names only, never a رقم مرجعي.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Post('notices/preview/payers')
+  @HttpCode(200)
+  async previewPayers(
+    @Body(new ZodValidationPipe(feePreviewPayersQuerySchema)) body: FeePreviewPayersQuery,
+  ): Promise<FeePreviewPayersPage> {
+    return this.notices.previewPayers(body);
+  }
+
+  /**
+   * Every person the previewed notice would bill, in one answer (BF-33a), for the review's CSV: a hundred-row page read the
+   * preview again each time, 50 calls and about 85 s at 5,000 people. At most `FEE_PREVIEW_PAYERS_EXPORT_MAX`, else refused. The
+   * same roles and the same row as the page: names only, never a رقم مرجعي. Declared before `:citizenId`, which would take it.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Post('notices/preview/payers/export')
+  @HttpCode(200)
+  async previewPayersExport(
+    @Body(new ZodValidationPipe(feePreviewPayersExportSchema)) body: FeePreviewPayersExportQuery,
+  ): Promise<FeePreviewPayersExport> {
+    return this.notices.previewPayersExport(body);
+  }
+
+  /**
+   * The units the previewed notice leaves out under one reason, a page of them and searchable by unit code or رقم العقار
+   * (BF-33). Units, not people: it names no citizen. The same roles as the preview it belongs to.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Post('notices/preview/left-out')
+  @HttpCode(200)
+  async previewLeftOut(
+    @Body(new ZodValidationPipe(feePreviewLeftOutQuerySchema)) body: FeePreviewLeftOutQuery,
+  ): Promise<FeePreviewLeftOutPage> {
+    return this.notices.previewLeftOut(body);
+  }
+
+  /** One of those people's charges, unit by unit (BF-33): who pays what for which unit, and why. */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Post('notices/preview/payers/:citizenId')
+  @HttpCode(200)
+  async previewPayerCharges(
+    @Param('citizenId', new UuidPipe()) citizenId: string,
+    @Body(new ZodValidationPipe(feePreviewPayerChargesSchema)) body: FeePreviewPayerChargesInput,
+  ): Promise<{ items: FeePreviewChargeRow[] }> {
+    return { items: await this.notices.previewPayerCharges(body, citizenId) };
+  }
+
+  /**
+   * The units one person holds, for choosing among them on a notice to him (BF-25, BF-32). The notice's own roles: it is his
+   * file as billing reads it, and the same people may issue a fee to him. Read-only; names nobody.
+   */
+  @Roles(...FEE_ISSUE_ROLES)
+  @Get('citizens/:citizenId/units')
+  async citizenUnits(@Param('citizenId', new UuidPipe()) citizenId: string): Promise<{ items: FeeCitizenUnit[] }> {
+    return { items: await this.fees.chargeableUnitsOf(citizenId, municipalToday()) };
   }
 
   @Roles(...FEE_READ_ROLES)
@@ -457,6 +543,69 @@ export class FeesController {
   }
 
   /**
+   * «شطب» of one charge (BF-13): one unit forgiven on a bill that charges
+   * several, on the same council decision a bill's «شطب» takes, by the same
+   * roles. The amount is not sent: it is what is left of the charge when the
+   * server looks. Answers the bill as it now stands.
+   */
+  @Roles(...BILL_WRITE_OFF_ROLES)
+  @Post('charges/:chargeId/write-off')
+  async writeOffCharge(
+    @Param('chargeId', new UuidPipe()) chargeId: string,
+    @Body(new ZodValidationPipe(writeOffBillSchema)) body: WriteOffBillInput,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.billLifecycle.writeOffCharge(chargeId, body, actor);
+  }
+
+  // ─────────────────────  Credits on a file (0131, BF-74)  ─────────────────────
+
+  /**
+   * «تخفيض البند»: a charge lowered (a correction, an accepted appeal). What it
+   * had been paid above its new amount moves off the bill into a credit on the
+   * person's file; no money moves. The manager's alone.
+   */
+  @Roles(...CHARGE_LOWER_ROLES)
+  @Post('charges/:chargeId/lower')
+  async lowerCharge(
+    @Param('chargeId', new UuidPipe()) chargeId: string,
+    @Body(new ZodValidationPipe(lowerChargeSchema)) body: LowerChargeInput,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.credits.lowerCharge(chargeId, body, actor);
+  }
+
+  /** «استعمال الرصيد الدائن»: the bill's own citizen's credits pay its open charges. No receipt; no money moves. */
+  @Roles(...FEE_SETTLE_ROLES)
+  @Post('payments/:id/apply-credit')
+  async applyCredit(
+    @Param('id', new UuidPipe()) id: string,
+    @Body(new ZodValidationPipe(applyCreditSchema)) body: ApplyCreditInput,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.credits.apply(id, body, actor);
+  }
+
+  /** «صرف رصيد دائن»: the manager's «PV-» voucher pays part of a credit out in cash. Moves treasury money. */
+  @Roles(...CREDIT_REFUND_ROLES)
+  @Post('credits/:creditId/refund')
+  async refundCredit(
+    @Param('creditId', new UuidPipe()) creditId: string,
+    @Body(new ZodValidationPipe(refundCreditSchema)) body: RefundCreditInput,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.credits.refund(creditId, body, actor);
+  }
+
+  /** A person's credits with what became of each, and the open balance per currency: whoever reads their bills. */
+  @Roles(...FEE_READ_ROLES)
+  @Get('citizens/:citizenId/credits')
+  async citizenCredits(@Param('citizenId', new UuidPipe()) citizenId: string) {
+    const [credits, balance] = await Promise.all([this.credits.list(citizenId, 'STAFF'), this.credits.balance(citizenId)]);
+    return { credits, balance };
+  }
+
+  /**
    * Reverses one recorded movement.
    *
    * SUPER_ADMIN only, and deliberately not a delete: it appends an opposing
@@ -568,6 +717,24 @@ export class FeesController {
    * asking for "my payments" is a bug, and answering it with an empty list
    * would hide that rather than surface it.
    */
+  /**
+   * «رصيدي الدائن» (BF-74): the signed-in citizen's own credits and their open
+   * balance, without the staff member who lowered the charge. Refuses a staff
+   * token, as `payments/mine` does.
+   */
+  @SelfService("a citizen's own credits; refuses staff")
+  @Get('credits/mine')
+  async myCredits(@CurrentUser() user: SessionClaims) {
+    if (user.kind !== 'CITIZEN') {
+      throw new ForbiddenError({
+        code: 'CITIZENS_ONLY',
+        message: 'This is available to citizens only.',
+      });
+    }
+    const [credits, balance] = await Promise.all([this.credits.list(user.sub, 'CITIZEN'), this.credits.balance(user.sub)]);
+    return { credits, balance };
+  }
+
   @SelfService("a citizen's own bills; refuses staff")
   @Get('payments/mine')
   async mine(@CurrentUser() user: SessionClaims) {

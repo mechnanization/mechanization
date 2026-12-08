@@ -44,6 +44,12 @@ export const ERROR_CODES = [
   // entered as old debts, and a notice would bill them a second time (docs/old-debts-plan.md §8).
   'FEE_PERIOD_BEFORE_ARREARS_CUTOFF',
   'FEE_NOTICE_NOT_FOUND',
+  // A notice's stored scope (`fee_notices.scope`) this build cannot read: a key it does not know (written by a newer
+  // build) or a value out of shape. The notice is billed by nobody rather than unfiltered (BF-02). `params.noticeId`,
+  // `params.keys` the unknown keys if any.
+  'FEE_NOTICE_SCOPE_UNREADABLE',
+  // The payers' export would hold more people than `FEE_PREVIEW_PAYERS_EXPORT_MAX` (BF-33a). `params.total`, `params.max`.
+  'FEE_PREVIEW_EXPORT_TOO_LARGE',
   'PAYMENT_NOT_FOUND',
   'PAYMENT_ALREADY_PAID',
   'PAYMENT_ALREADY_UNDER_REVIEW',
@@ -86,9 +92,10 @@ export const ERROR_CODES = [
   'EXCHANGE_RATE_OVERRIDE_BEYOND_TOLERANCE',
   // A bill cancelled by the manager takes no payment, claim or checkout.
   'PAYMENT_BILL_CANCELLED',
-  // A shared unit bill (0099) is paid by one of its debtors, named; a citizen's own bill names no payer.
+  // A shared unit bill (0099) is paid by one of its debtors, named.
   'SHARED_BILL_PAYER_REQUIRED',
   'SHARED_BILL_PAYER_NOT_DEBTOR',
+  // Retired by BF-13 (D15): another citizen may now pay one's own bill. Kept, a code is API; nothing throws it.
   'SHARED_BILL_PAYER_ON_OWN_BILL',
   // A debtor's claim or online payment on a shared unit bill: it is paid at the office.
   'SHARED_BILL_PAY_AT_OFFICE',
@@ -100,6 +107,37 @@ export const ERROR_CODES = [
   'BILL_ALREADY_WRITTEN_OFF',
   'PAYMENT_BILL_WRITTEN_OFF',
   'PAYMENT_REVERSAL_BILL_WRITTEN_OFF',
+  // BF-13: part of the receipt paid a charge written off since («شطب» of one charge); `details.chargeId`.
+  'PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF',
+  // BF-13: a payer named on a citizen's own bill is that citizen; the payer is left out instead.
+  'PAYMENT_PAYER_IS_BILL_CITIZEN',
+  // BF-13: «شطب» of one charge — no such charge; or it is not open (`params.status`: PAID, CANCELLED, WRITTEN_OFF).
+  'FEE_CHARGE_NOT_FOUND',
+  'FEE_CHARGE_NOT_OPEN',
+  // BF-75: a unit delete, a building delete, «حذف تصحيحي» or «دمج كدوبلكس» would strand a unit's charges, in any
+  // status (`fee_charges.unitId` is RESTRICT, 0129); `params.unitCode` names the first unit charged.
+  'UNIT_HAS_CHARGES',
+  // BF-81: the same four paths would strand a violation fine tied to the unit, in any status, approved or not
+  // (`violation_fines.unitId` is RESTRICT, 0130); `params.unitCode` names the first unit fined.
+  'UNIT_HAS_VIOLATION_FINES',
+  // BF-74 (S7): «تخفيض البند» — the new amount is not below the charge's (`params.amount`); the charge is
+  // cancelled or written off; the bill takes no change (cancelled, written off, awaiting a claim's review).
+  'FEE_CHARGE_LOWER_NOT_BELOW',
+  'FEE_CHARGE_LOWER_NOT_ALLOWED',
+  // BF-74: a credit — none open to use (`CREDIT_NONE_OPEN`); the bill owes nothing or takes no credit
+  // (`CREDIT_BILL_NOT_PAYABLE`: no charges, another currency, not the credit holder's own bill);
+  // a refund above the credit's balance (`params.balance`); no such credit; a retry key used for another act.
+  'CREDIT_NONE_OPEN',
+  'CREDIT_BILL_NOT_PAYABLE',
+  'CREDIT_REFUND_ABOVE_BALANCE',
+  'CREDIT_REFUND_CURRENCY_MISMATCH',
+  'CREDIT_NOT_FOUND',
+  'CREDIT_REQUEST_REUSED',
+  // BF-83: «دمج ملفين» carried the credit to another file while this act waited for it; reopen the file it is on.
+  'CREDIT_MOVED',
+  // BF-74: part of this receipt paid a charge lowered since into a credit; reversing it would take back money the
+  // credit already holds (`details.chargeId`).
+  'PAYMENT_REVERSAL_CHARGE_CREDITED',
   // Nothing is left on the bill to write off: it is paid.
   'BILL_WRITE_OFF_NOTHING_LEFT',
   // The council's decision is dated after today (`params.today`).
@@ -238,10 +276,36 @@ export const ERROR_CODES = [
   // (`params.name`); a name another type has (`params.name`); a system type's base, which never
   // changes; a custom type's base while units are filed under it (`params.count`).
   'UNIT_TYPE_NOT_FOUND',
+  'UNIT_NOT_HELD_BY_CITIZEN',
   'UNIT_TYPE_INACTIVE',
   'UNIT_TYPE_NAME_TAKEN',
   'UNIT_TYPE_SYSTEM_BASE',
   'UNIT_TYPE_BASE_IN_USE',
+  // «أنواع الرسوم» (migration 0127, BF-28): a type that does not exist; a name another type has
+  // (`params.name`); a frequency change on a type notices were issued for (`params.count`, S5);
+  // a notice under a type switched off, or recurring otherwise than its type (BF-29: `params.name`, `params.frequency`).
+  'FEE_TYPE_NOT_FOUND',
+  'FEE_TYPE_NAME_TAKEN',
+  'FEE_TYPE_FREQUENCY_IN_USE',
+  'FEE_TYPE_INACTIVE',
+  'FEE_TYPE_FREQUENCY_MISMATCH',
+  'PUBLIC_HOLIDAY_NOT_FOUND',
+  'PUBLIC_HOLIDAY_DAY_TAKEN',
+  // «غرامة مخالفة» (migration 0130, BF-41): a fine or a violation type that does not exist; a name taken
+  // (`params.name`); a type switched off; a fine already approved or cancelled (`params.status`); the person who
+  // recorded a fine approving it (when the switch is on); a property the person does not hold; a retry key another
+  // fine used (`details.fineId`); a fine cancelled while money is on its bill.
+  'VIOLATION_TYPE_NOT_FOUND',
+  'VIOLATION_TYPE_NAME_TAKEN',
+  'VIOLATION_TYPE_INACTIVE',
+  'VIOLATION_FINE_NOT_FOUND',
+  'VIOLATION_FINE_NOT_PENDING',
+  'VIOLATION_FINE_ALREADY_CANCELLED',
+  'VIOLATION_FINE_SELF_APPROVAL',
+  'VIOLATION_FINE_PROPERTY_NOT_HELD',
+  'VIOLATION_FINE_REQUEST_REUSED',
+  /** A filing attached to a file conflicts with a card on its earlier filing (BF-62): `reason` ROLE, LINK or TOO_MANY. */
+  'FILING_EARLIER_CARDS_CONFLICT',
   // «تركة (ورثة المرحوم)» (migration 0076)
   'ESTATE_OWNS_ONLY',
   // One home on several levels, and a house that grows (migration 0095, decision D28)

@@ -9,6 +9,7 @@ import {
   filedByOf,
   type CitizenMergeBillLine,
   type CitizenMergeCardLine,
+  type CitizenMergeCreditLine,
   type CitizenMergeInput,
   type CitizenMergePayLine,
   type CitizenMergePreview,
@@ -32,6 +33,8 @@ import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-re
 import { ConflictError, NotFoundError, refusedBy } from '../../common/exceptions';
 import { citizenPhoneRuleError } from '../../../infrastructure/prisma/check-violation';
 import { arrearsLineKey } from '../arrears/arrears-import.plan';
+import { openCreditBalances } from '../fees/citizen-credit-balance';
+import { lockCitizenCredits } from '../fees/citizen-credit-lock';
 import { readFootprint } from './landlord-link.service';
 import {
   filedOn,
@@ -108,10 +111,26 @@ interface MergeFootprint {
   arrearsLines?: string[];
   arrearsSet?: string[];
   /**
+   * The absorbed person's violation fines (`violation_fines`, 0130), now the kept person's, with their `FINE` charges; the
+   * fines' bills moved with `payments`. Absent on a merge recorded before fines existed.
+   */
+  violationFines?: string[];
+  /**
    * Shared unit bills (0099) the absorbed person was a debtor on, now owed by
    * the kept one. Absent on a merge recorded before shared bills existed.
    */
   sharedBillDebts?: string[];
+  /**
+   * The absorbed person's unit charges (0129), now the kept person's, moved with
+   * the bills they ride on. Absent on a merge recorded before charges existed.
+   */
+  charges?: string[];
+  /**
+   * The absorbed person's credits (0131), every one, spent or not, now the kept person's (0133, BF-83). Their uses
+   * and the allocations they wrote name the credit, so they follow it unchanged. Absent on a merge recorded before
+   * the merge carried credits, which refused a file holding an open one.
+   */
+  credits?: string[];
   /**
    * Cards on which somebody had said «ليس هذا المالك» about the absorbed
    * person. The undo maps the kept person back to the absorbed one on these —
@@ -221,6 +240,11 @@ interface Loaded {
    * way, and a debtor row is not this action's to delete.
    */
   sharedBillDebts: string[];
+  /** Both people's unit charges (0129), for the bills they ride on and the keys they hold. */
+  charges: MergeCharge[];
+  /** The absorbed person's credits, all of them, and what they hold per currency — they follow the person (BF-83). */
+  credits: Array<{ id: string; currency: string }>;
+  creditsCarried: CitizenMergeCreditLine[];
   unitCodes: Map<string, string>;
   /** The building each spell's unit stands in — for the census trail of a spell with no card. */
   unitBuilding: Map<string, string>;
@@ -265,7 +289,12 @@ export class CitizenMergeService {
         Both people locked, in a fixed order so two merges of the same pair
         started from opposite ends wait for each other instead of deadlocking.
         Every edit of either file takes the same row lock through its update.
+        First the two people's credit locks, which nothing takes after a row
+        lock (`lockCitizenCredits`): the merge moves the absorbed person's
+        credits, and a credit spent while they moved would be spent on the
+        wrong file's lock (BF-83).
       */
+      await lockCitizenCredits(this.db, this.tenantContext.schemaName, [input.keepId, input.absorbId]);
       await this.lockArrearsLines();
       const ids = [input.keepId, input.absorbId].sort();
       await this.db.$queryRaw`
@@ -300,7 +329,6 @@ export class CitizenMergeService {
       if (loaded.plan.blocks.length > 0) {
         throw refusedBy(loaded.plan.blocks[0]!.refusal, { blocks: loaded.plan.blocks });
       }
-
       const preview = this.describe(loaded, await this.payImpact(loaded), {
         keep: keepVersion,
         absorb: absorbVersion,
@@ -395,7 +423,8 @@ export class CitizenMergeService {
         message: 'This merge could not be found.',
       });
 
-      // The undo moves old-debt lines back: the same lock as the merge, before the rows.
+      // The undo moves credits and old-debt lines back: the same locks as the merge, in its order, before the rows.
+      await lockCitizenCredits(this.db, this.tenantContext.schemaName, [merge.survivorId, merge.absorbedId]);
       await this.lockArrearsLines();
       const ids = [merge.survivorId, merge.absorbedId].sort();
       await this.db.$queryRaw`
@@ -718,6 +747,14 @@ export class CitizenMergeService {
       select: { paymentId: true, citizenId: true },
     });
     const keepDebts = new Set(debts.filter((debt) => debt.citizenId === keepId).map((debt) => debt.paymentId));
+    const charges = await this.db.feeCharge.findMany({
+      where: { liableCitizenId: { in: people } },
+      select: MERGE_CHARGE_SELECT,
+    });
+    const [credits, open] = await Promise.all([
+      this.db.citizenCredit.findMany({ where: { citizenId: absorbId }, select: { id: true, currency: true }, orderBy: { id: 'asc' } }),
+      openCreditBalances(this.db, this.S, [absorbId]),
+    ]);
 
     return {
       keep: keep as Loaded['keep'],
@@ -735,6 +772,9 @@ export class CitizenMergeService {
       sharedBillDebts: debts
         .filter((debt) => debt.citizenId === absorbId && !keepDebts.has(debt.paymentId))
         .map((debt) => debt.paymentId),
+      charges,
+      credits,
+      creditsCarried: creditLines(credits, open.get(absorbId) ?? []),
       unitCodes,
       unitBuilding,
       officers: new Map(officerRows.map((row) => [row.id, `${row.firstName} ${row.lastName}`])),
@@ -758,13 +798,18 @@ export class CitizenMergeService {
    * holdings is exactly what an undo must not carry off silently.
    */
   private async version(citizenId: string): Promise<string> {
-    const [person, registrations, cards, rows, spells, bills] = await Promise.all([
+    const [person, registrations, cards, rows, spells, bills, credits] = await Promise.all([
       this.db.user.findUnique({ where: { id: citizenId }, select: VERSIONED_PERSON }),
       this.db.registration.findMany({ where: { citizenId }, orderBy: { id: 'asc' } }),
       this.db.propertyEntry.findMany({ where: { registration: { citizenId } }, orderBy: { id: 'asc' } }),
       this.db.buildingUnit.findMany({ where: { propertyEntry: { registration: { citizenId } } }, orderBy: { id: 'asc' } }),
       this.db.unitOccupancy.findMany({ where: { citizenId }, orderBy: { id: 'asc' } }),
       this.db.citizenPayment.findMany({ where: { citizenId }, select: { id: true }, orderBy: { id: 'asc' } }),
+      this.db.citizenCredit.findMany({
+        where: { citizenId },
+        select: { id: true, uses: { select: { id: true }, orderBy: { id: 'asc' } } },
+        orderBy: { id: 'asc' },
+      }),
     ]);
     /*
       Rows by what they hold, not by when they were last written: an undo puts
@@ -784,6 +829,13 @@ export class CitizenMergeService {
           content(rows),
           content(spells),
           bills.map((bill) => bill.id),
+          /*
+            The credits the file holds and every use of them (BF-83): one raised,
+            spent or paid out since is a change. Only when there are any, so a
+            file with none hashes as it did before credits moved, and the
+            `versionsAfter` of every merge made before still matches.
+          */
+          ...(credits.length > 0 ? [credits.map((credit) => [credit.id, credit.uses.map((use) => use.id)])] : []),
         ]),
       )
       .digest('base64url')
@@ -917,7 +969,7 @@ export class CitizenMergeService {
       };
     });
 
-    const collisions = collidingBills(loaded.payments, keep.id, absorb.id);
+    const collisions = billsLeftBehind(loaded);
 
     return {
       keep: side(keep, versions.keep),
@@ -962,6 +1014,7 @@ export class CitizenMergeService {
             paymentStatus: payment.paymentStatus,
           }),
         ),
+      creditsCarried: loaded.creditsCarried,
     };
   }
 
@@ -1029,6 +1082,20 @@ export class CitizenMergeService {
       await db.arrearsBatchCitizen.updateMany({ where: { id: { in: set.map((row) => row.id) } }, data: { citizenId: keepId } });
     }
     return { lines, set: set.map((row) => row.id) };
+  }
+
+  /**
+   * Moves the absorbed person's violation fines to the kept person, and their `FINE` charges with them (a fine is owed by
+   * the person its bill is on, and the bill moves with `payments`); what moved. None collides: a fine has no key beside its own.
+   */
+  private async moveFines(keepId: string, absorbId: string): Promise<string[]> {
+    const rows = await this.db.violationFine.findMany({ where: { citizenId: absorbId }, select: { id: true } });
+    const ids = rows.map((row) => row.id);
+    if (ids.length > 0) {
+      await this.db.violationFine.updateMany({ where: { id: { in: ids } }, data: { citizenId: keepId } });
+      await this.db.feeCharge.updateMany({ where: { violationFineId: { in: ids } }, data: { liableCitizenId: keepId } });
+    }
+    return ids;
   }
 
   private async apply(loaded: Loaded): Promise<MergeFootprint> {
@@ -1154,12 +1221,38 @@ export class CitizenMergeService {
       period) and is not this action's to cancel. It stays on the absorbed
       file, untouched, and the preview named it for the accountant.
     */
-    const collisions = collidingBills(loaded.payments, keep.id, absorb.id);
+    const collisions = billsLeftBehind(loaded);
     const payments = loaded.payments
       .filter((payment) => payment.citizenId === absorb.id && !collisions.has(payment.id))
       .map((payment) => payment.id);
     if (payments.length > 0) {
       await db.citizenPayment.updateMany({ where: { id: { in: payments } }, data: { citizenId: keep.id } });
+    }
+    /*
+      A bill's unit charges (0129) name the same person as the bill, so they move
+      with it. «Never changes» (D15) is about a sale or a new holder: here the two
+      files are one person. A charge on a bill left behind stays with it.
+    */
+    const movedBills = new Set(payments);
+    const charges = loaded.charges
+      .filter((charge) => charge.liableCitizenId === absorb.id && movedBills.has(charge.billId))
+      .map((charge) => charge.id);
+    if (charges.length > 0) {
+      await db.feeCharge.updateMany({
+        where: { id: { in: charges }, liableCitizenId: absorb.id },
+        data: { liableCitizenId: keep.id },
+      });
+    }
+    /*
+      The absorbed person's credits follow the person, every one (0133, BF-83):
+      what a credit holds is owed to this person, whichever file raised it, and
+      one left behind would be stranded on a file nobody opens. Their uses and
+      allocations name the credit, not the person, so they come along. Both
+      credit locks are held, so none was raised or spent since the load.
+    */
+    const credits = loaded.credits.map((credit) => credit.id);
+    if (credits.length > 0) {
+      await db.citizenCredit.updateMany({ where: { id: { in: credits }, citizenId: absorb.id }, data: { citizenId: keep.id } });
     }
     // And the shared unit bills (0099) the absorbed person owes as a debtor; see `Loaded.sharedBillDebts`.
     if (loaded.sharedBillDebts.length > 0) {
@@ -1268,6 +1361,8 @@ export class CitizenMergeService {
       index): it stays on the absorbed file, as a colliding bill does.
     */
     const { lines: arrearsLines, set: arrearsSet } = await this.moveArrears(keep.id, absorb.id);
+    // Fines follow the person, as their bills do (BF-41).
+    const violationFines = await this.moveFines(keep.id, absorb.id);
 
     await db.user.update({
       where: { id: absorb.id },
@@ -1302,7 +1397,10 @@ export class CitizenMergeService {
       requests,
       arrearsLines,
       arrearsSet,
+      violationFines,
       sharedBillDebts: loaded.sharedBillDebts,
+      charges,
+      credits,
       dismissals,
       reviewMoves,
       fills: plan.fills.map((fill) => fill.field),
@@ -1485,6 +1583,18 @@ export class CitizenMergeService {
     if (footprint.payments.length > 0) {
       await db.citizenPayment.updateMany({ where: { id: { in: footprint.payments } }, data: { citizenId: absorbId } });
     }
+    if ((footprint.charges ?? []).length > 0) {
+      await db.feeCharge.updateMany({
+        where: { id: { in: footprint.charges }, liableCitizenId: keepId },
+        data: { liableCitizenId: absorbId },
+      });
+    }
+    if ((footprint.credits ?? []).length > 0) {
+      await db.citizenCredit.updateMany({
+        where: { id: { in: footprint.credits }, citizenId: keepId },
+        data: { citizenId: absorbId },
+      });
+    }
     if ((footprint.sharedBillDebts ?? []).length > 0) {
       await db.citizenPaymentDebtor.updateMany({
         where: { paymentId: { in: footprint.sharedBillDebts }, citizenId: keepId },
@@ -1503,6 +1613,10 @@ export class CitizenMergeService {
     }
     if ((footprint.arrearsSet ?? []).length > 0) {
       await db.arrearsBatchCitizen.updateMany({ where: { id: { in: footprint.arrearsSet }, citizenId: keepId }, data: { citizenId: absorbId } });
+    }
+    if ((footprint.violationFines ?? []).length > 0) {
+      await db.violationFine.updateMany({ where: { id: { in: footprint.violationFines }, citizenId: keepId }, data: { citizenId: absorbId } });
+      await db.feeCharge.updateMany({ where: { violationFineId: { in: footprint.violationFines }, liableCitizenId: keepId }, data: { liableCitizenId: absorbId } });
     }
 
     for (const write of footprint.flagWrites) {
@@ -1595,6 +1709,7 @@ export class CitizenMergeService {
       recordedInError: { rows: footprint.rowEnds.length, cards: footprint.cardEnds.length, spells: footprint.spellEnds.length },
       spellsMoved: footprint.spellMoves.length,
       bills: footprint.payments.length,
+      credits: (footprint.credits ?? []).length,
       tenantLinks: footprint.tenantLinks.length,
       filled: footprint.fills,
     };
@@ -1692,10 +1807,8 @@ export class CitizenMergeService {
    */
   private async assertAbsorbedEmpty(loaded: Loaded): Promise<void> {
     const absorbId = loaded.absorb.id;
-    const leftBehind = new Set(
-      [...collidingBills(loaded.payments, loaded.keep.id, absorbId)],
-    );
-    const [registrations, spells, cases, notices, links, bills, strayLines, straySet] = await Promise.all([
+    const leftBehind = billsLeftBehind(loaded);
+    const [registrations, spells, cases, notices, links, bills, strayLines, straySet, charges, credits, strayFines] = await Promise.all([
       this.db.registration.count({ where: { citizenId: absorbId } }),
       this.db.unitOccupancy.count({ where: { citizenId: absorbId } }),
       this.db.case.count({ where: { resolvedCitizenId: absorbId } }),
@@ -1708,8 +1821,14 @@ export class CitizenMergeService {
         select: { decision: true, discardedAt: true, propertyNumber: true, unitCode: true, year: true, feeType: true, component: true },
       }),
       this.db.arrearsBatchCitizen.count({ where: { citizenId: absorbId } }),
+      // A charge stays only on a bill left behind (see `billsLeftBehind`); a charge written since the load is stray.
+      this.db.feeCharge.findMany({ where: { liableCitizenId: absorbId }, select: { billId: true } }),
+      // Every credit moved (BF-83); one on the file now was raised while the merge ran.
+      this.db.citizenCredit.count({ where: { citizenId: absorbId } }),
+      this.db.violationFine.count({ where: { citizenId: absorbId } }),
     ]);
     const strayBills = bills.filter((bill) => !leftBehind.has(bill.id)).length;
+    const strayCharges = charges.filter((charge) => !leftBehind.has(charge.billId)).length;
     const keptLive = new Set(
       (
         await this.db.arrearsLine.findMany({
@@ -1721,7 +1840,7 @@ export class CitizenMergeService {
     const strayArrears = strayLines.filter(
       (line) => !(line.decision === 'KEEP' && line.discardedAt === null && keptLive.has(arrearsLineKey({ ...line, citizenId: loaded.keep.id }))),
     ).length;
-    if (registrations + spells + cases + notices + links + strayBills + strayArrears + straySet > 0) {
+    if (registrations + spells + cases + notices + links + strayBills + strayCharges + strayArrears + straySet + credits + strayFines > 0) {
       throw new ConflictError({
         code: 'MERGE_ABSORBED_CHANGED',
         message: 'The file being merged changed during the merge (something new was recorded on it). Reopen the preview and try again.',
@@ -1742,6 +1861,81 @@ const PROPERTY_TYPE_LABEL: Record<string, string> = {
   LAND: 'أرض',
   TENT: 'خيمة',
 };
+
+const MERGE_CHARGE_SELECT = {
+  id: true,
+  billId: true,
+  liableCitizenId: true,
+  kind: true,
+  status: true,
+  unitKey: true,
+  feeTypeId: true,
+  feeNoticeId: true,
+  periodKey: true,
+} as const satisfies Prisma.FeeChargeSelect;
+
+type MergeCharge = Prisma.FeeChargeGetPayload<{ select: typeof MERGE_CHARGE_SELECT }>;
+
+/** The absorbed file's credits per currency for the preview: how many, and what is left of them to use. */
+function creditLines(
+  credits: ReadonlyArray<{ currency: string }>,
+  open: ReadonlyArray<{ currency: string; balance: number }>,
+): CitizenMergeCreditLine[] {
+  const counts = new Map<string, number>();
+  for (const credit of credits) counts.set(credit.currency, (counts.get(credit.currency) ?? 0) + 1);
+  return [...counts]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, count]) => ({
+      currency,
+      credits: count,
+      balance: open.find((line) => line.currency === currency)?.balance ?? 0,
+    }));
+}
+
+/**
+ * The absorbed file's bills that stay on it: those the kept file already carries
+ * for the same notice and period (`collidingBills`), and those holding a charge
+ * the kept file already holds (`chargeCollidingBills`). A bill and its charges
+ * move together or not at all.
+ */
+function billsLeftBehind(loaded: Pick<Loaded, 'payments' | 'charges' | 'keep' | 'absorb'>): Set<string> {
+  return new Set([
+    ...collidingBills(loaded.payments, loaded.keep.id, loaded.absorb.id),
+    ...chargeCollidingBills(loaded.charges, loaded.keep.id, loaded.absorb.id),
+  ]);
+}
+
+/**
+ * The key a live charge holds once it names the kept person — the four partial
+ * unique indexes of 0129, with the person left out because both sides would be
+ * the kept one. Null for a charge no index holds (a cancelled one, a direct
+ * charge, a fine, a penalty).
+ */
+function chargeKey(charge: MergeCharge): string | null {
+  if (charge.kind !== 'PERIODIC' && charge.kind !== 'SUPPLEMENTARY') return null;
+  if (charge.status === 'CANCELLED') return null;
+  const fee = charge.feeTypeId ? `type:${charge.feeTypeId}` : `notice:${charge.feeNoticeId}`;
+  return charge.unitKey ? `unit|${charge.unitKey}|${fee}|${charge.periodKey}` : `person|${fee}|${charge.periodKey}`;
+}
+
+/**
+ * The absorbed file's bills holding a charge the kept file already holds: the
+ * same unit (or, person-level, the same person), fee type and period. Two
+ * duplicate files on one flat can each be charged for it; one person cannot.
+ */
+function chargeCollidingBills(charges: readonly MergeCharge[], keepId: string, absorbId: string): Set<string> {
+  const held = new Set(
+    charges
+      .filter((charge) => charge.liableCitizenId === keepId)
+      .map(chargeKey)
+      .filter((key): key is string => key !== null),
+  );
+  return new Set(
+    charges
+      .filter((charge) => charge.liableCitizenId === absorbId && held.has(chargeKey(charge) ?? ''))
+      .map((charge) => charge.billId),
+  );
+}
 
 /**
  * The absorbed file's bills that the kept file already carries for the same

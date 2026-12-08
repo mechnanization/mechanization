@@ -61,7 +61,7 @@ interface VoucherPath {
    * whoever its payee.
    */
   exemptFromUrgentCeiling: boolean;
-  /** `recordCommission` alone files under a reserved category (`RESERVED_EXPENSE_CATEGORY_KEYS`). */
+  /** `recordCommission` and `recordCreditRefund` alone file under a reserved category (`RESERVED_EXPENSE_CATEGORY_KEYS`). */
   mayUseReservedCategory: boolean;
   /**
    * The month a salary is for, `YYYY-MM` (0091), set by `recordSalary` alone. A
@@ -676,7 +676,57 @@ export class ExpensesService {
     });
   }
 
-  /** The one write behind `record`, `recordSalary`, `recordCommission` and `recordTransferFee`; `path` says which (`VoucherPath`). */
+  /**
+   * «صرف رصيد دائن» — the voucher paying part of a person's credit out in cash
+   * (0131, BF-74; docs/billing-charges-plan.md §2.4).
+   *
+   * Only `CitizenCreditsService.refund` calls this, inside its own transaction,
+   * after it has taken the credit's lock and judged the amount against the
+   * balance, and it writes the `REFUNDED` use beside the voucher in the same
+   * transaction. The category is the seeded, reserved `CREDIT_REFUNDS`: a refund
+   * filed through the form would pay the credit with no use beside it, and the
+   * credit would read as owed twice. The refund is the manager's (the product
+   * owner's choice of 2026-12-06), so the voucher is the order. The wallet must
+   * be in the credit's currency (`CREDIT_REFUND_CURRENCY_MISMATCH`).
+   */
+  async recordCreditRefund(
+    input: { accountId: string; amount: number; currency: string; payee: string; description: string; clientRequestId: string },
+    actor: StaffActor,
+  ): Promise<RecordExpenseResult> {
+    return runInTenantTransaction(this.tenantContext, async () => {
+      const tx = this.db as Prisma.TransactionClient;
+      const refunds: ExpenseCategoryKey = 'CREDIT_REFUNDS';
+      const category = await tx.expenseCategory.findFirst({ where: { key: refunds }, select: { id: true } });
+      if (!category) {
+        throw new NotFoundError({
+          code: 'EXPENSE_CATEGORY_NOT_FOUND',
+          message: 'The seeded credit-refunds category is missing',
+        });
+      }
+      const wallet = await tx.treasuryAccount.findUnique({ where: { id: input.accountId }, select: { currency: true } });
+      if (wallet && wallet.currency !== input.currency) {
+        throw new ValidationError({
+          code: 'CREDIT_REFUND_CURRENCY_MISMATCH',
+          message: `The credit is in ${input.currency}; the wallet is in ${wallet.currency}.`,
+          params: { currency: input.currency },
+        });
+      }
+      return this.recordInTransaction(
+        {
+          categoryId: category.id,
+          accountId: input.accountId,
+          amount: input.amount,
+          payee: input.payee,
+          description: input.description,
+          clientRequestId: input.clientRequestId,
+        },
+        actor,
+        { payeeStaffId: null, exemptFromUrgentCeiling: false, mayUseReservedCategory: true, salaryPeriod: null },
+      );
+    });
+  }
+
+  /** The one write behind `record`, `recordSalary`, `recordCommission`, `recordTransferFee` and `recordCreditRefund`; `path` says which (`VoucherPath`). */
   private async recordInTransaction(
     input: RecordExpenseInput,
     actor: StaffActor,
@@ -1124,6 +1174,30 @@ export class ExpensesService {
         where: { id },
         data: { voidedAt, voidedById: actor.id, voidReason: reason.trim() },
       });
+
+      /*
+        A «صرف رصيد دائن» voucher cancelled (0131, BF-74): the money is back in
+        the wallet, so the credit it paid out is the person's again. Each live
+        REFUNDED use of the voucher gets its opposing row; uses are written
+        once at the database, never edited. A credit's balance only grows here,
+        so no credit lock is needed.
+      */
+      const refunded = await tx.citizenCreditUse.findMany({
+        where: { expenseVoucherId: id, kind: 'REFUNDED', reversalOfId: null, reversedBy: { is: null } },
+        select: { id: true, creditId: true, amount: true },
+      });
+      if (refunded.length > 0) {
+        await tx.citizenCreditUse.createMany({
+          data: refunded.map((use) => ({
+            creditId: use.creditId,
+            kind: 'REFUNDED' as const,
+            amount: -Number(use.amount),
+            expenseVoucherId: id,
+            reversalOfId: use.id,
+            recordedById: actor.id,
+          })),
+        });
+      }
 
       await this.audit.recordInTransaction({
         actorId: actor.id,

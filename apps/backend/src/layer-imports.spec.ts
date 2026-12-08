@@ -39,6 +39,7 @@ const APPLICATION_MAY_IMPORT = new Set([
   'prisma/prisma-errors',
   'prisma/check-violation',
   'prisma/house-card-guard',
+  'prisma/newest-filing',
   'cache/redis-cache.service',
   'repositories/earnings-registrations',
 ]);

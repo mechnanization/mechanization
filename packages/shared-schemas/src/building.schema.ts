@@ -1628,3 +1628,34 @@ export interface ReinspectionsPage {
   /** Whether the caller sees everyone's readings, not only their own. */
   seesAll: boolean;
 }
+
+/**
+ * One row of «شغور بحاجة إلى تأكيد» (BF-2A, D8): a flat that reads «شاغرة» or
+ * «قيد الإنجاز» with nobody living in it, and no «تأكيد الشغور» observed this
+ * calendar year — its occupancy fee is held until an officer confirms it.
+ */
+export interface VacancyToConfirmRow {
+  unitId: string;
+  unitCode: string;
+  floor: number;
+  /** «شاغرة» or «قيد الإنجاز»: the state that claims the relief. */
+  unitStatus: 'VACANT' | 'UNDER_CONSTRUCTION';
+  buildingId: string;
+  buildingCode: string;
+  buildingName: string | null;
+  parcelNumber: string | null;
+  /** The day last year's confirmation was observed (`YYYY-MM-DD`, Beirut), when one stands but lapsed; null when none ever did. */
+  lapsedOn: string | null;
+  /** Whose: the officer of the lapsed confirmation, else whoever put the building on the census. */
+  officerId: string | null;
+  officerName: string | null;
+}
+
+export interface VacanciesToConfirmPage {
+  items: VacancyToConfirmRow[];
+  total: number;
+  /** Of `total`, the flats whose confirmation stood and lapsed on 31 December. */
+  lapsed: number;
+  /** Whether the caller sees everyone's, not only their own. */
+  seesAll: boolean;
+}

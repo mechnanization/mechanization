@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { citizenDisplayName, feeNoticeScopeSchema, occupancyRoleSchema } from '@mechanization/shared-schemas';
+import { citizenDisplayName, FEE_PREVIEW_PAYERS_EXPORT_MAX, feeNoticeScopeSchema, feeStatesApply, municipalDayStart, municipalToday } from '@mechanization/shared-schemas';
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../../../generated/tenant-client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   CreateFeeNotice,
-  FeeAssessment,
   FeeBasis,
   FeeBearer,
   FeeMatrixBracket,
@@ -14,6 +13,14 @@ import type {
   FeeNoticePreviewInput,
   FeeNoticePreviewResult,
   FeeNoticeScope,
+  FeePreviewChargeRow,
+  FeePreviewLeftOutPage,
+  FeePreviewLeftOutQuery,
+  FeePreviewPayerChargesInput,
+  FeePreviewPayersExport,
+  FeePreviewPayersExportQuery,
+  FeePreviewPayersPage,
+  FeePreviewPayersQuery,
 } from '@mechanization/shared-schemas';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
@@ -22,28 +29,41 @@ import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-re
 import { allocateDocumentNumbers } from '../../common/document-number';
 import { cancelRequestOfCancelledBill } from '../citizen-requests/cancelled-bill';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
-import {
-  splitSharedUnitBills,
-  type OutsideUnit,
-  type SharedUnitBill,
-  type SharedUnitConflict,
-  type TieredCitizen,
-} from './tiered-area';
+import { billingDayOfPeriod } from '../buildings/fee-exemption';
+import { habitableAgainSince } from '../buildings/habitability';
+import { addDaysToDay } from './late-penalty';
+import { planCharges, type ChargePlan, type PlannedCharge } from './charge-plan';
+import { assessmentOf, billsFromCharges, monthsLeftInPeriod, refusalReason, type PlannedBill } from './charge-bills';
 import { sameMonth, sameTarget, unconfirmed } from './duplicate-notice';
+import {
+  leftOutPage,
+  payerCharges,
+  payersMatching,
+  payersPage,
+  summariseBreakdowns,
+  summariseLeftOut,
+  summarisePeople,
+  type ZoneRef,
+} from './preview-summary';
 import { PaymentLedgerService } from './payment-ledger.service';
 import { AuditService } from '../audit/audit.service';
-import { billCancelRefusal } from './bill-lifecycle.service';
+import { billCancelRefusal, cancelChargesOfBills } from './bill-lifecycle.service';
 import {
-  CitizenAssessment,
   FeesService,
   UnassessableCitizen,
   categoriesOf,
+  scopeTargets,
   issueBillingDay,
   periodBeforeCutoff,
   periodKeyFor,
   periodYearOf,
+  readableScopeOf,
   scopeOf,
+  supplementaryDueDate,
 } from './fees.service';
+import { parcelNumberKey } from '../../../domain/interfaces/parcel-repository.interface';
+import { parcelSpellings, placeKey, placeOf } from './place-targets';
+import { isUnitTypeId } from './unit-type-targets';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
 
@@ -51,18 +71,33 @@ import { EVENTS, publish } from '../../common/events';
  * The scope a notice is issued with, as stored in `fee_notices.scope`: only
  * what departs from the defaults, so a notice that names none of it stores
  * NULL and reads back exactly as before. One category is `targetCategory`'s;
- * a list goes here. The statuses are not stored under FLAT, which ignores them.
+ * a list goes here. The statuses are stored where they decide something (`feeStatesApply`): not under a FLAT notice to
+ * everyone, which has no unit to judge; a FLAT notice aimed at units keeps them (BF-77), so the recurring run reads
+ * what the preview and the issue did.
  */
 function storedScope(input: {
   basis: FeeBasis;
+  targetType?: string;
+  targetCategory?: string;
   targetCategories?: readonly string[];
+  unitTypeIds?: readonly string[];
+  unitIds?: readonly string[];
+  zoneIds?: readonly string[];
+  propertyNumbers?: readonly string[];
   unitStates?: readonly string[];
   residences?: readonly string[];
   acknowledgedWarnings?: readonly string[];
 }): FeeNoticeScope | null {
   const scope = {
     ...(input.targetCategories ? { categories: [...input.targetCategories] } : {}),
-    ...(input.unitStates && input.basis !== 'FLAT' ? { unitStates: [...input.unitStates] } : {}),
+    // «نوع الوحدة» by id (BF-24), lower-cased so a retry and a duplicate compare as sets.
+    ...(input.unitTypeIds?.length ? { unitTypeIds: input.unitTypeIds.map((id) => id.toLowerCase()) } : {}),
+    // The units one person is charged for (BF-25), lower-cased for the same reason.
+    ...(input.unitIds?.length ? { unitIds: input.unitIds.map((id) => id.toLowerCase()) } : {}),
+    // The place (BF-26): sectors by id, lower-cased, and pasted parcels already folded to Latin digits by the schema.
+    ...(input.zoneIds?.length ? { zoneIds: input.zoneIds.map((id) => id.toLowerCase()) } : {}),
+    ...(input.propertyNumbers?.length ? { propertyNumbers: input.propertyNumbers.map((number) => parcelNumberKey(number)) } : {}),
+    ...(input.unitStates && feeStatesApply(input) ? { unitStates: [...input.unitStates] } : {}),
     ...(input.residences ? { residences: [...input.residences] } : {}),
     ...(input.acknowledgedWarnings?.length ? { acknowledgedWarnings: [...input.acknowledgedWarnings] } : {}),
   };
@@ -75,112 +110,90 @@ function sameSet(a: readonly string[] | undefined, b: readonly string[] | undefi
   return a.length === b.length && a.every((value) => b.includes(value));
 }
 
-type HeldEntry = {
-  heldUnitIds?: readonly string[];
-  uninhabitableUnitIds?: readonly string[];
-  exemptUnitIds?: readonly string[];
-  coOwnerPaidUnitIds?: readonly string[];
-  assessment?: FeeAssessment | null;
-};
-
-/** Flats one hold covers across a run, each counted once — by id where known, by count where not. */
-function distinctUnits(
-  assessed: readonly HeldEntry[],
-  idsOf: (entry: HeldEntry) => readonly string[] | undefined,
-  countOf: (assessment: FeeAssessment) => number | undefined,
-): number {
-  const ids = new Set<string>();
-  let unidentified = 0;
-  for (const entry of assessed) {
-    const known = idsOf(entry) ?? [];
-    for (const id of known) ids.add(id);
-    unidentified += Math.max(0, (entry.assessment ? countOf(entry.assessment) ?? 0 : 0) - known.length);
-  }
-  return ids.size + unidentified;
-}
-
-/** Flats held under review across a run (`assessCitizen`). */
-function distinctHeld(assessed: readonly HeldEntry[]): number {
-  return distinctUnits(assessed, (entry) => entry.heldUnitIds, (assessment) => assessment.heldUnitCount);
-}
-
-/** Units «معفاة من الرسوم» across a run (`assessCitizen`). */
-function distinctExempt(assessed: readonly HeldEntry[]): number {
-  return distinctUnits(
-    assessed,
-    (entry) => entry.exemptUnitIds,
-    (assessment) => assessment.exemptUnitCount,
-  );
-}
-
-/** Flats held as «غير صالحة للسكن» across a run (`assessCitizen`). */
-function distinctUninhabitable(assessed: readonly HeldEntry[]): number {
-  return distinctUnits(
-    assessed,
-    (entry) => entry.uninhabitableUnitIds,
-    (assessment) => assessment.uninhabitableUnitCount,
-  );
-}
-
 /**
- * Co-owned flats another owner — the responsible one — pays for, across a run
- * (`assessCitizen`). Each flat once: three brothers who pay nothing for one shop
- * are one shop paid by the fourth, not three.
+ * What a period already holds for a notice (BF-12, BF-29): read before the plan,
+ * so the preview counts it, and again under the write's lock, so nothing charged
+ * in between is charged twice.
  */
-function distinctCoOwnerPaid(assessed: readonly HeldEntry[]): number {
-  return distinctUnits(
-    assessed,
-    (entry) => entry.coOwnerPaidUnitIds,
-    (assessment) => assessment.coOwnerPaidUnitCount,
-  );
+export interface ChargedInPeriod {
+  /**
+   * Unit keys charged for the period: by any notice of the same fee type, a
+   * cancelled charge only when it is this notice's own (D6, D14; a cancelled
+   * charge of this notice is not raised again by the next night, as D8 kept it);
+   * by this notice alone when it has no type.
+   */
+  units: Set<string>;
+  /** People charged a person-level (FLAT) charge for it, by the same rule. */
+  people: Set<string>;
+  /**
+   * People holding a bill of this notice and period raised before charges
+   * existed: their bill stands as it was raised, and nothing more is charged to
+   * them this period — the rule the run kept before (one bill per person, notice
+   * and period). Their bill's units are in `units`. So is the holder of such a
+   * bill of another notice of the type that names no unit the census knows
+   * (BF-78): which flat it charged cannot be told, and charging twice is the harm.
+   */
+  legacyPeople: Set<string>;
+  /** Units charged by other notices of the same type, by notice: «محتسبة في إشعار آخر من النوع نفسه». */
+  elsewhere: Map<string, { title: string; units: Set<string> }>;
 }
 
-/**
- * Units a notice's «حالة الوحدة» filter left out across a run (0100), by state,
- * each once: a rented flat out of scope is on its owner's card and its tenant's,
- * one flat. A unit with no census id has nothing to count once by and is
- * counted where it is found, as `distinctUnits` does.
- */
-function distinctOutOfScope(assessed: readonly CitizenAssessment[]): Partial<Record<string, number>> {
-  const byId = new Map<string, string>();
-  const counts: Partial<Record<string, number>> = {};
-  for (const entry of assessed) {
-    for (const unit of entry.outOfScopeUnits ?? []) {
-      if (unit.unitId) {
-        byId.set(unit.unitId, unit.state);
-      } else {
-        counts[unit.state] = (counts[unit.state] ?? 0) + 1;
-      }
-    }
-  }
-  for (const state of byId.values()) counts[state] = (counts[state] ?? 0) + 1;
-  return counts;
+function nothingCharged(): ChargedInPeriod {
+  return { units: new Set(), people: new Set(), legacyPeople: new Set(), elsewhere: new Map() };
 }
 
-/**
- * Units a TIERED_AREA notice's table does not price, across a run, by type
- * (decision D11): each unit once by id, a card with no census unit once per
- * holder. `null` is a card with no unit type — a أرض or a خيمة.
- */
-function outsideTableByType(
-  assessed: readonly { outsideUnits?: readonly OutsideUnit[] }[],
-): Array<{ unitType: string | null; count: number }> {
-  const byId = new Map<string, string | null>();
-  const counts = new Map<string | null, number>();
-  for (const entry of assessed) {
-    for (const unit of entry.outsideUnits ?? []) {
-      if (unit.unitId) {
-        byId.set(unit.unitId, unit.unitType);
-      } else {
-        counts.set(unit.unitType, (counts.get(unit.unitType) ?? 0) + 1);
-      }
-    }
-  }
-  for (const unitType of byId.values()) counts.set(unitType, (counts.get(unitType) ?? 0) + 1);
-  return [...counts.entries()]
-    .map(([unitType, count]) => ({ unitType, count }))
-    .sort((a, b) => b.count - a.count || String(a.unitType).localeCompare(String(b.unitType)));
+/** What a notice would charge, read through the charge planner (BF-12): the one reading the preview, the issue and the run share. */
+export interface NoticePlan {
+  plan: ChargePlan;
+  /** The names of everyone the plan read, by id, for the preview's list of payers (BF-33). */
+  names: ReadonlyMap<string, string>;
+  /** One bill per person whose charges come to more than 0. */
+  bills: PlannedBill[];
+  unassessable: UnassessableCitizen[];
+  conflicts: Array<{
+    unitId: string;
+    unitCode: string | null;
+    propertyNumber: string | null;
+    citizenCount: number;
+    bracketCodes: string[];
+  }>;
+  counts: {
+    /** Units in scope nobody in the run bears under the payer table (BF-20). Each unit once. */
+    exemptedUnits: number;
+    /** Held for review: the records disagree, or vacancy relief nobody proved (BF-2A). Each unit once. */
+    heldUnits: number;
+    /** «غير صالحة للسكن». Each unit once. */
+    uninhabitableUnits: number;
+    /** «معفاة من الرسوم» (0077). Each unit once. */
+    feeExemptUnits: number;
+    /** Co-owned units another owner — the responsible one — pays. Each unit once. */
+    coOwnerPaidUnits: number;
+    /** Units whose حالة الوحدة the notice does not charge (0100). Each unit once. */
+    outOfScopeUnits: number;
+    outOfScopeByState: Partial<Record<string, number>>;
+    /** Under TIERED_AREA, units the table does not price (D11). Each unit once. */
+    outsideTableUnits: number;
+    /** Already charged for this fee type and period (D6, D14). Each unit once. */
+    alreadyChargedUnits: number;
+  };
+  outsideTable: Array<{ unitType: string | null; count: number }>;
 }
+
+/** The charges a write keeps, the bill's figure rebuilt from them. */
+function rebuilt(bill: PlannedBill, charges: PlannedCharge[], notice: { amount: number; basis: FeeBasis }): PlannedBill {
+  if (charges.length === bill.charges.length && charges.every((charge, index) => charge === bill.charges[index])) return bill;
+  return {
+    ...bill,
+    charges,
+    amount: charges.reduce((sum, charge) => sum + charge.amount, 0),
+    assessment: notice.basis === 'FLAT' ? null : assessmentOf(charges, bill.notes, notice),
+  };
+}
+
+type ChargeCause = 'BILLABLE_BEFORE_PERIOD' | 'BEGAN_IN_PERIOD';
+
+/** A supplementary charge with its cause and, for an occupancy begun in the period, its months (D7). */
+type CausedCharge = PlannedCharge & { cause?: ChargeCause; monthsCharged?: number | null };
 
 /**
  * A fee notice's life: «إشعارات الرسوم» (`listNotices`), «معاينة قبل الإصدار»
@@ -233,7 +246,13 @@ export class FeeNoticesService {
     );
 
     const items = rows.map((row) => {
-      const scope = scopeOf(row);
+      /*
+        Read leniently (BF-73): a notice a newer build stored, after a rollback,
+        is listed with its filters unknown, not left to fail the page, so the
+        manager can still find it and stop it. Nothing here bills by it.
+      */
+      const read = readableScopeOf(row);
+      const scope = read ?? {};
       return {
       id: row.id,
       title: row.title,
@@ -247,9 +266,18 @@ export class FeeNoticesService {
       targetType: row.targetType,
       targetCategory: row.targetCategory,
       /** «من يشمل الإشعار» (0100): each null when the notice named none — every category, the bearer's statuses, every file. */
-      targetCategories: row.targetType === 'BUILDING_CATEGORY' ? scope.categories ?? null : null,
+      targetCategories: row.targetType === 'ALL_CITIZENS' ? null : scope.categories ?? null,
+      /** «نوع الوحدة» by id (BF-24); null when the notice named none. */
+      targetUnitTypeIds: row.targetType === 'ALL_CITIZENS' ? null : scope.unitTypeIds ?? null,
+      /** The units one person is charged for (BF-25); null when the notice chose none. */
+      targetUnitIds: row.targetType === 'INDIVIDUAL_CITIZEN' ? scope.unitIds ?? null : null,
+      /** The place (BF-26): sectors and pasted أرقام عقارات; null when the notice named none. */
+      targetZoneIds: row.targetType === 'BUILDING_CATEGORY' ? scope.zoneIds ?? null : null,
+      targetPropertyNumbers: row.targetType === 'BUILDING_CATEGORY' ? scope.propertyNumbers ?? null : null,
       unitStates: scope.unitStates ?? null,
       residences: scope.residences ?? null,
+      /** This build cannot read the notice's stored filters (BF-02); the three above say nothing then. */
+      scopeUnreadable: read === null,
       targetCitizenName: row.targetCitizen ? citizenDisplayName(row.targetCitizen, { middleName: false }) : null,
       dueDate: row.dueDate.toISOString(),
       instructions: row.instructions,
@@ -263,13 +291,16 @@ export class FeeNoticesService {
   }
 
   /**
-   * What a notice would bill, read and assessed, with nothing written: the
-   * half of `issue` the preview shares, so the two cannot disagree.
+   * What a notice would charge, read and planned, with nothing written: the
+   * half of `issue` the preview and the recurring run share, so the three cannot
+   * disagree (BF-12).
    *
-   * Under TIERED_AREA the units several citizens are charged for come off
-   * their own bills and become shared unit bills (`splitSharedUnitBills`, D5).
-   * The counts are each unit once across the run, as the issue has always
-   * reported them.
+   * Each target's holdings (`chargeHolders`) go through the charge planner
+   * (`planCharges`, BF-11): one charge per unit and liable person, co-owners in
+   * parts under every basis (D16, which retires the shared unit bill of D5 for
+   * new notices), a unit already charged for the fee type and period (`charged`)
+   * charged to nobody (D6, D14). The charges are grouped into one bill per
+   * person (`billsFromCharges`). The counts are each unit once across the run.
    */
   async planNotice(
     input: {
@@ -277,6 +308,13 @@ export class FeeNoticesService {
       basis: FeeBasis;
       targetCategory?: string;
       targetCategories?: readonly string[];
+      /** «نوع الوحدة» by id (BF-24), beside the categories. */
+      unitTypeIds?: readonly string[];
+      /** The units one person is charged for (BF-25), under a notice to one citizen. */
+      unitIds?: readonly string[];
+      /** The place (BF-26): sectors read as they stand now, plus pasted أرقام عقارات. */
+      zoneIds?: readonly string[];
+      propertyNumbers?: readonly string[];
       bearer?: FeeBearer;
       unitStates?: readonly string[];
       matrixBrackets?: readonly FeeMatrixBracket[];
@@ -284,75 +322,251 @@ export class FeeNoticesService {
     citizenIds: readonly string[],
     /** The first day of the period billed (`billingDayOfPeriod`): a unit's exemption is judged on it (0104). */
     exemptOn: string,
-  ): Promise<{
-    /**
-     * Every citizen assessed, before the shared units came off, and the
-     * unassessable with what could still be priced (D10): what the recurring
-     * run splits again once it knows what the period already billed (D8).
-     */
-    raw: CitizenAssessment[];
-    withheld: TieredCitizen[];
-    /** Every citizen assessed, own bills after the shared units came off, a bill of 0 included. */
-    assessed: CitizenAssessment[];
-    /**
-     * The citizens who get a bill of their own. One who holds none of what the
-     * notice charges for owes nothing, and an invoice for zero is not a bill —
-     * it is a letter telling someone they owe nothing, arriving with a due
-     * date. Skipped rather than raised.
-     */
-    billable: CitizenAssessment[];
-    shared: SharedUnitBill[];
-    conflicts: SharedUnitConflict[];
-    unassessable: UnassessableCitizen[];
-    counts: {
-      /** Units this notice declined to charge for under the bearer rule. Reported, never silent. */
-      exemptedUnits: number;
-      /** Flats whose occupancy fee is held under review — see `assessCitizen`. Each flat once. */
-      heldUnits: number;
-      /** Flats held as «غير صالحة للسكن» — exempt from every fee; see `assessCitizen`. Each flat once. */
-      uninhabitableUnits: number;
-      /** Units «معفاة من الرسوم» (0077) — see `assessCitizen`. Each unit once. */
-      feeExemptUnits: number;
-      /** Co-owned flats the responsible owner pays for, not the person assessed. Each flat once. */
-      coOwnerPaidUnits: number;
-      /** Units whose حالة الوحدة the notice does not charge (0100). Each unit once. */
-      outOfScopeUnits: number;
-      /** The same, by state. */
-      outOfScopeByState: Partial<Record<string, number>>;
-      /** Under TIERED_AREA, units the table does not price (D11). Each unit once. */
-      outsideTableUnits: number;
-    };
-    /** The same units by type; empty under every other basis. */
-    outsideTable: Array<{ unitType: string | null; count: number }>;
-  }> {
-    const { assessed: raw, unassessable, withheld } = await this.fees.assessTargets(citizenIds, input, exemptOn);
-    const { own: assessed, shared, conflicts } =
-      input.basis === 'TIERED_AREA'
-        ? splitSharedUnitBills(raw, { withheld })
-        : { own: raw, shared: [], conflicts: [] };
-    const outOfScopeByState = distinctOutOfScope(assessed);
-    const outsideTable = outsideTableByType(assessed);
-
+    /** What the period already holds (`chargedInPeriod`); nothing for a notice not yet issued and typeless. */
+    charged: ChargedInPeriod = nothingCharged(),
+  ): Promise<NoticePlan> {
+    // Each period reads the sectors afresh: one that gained a parcel is billed for it from this period (BF-26).
+    const places = await this.fees.resolvePlace(input);
+    const { holders, names } = await this.fees.chargeHolders(citizenIds, { ...input, places }, exemptOn);
+    const levelFactors = input.basis === 'PER_UNIT' ? await this.fees.levelFactors() : undefined;
+    // A unit type by id is a target like a category; the types are read only when a notice names one (`categoriesOf`).
+    const targets = categoriesOf(input);
+    const unitTypes = targets?.some(isUnitTypeId) ? await this.fees.loadUnitTypeTargets() : undefined;
+    const plan = planCharges({
+      notice: {
+        amount: input.amount,
+        basis: input.basis,
+        bearer: input.bearer,
+        unitStates: input.unitStates,
+        // The categories and the unit types by id ride in one list: a uuid is never a category value (`categoriesOf`).
+        targetCategories: targets,
+        unitTypes,
+        unitIds: input.unitIds,
+        places,
+        levelFactors,
+        matrixBrackets: input.matrixBrackets,
+      },
+      // A bill raised before charges stands for its period: its holder is charged nothing more in it.
+      holders: holders.filter((holder) => !charged.legacyPeople.has(holder.citizenId)),
+      alreadyCharged: charged.units,
+      alreadyChargedPeople: charged.people,
+    });
+    const outsideTable = [...plan.outsideTableByType].sort(
+      (a, b) => b.count - a.count || String(a.unitType).localeCompare(String(b.unitType)),
+    );
     return {
-      raw,
-      withheld,
-      assessed,
-      billable: assessed.filter((entry) => entry.amount > 0),
-      shared,
-      conflicts,
-      unassessable,
+      plan,
+      names,
+      bills: billsFromCharges(plan, input),
+      unassessable: plan.refusals.map((refusal) => ({
+        citizenId: refusal.citizenId,
+        name: names.get(refusal.citizenId) ?? '',
+        reason: refusalReason(refusal.code, refusal.unit),
+        code: refusal.code,
+        ...(refusal.unit ? { unit: refusal.unit } : {}),
+      })),
+      conflicts: plan.conflicts.map((conflict) => ({
+        // A unit no census row backs is named by its key: it has no other id.
+        unitId: conflict.unitId ?? conflict.unitKey,
+        unitCode: conflict.unitCode,
+        propertyNumber: conflict.propertyNumber,
+        citizenCount: conflict.citizenIds.length,
+        bracketCodes: conflict.bracketCodes,
+      })),
       counts: {
-        exemptedUnits: assessed.reduce((sum, entry) => sum + (entry.assessment?.excludedUnitCount ?? 0), 0),
-        heldUnits: distinctHeld(assessed),
-        uninhabitableUnits: distinctUninhabitable(assessed),
-        feeExemptUnits: distinctExempt(assessed),
-        coOwnerPaidUnits: distinctCoOwnerPaid(assessed),
-        outOfScopeUnits: Object.values(outOfScopeByState).reduce<number>((sum, count) => sum + (count ?? 0), 0),
-        outOfScopeByState,
-        outsideTableUnits: outsideTable.reduce((sum, row) => sum + row.count, 0),
+        exemptedUnits: plan.counts.notBorne,
+        heldUnits: plan.counts.underReview,
+        uninhabitableUnits: plan.counts.uninhabitable,
+        feeExemptUnits: plan.counts.exempt,
+        coOwnerPaidUnits: plan.counts.coOwnerPaid,
+        outOfScopeUnits: plan.counts.outOfScope,
+        outOfScopeByState: plan.outOfScopeByState,
+        outsideTableUnits: plan.counts.outsideTable,
+        alreadyChargedUnits: plan.counts.alreadyCharged,
       },
       outsideTable,
     };
+  }
+
+  /**
+   * The unit types a notice names (BF-24): each must exist, or the notice is refused `UNIT_TYPE_NOT_FOUND` rather than aimed at
+   * nothing. A switched-off type is accepted: it stays targetable while units still hold it, and an old notice on it keeps
+   * running. The ids are compared in lower case, as they are stored.
+   */
+  /**
+   * The pasted أرقام عقارات that no building and no card has (BF-26): told to the clerk in the preview, never refused, since
+   * a typo and a parcel nobody has surveyed yet look alike. A card counts while it is current; a building by its parcel;
+   * compared in the key form, so a card typed in Arabic digits still counts.
+   */
+  private async parcelsWithNothing(pasted: readonly string[] | undefined): Promise<string[]> {
+    if (!pasted?.length) return [];
+    const wanted = placeOf(pasted);
+    const spellings = parcelSpellings(wanted);
+    const [buildings, cards] = await Promise.all([
+      this.db.building.findMany({ where: { parcelNumber: { in: spellings } }, select: { parcelNumber: true }, distinct: ['parcelNumber'] }),
+      this.db.propertyEntry.findMany({
+        where: { endedAt: null, propertyNumber: { in: spellings } },
+        select: { propertyNumber: true },
+        distinct: ['propertyNumber'],
+      }),
+    ]);
+    const found = new Set([...buildings.map((row) => placeKey(row.parcelNumber)), ...cards.map((row) => placeKey(row.propertyNumber))]);
+    return [...wanted].filter((key) => !found.has(key));
+  }
+
+  /**
+   * The units a notice to one person names (BF-25): each must be one he holds a current claim on today, or the notice is
+   * refused `UNIT_NOT_HELD_BY_CITIZEN` rather than aimed at nothing (or, worse, at a neighbour's flat). Read through
+   * `holdingsOf`, the reading the charges are planned from, so «he holds it» means what «he is charged for it» means. Only at
+   * the preview and the issue: the nightly run charges what he holds that night, and a unit he sold is simply not charged (D14).
+   */
+  private async assertUnitsHeld(input: { targetType: string; targetCitizenId?: string; unitIds?: readonly string[] }, exemptOn: string): Promise<void> {
+    if (input.targetType !== 'INDIVIDUAL_CITIZEN' || !input.targetCitizenId || !input.unitIds?.length) return;
+    const held = await this.fees.unitIdsHeldBy(input.targetCitizenId, exemptOn);
+    const missing = input.unitIds.filter((id) => !held.has(id.toLowerCase()));
+    if (missing.length > 0) {
+      throw new ValidationError({
+        code: 'UNIT_NOT_HELD_BY_CITIZEN',
+        message: 'A unit the notice names is not held by the citizen it is aimed at.',
+        params: { count: missing.length },
+        details: { unitIds: missing },
+      });
+    }
+  }
+
+  private async assertUnitTypesExist(client: Prisma.TransactionClient, input: { unitTypeIds?: readonly string[] }): Promise<void> {
+    const ids = [...new Set((input.unitTypeIds ?? []).map((id) => id.toLowerCase()))];
+    if (ids.length === 0) return;
+    const found = await client.unitTypeEntry.findMany({ where: { id: { in: ids } }, select: { id: true } });
+    if (found.length !== ids.length) {
+      throw new NotFoundError({ code: 'UNIT_TYPE_NOT_FOUND', message: 'A unit type the notice names does not exist.' });
+    }
+  }
+
+  /**
+   * «نوع الرسم» a notice names (BF-29), refused unless it exists, is in use and
+   * recurs as the notice does: a type has one frequency (S5), so «once per fee
+   * type per period» compares periods of one shape. Null for a notice with none.
+   */
+  private async feeTypeOf(
+    client: Prisma.TransactionClient,
+    input: { feeTypeId?: string | null; frequency: string },
+  ): Promise<string | null> {
+    if (!input.feeTypeId) return null;
+    const type = await client.feeType.findUnique({
+      where: { id: input.feeTypeId },
+      select: { id: true, nameAr: true, frequency: true, isActive: true },
+    });
+    if (!type) throw new NotFoundError({ code: 'FEE_TYPE_NOT_FOUND', message: 'This fee type does not exist.' });
+    if (!type.isActive) {
+      throw new ConflictError({
+        code: 'FEE_TYPE_INACTIVE',
+        message: 'This fee type is switched off; no notice is issued under it.',
+        params: { name: type.nameAr },
+      });
+    }
+    if (type.frequency !== input.frequency) {
+      throw new ValidationError({
+        code: 'FEE_TYPE_FREQUENCY_MISMATCH',
+        message: 'A notice recurs as its fee type does.',
+        params: { name: type.nameAr, frequency: type.frequency },
+      });
+    }
+    return type.id;
+  }
+
+  /**
+   * What `periodKey` already holds for a notice (`ChargedInPeriod`): the live
+   * charges of its fee type, or of the notice alone when it has none, and the
+   * bills of the period raised before charges existed — this notice's, and
+   * (BF-78) every other notice's of the type, until BF-15 retires them. `noticeId`
+   * null is a notice not yet issued (the preview, and the issue before its row).
+   */
+  async chargedInPeriod(
+    client: Prisma.TransactionClient,
+    key: { noticeId: string | null; feeTypeId: string | null; periodKey: string },
+  ): Promise<ChargedInPeriod> {
+    const charged = nothingCharged();
+    if (!key.feeTypeId && !key.noticeId) return charged;
+    const which = key.feeTypeId
+      ? Prisma.sql`c."feeTypeId" = ${key.feeTypeId}::uuid AND (c."status" <> 'CANCELLED' OR c."feeNoticeId" = ${key.noticeId}::uuid)`
+      : Prisma.sql`c."feeTypeId" IS NULL AND c."feeNoticeId" = ${key.noticeId}::uuid`;
+    const rows = await client.$queryRaw<
+      Array<{ unitKey: string | null; citizenId: string; noticeId: string | null; title: string | null }>
+    >`
+      SELECT c."unitKey", c."liableCitizenId"::text AS "citizenId", c."feeNoticeId"::text AS "noticeId", n."title"
+        FROM ${this.S}fee_charges c
+        LEFT JOIN ${this.S}fee_notices n ON n."id" = c."feeNoticeId"
+       WHERE c."periodKey" = ${key.periodKey}
+         AND c."kind" IN ('PERIODIC', 'SUPPLEMENTARY')
+         AND ${which}
+    `;
+    for (const row of rows) {
+      if (row.unitKey === null) {
+        charged.people.add(row.citizenId);
+        continue;
+      }
+      charged.units.add(row.unitKey);
+      if (row.noticeId && row.noticeId !== key.noticeId) {
+        const notice = charged.elsewhere.get(row.noticeId) ?? { title: row.title ?? '', units: new Set<string>() };
+        notice.units.add(row.unitKey);
+        charged.elsewhere.set(row.noticeId, notice);
+      }
+    }
+    /*
+      The bills of the period that carry no charge: raised before 0129.
+
+      This notice's own stand as they were billed (D8's rule, kept): their
+      holders are charged nothing more, and a shared unit bill's unit and every
+      line's census unit are taken.
+
+      Another notice's of the same type, not cancelled (as a cancelled charge of
+      another notice does not count either), are read by what they charged
+      (BF-78): a FLAT bill charged its holder; any other, the units its lines
+      and a shared unit bill name, shown as «محتسبة في إشعار آخر». A line names
+      its census unit only under TIERED_AREA (`unitId`, D8); a bill naming none
+      leaves which flat it charged unknown, so its holder is charged nothing
+      more of the type this period, as on the notice's own.
+    */
+    const ofType = key.feeTypeId
+      ? Prisma.sql`OR (n."feeTypeId" = ${key.feeTypeId}::uuid AND p."paymentStatus" <> 'CANCELLED')`
+      : Prisma.empty;
+    const legacy = await client.$queryRaw<
+      Array<{ citizenId: string | null; unitId: string | null; noticeId: string; title: string; basis: string; lineUnits: string[] | null }>
+    >`
+      SELECT p."citizenId"::text AS "citizenId", p."unitId"::text AS "unitId",
+             p."feeNoticeId"::text AS "noticeId", n."title", n."basis"::text AS "basis",
+             (SELECT array_agg(line ->> 'unitId')
+                FROM jsonb_array_elements(
+                       CASE WHEN jsonb_typeof(p.assessment -> 'lines') = 'array' THEN p.assessment -> 'lines' ELSE '[]'::jsonb END
+                     ) AS line
+               WHERE line ->> 'unitId' IS NOT NULL) AS "lineUnits"
+        FROM ${this.S}citizen_payments p
+        JOIN ${this.S}fee_notices n ON n."id" = p."feeNoticeId"
+       WHERE p."periodKey" = ${key.periodKey}
+         AND (p."feeNoticeId" = ${key.noticeId}::uuid ${ofType})
+         AND NOT EXISTS (SELECT 1 FROM ${this.S}fee_charges c WHERE c."billId" = p."id")
+    `;
+    for (const row of legacy) {
+      const units = [...(row.unitId ? [row.unitId] : []), ...(row.lineUnits ?? [])].map((unitId) => `unit:${unitId}`);
+      for (const unitKey of units) charged.units.add(unitKey);
+      if (row.noticeId === key.noticeId) {
+        if (row.citizenId) charged.legacyPeople.add(row.citizenId);
+        continue;
+      }
+      if (row.basis === 'FLAT') {
+        if (row.citizenId) charged.people.add(row.citizenId);
+        continue;
+      }
+      if (units.length === 0) {
+        if (row.citizenId) charged.legacyPeople.add(row.citizenId);
+        continue;
+      }
+      const notice = charged.elsewhere.get(row.noticeId) ?? { title: row.title, units: new Set<string>() };
+      for (const unitKey of units) notice.units.add(unitKey);
+      charged.elsewhere.set(row.noticeId, notice);
+    }
+    return charged;
   }
 
   /**
@@ -376,22 +590,92 @@ export class FeeNoticesService {
   }
 
   /**
+   * The read every preview shares (BF-12, BF-33): the notice's period judged as the issue judges it, its fee type,
+   * the people its filters reach, what the period already holds, and the plan over all of it — written nowhere. The
+   * figures, the list of payers and one payer's charges all start here, so none can differ from the issue's.
+   */
+  private async readPreview(input: FeeNoticePreviewInput) {
+    const dueDate = new Date(input.dueDate);
+    // Refused here as the issue refuses it, so the clerk learns at the preview, not at the press.
+    await this.assertPeriodNotBeforeCutoff(this.db as Prisma.TransactionClient, input.frequency, dueDate);
+    const feeTypeId = await this.feeTypeOf(this.db as Prisma.TransactionClient, input);
+    await this.assertUnitTypesExist(this.db as Prisma.TransactionClient, input);
+    await this.assertUnitsHeld(input, issueBillingDay(input.frequency, input.dueDate));
+    const citizenIds = await this.fees.resolveTargets(input);
+    const charged =
+      feeTypeId && !Number.isNaN(dueDate.getTime())
+        ? await this.chargedInPeriod(this.db as Prisma.TransactionClient, {
+            noticeId: null,
+            feeTypeId,
+            periodKey: periodKeyFor(input.frequency, dueDate),
+          })
+        : nothingCharged();
+    // Judged on the day the issue would judge it, so the preview and the issue agree (0104).
+    const notice = await this.planNotice(input, citizenIds, issueBillingDay(input.frequency, input.dueDate), charged);
+    return { citizenIds, charged, notice };
+  }
+
+  /** Each رقم العقار's zone, read once: a parcel is in at most one zone (the service enforces it). */
+  private async zonesByParcel(): Promise<Map<string, ZoneRef>> {
+    const zones = await this.db.zone.findMany({ select: { code: true, name: true, parcelNumbers: true } });
+    return new Map(zones.flatMap((zone) => zone.parcelNumbers.map((parcel): [string, ZoneRef] => [parcel, { code: zone.code, name: zone.name }])));
+  }
+
+  /** The units the notice leaves out under one reason, a page of them (BF-33): «ما لا يُحتسب», each unit once. */
+  async previewLeftOut(input: FeePreviewLeftOutQuery): Promise<FeePreviewLeftOutPage> {
+    const { notice } = await this.readPreview(input.notice);
+    return leftOutPage(notice.plan, { reason: input.reason, search: input.search, limit: input.limit, offset: input.offset });
+  }
+
+  /**
+   * The people the notice would bill, a page of them and searchable by name (BF-33): the preview's list of payers.
+   * The plan is read again for each page, never kept between calls: nothing about a preview is stored, and the
+   * answer is always the register as it is now.
+   */
+  async previewPayers(input: FeePreviewPayersQuery): Promise<FeePreviewPayersPage> {
+    const { notice } = await this.readPreview(input.notice);
+    return payersPage(notice.bills, notice.names, { search: input.search, limit: input.limit, offset: input.offset });
+  }
+
+  /**
+   * Every person the previewed notice would bill, in one answer (BF-33a): the page's rows in the page's order, for the review's
+   * «تصدير CSV». The preview is read once, where a hundred-row page read it again each time. At most
+   * `FEE_PREVIEW_PAYERS_EXPORT_MAX` people; more is refused, never cut, so a file is whole or not made.
+   */
+  async previewPayersExport(input: FeePreviewPayersExportQuery): Promise<FeePreviewPayersExport> {
+    const { notice } = await this.readPreview(input.notice);
+    const items = payersMatching(notice.bills, notice.names, input.search);
+    if (items.length > FEE_PREVIEW_PAYERS_EXPORT_MAX) {
+      throw new ValidationError({
+        code: 'FEE_PREVIEW_EXPORT_TOO_LARGE',
+        message: 'The export would hold more people than one file may; narrow the notice or the search.',
+        params: { total: items.length, max: FEE_PREVIEW_PAYERS_EXPORT_MAX },
+      });
+    }
+    return { items, total: items.length };
+  }
+
+  /** One person's charges unit by unit: code, رقم العقار, type, area or bracket, part, amount, and why (BF-33). */
+  async previewPayerCharges(input: FeePreviewPayerChargesInput, citizenId: string): Promise<FeePreviewChargeRow[]> {
+    const { notice } = await this.readPreview(input.notice);
+    return payerCharges(notice.bills, citizenId);
+  }
+
+  /**
    * «معاينة قبل الإصدار»: what issuing this notice now would bill, without
    * billing anyone (Phase 4 of docs/fees-system-rearchitecture-specification.md).
    *
    * Reads the targets and the register exactly as `issue` does (`planNotice`)
    * and writes nothing: no notice, no bill, no audit row, no event. The answer
    * is the revenue, the bills, each bracket's units and subtotal, what is not
-   * charged and why, the citizens who cannot be assessed, and the shared units
-   * whose records disagree. A notice that targets nobody previews as zeros
-   * rather than refusing: telling the clerk so is the preview's job.
+   * charged and why — the units another notice of the same fee type already
+   * charged this period among them (BF-29) — the citizens who cannot be
+   * assessed, and the units whose holders' records disagree. A notice that
+   * targets nobody previews as zeros rather than refusing: telling the clerk so
+   * is the preview's job.
    */
   async previewNotice(input: FeeNoticePreviewInput): Promise<FeeNoticePreviewResult> {
-    // Refused here as the issue refuses it, so the clerk learns at the preview, not at the press.
-    await this.assertPeriodNotBeforeCutoff(this.db as Prisma.TransactionClient, input.frequency, new Date(input.dueDate));
-    const citizenIds = await this.fees.resolveTargets(input);
-    // Judged on the day the issue would judge it, so the preview and the issue agree (0104).
-    const plan = await this.planNotice(input, citizenIds, issueBillingDay(input.frequency, input.dueDate));
+    const { charged, citizenIds, notice } = await this.readPreview(input);
     /*
       Who the residence filter left out (0100): the files the same notice would
       reach with every kind ticked, less the ones it reaches. One more read of
@@ -408,49 +692,67 @@ export class FeeNoticesService {
         { code: row.code, label: row.labelAr, unitCount: 0, subtotal: 0 },
       ]),
     );
-    const count = (code: string | undefined, amount: number) => {
-      const row = code === undefined ? undefined : brackets.get(code);
-      if (!row) return;
-      row.unitCount += 1;
-      row.subtotal += amount;
-    };
-    for (const entry of plan.billable) {
-      for (const unit of entry.tieredUnits ?? []) count(unit.bracketCode, unit.amount);
+    // Each unit once in its bracket, its parts summed: a co-owned flat is one unit (D16).
+    const counted = new Set<string>();
+    for (const bill of notice.bills) {
+      for (const charge of bill.charges) {
+        const row = charge.line?.bracketCode === undefined ? undefined : brackets.get(charge.line.bracketCode);
+        if (!row) continue;
+        row.subtotal += charge.amount;
+        const key = charge.unitKey ?? `${bill.citizenId}:${row.code}`;
+        if (counted.has(key)) continue;
+        counted.add(key);
+        row.unitCount += 1;
+      }
     }
-    for (const bill of plan.shared) count(bill.assessment.lines[0]?.bracketCode, bill.amount);
+
+    const keptOff = new Set(notice.plan.alreadyChargedKeys);
+    const chargedElsewhere = [...charged.elsewhere]
+      .map(([noticeId, other]) => ({
+        noticeId,
+        title: other.title,
+        unitCount: [...other.units].filter((key) => keptOff.has(key)).length,
+      }))
+      .filter((other) => other.unitCount > 0)
+      .sort((a, b) => b.unitCount - a.unitCount || a.title.localeCompare(b.title));
 
     return {
       targetedCitizens: citizenIds.length,
-      billedCitizens: plan.billable.length,
-      sharedBills: plan.shared.length,
-      expectedRevenue:
-        plan.billable.reduce((sum, entry) => sum + entry.amount, 0) +
-        plan.shared.reduce((sum, bill) => sum + bill.amount, 0),
+      billedCitizens: notice.bills.length,
+      // D16: a new notice raises no shared unit bill; co-owners are charged their parts.
+      sharedBills: 0,
+      // Each unit once: a co-owned unit is several charges and one unit. Null under FLAT, which charges a person.
+      chargedUnits:
+        input.basis === 'FLAT'
+          ? null
+          : new Set(notice.bills.flatMap((bill) => bill.charges.flatMap((charge) => (charge.unitKey ? [charge.unitKey] : [])))).size,
+      expectedRevenue: notice.bills.reduce((sum, bill) => sum + bill.amount, 0),
       // Every notice is issued in pounds: the notice form has no currency (`createFeeNoticeSchema`).
       currency: 'LBP',
       brackets: [...brackets.values()],
       notCharged: {
-        // `exemptedUnits` in the issue's own answer: the units the bearer rule left out, not «معفاة».
-        excludedUnits: plan.counts.exemptedUnits,
-        heldUnits: plan.counts.heldUnits,
-        uninhabitableUnits: plan.counts.uninhabitableUnits,
-        feeExemptUnits: plan.counts.feeExemptUnits,
-        coOwnerPaidUnits: plan.counts.coOwnerPaidUnits,
-        outOfScopeUnits: plan.counts.outOfScopeUnits,
-        outOfScopeByState: plan.counts.outOfScopeByState as FeeNoticePreviewResult['notCharged']['outOfScopeByState'],
+        // `exemptedUnits` in the issue's own answer: the units nobody in the run bears, not «معفاة».
+        excludedUnits: notice.counts.exemptedUnits,
+        heldUnits: notice.counts.heldUnits,
+        uninhabitableUnits: notice.counts.uninhabitableUnits,
+        feeExemptUnits: notice.counts.feeExemptUnits,
+        coOwnerPaidUnits: notice.counts.coOwnerPaidUnits,
+        outOfScopeUnits: notice.counts.outOfScopeUnits,
+        outOfScopeByState: notice.counts.outOfScopeByState as FeeNoticePreviewResult['notCharged']['outOfScopeByState'],
         residenceLeftOut: Math.max(0, residenceLeftOut),
-        outsideTableUnits: plan.counts.outsideTableUnits,
+        parcelsWithNothing: await this.parcelsWithNothing(input.propertyNumbers),
+        outsideTableUnits: notice.counts.outsideTableUnits,
+        alreadyChargedUnits: notice.counts.alreadyChargedUnits,
       },
-      outsideTable: plan.outsideTable,
-      unassessable: plan.unassessable,
+      chargedElsewhere,
+      outsideTable: notice.outsideTable,
+      unassessable: notice.unassessable,
+      // From the plan the issue writes, so the figures cannot differ from what is raised (BF-33).
+      people: summarisePeople(citizenIds, notice.bills, notice.plan),
+      breakdowns: summariseBreakdowns(notice.bills, await this.zonesByParcel()),
+      leftOut: summariseLeftOut(notice.plan),
       duplicates: await this.duplicateNotices(this.db as Prisma.TransactionClient, input),
-      conflicts: plan.conflicts.map((conflict) => ({
-        unitId: conflict.unitId,
-        unitCode: conflict.unitCode,
-        propertyNumber: conflict.propertyNumber,
-        citizenCount: conflict.citizenIds.length,
-        bracketCodes: conflict.bracketCodes,
-      })),
+      conflicts: notice.conflicts,
     };
   }
 
@@ -470,7 +772,9 @@ export class FeeNoticesService {
       it — the assessment filters every unit by it.
     */
     const input: CreateFeeNotice =
-      request.targetType === 'BUILDING_CATEGORY' ? request : { ...request, targetCategory: undefined };
+      request.targetType === 'BUILDING_CATEGORY' || request.targetType === 'INDIVIDUAL_CITIZEN'
+        ? request
+        : { ...request, targetCategory: undefined };
 
     /*
       A notice is issued once per press of «إصدار» (finance audit B3). A retry
@@ -489,6 +793,11 @@ export class FeeNoticesService {
 
     // Before the assessment, so a duplicate is refused without reading the register; asked again under the issue lock.
     await this.refuseUnconfirmedDuplicates(this.db as Prisma.TransactionClient, input);
+
+    // «نوع الرسم» (BF-29): one that exists, is in use and recurs as the notice does.
+    const feeTypeId = await this.feeTypeOf(this.db as Prisma.TransactionClient, input);
+    await this.assertUnitTypesExist(this.db as Prisma.TransactionClient, input);
+    await this.assertUnitsHeld(input, issueBillingDay(input.frequency, input.dueDate));
 
     const citizenIds = await this.fees.resolveTargets(input);
 
@@ -509,14 +818,26 @@ export class FeeNoticesService {
 
     await this.assertPeriodNotBeforeCutoff(this.db as Prisma.TransactionClient, input.frequency, dueDate);
 
+    // The first period is the one the chosen due date falls in; the recurring job takes over from the next one.
+    const periodKey = periodKeyFor(input.frequency, dueDate);
     // The same reading the preview makes (`planNotice`): what the preview showed is what this bills.
-    const { billable, shared, conflicts, unassessable, counts } = await this.planNotice(
+    const { bills, conflicts, unassessable, counts } = await this.planNotice(
       input,
       citizenIds,
       issueBillingDay(input.frequency, input.dueDate),
+      feeTypeId
+        ? await this.chargedInPeriod(this.db as Prisma.TransactionClient, { noticeId: null, feeTypeId, periodKey })
+        : nothingCharged(),
     );
-    const { heldUnits, uninhabitableUnits, feeExemptUnits, coOwnerPaidUnits, outOfScopeUnits, outsideTableUnits } =
-      counts;
+    const {
+      heldUnits,
+      uninhabitableUnits,
+      feeExemptUnits,
+      coOwnerPaidUnits,
+      outOfScopeUnits,
+      outsideTableUnits,
+      alreadyChargedUnits,
+    } = counts;
     /*
       What the issue has always called «exempted»: the units this notice let
       off for their state or their payer — شاغرة, قيد الإنجاز, let to a tenant
@@ -524,9 +845,8 @@ export class FeeNoticesService {
       the notice's scope; the answer and the refusal keep the one figure.
     */
     const exemptedUnits = counts.exemptedUnits + outOfScopeUnits;
-
-    // Nothing to bill: no citizen's own bill, and under TIERED_AREA no shared unit bill either.
-    if (billable.length === 0 && shared.length === 0) {
+    /** Why nothing would be charged, every reason that applies (see below). */
+    const nothingToCharge = () => {
       /*
         Three ways to bill nobody, and telling them apart is the whole value of
         the message. "Nobody matched" sends a clerk to check the target
@@ -534,16 +854,14 @@ export class FeeNoticesService {
         exempt" tells them the exemption they just switched on covers every unit
         the notice was aimed at — which is usually a mis-set toggle, and would
         otherwise read as a fee that targets nobody.
-      */
-      /*
+
         Every reason that applies, not the first one: a notice that held three
         flats and exempted five was reported as "everything held", and the
         clerk went looking for the wrong thing. A flat «مالك مسؤول» pays for is
-        a reason too: a notice aimed at the brother who pays nothing matched
-        him, and «لا يوجد مواطنون مطابقون» sent the clerk to the wrong place.
+        a reason too, and so is a unit whose holders' records disagree, a unit
+        the table does not price (D11), and a unit another notice of the same
+        fee type already charged this period (BF-29).
       */
-      // A shared unit whose holders' records disagree (`splitSharedUnitBills`) is a reason too: billed to nobody, reported.
-      // So is a unit the table does not price (D11): a table naming no type the town holds bills nothing.
       if (
         heldUnits +
           uninhabitableUnits +
@@ -551,19 +869,20 @@ export class FeeNoticesService {
           feeExemptUnits +
           coOwnerPaidUnits +
           outsideTableUnits +
+          alreadyChargedUnits +
           unassessable.length +
           conflicts.length ===
         0
       ) {
-        throw new ConflictError({
+        return new ConflictError({
           code: 'FEE_NO_MATCHING_CITIZENS',
           message: 'No citizen matches this notice, so nothing was issued',
         });
       }
-      throw new ConflictError({
+      return new ConflictError({
         code: 'FEE_NOTHING_TO_CHARGE',
         message:
-          'Every unit this notice targets is held, exempted, paid by another co-owner or unassessable, so nothing was issued',
+          'Every unit this notice targets is held, exempted, paid by another co-owner, already charged or unassessable, so nothing was issued',
         params: {
           held: heldUnits,
           uninhabitable: uninhabitableUnits,
@@ -571,10 +890,13 @@ export class FeeNoticesService {
           feeExempt: feeExemptUnits,
           coOwnerPaid: coOwnerPaidUnits,
           outsideTable: outsideTableUnits,
+          alreadyCharged: alreadyChargedUnits,
           unassessable: unassessable.length,
         },
       });
-    }
+    };
+
+    if (bills.length === 0) throw nothingToCharge();
 
     /*
       `runInTenantTransaction` (audit ARCH-01), so a service or a listener
@@ -596,7 +918,9 @@ export class FeeNoticesService {
         const lockKey = `${this.tenantContext.schemaName}:fee-notice:${input.clientRequestId.toLowerCase()}`;
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
         const raced = await this.replayNotice(tx, input);
-        if (raced) return { noticeId: raced.noticeId, issued: raced.issued, replayed: true as const };
+        if (raced) {
+          return { noticeId: raced.noticeId, issued: raced.issued, charges: 0, units: 0, replayed: true as const };
+        }
       }
 
       /*
@@ -620,6 +944,7 @@ export class FeeNoticesService {
           targetType: input.targetType as never,
           targetCategory: input.targetCategory ?? null,
           targetCitizenId: input.targetCitizenId ?? null,
+          feeTypeId,
           // «من يشمل الإشعار» (0100): only what departs from the defaults; NULL when nothing does.
           scope: (storedScope(input) ?? Prisma.DbNull) as never,
           dueDate,
@@ -632,23 +957,23 @@ export class FeeNoticesService {
         select: { id: true },
       });
 
-      const written = await this.writeBills(tx, {
-        noticeId: notice.id,
-        title: input.title,
+      const written = await this.writeCharges(tx, {
+        notice: { id: notice.id, feeTypeId, title: input.title, amount: input.amount, basis: input.basis },
         dueDate,
-        // The first period is the one the chosen due date falls in; the
-        // recurring job takes over from the next one.
-        periodKey: periodKeyFor(input.frequency, dueDate),
+        periodKey,
         // Who raised them (0091, finance audit B4).
         issuedById: actor.id,
-        own: billable,
-        shared,
+        kind: 'PERIODIC',
+        bills,
       });
+      // Everything charged by another issue or run while this one was planned: no notice of nothing.
+      if (written.bills === 0) throw nothingToCharge();
 
       return {
         noticeId: notice.id,
-        issued: written.own + written.shared,
-        sharedBills: written.shared,
+        issued: written.bills,
+        charges: written.charges,
+        units: written.units,
         replayed: false as const,
       };
     });
@@ -695,12 +1020,17 @@ export class FeeNoticesService {
       scope: storedScope(input),
       duplicatesConfirmed,
       issuedCount: result.issued,
+      // From the charges written (BF-12): the units charged and the charges, a co-owner's part one charge.
+      chargeCount: result.charges,
+      chargedUnitCount: result.units,
+      feeTypeId,
       unassessableCount: unassessable.length,
       exemptedUnitCount: exemptedUnits,
       heldUnitCount: heldUnits,
       uninhabitableUnitCount: uninhabitableUnits,
       feeExemptUnitCount: feeExemptUnits,
       coOwnerPaidUnitCount: coOwnerPaidUnits,
+      alreadyChargedUnitCount: alreadyChargedUnits,
       actorId: actor.id,
       actorRole: actor.role,
     });
@@ -739,10 +1069,16 @@ export class FeeNoticesService {
       this.logger.log(`Fee "${input.title}": ${outsideTableUnits} unit(s) outside the bracket table, not charged`);
     }
 
+    if (alreadyChargedUnits > 0) {
+      this.logger.log(
+        `Fee "${input.title}": ${alreadyChargedUnits} unit(s) already charged this period by another notice of the same fee type`,
+      );
+    }
+
     if (conflicts.length > 0) {
       // By unit, never by citizen name (docs/security.md, logging).
       this.logger.warn(
-        `Fee "${input.title}": ${conflicts.length} shared unit(s) not billed — their holders' records put them in different brackets (${conflicts
+        `Fee "${input.title}": ${conflicts.length} unit(s) not charged — their holders' records disagree (${conflicts
           .map((conflict) => conflict.unitId)
           .join(', ')})`,
       );
@@ -750,10 +1086,10 @@ export class FeeNoticesService {
 
     return {
       noticeId: result.noticeId,
-      /** Every bill raised: the citizens' own and the shared unit bills. */
+      /** Every bill raised: one per person charged. */
       issued: result.issued,
-      /** Of `issued`, the shared unit bills (TIERED_AREA, D5). */
-      sharedBills: result.sharedBills,
+      /** No new notice raises a shared unit bill (D16): co-owners are charged their parts. */
+      sharedBills: 0,
       replayed: false,
       unassessable,
       exemptedUnits,
@@ -763,149 +1099,234 @@ export class FeeNoticesService {
       coOwnerPaidUnits,
       /** Units the bracket table does not price (D11): not charged, counted. */
       outsideTableUnits,
-      /** Shared units billed to nobody because their holders' records disagree; see `splitSharedUnitBills`. */
-      sharedUnitConflicts: conflicts.map((conflict) => ({
-        unitId: conflict.unitId,
-        unitCode: conflict.unitCode,
-        propertyNumber: conflict.propertyNumber,
-        citizenCount: conflict.citizenIds.length,
-        bracketCodes: conflict.bracketCodes,
-      })),
+      /** Units another notice of the same fee type already charged this period (BF-29). */
+      alreadyChargedUnits,
+      /** Units charged to nobody because their holders' records disagree (`planCharges`). */
+      sharedUnitConflicts: conflicts,
     };
   }
 
   /**
-   * Writes one period's bills for a notice: the citizens' own, and under
-   * TIERED_AREA the shared unit bills with their debtors (0099, D5) — then
-   * numbers them all, in the caller's transaction.
+   * Writes one period's charges for a notice, grouped into one bill per person
+   * (BF-12; docs/billing-charges-plan.md §2), and numbers the bills — in the
+   * caller's transaction.
    *
-   * Safe to run twice for one period. The own bills skip a duplicate on the
-   * (citizen, notice, period) key, the shared ones on (unit, notice, period);
-   * a shared bill is given its id here so its debtors are written only for the
-   * bills this call actually inserted, never for one an earlier run raised.
+   * **Once per unit, fee type and period (D6, D14).** One advisory lock per fee
+   * type (or typeless notice) and period, then what the period holds is read
+   * again (`chargedInPeriod`) and every planned charge it already holds is
+   * dropped: two runs racing, or an issue racing a run, cannot both charge a
+   * unit, and a unit already charged to anyone is charged to nobody new. One
+   * lock for the period rather than one per unit: a town-wide notice would hold
+   * tens of thousands of advisory locks, past Postgres's shared lock table. The
+   * unique keys of 0129 refuse what slips past.
+   *
+   * **The targets again, under the lock (finding 20).** A file archived or
+   * merged since the plan was read is not billed.
+   *
+   * **A later bill of the period** gets the next `billSequence` (0129): a
+   * supplementary charge goes on a bill of its own, the period's first bill
+   * untouched. A `SUPPLEMENTARY` charge carries its cause (`supplementaryCauses`),
+   * and its bill the period's grace counted from the day it is raised
+   * (`supplementaryDueDate`, BF-76), never the period's due date already past.
    */
-  async writeBills(
+  async writeCharges(
     tx: Prisma.TransactionClient,
-    bills: {
-      noticeId: string;
-      title: string;
+    args: {
+      notice: { id: string; feeTypeId: string | null; title: string; amount: number; basis: FeeBasis };
       dueDate: Date;
       periodKey: string;
       /** The notice's issuer, the staff member who started a recurring run, or nobody for the scheduled run. */
       issuedById: string | null;
-      own: readonly CitizenAssessment[];
-      shared: readonly SharedUnitBill[];
+      /** PERIODIC: the period's first bills; SUPPLEMENTARY: units found billable after them (D7). */
+      kind: 'PERIODIC' | 'SUPPLEMENTARY';
+      bills: readonly PlannedBill[];
+      /** The municipal day the run judges, for a supplementary charge's months and its bill's due date. */
+      today?: string;
     },
-  ): Promise<{ own: number; shared: number }> {
-    // Taken before the insert; see `numberInvoices`.
-    const raisedAt = new Date();
-    const own = await tx.citizenPayment.createMany({
-      data: bills.own.map((entry) => ({
-        citizenId: entry.citizenId,
-        feeNoticeId: bills.noticeId,
-        title: bills.title,
-        /*
-          One invoice per citizen, whatever the basis — never one per unit.
+  ): Promise<{ bills: number; charges: number; units: number }> {
+    const { notice, periodKey } = args;
+    const lockKey = `${this.tenantContext.schemaName}:charge-period:${notice.feeTypeId ?? `notice:${notice.id}`}:${periodKey}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+    const charged = await this.chargedInPeriod(tx, { noticeId: notice.id, feeTypeId: notice.feeTypeId, periodKey });
 
-          Every downstream flow keys on a single payment row: the settlement
-          screen, the Whish callback, the collector's round, the receipt
-          facsimile. Splitting a six-shop bill into six rows would multiply all
-          of that, and hand the citizen six pieces of paper for one visit to one
-          counter. What they get instead is one bill that can say why. A shared
-          unit bill is the one exception, and it is one bill for one unit.
-        */
-        amount: entry.amount,
-        assessment: (entry.assessment ?? undefined) as never,
-        dueDate: bills.dueDate,
-        periodKey: bills.periodKey,
-        issuedById: bills.issuedById,
-      })),
-      // The unique (citizenId, feeNoticeId, periodKey) triple means a retried
-      // request tops up missing rows instead of failing the whole batch.
-      skipDuplicates: true,
-    });
+    const liable = [...new Set(args.bills.map((bill) => bill.citizenId))];
+    const open = new Set(
+      liable.length === 0
+        ? []
+        : (
+            await tx.$queryRaw<Array<{ id: string }>>`
+              SELECT "id"::text AS "id" FROM ${this.S}users
+               WHERE "id" = ANY(${liable}::uuid[]) AND "kind" = 'CITIZEN' AND "isActive"
+            `
+          ).map((row) => row.id),
+    );
 
-    let shared = 0;
-    if (bills.shared.length > 0) {
-      const rows = bills.shared.map((bill) => ({ id: randomUUID(), bill }));
-      const created = await tx.citizenPayment.createMany({
-        data: rows.map(({ id, bill }) => ({
-          id,
-          citizenId: null,
-          unitId: bill.unitId,
-          feeNoticeId: bills.noticeId,
-          title: bills.title,
-          amount: bill.amount,
-          assessment: bill.assessment as never,
-          dueDate: bills.dueDate,
-          periodKey: bills.periodKey,
-          issuedById: bills.issuedById,
-        })),
-        // One per unit, notice and period (`citizen_payments_unitId_feeNoticeId_periodKey_key`).
-        skipDuplicates: true,
+    let kept: PlannedBill[] = [];
+    for (const bill of args.bills) {
+      if (!open.has(bill.citizenId) || charged.legacyPeople.has(bill.citizenId)) continue;
+      const charges = bill.charges.filter((charge) => {
+        if (charge.unitKey?.startsWith('holder:')) {
+          // A unit read with no id at all cannot be charged once (S6); `holdingsOf` reads every id.
+          throw new Error(`writeCharges: a charge keyed to its holder reached the writer (notice ${notice.id})`);
+        }
+        return charge.unitKey === null ? !charged.people.has(charge.liableCitizenId) : !charged.units.has(charge.unitKey);
       });
-      shared = created.count;
-      const inserted = new Set(
-        (
-          await tx.citizenPayment.findMany({
-            where: { id: { in: rows.map((row) => row.id) } },
-            select: { id: true },
-          })
-        ).map((row) => row.id),
-      );
-      await tx.citizenPaymentDebtor.createMany({
-        data: rows
-          .filter((row) => inserted.has(row.id))
-          .flatMap(({ id, bill }) =>
-            bill.debtors.map((debtor) => ({
-              paymentId: id,
-              citizenId: debtor.citizenId,
-              // The census row's capacity, carried as a string through the domain's BillableUnit: parsed, not cast.
-              role: occupancyRoleSchema.parse(debtor.role),
-            })),
-          ),
-      });
+      const next = rebuilt(bill, charges, notice);
+      if (next.amount > 0) kept.push(next);
     }
 
-    await this.numberInvoices(tx, bills.noticeId, bills.periodKey, own.count + shared, raisedAt);
-    return { own: own.count, shared };
+    const today = args.today ?? municipalToday();
+    if (args.kind === 'SUPPLEMENTARY') {
+      const causes = await this.supplementaryCauses(tx, kept, periodKey, today);
+      kept = kept
+        .map((bill) => rebuilt(bill, bill.charges.map((charge): CausedCharge => ({ ...charge, ...causes.get(charge)! })), notice))
+        .filter((bill) => bill.amount > 0);
+    }
+    if (kept.length === 0) return { bills: 0, charges: 0, units: 0 };
+
+    const sequences = new Map(
+      (
+        await tx.$queryRaw<Array<{ citizenId: string; sequence: number }>>`
+          SELECT "citizenId"::text AS "citizenId", max("billSequence")::int AS "sequence"
+            FROM ${this.S}citizen_payments
+           WHERE "feeNoticeId" = ${notice.id}::uuid
+             AND "periodKey" = ${periodKey}
+             AND "citizenId" = ANY(${kept.map((bill) => bill.citizenId)}::uuid[])
+           GROUP BY "citizenId"
+        `
+      ).map((row) => [row.citizenId, row.sequence]),
+    );
+    const rows = kept.map((bill) => ({ id: randomUUID(), bill }));
+    const dueDate = args.kind === 'SUPPLEMENTARY' ? supplementaryDueDate(args.dueDate, periodKey, today) : args.dueDate;
+
+    // Taken before the insert; see `numberInvoices`.
+    const raisedAt = new Date();
+    const inserted = await tx.citizenPayment.createMany({
+      data: rows.map(({ id, bill }) => ({
+        id,
+        citizenId: bill.citizenId,
+        feeNoticeId: notice.id,
+        title: notice.title,
+        /*
+          One invoice per person per write, whatever the basis — never one per
+          unit. Every downstream flow keys on a single payment row: the
+          settlement screen, the Whish callback, the collector's round, the
+          receipt facsimile. The charges under it say what it is for (BF-12).
+        */
+        amount: bill.amount,
+        assessment: (bill.assessment ?? undefined) as never,
+        dueDate,
+        periodKey,
+        billSequence: (sequences.get(bill.citizenId) ?? 0) + 1,
+        issuedById: args.issuedById,
+      })),
+    });
+
+    const charges = rows.flatMap(({ id, bill }) =>
+      bill.charges.map((planned) => {
+        const charge = planned as CausedCharge;
+        return {
+          kind: args.kind,
+          feeTypeId: notice.feeTypeId,
+          feeNoticeId: notice.id,
+          periodKey,
+          unitKey: charge.unitKey,
+          unitId: charge.unitId,
+          propertyEntryId: charge.propertyEntryId ?? null,
+          buildingUnitId: charge.buildingUnitId ?? null,
+          liableCitizenId: charge.liableCitizenId,
+          partNumerator: charge.part.numerator,
+          partDenominator: charge.part.denominator,
+          amount: charge.amount,
+          line: (charge.line ?? (charge.units ? { units: charge.units } : undefined)) as never,
+          billId: id,
+          ...(args.kind === 'SUPPLEMENTARY'
+            ? { cause: charge.cause ?? 'BILLABLE_BEFORE_PERIOD', monthsCharged: charge.monthsCharged ?? null }
+            : {}),
+          raisedAt,
+          raisedById: args.issuedById,
+        };
+      }),
+    );
+    await tx.feeCharge.createMany({ data: charges as never });
+
+    await this.numberInvoices(tx, notice.id, periodKey, inserted.count, raisedAt);
+    return {
+      bills: inserted.count,
+      charges: charges.length,
+      units: new Set(charges.flatMap((charge) => (charge.unitKey ? [charge.unitKey] : []))).size,
+    };
   }
 
   /**
-   * The units already on a bill of this TIERED_AREA notice for this period
-   * (decision D8): a shared bill's own `unitId`, and each line's `unitId` on a
-   * citizen's own bill. Every status, cancelled included, as the two unique
-   * keys count them: a bill cancelled in its period is not raised again by the
-   * next night's run, and neither is the unit it charged.
+   * Why a unit is charged after its period was first billed (D7, S10), and how
+   * much: **the months left** when the liable person's occupancy began inside
+   * the period on a unit the census already knew — a first tenant, a new owner
+   * of a flat nobody paid for this period — the month it began counted whole
+   * (art. 11); **the whole period** otherwise: a unit surveyed late, released
+   * from review, or known only from its card. **A unit habitable again** (BF-84,
+   * the product owner's decision of 2026-12-07) was exempt on the period's first
+   * day by a reading of «غير صالحة للسكن», and is charged **the months left** from
+   * the visit that read it habitable, as occupancy beginning then (a later start
+   * than its occupancy's wins). The census records a spell from the day it learns of it, so a unit and its first spell
+   * recorded the same day read as found late, never as new.
    */
-  async unitsBilledInPeriod(
+  private async supplementaryCauses(
     tx: Prisma.TransactionClient,
-    noticeId: string,
+    bills: readonly PlannedBill[],
     periodKey: string,
-  ): Promise<Set<string>> {
-    const rows = await tx.$queryRaw<Array<{ unitId: string }>>`
-      SELECT p."unitId"::text AS "unitId"
-        FROM ${this.S}citizen_payments p
-       WHERE p."feeNoticeId" = ${noticeId}::uuid
-         AND p."periodKey" = ${periodKey}
-         AND p."unitId" IS NOT NULL
-      UNION
-      SELECT line ->> 'unitId'
-        FROM ${this.S}citizen_payments p
-       CROSS JOIN LATERAL jsonb_array_elements(
-               CASE WHEN jsonb_typeof(p.assessment -> 'lines') = 'array' THEN p.assessment -> 'lines' ELSE '[]'::jsonb END
-             ) AS line
-       WHERE p."feeNoticeId" = ${noticeId}::uuid
-         AND p."periodKey" = ${periodKey}
-         AND p."unitId" IS NULL
-         AND line ->> 'unitId' IS NOT NULL
-    `;
-    return new Set(rows.map((row) => row.unitId));
+    today: string,
+  ): Promise<Map<PlannedCharge, { cause: ChargeCause; monthsCharged: number | null; amount: number }>> {
+    const causes = new Map<PlannedCharge, { cause: ChargeCause; monthsCharged: number | null; amount: number }>();
+    const charges = bills.flatMap((bill) => bill.charges);
+    const unitIds = [...new Set(charges.flatMap((charge) => (charge.unitId ? [charge.unitId] : [])))];
+    const spells =
+      unitIds.length === 0
+        ? []
+        : await tx.$queryRaw<Array<{ unitId: string; citizenId: string; fromDate: Date; unitCreatedAt: Date }>>`
+            SELECT o."unitId"::text AS "unitId", o."citizenId"::text AS "citizenId",
+                   min(o."fromDate") AS "fromDate", u."createdAt" AS "unitCreatedAt"
+              FROM ${this.S}unit_occupancies o
+              JOIN ${this.S}units u ON u."id" = o."unitId"
+             WHERE o."toDate" IS NULL AND o."unitId" = ANY(${unitIds}::uuid[])
+             GROUP BY o."unitId", o."citizenId", u."createdAt"
+          `;
+    const spellOf = new Map(spells.map((spell) => [`${spell.unitId}:${spell.citizenId}`, spell]));
+    const firstDay = billingDayOfPeriod(periodKey, today);
+    // Unlivable on the period's first day (the end of it: the reading in force when the day closed), livable now.
+    const habitableAgain = await habitableAgainSince(
+      tx,
+      this.S,
+      unitIds,
+      municipalDayStart(addDaysToDay(firstDay, 1)),
+    );
+    for (const charge of charges) {
+      const spell = charge.unitId ? spellOf.get(`${charge.unitId}:${charge.liableCitizenId}`) : undefined;
+      const occupancyBegan = spell ? municipalToday(spell.fromDate) : null;
+      const occupancyCounts =
+        spell && occupancyBegan && occupancyBegan > firstDay && municipalToday(spell.unitCreatedAt) < occupancyBegan;
+      const readAt = charge.unitId ? habitableAgain.get(charge.unitId) : undefined;
+      const habitableOn = readAt && municipalToday(readAt) > firstDay ? municipalToday(readAt) : null;
+      // Whichever started the charge last is when it starts.
+      const began = [occupancyCounts ? occupancyBegan : null, habitableOn].filter((day): day is string => day !== null).sort().pop() ?? null;
+      const left = began ? monthsLeftInPeriod(periodKey, began) : null;
+      if (began && left) {
+        causes.set(charge, {
+          cause: 'BEGAN_IN_PERIOD',
+          monthsCharged: left.months,
+          amount: Math.round((charge.amount * left.months) / left.ofMonths),
+        });
+      } else {
+        causes.set(charge, { cause: 'BILLABLE_BEFORE_PERIOD', monthsCharged: null, amount: charge.amount });
+      }
+    }
+    return causes;
   }
 
   /**
-   * The active notices this one would duplicate (finding F11): the same basis,
-   * frequency and target (`sameTarget`), and the same period — a bill not
+   * The active notices this one would duplicate (finding F11): the same fee type
+   * where both name one (BF-29), else the same basis and frequency; the same
+   * target (`sameTarget`), and the same period — a bill not
    * cancelled in the new notice's first period, and for a one-off notice a due
    * date in the same month (`sameMonth`). See `feeNoticeDuplicateSchema`. Read
    * by the preview, and by the issue before its assessment and again under its
@@ -919,7 +1340,12 @@ export class FeeNoticesService {
       targetType: string;
       targetCategory?: string;
       targetCategories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      unitIds?: readonly string[];
+      zoneIds?: readonly string[];
+      propertyNumbers?: readonly string[];
       targetCitizenId?: string;
+      feeTypeId?: string | null;
       dueDate: string;
     },
   ): Promise<FeeNoticeDuplicate[]> {
@@ -930,9 +1356,20 @@ export class FeeNoticesService {
     const candidates = await client.feeNotice.findMany({
       where: {
         isActive: true,
-        basis: input.basis as never,
-        frequency: input.frequency as never,
         targetType: input.targetType as never,
+        /*
+          Two notices of one fee type are compared by the type, whatever their
+          basis (BF-29): a type has one frequency, and a unit is charged for it
+          once a period. Any other pair by today's rule, the basis and frequency.
+        */
+        OR: [
+          ...(input.feeTypeId ? [{ feeTypeId: input.feeTypeId }] : []),
+          {
+            basis: input.basis as never,
+            frequency: input.frequency as never,
+            ...(input.feeTypeId ? { feeTypeId: null } : {}),
+          },
+        ],
       },
       select: {
         id: true,
@@ -954,16 +1391,39 @@ export class FeeNoticesService {
       targetType: input.targetType,
       targetCitizenId: input.targetCitizenId ?? null,
       categories: categoriesOf(input),
+      unitIds: input.unitIds,
+      // Only compared, so a sector since deleted is skipped rather than refused (BF-26).
+      places: await this.fees.resolvePlace(input, { lenient: true }),
     };
+    // The types are read only when a notice names one: the overlap by base needs each type's base (BF-24).
+    const unitTypes = await this.fees.loadUnitTypeTargets();
     const periodKey = periodKeyFor(input.frequency, dueDate);
     const found: FeeNoticeDuplicate[] = [];
     for (const notice of candidates) {
+      /*
+        A notice whose stored scope this build cannot read (BF-73) may reach
+        the same people: whom it reaches is unknown, so it is a possible
+        duplicate the clerk confirms by id, never a refusal of every similar
+        notice and never passed over.
+      */
+      const scope = readableScopeOf(notice);
       const theirs = {
         targetType: input.targetType,
         targetCitizenId: notice.targetCitizenId,
-        categories: scopeOf(notice).categories,
+        categories: scope ? scopeTargets(scope) : undefined,
+        unitIds: scope?.unitIds,
+        places: scope ? await this.fees.resolvePlace(scope, { lenient: true }) : undefined,
       };
-      if (!sameTarget(target, theirs)) continue;
+      // Only the categories and units come from the scope; the type and the citizen are columns.
+      const sameCitizen = (notice.targetCitizenId ?? null)?.toLowerCase() === (input.targetCitizenId ?? null)?.toLowerCase();
+      const scopeUnknown = scope === null;
+      const reaches =
+        scopeUnknown && input.targetType === 'BUILDING_CATEGORY'
+          ? true
+          : scopeUnknown && input.targetType === 'INDIVIDUAL_CITIZEN'
+            ? sameCitizen
+            : sameTarget(target, theirs, unitTypes);
+      if (!reaches) continue;
       if (input.frequency === 'ONCE' && !sameMonth(notice.dueDate, dueDate)) continue;
       // Shared unit bills (0099) carry the notice and the period too, so they count.
       const billCount = await client.citizenPayment.count({
@@ -980,6 +1440,7 @@ export class FeeNoticesService {
         dueDate: notice.dueDate.toISOString(),
         issuedAt: notice.createdAt.toISOString(),
         billCount,
+        scopeUnreadable: scope === null,
       });
     }
     return found;
@@ -1011,7 +1472,7 @@ export class FeeNoticesService {
   /**
    * The notice a retry key already issued, as `issue` answers it, or null.
    *
-   * Bound to its act: the same title, figure, basis, bearer, recurrence, target,
+   * Bound to its act: the same title, figure, basis, bearer, recurrence, fee type (BF-29), target,
    * scope (0100: the categories, unit states and kinds of file) and due date.
    * A key that issued another notice can only mean a page reused
    * an id, and answering with that notice would tell the clerk the wrong fee was
@@ -1031,6 +1492,7 @@ export class FeeNoticesService {
         targetType: true,
         targetCategory: true,
         targetCitizenId: true,
+        feeTypeId: true,
         scope: true,
         dueDate: true,
       },
@@ -1046,8 +1508,15 @@ export class FeeNoticesService {
       notice.targetType === input.targetType &&
       (notice.targetCategory ?? null) === (input.targetCategory ?? null) &&
       (notice.targetCitizenId ?? null)?.toLowerCase() === (input.targetCitizenId ?? null)?.toLowerCase() &&
-      sameSet(stored.categories, categoriesOf(input)) &&
-      sameSet(stored.unitStates, input.basis === 'FLAT' ? undefined : input.unitStates) &&
+      // «نوع الرسم» (BF-29): a key that issued a notice of one type does not answer for another.
+      (notice.feeTypeId ?? null)?.toLowerCase() === (input.feeTypeId ?? null)?.toLowerCase() &&
+      sameSet(scopeTargets(stored), categoriesOf(input)) &&
+      // The place (BF-26): a key that issued a notice on one sector does not answer for another or for a different list.
+      sameSet(stored.zoneIds, input.zoneIds?.length ? input.zoneIds.map((id) => id.toLowerCase()) : undefined) &&
+      sameSet(stored.propertyNumbers, input.propertyNumbers?.length ? input.propertyNumbers.map((number) => parcelNumberKey(number)) : undefined) &&
+      // The units one person is charged for (BF-25): a key that issued a notice on two flats does not answer for three.
+      sameSet(stored.unitIds, input.unitIds?.length ? input.unitIds.map((id) => id.toLowerCase()) : undefined) &&
+      sameSet(stored.unitStates, feeStatesApply(input) ? input.unitStates : undefined) &&
       sameSet(stored.residences, input.residences) &&
       notice.dueDate.getTime() === new Date(input.dueDate).getTime();
     if (!same) {
@@ -1255,6 +1724,10 @@ export class FeeNoticesService {
         if (written.count !== cancellable.length) {
           throw new Error(`cancelNoticeBatch: cancelled ${written.count} of the ${cancellable.length} bills found cancellable`);
         }
+        await cancelChargesOfBills(
+          tx,
+          cancellable.map((bill) => bill.id),
+        );
         await this.auditTrail.recordManyInTransaction(
           cancellable.map((bill) => {
             const row = meta.get(bill.id);

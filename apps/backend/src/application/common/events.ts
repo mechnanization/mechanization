@@ -30,6 +30,7 @@ export const EVENTS = {
   DAMAGE_RECORDED: 'damage.recorded',
   DOCUMENT_VIEWED: 'document.viewed',
   FEE_ISSUED: 'fee.issued',
+  LATE_PENALTIES_CHANGED: 'fee.late-penalties.changed',
   NEWS_CHANGED: 'news.changed',
   PAYMENT_CANCELLED: 'payment.cancelled',
   PAYMENT_DECLARED: 'payment.declared',
@@ -187,6 +188,13 @@ export interface FeeIssued {
   uninhabitableUnitCount?: number;
   feeExemptUnitCount?: number;
   coOwnerPaidUnitCount?: number;
+  /** Units another notice of the same fee type already charged this period (BF-29). */
+  alreadyChargedUnitCount?: number;
+  /** From the charges written (BF-12): how many, and how many units they charge (a co-owner's part is one charge). */
+  chargeCount?: number;
+  chargedUnitCount?: number;
+  /** «نوع الرسم» (0127, BF-29); null for a notice with none. */
+  feeTypeId?: string | null;
   /** Null on a scheduled run, which no person caused. */
   actorId?: string | null;
   actorRole?: string | null;
@@ -269,6 +277,19 @@ interface ArrearsBillsRaised {
   billId?: string;
 }
 
+/**
+ * A night's art. 109 penalties written (BF-42): raised, grown, or lowered by a receipt dated earlier. Bills'
+ * amounts moved and some may have settled, so what is owed moved. Counts only.
+ */
+interface LatePenaltiesChanged {
+  tenantSlug: string;
+  penaltiesRaised: number;
+  penaltiesGrown: number;
+  penaltiesLowered: number;
+  billsChanged: number;
+  billsSettled: number;
+}
+
 /** A municipal request's fee raised as a bill. */
 interface RequestBillRaised {
   tenantSlug: string;
@@ -284,6 +305,7 @@ export interface EventPayloads {
   [EVENTS.DAMAGE_RECORDED]: DamageRecorded;
   [EVENTS.DOCUMENT_VIEWED]: DocumentViewed;
   [EVENTS.FEE_ISSUED]: FeeIssued;
+  [EVENTS.LATE_PENALTIES_CHANGED]: LatePenaltiesChanged;
   [EVENTS.COMPLAINTS_CHANGED]: ComplaintsChange;
   [EVENTS.NEWS_CHANGED]: NewsChange;
   [EVENTS.PAYMENT_CANCELLED]: PaymentCancelled;

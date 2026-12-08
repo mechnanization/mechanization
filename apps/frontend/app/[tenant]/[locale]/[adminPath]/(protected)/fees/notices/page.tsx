@@ -187,6 +187,8 @@ export default function FeeNoticesPage({
           <div className="min-w-0 space-y-0.5">
             <p className="font-medium">{row.original.title}</p>
             <p className="text-xs text-muted-foreground">{labels.feeBasis[row.original.basis]}</p>
+            {/* Stored by a newer build (BF-73): listed so it can be found and stopped, its filters unknown. */}
+            {row.original.scopeUnreadable ? <Badge variant="soft-warning">{t('scopeUnreadable')}</Badge> : null}
           </div>
         ),
       },

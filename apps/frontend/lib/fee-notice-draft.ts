@@ -3,22 +3,22 @@ import {
   CITIZEN_RESIDENCE,
   defaultUnitStates,
   DWELLING_UNIT_TYPE,
-  FEE_TARGET_CATEGORY,
+  FEE_PAYER_PRESETS,
   MAX_UNIT_LEVELS,
   feeMatrixSchema,
   feeNoticePreviewSchema,
   feeScopeWarnings,
+  feeStatesApply,
   normalizeDigits,
   STRUCTURAL_UNIT_TYPE,
-  UNIT_STATUS,
   UNIT_TYPE,
-  UNOCCUPIED_UNIT_STATUS,
   type CitizenResidence,
   type FeeBasis,
   type FeeBearer,
   type FeeFrequency,
   type FeeMatrixBracket,
   type FeeNoticePreviewInput,
+  type FeePayerPreset,
   type FeeScopeWarning,
   type FeeTargetCategory,
   type UnitStatus,
@@ -420,7 +420,46 @@ export function matrixIssues(drafts: readonly BracketDraft[]): {
 }
 
 /** The wizard's fields, as typed. */
+/**
+ * «نوع العقار» (BF-32, audit finding 12): built property is ticked by default, land and tents are not. A land
+ * card or a tent is keyed by its card and is no «unit» of a notice to built property (docs/billing-charges-plan.md
+ * §3.3), so a notice reaches them only when the clerk ticks them. The rest of the categories — the units inside a
+ * building — stay ticked.
+ */
+export const OFF_BY_DEFAULT_CATEGORIES = ['LAND', 'TENT'] as const satisfies readonly FeeTargetCategory[];
+
+/**
+ * «نوع العقار» (BF-32, R6): the four kinds of card, apart from the unit types that were mixed into one list with them. The
+ * rest of the old categories — «مكتب», «محل» … — are the real unit types now (`unitTypeIds`, D1).
+ */
+export const PROPERTY_KINDS = ['BUILDING', 'HOUSE', 'LAND', 'TENT'] as const satisfies readonly FeeTargetCategory[];
+export type PropertyKind = (typeof PROPERTY_KINDS)[number];
+
+/** The kinds a new notice starts with: built property. Land and tents are the clerk's to tick. */
+export function defaultCategories(): PropertyKind[] {
+  return PROPERTY_KINDS.filter((kind) => !(OFF_BY_DEFAULT_CATEGORIES as readonly string[]).includes(kind));
+}
+
+/**
+ * A pasted list of أرقام عقارات as it is sent (BF-26): split on spaces, commas, Arabic commas, semicolons and new lines,
+ * each folded to Latin digits, none repeated. The count the clerk reads under the box is this list's length.
+ */
+export function parcelList(text: string): string[] {
+  const seen = new Set<string>();
+  for (const token of text.split(/[\s,،;؛]+/)) {
+    const parcel = normalizeDigits(token.trim());
+    if (parcel) seen.add(parcel);
+  }
+  return [...seen];
+}
+
 export interface NoticeDraft {
+  /**
+   * «نوع الرسم» (0127, BF-28, BF-29, BF-31): the catalogue entry the clerk picked, or '' for none. It fills the fields
+   * below (`feeTypeDefaults`), fixes the frequency to the type's, and is sent: a typed notice charges a unit once per
+   * type and period across notices, and the server holds it to the type's frequency.
+   */
+  feeTypeId: string;
   title: string;
   amount: string;
   /** What `amount` is per — see `FEE_BASIS`. */
@@ -430,8 +469,19 @@ export interface NoticeDraft {
   frequency: FeeFrequency;
   /** «لمن يصدر»: everyone the filters below reach, or one named citizen. */
   audience: 'ALL' | 'INDIVIDUAL';
-  /** «نوع العقار / الوحدة» (0100): every one ticked is «جميع المواطنين». */
-  categories: FeeTargetCategory[];
+  /** «نوع العقار» (0100, BF-32): the kinds of card ticked; all four is «جميع المواطنين». Only the four kinds, never a unit type. */
+  categories: PropertyKind[];
+  /**
+   * «نوع الوحدة» (BF-32, D1): null charges every type; a list charges units of exactly those types, by id, and then
+   * built property is reached through them (a house is a type), leaving only land and tents to the kinds above.
+   */
+  unitTypeIds: string[] | null;
+  /** «المكان» (BF-26): sectors, by id. Not for a notice to one person. */
+  zoneIds: string[];
+  /** «المكان» (BF-26): a pasted list of أرقام عقارات, as typed (`parcelList` reads it). Not for a notice to one person. */
+  parcels: string;
+  /** One person's chosen units (BF-25, BF-32): null is every unit he holds. Only with a notice to one person. */
+  unitIds: string[] | null;
   /** «حالة الوحدة» (0100): null follows the bearer (`defaultUnitStates`); set once the clerk ticks a box. */
   unitStates: UnitStatus[] | null;
   /** «نوع الإقامة» (0100): every kind by default. */
@@ -459,42 +509,76 @@ export interface NoticeDraft {
  * The scope («من يشمل الإشعار», 0100) is sent only where it departs from the
  * defaults, so a notice that names none of it is exactly the notice from before:
  *
- *  - Every category ticked is «جميع المواطنين»; one is `targetCategory`; several
- *    are `targetCategories`. None at all is sent as an empty list, which the
- *    schema refuses in its own words.
+ *  - Every kind ticked, with every type and no place, is «جميع المواطنين»; one kind is
+ *    `targetCategory`; several are `targetCategories`; types narrowing the units go as
+ *    `unitTypeIds` (BF-32); a place as `zoneIds` and `propertyNumbers` (BF-26). None at
+ *    all is refused by the schema in its own words.
  *  - The unit states only when they differ from the bearer's own, and never
  *    under FLAT, where they decide nothing.
  *  - The kinds of file only when one is left out, and never for one citizen.
  *
- * A category or a kind of file is never sent with a notice to one citizen, and a
- * citizen only with one: the form keeps them while the clerk moves between
- * audiences. Under TIERED_AREA the amount is 0 and the table is sent; under any
+ * A kind of file and a place are never sent with a notice to one citizen, who may be
+ * narrowed by kind, type or chosen units (BF-25); a citizen only with one: the form
+ * keeps them while the clerk moves between audiences. Under TIERED_AREA the amount is 0 and the table is sent; under any
  * other basis, no table.
  */
 export function noticePayload(values: NoticeDraft): FeeNoticePreviewInput {
   const tiered = values.basis === 'TIERED_AREA';
   const individual = values.audience === 'INDIVIDUAL';
-  const everyCategory = FEE_TARGET_CATEGORY.every((category) => values.categories.includes(category));
+  const kinds = inOrder(PROPERTY_KINDS, values.categories);
+  const everyKind = kinds.length === PROPERTY_KINDS.length;
+  const typed = values.unitTypeIds !== null;
+  // A notice to one person that chose units names them; the kinds and the types are not asked then (BF-25).
+  const chosenUnits = individual && values.unitIds !== null;
+  const zones = individual ? [] : values.zoneIds;
+  const parcels = individual ? [] : parcelList(values.parcels);
+  const placed = zones.length > 0 || parcels.length > 0;
+  /*
+    The server's categories and types are one union, so what the clerk ticks is mapped to it: with types narrowing, a
+    house and a unit in a building are reached by their types, and only land and tents (which have no type) go as kinds;
+    with every type, the kinds are the categories, and all four with no place is simply everyone.
+  */
+  const categories = chosenUnits
+    ? []
+    : typed
+      ? kinds.filter((kind) => (OFF_BY_DEFAULT_CATEGORIES as readonly string[]).includes(kind))
+      : everyKind
+        ? []
+        : kinds;
   const states = unitStatesOf(values);
   const everyResidence = CITIZEN_RESIDENCE.every((kind) => values.residences.includes(kind));
-  return {
+  const payload: Omit<FeeNoticePreviewInput, 'unitStates'> = {
+    feeTypeId: values.feeTypeId || undefined,
     title: values.title,
     amount: tiered ? 0 : typedAmount(values.amount),
     basis: values.basis,
     bearer: values.bearer,
     frequency: values.frequency,
-    targetType: individual ? 'INDIVIDUAL_CITIZEN' : everyCategory ? 'ALL_CITIZENS' : 'BUILDING_CATEGORY',
-    targetCategory: !individual && values.categories.length === 1 ? values.categories[0] : undefined,
-    targetCategories:
-      !individual && !everyCategory && values.categories.length !== 1 ? inOrder(FEE_TARGET_CATEGORY, values.categories) : undefined,
-    unitStates:
-      values.basis !== 'FLAT' && !sameStates(states, defaultUnitStates(values.bearer)) ? states : undefined,
+    targetType: individual ? 'INDIVIDUAL_CITIZEN' : everyKind && !typed && !placed ? 'ALL_CITIZENS' : 'BUILDING_CATEGORY',
+    targetCategory: categories.length === 1 ? categories[0] : undefined,
+    targetCategories: categories.length > 1 ? categories : undefined,
+    unitTypeIds: !chosenUnits && typed && values.unitTypeIds!.length > 0 ? values.unitTypeIds! : undefined,
+    unitIds: chosenUnits ? values.unitIds! : undefined,
+    zoneIds: zones.length > 0 ? zones : undefined,
+    propertyNumbers: parcels.length > 0 ? parcels : undefined,
     residences: !individual && !everyResidence ? inOrder(CITIZEN_RESIDENCE, values.residences) : undefined,
     targetCitizenId: individual ? values.targetCitizenId || undefined : undefined,
     dueDate: values.dueDate,
     instructions: values.instructions.trim() || undefined,
     matrixBrackets: tiered ? toMatrix(values.matrixBrackets) : undefined,
   };
+  // The statuses go where they decide something (BF-77): every rate-based basis, and a FLAT notice aimed at units.
+  const sendStates = feeStatesApply(payload) && !sameStates(states, defaultUnitStates(values.bearer));
+  return { ...payload, unitStates: sendStates ? states : undefined };
+}
+
+/**
+ * Whether «من يدفع» and the statuses decide anything for this draft (BF-77, `feeStatesApply`): not under a FLAT notice to
+ * everyone, which charges a person and has no unit to judge; yes under a FLAT notice aimed at a kind, a type, a place or
+ * chosen units, where the payer table says which of a person's units make them liable.
+ */
+export function statesApplyTo(values: NoticeDraft): boolean {
+  return feeStatesApply(noticePayload(values));
 }
 
 /** The unit states the draft charges: those ticked, or the bearer's own while none was touched. */
@@ -503,39 +587,14 @@ export function unitStatesOf(values: Pick<NoticeDraft, 'unitStates' | 'bearer'>)
 }
 
 /**
- * «الوحدات المشمولة» on the details step (the user's decision, 2026-10-27): the
- * short answer to «حالة الوحدة», whose six boxes on the scope step are the long
- * one. «الشاغلة» is every status but `UNOCCUPIED_UNIT_STATUS` — «مسكن موسمي»
- * counts as occupied, as the enum says — «الشاغرة» is those two, and «الكل»
- * all six. Both write the same `unitStates`, so the two never disagree.
+ * «من يدفع» on the details step (BF-20): a preset of the payer table sets the
+ * bearer and the states together. The states go as null — follow the bearer, as
+ * an untouched notice does — when they are the bearer's own, so a preset is
+ * stored exactly as the same choice was before (`noticePayload` drops them too).
  */
-export const UNIT_OCCUPANCY = ['OCCUPIED', 'VACANT', 'ALL'] as const;
-export type UnitOccupancy = (typeof UNIT_OCCUPANCY)[number];
-
-export function occupancyStates(occupancy: UnitOccupancy): UnitStatus[] {
-  const unoccupied = (state: UnitStatus) => (UNOCCUPIED_UNIT_STATUS as readonly string[]).includes(state);
-  if (occupancy === 'OCCUPIED') return UNIT_STATUS.filter((state) => !unoccupied(state));
-  if (occupancy === 'VACANT') return UNIT_STATUS.filter(unoccupied);
-  return [...UNIT_STATUS];
-}
-
-/** Which of the three the statuses are, or null for a mix ticked box by box on the scope step. */
-export function occupancyOf(states: readonly UnitStatus[]): UnitOccupancy | null {
-  return (
-    UNIT_OCCUPANCY.find((occupancy) => {
-      const expected = occupancyStates(occupancy);
-      return expected.length === states.length && expected.every((state) => states.includes(state));
-    }) ?? null
-  );
-}
-
-/**
- * The `unitStates` a choice of the three sends: null — follow the bearer, as
- * an untouched notice does — when it is what the bearer charges anyway.
- */
-export function unitStatesFor(occupancy: UnitOccupancy, bearer: FeeBearer): UnitStatus[] | null {
-  const states = occupancyStates(occupancy);
-  return occupancyOf(defaultUnitStates(bearer)) === occupancy ? null : states;
+export function presetPatch(preset: FeePayerPreset): Pick<NoticeDraft, 'bearer' | 'unitStates'> {
+  const { bearer, unitStates } = FEE_PAYER_PRESETS[preset];
+  return { bearer, unitStates: sameStates(unitStates, defaultUnitStates(bearer)) ? null : [...unitStates] };
 }
 
 /** A choice in the list's own order, so the same ticks always send the same list. */
@@ -605,6 +664,10 @@ export type NoticeField =
   | 'unitStates'
   | 'residences'
   | 'targetCategories'
+  | 'unitTypeIds'
+  | 'zoneIds'
+  | 'propertyNumbers'
+  | 'unitIds'
   | 'targetCitizenId';
 
 /**
@@ -614,7 +677,7 @@ export type NoticeField =
 export const STEP_FIELDS = {
   details: ['title', 'amount', 'dueDate', 'instructions'],
   brackets: ['matrixBrackets'],
-  target: ['unitStates', 'residences', 'targetCategories', 'targetCitizenId'],
+  target: ['unitStates', 'residences', 'targetCategories', 'unitTypeIds', 'zoneIds', 'propertyNumbers', 'unitIds', 'targetCitizenId'],
 } as const satisfies Record<string, readonly NoticeField[]>;
 export type CheckedStep = keyof typeof STEP_FIELDS;
 
@@ -636,8 +699,10 @@ export function noticeIssues(values: NoticeDraft): Partial<Record<NoticeField, s
   if (parsed.success) return issues;
   for (const issue of parsed.error.issues) {
     const sent = issue.path[0] as string | undefined;
-    // One category or several, the clerk ticks one list: its refusal is that list's.
-    const field = (sent === 'targetCategory' ? 'targetCategories' : sent) as NoticeField | undefined;
+    // One category or several, the clerk ticks one list: its refusal is that list's. With types narrowing, it is theirs.
+    const field = (
+      sent === 'targetCategory' ? (values.unitTypeIds !== null ? 'unitTypeIds' : 'targetCategories') : sent
+    ) as NoticeField | undefined;
     if (field) issues[field] ??= issue.message;
   }
   return issues;

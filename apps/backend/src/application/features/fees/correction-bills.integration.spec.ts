@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import type { CreateFeeNotice } from '@mechanization/shared-schemas';
+import type { CreateFeeNotice, FeeMatrixBracket } from '@mechanization/shared-schemas';
 import { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
 import { migrateTenantSchema } from '../../../infrastructure/prisma/tenant-migrator';
 import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-client';
@@ -29,6 +29,11 @@ import type { FeeNoticesService } from './fee-notices.service';
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const SCHEMA = 'tenant_correction_bills_spec';
 const describeIfDb = TEST_DATABASE_URL ? describe : describe.skip;
+
+/** One bracket for every apartment, so a TIERED bill is the number of flats times 5,000. */
+const FLATS: FeeMatrixBracket[] = [
+  { code: 'A', labelAr: 'شقة', unitTypes: ['APARTMENT'], levels: 1, minArea: 0, maxArea: null, amount: 5_000 },
+];
 
 jest.setTimeout(60_000);
 const SETUP_TIMEOUT_MS = 240_000;
@@ -66,7 +71,7 @@ describeIfDb('CorrectionBillsService', () => {
       // AuditService: these tests never reach a payment.
       {} as never,
     ));
-    bills = new CorrectionBillsService(context, fees, new PrismaAuditRepository(context));
+    bills = new CorrectionBillsService(context, fees, feeNotices, new PrismaAuditRepository(context));
 
     await db.user.create({
       data: {
@@ -363,7 +368,71 @@ describeIfDb('CorrectionBillsService', () => {
     expect(await listed(bill.id)).toMatchObject({ now: { amount: 1000 }, review: { current: false } });
   });
 
-  it('a settled bill is not listed, and cannot be reviewed', async () => {
+  it('a TIERED bill is judged by its charges: a flat taken off the card halves the figure, one removed line shown (BF-14)', async () => {
+    const { citizenId, lines } = await holder('APARTMENT', 2);
+    const bill = await issue(citizenId, { basis: 'TIERED_AREA', amount: 0, matrixBrackets: FLATS } as Partial<CreateFeeNotice>);
+    expect(Number(bill.amount)).toBe(10_000);
+    expect(await db.feeCharge.count({ where: { billId: bill.id } })).toBe(2);
+    await endLine(lines[0]!.id);
+    await trail(bill, {
+      action: 'CITIZEN_UPDATED',
+      entityType: 'User',
+      entityId: citizenId,
+      after: { cards: [{ cardId: 'c', kind: 'removed' }], reason: 'تصحيح' },
+    });
+
+    expect(await listed(bill.id)).toMatchObject({
+      amount: 10_000,
+      now: { kind: 'ASSESSED', amount: 5_000 },
+      difference: -5_000,
+      lines: { removed: [expect.anything()], added: [] },
+    });
+    // Nothing here wrote to the bill or its charges.
+    expect(Number((await db.citizenPayment.findUniqueOrThrow({ where: { id: bill.id } })).amount)).toBe(10_000);
+    expect(await db.feeCharge.count({ where: { billId: bill.id, status: 'OPEN' } })).toBe(2);
+  });
+
+  it('a TIERED bill whose building has no current unit left is unassessable, as the run would say (unsurveyed)', async () => {
+    const { citizenId, lines } = await holder('APARTMENT', 2);
+    const bill = await issue(citizenId, { basis: 'TIERED_AREA', amount: 0, matrixBrackets: FLATS } as Partial<CreateFeeNotice>);
+    for (const line of lines) await endLine(line.id);
+    await trail(bill, {
+      action: 'CITIZEN_UPDATED',
+      entityType: 'User',
+      entityId: citizenId,
+      after: { cards: [{ cardId: 'c', kind: 'removed' }], reason: 'تصحيح' },
+    });
+
+    expect(await listed(bill.id)).toMatchObject({ difference: null, now: { kind: 'UNASSESSABLE' } });
+  });
+
+  it('a TIERED bill that today’s register still prices the same is not listed', async () => {
+    const { citizenId } = await holder('APARTMENT', 2);
+    const bill = await issue(citizenId, { basis: 'TIERED_AREA', amount: 0, matrixBrackets: FLATS } as Partial<CreateFeeNotice>);
+    await trail(bill, {
+      action: 'CITIZEN_UPDATED',
+      entityType: 'User',
+      entityId: citizenId,
+      after: { cards: [{ cardId: 'c', kind: 'changed' }], reason: 'تصحيح لا يغيّر شيئاً' },
+    });
+    expect(await listed(bill.id, true)).toBeUndefined();
+  });
+
+  it('a TIERED bill from before 0129, with no charges, is still left out', async () => {
+    const { citizenId, lines } = await holder('APARTMENT', 2);
+    const bill = await issue(citizenId, { basis: 'TIERED_AREA', amount: 0, matrixBrackets: FLATS } as Partial<CreateFeeNotice>);
+    await db.feeCharge.deleteMany({ where: { billId: bill.id } });
+    await endLine(lines[0]!.id);
+    await trail(bill, {
+      action: 'CITIZEN_UPDATED',
+      entityType: 'User',
+      entityId: citizenId,
+      after: { cards: [{ cardId: 'c', kind: 'removed' }], reason: 'تصحيح' },
+    });
+    expect(await listed(bill.id, true)).toBeUndefined();
+  });
+
+  it('a paid bill whose figure now differs is listed with the difference, and a cancelled one is not', async () => {
     const { citizenId, lines } = await holder('SHOP', 2);
     const bill = await issue(citizenId);
     await endLine(lines[0]!.id);
@@ -375,6 +444,11 @@ describeIfDb('CorrectionBillsService', () => {
     });
     await db.citizenPayment.update({ where: { id: bill.id }, data: { paymentStatus: 'PAID', paidAmount: 2000, paidAt: new Date() } });
 
+    // Listed, with what is owed back to the citizen shown as the difference; nothing credits it (S7).
+    expect(await listed(bill.id, true)).toMatchObject({ status: 'PAID', paidAmount: 2000, difference: -1000 });
+
+    await db.citizenPayment.update({ where: { id: bill.id }, data: { paymentStatus: 'CANCELLED', paidAmount: 0, paidAt: null, cancelledAt: new Date(), cancelledById: clerkId, cancellationReason: 'اختبار' },
+    });
     expect(await listed(bill.id, true)).toBeUndefined();
     const refused = await within(() => bills.review(bill.id, { note: 'مراجعة', figure: 'ASSESSED:1000' }, actor())).catch((error) => error);
     expect(refused).toBeInstanceOf(ConflictError);

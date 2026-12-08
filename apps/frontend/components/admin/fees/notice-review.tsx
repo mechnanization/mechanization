@@ -2,7 +2,7 @@
 
 import { Pencil } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { CITIZEN_RESIDENCE, FEE_TARGET_CATEGORY, getLabels } from '@mechanization/shared-schemas';
+import { CITIZEN_RESIDENCE, getLabels, payerPresetOf, unitTypeName } from '@mechanization/shared-schemas';
 import type { FeeNoticePreviewResult } from '@mechanization/shared-schemas';
 import type { PickedCitizen } from '@/components/admin/citizen-picker';
 import { FormSection } from '@/components/admin/fees/form-section';
@@ -14,18 +14,31 @@ import {
   type NoticePreviewState,
 } from '@/components/admin/fees/notice-preview';
 import { ScopeWarnings } from '@/components/admin/fees/notice-scope';
+import {
+  ReviewDistribution,
+  ReviewLeftOut,
+  ReviewNotBilled,
+  ReviewPayers,
+  ReviewSentence,
+} from '@/components/admin/fees/review-sections';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Money } from '@/components/ui/money';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { formatDate, formatDay } from '@/lib/dates';
+import { getZones } from '@/lib/api-client';
+import { useStaffQuery } from '@/lib/use-staff-query';
+import { useUnitTypes } from '@/lib/unit-types';
 import {
   duplicatesConfirmed,
   noticePayload,
   noticeWarnings,
+  parcelList,
+  PROPERTY_KINDS,
   toMatrix,
   typedAmount,
+  statesApplyTo,
   unitStatesOf,
   type NoticeDraft,
 } from '@/lib/fee-notice-draft';
@@ -42,6 +55,8 @@ interface NoticeReviewProps {
   token: string | null;
   /** The citizen a notice to one person names, as the picker found them. */
   chosen?: PickedCitizen;
+  /** «نوع الرسم»'s name in the page's language, when the notice has a type (BF-29). */
+  feeTypeName?: string;
   /** Every earlier step passes the schema: only then is the notice previewed. */
   ready: boolean;
   onPreview: (result: FeeNoticePreviewResult | null) => void;
@@ -83,6 +98,10 @@ function ReviewBody({
   set,
   locale,
   chosen,
+  feeTypeName,
+  tenant,
+  base,
+  token,
   onEdit,
   preview,
 }: NoticeReviewProps & { preview: NoticePreviewState | null }) {
@@ -101,18 +120,48 @@ function ReviewBody({
   const duplicates = preview?.result?.duplicates ?? [];
   const duplicatesOk = duplicatesConfirmed(values, duplicates);
 
+  // The names the ids of the scope stand for (BF-32): the same cached reads the step drew them from.
+  const unitTypes = useUnitTypes(tenant, base, token, { includeInactive: true, errorMessage: tScope('types.failed') });
+  const zones = useStaffQuery({
+    queryKey: ['zones', tenant],
+    queryFn: (accessToken) => getZones(tenant, accessToken),
+    tenant,
+    base,
+    token: values.zoneIds.length > 0 ? token : null,
+    errorMessage: tScope('place.failed'),
+    reference: true,
+  });
+  const typed = values.unitTypeIds !== null;
+  const chosenUnits = !bulk && values.unitIds !== null;
+  const parcels = bulk ? parcelList(values.parcels) : [];
+  const everyKind = PROPERTY_KINDS.every((kind) => values.categories.includes(kind));
+  const kindsSentence = everyKind
+    ? t('review.allCitizens')
+    : t('review.categories', { categories: values.categories.map((kind) => labels.feeTargetCategory[kind]).join(separator) });
+  const person = chosen ? `${chosen.fullName} — ${chosen.referenceNumber ?? '—'}` : '—';
   const appliesTo = !bulk
-    ? chosen
-      ? `${chosen.fullName} — ${chosen.referenceNumber ?? '—'}`
-      : '—'
-    : FEE_TARGET_CATEGORY.every((category) => values.categories.includes(category))
-      ? t('review.allCitizens')
-      : t('review.categories', {
-          categories: values.categories.map((category) => labels.feeTargetCategory[category]).join(separator),
-        });
-  const states = unitStatesOf(values)
-    .map((state) => labels.unitStatus[state])
-    .join(separator);
+    ? chosenUnits
+      ? t('review.personUnits', { person, count: values.unitIds!.length.toLocaleString('en-US') })
+      : person
+    : kindsSentence;
+  const typeNames = typed
+    ? (values.unitTypeIds ?? []).map((id) => {
+        const type = (unitTypes.data ?? []).find((candidate) => candidate.id === id);
+        return type ? unitTypeName(type, locale) : id;
+      })
+    : [];
+  const placeNames = [
+    ...values.zoneIds.map((id) => (zones.data?.zones ?? []).find((zone) => zone.id === id)?.name ?? id),
+    ...(parcels.length > 0 ? [t('review.parcels', { count: parcels.length.toLocaleString('en-US') })] : []),
+  ];
+  const parcelsWithNothing = preview?.result?.notCharged.parcelsWithNothing ?? [];
+  /** «من يدفع» in words: the preset the choice is, else the statuses ticked box by box. */
+  const payerPreset = payerPresetOf(values.bearer, values.unitStates);
+  const payer = payerPreset
+    ? labels.feePayerPreset[payerPreset]
+    : unitStatesOf(values)
+        .map((state) => labels.unitStatus[state])
+        .join(separator);
   const residences = CITIZEN_RESIDENCE.every((kind) => values.residences.includes(kind))
     ? t('review.allResidences')
     : values.residences.map((kind) => labels.citizenResidence[kind]).join(separator);
@@ -136,11 +185,14 @@ function ReviewBody({
 
   return (
     <>
+      {/* The whole notice in one sentence, from the draft and the preview; then the figures, pinned as the rest is read. */}
+      {preview?.result ? <ReviewSentence draft={values} result={preview.result} locale={locale} /> : null}
       {preview ? <PreviewFigures state={preview} locale={locale} /> : null}
 
       <div className="divide-y">
         <FormSection title={feeTitle} action={edit('details', feeTitle)}>
           <SummaryList>
+            <SummaryRow label={t('feeType.label')}>{feeTypeName ?? t('feeTypeNone')}</SummaryRow>
             <SummaryRow label={t('title')}>{values.title.trim() || '—'}</SummaryRow>
             <SummaryRow label={t('review.basis')}>{labels.feeBasis[values.basis]}</SummaryRow>
             {tiered ? null : (
@@ -154,8 +206,7 @@ function ReviewBody({
                 </span>
               </SummaryRow>
             )}
-            {/* The choice that changes what residents owe, read back before the last button (M1). */}
-            {flat ? null : <SummaryRow label={t('review.bearer')}>{labels.feeBearer[values.bearer]}</SummaryRow>}
+            {/* Who pays is read back once, under «النطاق», as the preset it is: a row here said it a second time (BF-36). */}
             <SummaryRow label={t('review.frequency')}>
               {recurring
                 ? t('review.recurring', { frequency: labels.feeFrequency[values.frequency] })
@@ -182,13 +233,32 @@ function ReviewBody({
         <FormSection title={scopeTitle} action={edit('target', scopeTitle)}>
           <SummaryList>
             <SummaryRow label={t('review.appliesTo')}>{appliesTo}</SummaryRow>
+            {typed && !chosenUnits ? (
+              <SummaryRow label={t('review.unitTypes')}>
+                {typeNames.length > 0 ? typeNames.join(separator) : '—'}
+              </SummaryRow>
+            ) : null}
+            {placeNames.length > 0 ? <SummaryRow label={t('review.place')}>{placeNames.join(separator)}</SummaryRow> : null}
             {/* «من يشمل الإشعار» read back: the statuses it charges, and for a notice to everyone the kinds of file. */}
-            {flat ? null : <SummaryRow label={t('review.states')}>{states}</SummaryRow>}
+            {statesApplyTo(values) ? <SummaryRow label={t('payer.label')}>{payer}</SummaryRow> : null}
             {bulk ? <SummaryRow label={t('review.residences')}>{residences}</SummaryRow> : null}
           </SummaryList>
+          {parcelsWithNothing.length > 0 ? (
+            <Alert variant="warning" title={t('review.parcelsWithNothing.title')}>
+              {t('review.parcelsWithNothing.body', { parcels: parcelsWithNothing.join(separator) })}
+            </Alert>
+          ) : null}
         </FormSection>
 
-        {preview?.result ? <PreviewFindings result={preview.result} locale={locale} /> : null}
+        {preview?.result ? (
+          <>
+            <ReviewDistribution breakdowns={preview.result.breakdowns} locale={locale} />
+            <ReviewPayers tenant={tenant} base={base} token={token} input={noticePayload(values)} locale={locale} />
+            <ReviewNotBilled people={preview.result.people} />
+            <ReviewLeftOut tenant={tenant} base={base} token={token} input={noticePayload(values)} result={preview.result} locale={locale} />
+            <PreviewFindings result={preview.result} locale={locale} />
+          </>
+        ) : null}
 
         {bulk || warnings.length > 0 || duplicates.length > 0 ? (
           <FormSection title={t('review.sections.confirm')}>
@@ -217,6 +287,7 @@ function ReviewBody({
                           issuedAt: formatDate(duplicate.issuedAt),
                           count: duplicate.billCount,
                         })}
+                        {duplicate.scopeUnreadable ? <span className="block text-xs">{t('duplicates.scopeUnreadable')}</span> : null}
                       </li>
                     ))}
                   </ul>

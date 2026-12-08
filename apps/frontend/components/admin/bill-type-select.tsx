@@ -14,7 +14,7 @@ import { normalizeArabic } from '@mechanization/shared-schemas';
 import { cn } from '@/lib/utils';
 
 /**
-  * Autocomplete selector for creating a bill (IssueFeeForm / ChargeCitizenDialog).
+  * Autocomplete selector for creating a bill (`ClaimForm`, both its kinds).
   * Staff can pick from previously created bill types or type any new bill name.
   */
 export function BillTypeSelect({

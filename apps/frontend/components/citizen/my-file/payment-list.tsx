@@ -11,6 +11,8 @@ import { formatDate } from '@/lib/dates';
 import { describeAssessment } from '@/lib/fee-assessment';
 import { arrearsGroupKey, groupArrearsByYear, isArrearsLumpBill, splitArrears } from '@/lib/arrears-bill';
 import { ArrearsBillMark } from '@/components/arrears-bill-mark';
+import { BillChargeLines } from '@/components/bill-charge-lines';
+import { FineBillMark } from '@/components/fine-bill-mark';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -89,6 +91,7 @@ export function PaymentList({
                     <p className="font-medium">{payment.title}</p>
                     {/* The year, the fee and the «ARR-» number; the API keeps the old books' reference from the portal. */}
                     <ArrearsBillMark arrears={payment.arrears} invoiceNumber={payment.invoiceNumber} />
+                    <FineBillMark fine={payment.fine} invoiceNumber={payment.invoiceNumber} />
                     {/*
                       «ليش عليّ هالمبلغ؟» — the only question anyone asks about a
                       bill, answered on the bill.
@@ -106,6 +109,8 @@ export function PaymentList({
                         <bdi>{breakdown}</bdi>
                       </p>
                     ) : null}
+                    {/* A bill of charges (0129, BF-14): each of its lines, with what is still owed on it. */}
+                    <BillChargeLines charges={payment.charges} explainPenalty />
                     <p className="text-xs text-muted-foreground">
                       {settled && payment.paidAt ? (
                         <>{t('paidOn', { date: formatDate(payment.paidAt) })}</>

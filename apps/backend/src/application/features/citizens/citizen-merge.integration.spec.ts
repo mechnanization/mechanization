@@ -497,6 +497,181 @@ describeIfDb('CitizenMergeService', () => {
     expect(await debtorsOf(owedByBoth.id)).toEqual([f.absorbId, f.keepId].sort());
   });
 
+  it('moves the unit charges with their bills, leaves a bill whose charge the kept file already holds, and undoes exactly (0129, BF-14)', async () => {
+    const f = await filedTwice();
+    const feeType = await db.feeType.findFirstOrThrow({ where: { isSystem: true }, select: { id: true } });
+    const notice = () =>
+      db.feeNotice.create({
+        data: {
+          title: `رسم القيمة التأجيرية ${randomUUID().slice(0, 6)}`,
+          amount: 100_000,
+          basis: 'PER_UNIT',
+          frequency: 'ANNUALLY',
+          targetType: 'ALL_CITIZENS',
+          dueDate: new Date('2027-03-31'),
+          feeTypeId: feeType.id,
+        },
+      });
+    const [first, second] = [await notice(), await notice()];
+    const chargedBill = async (citizenId: string, feeNoticeId: string, periodKey: string, unitId: string) => {
+      const bill = await db.citizenPayment.create({
+        data: { citizenId, feeNoticeId, periodKey, title: 'رسم القيمة التأجيرية', amount: 100_000, dueDate: new Date('2027-03-31') },
+      });
+      const charge = await db.feeCharge.create({
+        data: {
+          kind: 'PERIODIC',
+          feeTypeId: feeType.id,
+          feeNoticeId,
+          periodKey,
+          unitKey: `unit:${unitId}`,
+          unitId,
+          liableCitizenId: citizenId,
+          amount: 100_000,
+          billId: bill.id,
+        },
+      });
+      return { billId: bill.id, chargeId: charge.id };
+    };
+    // Two duplicate files were each charged for the same flat in 2027, under two notices of one type.
+    const keptOwn = await chargedBill(f.keepId, first.id, '2027', f.u1);
+    const clashing = await chargedBill(f.absorbId, second.id, '2027', f.u1);
+    const moving = await chargedBill(f.absorbId, second.id, '2028', f.u2);
+    const liable = async (chargeId: string) =>
+      (await db.feeCharge.findUniqueOrThrow({ where: { id: chargeId }, select: { liableCitizenId: true } })).liableCitizenId;
+    const holder = async (billId: string) =>
+      (await db.citizenPayment.findUniqueOrThrow({ where: { id: billId }, select: { citizenId: true } })).citizenId;
+
+    const preview = await within(() => merges.preview({ keepId: f.keepId, absorbId: f.absorbId }));
+    // The fixture's twin bill (same notice and period) stays as before; the clashing charge's bill beside it.
+    expect(preview.billsLeftBehind.map((bill) => bill.paymentId).sort()).toEqual([f.twinBill, clashing.billId].sort());
+
+    await mergeIt(f);
+
+    expect([await holder(moving.billId), await liable(moving.chargeId)]).toEqual([f.keepId, f.keepId]);
+    // One person cannot be charged twice for one flat, type and period: that bill and its charge stay put.
+    expect([await holder(clashing.billId), await liable(clashing.chargeId)]).toEqual([f.absorbId, f.absorbId]);
+    expect(await liable(keptOwn.chargeId)).toBe(f.keepId);
+
+    await undoOf(f.absorbId);
+
+    expect([await holder(moving.billId), await liable(moving.chargeId)]).toEqual([f.absorbId, f.absorbId]);
+    expect([await holder(clashing.billId), await liable(clashing.chargeId)]).toEqual([f.absorbId, f.absorbId]);
+    expect(await liable(keptOwn.chargeId)).toBe(f.keepId);
+  });
+
+  // ─────────────────────────────  Credits (0131, 0133, BF-83)  ─────────────────────────────
+
+  /** A credit on `citizenId`'s file, raised off a charge of theirs, with uses of it on that charge. */
+  const creditOn = async (citizenId: string, amount: number, used: number[] = []) => {
+    const bill = await db.citizenPayment.create({
+      data: { citizenId, title: 'رسم القيمة التأجيرية', amount: 500_000, periodKey: '2026', dueDate: new Date('2026-03-31') },
+    });
+    const charge = await db.feeCharge.create({
+      data: { kind: 'DIRECT', periodKey: '2026', liableCitizenId: citizenId, amount: 500_000, billId: bill.id },
+    });
+    const credit = await db.citizenCredit.create({
+      data: {
+        citizenId,
+        amount,
+        sourceChargeId: charge.id,
+        chargeAmountBefore: 500_000 + amount,
+        chargeAmountAfter: 500_000,
+        reason: 'اعتراض مقبول على المساحة',
+        raisedById: adminId,
+      },
+    });
+    const uses: string[] = [];
+    for (const part of used) {
+      const use = await db.citizenCreditUse.create({
+        data: { creditId: credit.id, kind: 'APPLIED', amount: part, chargeId: charge.id, recordedById: adminId },
+      });
+      uses.push(use.id);
+    }
+    return { creditId: credit.id, uses };
+  };
+  const ownerOf = async (creditId: string) =>
+    (await db.citizenCredit.findUniqueOrThrow({ where: { id: creditId }, select: { citizenId: true } })).citizenId;
+  const usesOf = async (creditId: string) =>
+    (await db.citizenCreditUse.findMany({ where: { creditId }, select: { id: true }, orderBy: { id: 'asc' } })).map((use) => use.id);
+
+  it('carries every credit of the absorbed file — open, part-used, spent — with its uses, and gives them back on undo', async () => {
+    const f = await filedTwice();
+    const open = await creditOn(f.absorbId, 40_000);
+    const partUsed = await creditOn(f.absorbId, 30_000, [10_000]);
+    const spent = await creditOn(f.absorbId, 20_000, [20_000]);
+    const keptOwn = await creditOn(f.keepId, 5_000);
+
+    const { preview } = await mergeIt(f);
+    // What moves, and what is left of it to use: 40,000 + 20,000 + 0.
+    expect(preview.creditsCarried).toEqual([{ currency: 'LBP', credits: 3, balance: 60_000 }]);
+    expect(preview.blocks).toEqual([]);
+
+    for (const credit of [open, partUsed, spent]) {
+      expect(await ownerOf(credit.creditId)).toBe(f.keepId);
+      expect(await usesOf(credit.creditId)).toEqual([...credit.uses].sort());
+    }
+    expect(await ownerOf(keptOwn.creditId)).toBe(f.keepId);
+    expect(await db.citizenCredit.count({ where: { citizenId: f.absorbId } })).toBe(0);
+    // The amounts, the source charge and the reason are as they were raised (0133 lets only the owner change).
+    const row = await db.citizenCredit.findUniqueOrThrow({ where: { id: open.creditId } });
+    expect({ amount: Number(row.amount), reason: row.reason, raisedById: row.raisedById }).toEqual({
+      amount: 40_000,
+      reason: 'اعتراض مقبول على المساحة',
+      raisedById: adminId,
+    });
+    const trail = await db.auditLogEntry.findFirstOrThrow({ where: { action: 'CITIZEN_MERGED', entityId: f.keepId } });
+    expect(trail.after).toMatchObject({ credits: 3 });
+
+    await undoOf(f.absorbId);
+
+    for (const credit of [open, partUsed, spent]) {
+      expect(await ownerOf(credit.creditId)).toBe(f.absorbId);
+      expect(await usesOf(credit.creditId)).toEqual([...credit.uses].sort());
+    }
+    expect(await ownerOf(keptOwn.creditId)).toBe(f.keepId);
+  });
+
+  it('shows no credit line when the absorbed file holds none', async () => {
+    const f = await filedTwice();
+    await creditOn(f.keepId, 5_000);
+    const preview = await within(() => merges.preview({ keepId: f.keepId, absorbId: f.absorbId }));
+    expect(preview.creditsCarried).toEqual([]);
+  });
+
+  it('refuses the undo once a carried credit has been used on the kept file since', async () => {
+    const f = await filedTwice();
+    const carried = await creditOn(f.absorbId, 40_000);
+    await mergeIt(f);
+    const charge = await db.feeCharge.findFirstOrThrow({ where: { liableCitizenId: f.keepId }, select: { id: true } });
+    await db.citizenCreditUse.create({
+      data: { creditId: carried.creditId, kind: 'APPLIED', amount: 15_000, chargeId: charge.id, recordedById: adminId },
+    });
+
+    const { into } = await within(() => merges.mergesOf(f.absorbId));
+    expect((await within(() => merges.unmergePreview(into!.id))).blocks.map((block) => block.code)).toEqual(['CHANGED_SINCE']);
+    expect(await ownerOf(carried.creditId)).toBe(f.keepId);
+  });
+
+  it('refuses a merge whose absorbed file gained a credit since the preview, and writes nothing', async () => {
+    const f = await filedTwice();
+    const preview = await within(() => merges.preview({ keepId: f.keepId, absorbId: f.absorbId }));
+    const late = await creditOn(f.absorbId, 25_000);
+
+    await expect(
+      within(() =>
+        merges.merge({
+          keepId: f.keepId,
+          absorbId: f.absorbId,
+          reason: 'الشخص نفسه — تحقق من السجل',
+          expected: { keep: preview.keep.version, absorb: preview.absorb.version },
+          tenantSlug: 'merge',
+          actor: actor(),
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'MERGE_PREVIEW_STALE' });
+    expect(await ownerOf(late.creditId)).toBe(f.absorbId);
+  });
+
   it('takes «لا يملك رقم هاتف» onto a kept file with no answer, and gives it back on undo', async () => {
     const f = await filedTwice();
     await db.user.update({
@@ -572,6 +747,46 @@ describeIfDb('CitizenMergeService', () => {
 
     await undoOf(f.absorbId);
     expect((await db.citizenRequest.findUniqueOrThrow({ where: { id: own.id } })).citizenId).toBe(f.absorbId);
+  });
+
+  it('moves the absorbed person’s violation fines, and their FINE charges, onto the kept file, and back on undo (migration 0130)', async () => {
+    const f = await filedTwice();
+    const type = await db.violationType.create({ data: { nameAr: `مخالفة ${randomUUID().slice(0, 6)}` }, select: { id: true } });
+    const billId = (
+      await db.citizenPayment.create({
+        data: { citizenId: f.absorbId, title: 'غرامة', amount: 500_000, dueDate: new Date('2026-12-01T00:00:00.000Z'), invoiceNumber: `FIN-2612-${randomUUID().slice(0, 4)}` },
+        select: { id: true },
+      })
+    ).id;
+    const fine = await db.violationFine.create({
+      data: {
+        citizenId: f.absorbId,
+        violationTypeId: type.id,
+        amount: 500_000,
+        referenceNumber: 'محضر 55',
+        violationDate: new Date('2026-11-30T00:00:00.000Z'),
+        status: 'APPROVED',
+        recordedById: adminId,
+        approvedById: adminId,
+        approvedAt: new Date(),
+        number: `FIN-2612-${randomUUID().slice(0, 4)}`,
+        billId,
+      },
+      select: { id: true },
+    });
+    await db.feeCharge.create({
+      data: { kind: 'FINE', periodKey: 'ONCE', liableCitizenId: f.absorbId, amount: 500_000, billId, violationFineId: fine.id, raisedById: adminId },
+    });
+
+    await mergeIt(f);
+    expect((await db.violationFine.findUniqueOrThrow({ where: { id: fine.id } })).citizenId).toBe(f.keepId);
+    expect((await db.feeCharge.findUniqueOrThrow({ where: { violationFineId: fine.id } })).liableCitizenId).toBe(f.keepId);
+    // The fine's bill moved with the person's bills, as every bill does.
+    expect((await db.citizenPayment.findUniqueOrThrow({ where: { id: billId } })).citizenId).toBe(f.keepId);
+
+    await undoOf(f.absorbId);
+    expect((await db.violationFine.findUniqueOrThrow({ where: { id: fine.id } })).citizenId).toBe(f.absorbId);
+    expect((await db.feeCharge.findUniqueOrThrow({ where: { violationFineId: fine.id } })).liableCitizenId).toBe(f.absorbId);
   });
 
   it('hands «المالك المسؤول» to the kept file, and back on undo (migration 0075)', async () => {

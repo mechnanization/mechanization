@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   citizenDisplayName,
   getLabels,
+  isOverdueOn,
   municipalToday,
   OPEN_REQUEST_STATUSES,
   REQUEST_ATTACHMENTS_MAX,
@@ -37,6 +38,7 @@ import { sniffAttachment } from '../../common/file-sniff';
 import { AuditService, type AuditEntryInput } from '../audit/audit.service';
 import { assertNotMergedAway } from '../citizens/merged-away';
 import { raiseOneOffBill } from '../fees/one-off-bill';
+import { clearanceBlockers } from '../fees/parcel-dues';
 import { ParcelDuesService } from '../fees/parcel-dues.service';
 import { isUniqueViolation, isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-errors';
 import { RequestAnswersService, type FormSubmissionInput } from '../request-forms/request-answers.service';
@@ -528,6 +530,8 @@ export class CitizenRequestsService {
           channel: true,
           citizenId: true,
           citizenPayment: { select: { id: true, invoiceNumber: true, amount: true, currency: true } },
+          // Where the request is about, for its fee's charge (BF-14).
+          propertyEntry: { select: { propertyNumber: true } },
           _count: { select: { attachments: { where: { type: 'IDENTITY' } } } },
         },
       });
@@ -570,6 +574,12 @@ export class CitizenRequestsService {
         dueDate: dueDate(),
         // Who raised it (0091): the clerk at the counter; online, the citizen's own press, so nobody on the staff.
         issuedById: actor.kind === 'STAFF' ? actor.id : null,
+        // The fee is one person-level charge that names the request, on its property where it has one (BF-14).
+        charge: {
+          source: 'REQUEST',
+          reference: existing.requestNumber,
+          properties: existing.propertyEntry?.propertyNumber ? [{ propertyNumber: existing.propertyEntry.propertyNumber, unitCode: null }] : [],
+        },
       });
       await tx.citizenRequest.update({ where: { id }, data: { citizenPaymentId: bill.id } });
       await this.audit.recordInTransaction({
@@ -775,6 +785,9 @@ export class CitizenRequestsService {
             code: 'REQUEST_CLEARANCE_DUES_OUTSTANDING',
             message: 'The property still owes.',
             params: { total: dues.total },
+            // What stands in the way, for the clerk (BF-14): each bill on the parcel, who owes it, and its charges
+            // there. A charge's liable person is its bill's citizen (D15), and this route is staff only.
+            details: { bills: clearanceBlockers(dues.bills) },
           });
         }
         clearance = {
@@ -1175,8 +1188,8 @@ function feeShown(
 }
 
 function billStatus(bill: { paymentStatus: string; dueDate: Date }): RequestBillView['paymentStatus'] {
-  // OVERDUE is never stored; it is UNPAID past its due date, read the same way everywhere.
-  if (bill.paymentStatus === 'UNPAID' && bill.dueDate.getTime() < Date.now()) return 'OVERDUE';
+  // OVERDUE is never stored; it is UNPAID past its due day, read the same way everywhere (`isOverdueOn`).
+  if (bill.paymentStatus === 'UNPAID' && isOverdueOn(bill.dueDate, municipalToday())) return 'OVERDUE';
   return bill.paymentStatus as RequestBillView['paymentStatus'];
 }
 

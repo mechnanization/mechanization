@@ -2,7 +2,7 @@
 
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Ban, Banknote, Loader2, RotateCcw } from 'lucide-react';
@@ -14,6 +14,8 @@ import {
 } from '@/lib/api-client';
 import type { CitizenProfile } from '@/lib/api-client';
 import { useStaffSession } from '@/lib/use-staff-session';
+import { useStaffQuery } from '@/lib/use-staff-query';
+import { thirdPartyPayerId } from '@/lib/third-party-payer';
 import { PAYMENT_SETTLE_ROLES, hasRole } from '@/lib/staff-roles';
 import { formatLbp, formatTypedAmount } from '@/lib/currency';
 import { PaymentReceipt, type RecordedMovement } from '@/components/admin/payment-receipt';
@@ -31,6 +33,7 @@ import { receiptPayment, type Method, type SettleResult } from '@/components/adm
 import { SettleFields } from '@/components/admin/fees/settle/settle-fields';
 import { SettleSummary } from '@/components/admin/fees/settle/settle-summary';
 import { useSettleReads } from '@/components/admin/fees/settle/use-settle-reads';
+import { ApplyCreditOffer } from '@/components/admin/fees/credits/apply-credit-offer';
 
 /**
  * «تسجيل دفعة» — one bill settled at the counter, in cash, by Whish, or as a
@@ -106,6 +109,24 @@ export default function SettlePaymentPage({
   const reads = useSettleReads({ tenant, base, token, paymentId, locale, selfCollector });
   const { rereadBill, billStale, collectors, collectorsFailed, municipalityName, settings } = reads;
   const payment = reads.view.state === 'ready' ? reads.view.data : null;
+
+  /*
+    A previous holder's debt paid by the owner who holds the unit today (D15), opened from the owner's file with `?payer=`: the
+    debt stays the bill's citizen's, the payment is recorded as paid by this file's person, and the receipt names both. His file is
+    read so the screen and the receipt can say who he is, and the press waits for it. A shared unit bill chooses its payer apart.
+  */
+  const tThird = useTranslations('counterPayment.thirdParty');
+  const tCredit = useTranslations('credits.apply');
+  const payerParam = useSearchParams().get('payer');
+  const thirdPartyId = payment && !payment.sharedUnit ? thirdPartyPayerId(payerParam, payment.citizenId) : null;
+  const thirdPartyFile = useStaffQuery({
+    queryKey: ['citizen-profile', tenant, thirdPartyId],
+    queryFn: (tok) => getCitizenProfile(tenant, tok, thirdPartyId!),
+    tenant,
+    base,
+    token: thirdPartyId ? token : null,
+    errorMessage: t('payerFileFailed'),
+  });
 
   // Form State
   const [method, setMethod] = useState<Method>('CASH');
@@ -227,7 +248,8 @@ export default function SettlePaymentPage({
   const shared = Boolean(payment.sharedUnit);
   const missingPayer = shared && paidBy === '';
   const tooMuch = received > payment.remaining;
-  const valid = received > 0 && !tooMuch && !missingReference && !missingCollector && !missingPayer;
+  const payerPending = thirdPartyId !== null && !thirdPartyFile.data;
+  const valid = received > 0 && !tooMuch && !missingReference && !missingCollector && !missingPayer && !payerPending;
   /** Whose file the receipt is rebuilt from: the bill's citizen, or the debtor who paid a shared bill. */
   const receiptFile = payment.citizenId ?? (shared && paidBy !== '' ? paidBy : null);
   const isPartial = received > 0 && received < payment.remaining;
@@ -256,7 +278,7 @@ export default function SettlePaymentPage({
         amount: received,
         whishTransactionRef: isWhish ? reference.trim() : undefined,
         collectedById: isCollector ? collectedById : undefined,
-        paidByCitizenId: shared ? paidBy : undefined,
+        paidByCitizenId: shared ? paidBy : (thirdPartyId ?? undefined),
         note: note.trim() || undefined,
         clientRequestId: heldKey(tenant, keyScope),
         /*
@@ -433,6 +455,26 @@ export default function SettlePaymentPage({
         </Alert>
       ) : null}
 
+      {/* «استعمال الرصيد الدائن» (0131, BF-74): the citizen's credit offered before anything is collected. */}
+      {payment.citizenId && !settled ? (
+        <ApplyCreditOffer
+          tenant={tenant}
+          base={base}
+          token={token}
+          locale={locale}
+          citizenId={payment.citizenId}
+          bill={{ ...payment, shared: Boolean(payment.sharedUnit) }}
+          disabled={submitting}
+          onApplied={async (result) => {
+            toast.success(tCredit('done', { amount: formatLbp(result.applied, locale) }));
+            // What is left is what the clerk now collects: the amount starts from it again.
+            setAmount(formatTypedAmount(String(Math.round(result.remaining)), 0));
+            void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
+            if (token) await rereadBill(token);
+          }}
+        />
+      ) : null}
+
       {submitError ? (
         <Alert variant="destructive" live="alert">
           {submitError}
@@ -447,6 +489,24 @@ export default function SettlePaymentPage({
       {/* A background re-read (a refocus) that failed: the bill as last read stays, and the press is judged by it. */}
       {!billStale && reads.view.state === 'ready' && reads.view.refreshFailed ? (
         <RefreshFailedAlert message={reads.view.refreshFailed} onRetry={reads.refetchBill} />
+      ) : null}
+
+      {thirdPartyId ? (
+        thirdPartyFile.error && !thirdPartyFile.data ? (
+          <Alert variant="destructive" live="alert">
+            {thirdPartyFile.error}
+          </Alert>
+        ) : (
+          <Alert variant="info" title={tThird('title')}>
+            <dl className="grid gap-1 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-3">
+              <dt className="text-muted-foreground">{tThird('debtor')}</dt>
+              <dd className="font-medium">{payment?.citizenName ?? '—'}</dd>
+              <dt className="text-muted-foreground">{tThird('payer')}</dt>
+              <dd className="font-medium">{thirdPartyFile.data ? thirdPartyFile.data.fullName : tThird('reading')}</dd>
+            </dl>
+            <p className="mt-2 text-xs">{tThird('note')}</p>
+          </Alert>
+        )
       ) : null}
 
       {/*
@@ -520,6 +580,7 @@ export default function SettlePaymentPage({
         canSend
         citizen={citizen ?? ({} as CitizenProfile)}
         payment={printable}
+        paidBy={thirdPartyFile.data ? { name: thirdPartyFile.data.fullName, phone: thirdPartyFile.data.phone } : null}
         municipalityName={municipalityName}
         governorate={settings?.governorate}
         councilDecisionRef={settings?.councilDecisionRef}

@@ -28,6 +28,7 @@ import { LandlordLinkQueueService } from './landlord-link-queue.service';
 import { LandlordUnlinkService } from './landlord-unlink.service';
 import { CitizenDuplicatesService } from './citizen-duplicates.service';
 import { CitizenImportService } from './citizen-import.service';
+import { CarryForwardService } from './carry-forward.service';
 
 /**
  * Filing on a citizen's file against a real Postgres: what a save, a new
@@ -84,7 +85,7 @@ describeIfDb('filing on a citizen file', () => {
     const duplicates = new CitizenDuplicatesService(context);
     citizens = new CitizensService(
       context,
-      new RegistrationService(new PrismaRegistrationRepository(context), parcels, tenants as never, events),
+      new RegistrationService(new PrismaRegistrationRepository(context), parcels, tenants as never, events, new CarryForwardService(audit), context),
       tenants as never,
       parcels,
       new CensusSyncService(context, cases, events),
@@ -95,7 +96,7 @@ describeIfDb('filing on a citizen file', () => {
       new LandlordUnlinkService(context, links),
       duplicates,
     );
-    imports = new CitizenImportService(citizens, duplicates);
+    imports = new CitizenImportService(citizens, duplicates, context);
 
     officerId = randomUUID();
     await db.user.create({
@@ -346,6 +347,342 @@ describeIfDb('filing on a citizen file', () => {
       expect((refusal as ConflictError).code).toBe('CITIZEN_FILE_ARCHIVED');
       expect((refusal as ConflictError).details).toEqual({ citizenId: archived });
       expect(await db.registration.count({ where: { citizenId: archived } })).toBe(0);
+    });
+  });
+
+  describe('a filing attached to a file carries the earlier filing’s open cards (BF-62)', () => {
+    const letters = () => Array.from({ length: 6 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
+    const personal = (lastName: string, identityDocNumber: string) => ({
+      firstName: 'Jean',
+      middleName: 'Paul',
+      lastName,
+      motherName: 'Marie',
+      gender: 'MALE',
+      isLebanese: false,
+      nationality: 'FR',
+      residentStatus: 'DISPLACED',
+      identityDocNumber,
+    });
+    const contact = {
+      phone: '+96177000000',
+      whatsappSameAsPhone: true,
+      maritalStatus: 'SINGLE',
+      actualHouseholdMembers: 1,
+      totalRegisteredMembers: 1,
+    };
+
+    /** A person on file with one earlier filing, holding the cards given. */
+    const holderWith = async (cards: Array<Record<string, unknown>>) => {
+      const number = `P${randomUUID().slice(0, 8).toUpperCase()}`;
+      const lastName = `Attach${letters()}`;
+      const holder = randomUUID();
+      await db.user.create({
+        data: {
+          id: holder,
+          kind: 'CITIZEN',
+          tenantSlug: 'cf',
+          firstName: 'Jean',
+          middleName: 'Paul',
+          lastName,
+          isLebanese: false,
+          identityDocType: 'PASSPORT',
+          identityDocNumber: number,
+          referenceNumber: `CF-${randomUUID().slice(0, 10)}`,
+        },
+      });
+      const earlier = await db.registration.create({
+        data: { citizenId: holder, referenceNumber: `CF-R-${randomUUID().slice(0, 10)}`, submittedAt: new Date('2026-01-10T09:00:00Z') },
+      });
+      const ids: string[] = [];
+      for (const card of cards) {
+        const created = await db.propertyEntry.create({ data: { registrationId: earlier.id, ...card } as never });
+        ids.push(created.id);
+      }
+      return { holder, number, lastName, earlierId: earlier.id, cardIds: ids };
+    };
+
+    /** A one-unit house the census knows, for a منزل card to name. */
+    const house = async () => {
+      const suffix = randomUUID().slice(0, 4);
+      const parcel = `9${Math.floor(Math.random() * 9000) + 1000}`;
+      const building = await db.building.create({
+        data: { parcelNumber: parcel, codeSuffix: suffix, code: `${parcel}-${suffix}`, structureType: 'INDEPENDENT_HOUSE' as never, unitsTotal: 1 },
+      });
+      await db.unit.create({
+        data: { buildingId: building.id, floor: 0, sequence: 1, unitCode: `${parcel}-${suffix}-1`, unitType: 'APARTMENT' as never },
+      });
+      return { buildingId: building.id, parcel };
+    };
+    const houseCard = (buildingId: string, parcel: string, occupancyType: string) => ({
+      occupancyType,
+      propertyType: 'HOUSE',
+      propertyNumber: parcel,
+      buildingId,
+      unitArea: '120',
+      ...(occupancyType === 'TENANT' ? { landlordName: 'Owner Someone', landlordPhone: '+96170111222' } : {}),
+    });
+
+    const file = (lastName: string, number: string, properties: unknown[]) =>
+      within(() =>
+        citizens.create({
+          tenantSlug: 'cf',
+          payload: adminCreateCitizenSubmissionSchema.parse({ personal: personal(lastName, number), contact, flags: [], properties }),
+          actor: actor(),
+        }),
+      );
+
+    it('moves a card the new filing does not restate onto it, keeping who filed it, and audits the move', async () => {
+      const { holder, number, lastName, earlierId, cardIds } = await holderWith([
+        { occupancyType: 'OWNER', propertyType: 'LAND', propertyNumber: '88', landType: 'AGRICULTURAL', unitArea: 300 },
+      ]);
+
+      const filed = await file(lastName, number, [
+        { occupancyType: 'OWNER', propertyType: 'LAND', propertyNumber: '77', landType: 'AGRICULTURAL', unitArea: '500', shares: '2400' },
+      ]);
+
+      expect(filed.identity).toBe('ATTACHED');
+      expect(filed.citizenId).toBe(holder);
+      const moved = await db.propertyEntry.findUniqueOrThrow({ where: { id: cardIds[0]! } });
+      expect(moved).toMatchObject({ registrationId: filed.registrationId, filedRegistrationId: earlierId, endedAt: null });
+      const onNew = await db.propertyEntry.findMany({ where: { registrationId: filed.registrationId, endedAt: null } });
+      expect(onNew.map((card) => card.propertyNumber).sort()).toEqual(['77', '88']);
+
+      const rows = await db.auditLogEntry.findMany({ where: { entityId: holder, action: 'CARDS_CARRIED_FORWARD' } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.after).toMatchObject({ registrationId: filed.registrationId, movedCardIds: [cardIds[0]], endedRowIds: [], endedCardIds: [] });
+      expect(rows[0]!.actorId).toBe(officerId);
+      // Ids and counts only: no name or number on the row.
+      expect(JSON.stringify(rows[0]!.after)).not.toContain(number);
+      expect(JSON.stringify(rows[0]!.after)).not.toContain(lastName);
+    });
+
+    it('keeps the new filing’s copy of a house restated in the same role, and ends the earlier one «سُجِّل خطأً»', async () => {
+      const { buildingId, parcel } = await house();
+      const { number, lastName, cardIds } = await holderWith([
+        { occupancyType: 'OWNER', propertyType: 'HOUSE', propertyNumber: parcel, buildingId, unitArea: 120 },
+      ]);
+
+      const filed = await file(lastName, number, [houseCard(buildingId, parcel, 'OWNER')]);
+
+      expect(filed.identity).toBe('ATTACHED');
+      const earlierCopy = await db.propertyEntry.findUniqueOrThrow({ where: { id: cardIds[0]! } });
+      expect(earlierCopy.endedAt).not.toBeNull();
+      expect(earlierCopy.endReason).toBe('RECORDED_IN_ERROR');
+      const current = await db.propertyEntry.findMany({ where: { buildingId, endedAt: null } });
+      expect(current.map((card) => card.registrationId)).toEqual([filed.registrationId]);
+    });
+
+    it('refuses a filing that holds a house as tenant where the earlier filing holds it as owner, and writes nothing', async () => {
+      const { buildingId, parcel } = await house();
+      const { holder, number, lastName, earlierId, cardIds } = await holderWith([
+        { occupancyType: 'OWNER', propertyType: 'HOUSE', propertyNumber: parcel, buildingId, unitArea: 120 },
+      ]);
+      const registrations = await db.registration.count({ where: { citizenId: holder } });
+
+      const refusal = await thrown(file(lastName, number, [houseCard(buildingId, parcel, 'TENANT')]));
+
+      expect(refusal).toBeInstanceOf(ConflictError);
+      expect((refusal as ConflictError).code).toBe('FILING_EARLIER_CARDS_CONFLICT');
+      expect((refusal as ConflictError).params).toMatchObject({ reason: 'ROLE', hasLabel: 'yes' });
+      expect(await db.registration.count({ where: { citizenId: holder } })).toBe(registrations);
+      expect(await db.propertyEntry.findUniqueOrThrow({ where: { id: cardIds[0]! } })).toMatchObject({
+        registrationId: earlierId,
+        endedAt: null,
+      });
+      expect(await db.auditLogEntry.count({ where: { entityId: holder, action: 'CARDS_CARRIED_FORWARD' } })).toBe(0);
+    });
+
+    it('leaves the ordinary second filing alone when the earlier one holds no open card', async () => {
+      const { holder, number, lastName } = await holderWith([]);
+      const filed = await file(lastName, number, [
+        { occupancyType: 'OWNER', propertyType: 'LAND', propertyNumber: '66', landType: 'AGRICULTURAL', unitArea: '200', shares: '2400' },
+      ]);
+      expect(filed.identity).toBe('ATTACHED');
+      expect(await db.auditLogEntry.count({ where: { entityId: holder, action: 'CARDS_CARRIED_FORWARD' } })).toBe(0);
+    });
+  });
+
+  describe('a card’s unit types come from the census’s list (BF-23)', () => {
+    const letters = () => Array.from({ length: 6 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
+    const person = () => ({
+      firstName: 'Jean',
+      middleName: 'Paul',
+      lastName: `Typed${letters()}`,
+      motherName: 'Marie',
+      gender: 'MALE',
+      isLebanese: false,
+      nationality: 'FR',
+      residentStatus: 'DISPLACED',
+      identityDocNumber: `T${randomUUID().slice(0, 8).toUpperCase()}`,
+    });
+    const contact = {
+      phone: '+96177000000',
+      whatsappSameAsPhone: true,
+      maritalStatus: 'SINGLE',
+      actualHouseholdMembers: 1,
+      totalRegisteredMembers: 1,
+    };
+    const typeNamed = (nameAr: string) => db.unitTypeEntry.findUniqueOrThrow({ where: { nameAr } });
+    const line = (floor: string, typed: { unitType: string; unitTypeId?: string }) => ({
+      ...typed,
+      floor,
+      unitArea: '90',
+      unitStatus: 'OWNER_OCCUPIED',
+    });
+    const building = (units: unknown[]) => ({
+      occupancyType: 'OWNER',
+      propertyType: 'BUILDING',
+      propertyNumber: `7${Math.floor(Math.random() * 90000) + 10000}`,
+      units,
+    });
+    const file = (personal: ReturnType<typeof person>, properties: unknown[]) =>
+      within(() =>
+        citizens.create({
+          tenantSlug: 'cf',
+          payload: adminCreateCitizenSubmissionSchema.parse({ personal, contact, flags: [], properties }),
+          actor: actor(),
+        }),
+      );
+    const linesOf = (registrationId: string) =>
+      db.buildingUnit.findMany({
+        where: { propertyEntry: { registrationId } },
+        orderBy: { floor: 'asc' },
+        select: { id: true, propertyEntryId: true, floor: true, unitType: true, unitTypeId: true },
+      });
+
+    it('files a مسجد, a صيدلية and a type added today, each line’s base its type’s whatever base was sent', async () => {
+      const mosque = await typeNamed('مسجد');
+      const pharmacy = await typeNamed('صيدلية');
+      const today = await db.unitTypeEntry.create({ data: { nameAr: `قاعة ${letters()}`, baseType: 'OFFICE' as never } });
+
+      const filed = await file(person(), [
+        building([
+          // The base sent beside a type is not believed: the type decides it.
+          line('0', { unitType: 'APARTMENT', unitTypeId: mosque.id }),
+          line('1', { unitType: 'SHOP', unitTypeId: pharmacy.id }),
+          line('2', { unitType: 'GARAGE', unitTypeId: today.id }),
+          // A base alone, as an older client or a queued offline save sends it: its system type.
+          line('3', { unitType: 'APARTMENT' }),
+        ]),
+      ]);
+
+      const apartment = await db.unitTypeEntry.findFirstOrThrow({ where: { isSystem: true, baseType: 'APARTMENT' as never } });
+      expect((await linesOf(filed.registrationId)).map((row) => [row.floor, row.unitType, row.unitTypeId])).toEqual([
+        ['0', mosque.baseType, mosque.id],
+        ['1', pharmacy.baseType, pharmacy.id],
+        ['2', 'OFFICE', today.id],
+        ['3', 'APARTMENT', apartment.id],
+      ]);
+    });
+
+    it('refuses a switched-off type on a new line, and keeps it on a line that already has it', async () => {
+      const retired = await db.unitTypeEntry.create({ data: { nameAr: `مخزن ${letters()}`, baseType: 'WAREHOUSE' as never } });
+      const personal = person();
+      const filed = await file(personal, [building([line('0', { unitType: 'WAREHOUSE', unitTypeId: retired.id })])]);
+      await db.unitTypeEntry.update({ where: { id: retired.id }, data: { isActive: false } });
+
+      await expect(file(person(), [building([line('0', { unitType: 'WAREHOUSE', unitTypeId: retired.id })])])).rejects.toMatchObject({
+        code: 'UNIT_TYPE_INACTIVE',
+      });
+
+      // The file's own line is saved again with its type: kept, beside a new line on another type.
+      const [stored] = await linesOf(filed.registrationId);
+      const card = await db.propertyEntry.findUniqueOrThrow({ where: { id: stored!.propertyEntryId } });
+      await within(() =>
+        citizens.update({
+          tenantSlug: 'cf',
+          citizenId: filed.citizenId,
+          payload: adminUpdateCitizenSubmissionSchema.parse({
+            personal,
+            contact,
+            flags: [],
+            properties: [
+              {
+                id: card.id,
+                occupancyType: 'OWNER',
+                propertyType: 'BUILDING',
+                propertyNumber: card.propertyNumber,
+                units: [
+                  { id: stored!.id, ...line('0', { unitType: 'WAREHOUSE', unitTypeId: retired.id }) },
+                  line('1', { unitType: 'OFFICE' }),
+                ],
+              },
+            ],
+          }),
+          actor: actor(),
+        }),
+      );
+      const after = await linesOf(filed.registrationId);
+      expect(after.map((row) => [row.floor, row.unitTypeId === retired.id])).toEqual([
+        ['0', true],
+        ['1', false],
+      ]);
+      expect(after[1]!.unitType).toBe('OFFICE');
+    });
+
+    it('gives a line linked to a census unit that unit’s type, and refuses a house typed as something else', async () => {
+      const school = await typeNamed('مدرسة');
+      const parcel = `6${Math.floor(Math.random() * 90000) + 10000}`;
+      const structure = await db.building.create({
+        data: { parcelNumber: parcel, codeSuffix: 'A', code: `${parcel}-A`, structureType: 'MIXED_USE' as never, unitsTotal: 1 },
+      });
+      const unit = await db.unit.create({
+        data: { buildingId: structure.id, floor: 0, sequence: 1, unitCode: '0001', unitType: school.baseType as never, unitTypeId: school.id },
+      });
+
+      const filed = await file(person(), [
+        { ...building([{ ...line('0', { unitType: 'APARTMENT' }), unitId: unit.id }]), propertyNumber: parcel, buildingId: structure.id },
+      ]);
+      expect((await linesOf(filed.registrationId)).map((row) => [row.unitType, row.unitTypeId])).toEqual([[school.baseType, school.id]]);
+
+      const mosque = await typeNamed('مسجد');
+      await expect(
+        file(person(), [
+          { occupancyType: 'OWNER', propertyType: 'HOUSE', propertyNumber: '5555', unitArea: '150', unitStatus: 'OWNER_OCCUPIED', unitTypeId: mosque.id },
+        ]),
+      ).rejects.toMatchObject({ code: 'PROPERTY_HOUSE_TYPE_ONLY' });
+    });
+
+    it('reads a type’s name in the import’s «نوع الوحدة» column', async () => {
+      const mosque = await typeNamed('مسجد');
+      const result = await within(() =>
+        imports.importMany({
+          tenantSlug: 'cf',
+          rows: [
+            {
+              firstName: 'كامل',
+              middleName: 'حسين',
+              lastName: `نوع${letters()}`,
+              motherName: 'زينب',
+              gender: 'ذكر',
+              isLebanese: 'نعم',
+              nationality: 'لبناني',
+              residentStatus: 'من سكان الضيعة',
+              civilRecordNumber: '31',
+              maritalStatus: 'متزوج',
+              phone: `03${String(100_000 + Math.floor(Math.random() * 899_999))}`,
+              totalRegisteredMembers: '3',
+              actualHouseholdMembers: '3',
+              occupancyType: 'مالك',
+              propertyNumber: `8${Math.floor(Math.random() * 90000) + 10000}`,
+              propertyType: 'مبنى',
+              unitType: 'مسجد',
+              unitFloor: '0',
+              unitArea: '200',
+            },
+          ],
+          startRow: 2,
+          dryRun: false,
+          actor: actor(),
+        }),
+      );
+      expect(result.results[0]).toMatchObject({ ok: true });
+      const citizenId = (result.results[0] as { citizenId?: string }).citizenId;
+      const lines = await db.buildingUnit.findMany({
+        where: citizenId ? { propertyEntry: { registration: { citizenId } } } : { unitTypeId: mosque.id, floor: '0', unitArea: 200 },
+        select: { unitType: true, unitTypeId: true },
+      });
+      expect(lines).toContainEqual({ unitType: mosque.baseType, unitTypeId: mosque.id });
     });
   });
 

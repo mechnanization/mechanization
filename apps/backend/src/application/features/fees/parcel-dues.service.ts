@@ -3,6 +3,8 @@ import {
   EASTERN_DIGITS,
   LATIN_DIGITS,
   citizenDisplayName,
+  isOverdueOn,
+  municipalToday,
   normalizeDigits,
   type FeeAssessment,
   type ParcelDues,
@@ -11,7 +13,8 @@ import {
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
-import { parcelShareOf } from './parcel-dues';
+import { parcelChargesOf, parcelShareOf, type ParcelChargeRow } from './parcel-dues';
+import { openCreditBalances } from './citizen-credit-balance';
 
 interface OpenBillRow {
   id: string;
@@ -40,7 +43,9 @@ const OPEN = ['UNPAID', 'OVERDUE', 'PENDING_REVIEW'];
  * debt follows the property (the user's guidance of 2026-10-07), so the answer
  * is every open bill with a line on the parcel — whoever's file it sits on, an
  * estate's, a tenant's, an archived owner's — and the part of each that is the
- * parcel's (`parcelShareOf`). Bills that name no unit are listed apart, for the
+ * parcel's: exactly, by its open charges on the parcel, on a bill with charges
+ * (`parcelChargesOf`, BF-14), else by its lines (`parcelShareOf`), for a bill
+ * raised before 0129. Bills that name no unit are listed apart, for the
  * people the register has on the parcel today. Read-only; it writes nothing and
  * certifies nothing.
  */
@@ -79,15 +84,36 @@ export class ParcelDuesService {
             -- Joined, a براءة ذمة would certify a parcel whose shared bill is unpaid.
             LEFT JOIN ${S}users u ON u.id = p."citizenId"
            WHERE p."paymentStatus"::text = ANY(${OPEN}::text[])
-             AND CASE WHEN jsonb_typeof(p.assessment -> 'lines') = 'array'
-                      THEN EXISTS (
-                        SELECT 1
-                          FROM jsonb_array_elements(p.assessment -> 'lines') AS line
-                         WHERE translate(btrim(line ->> 'propertyNumber'), ${EASTERN_DIGITS}, ${LATIN_DIGITS})
-                               = ${propertyNumber}
-                      )
-                      ELSE false
-                 END
+             AND (
+               CASE WHEN jsonb_typeof(p.assessment -> 'lines') = 'array'
+                    THEN EXISTS (
+                      SELECT 1
+                        FROM jsonb_array_elements(p.assessment -> 'lines') AS line
+                       WHERE translate(btrim(line ->> 'propertyNumber'), ${EASTERN_DIGITS}, ${LATIN_DIGITS})
+                             = ${propertyNumber}
+                    )
+                    ELSE false
+               END
+               -- A charge (0129) on the parcel, whatever the bill's lines say: a unit charge's own
+               -- line, or one of a person-level charge's units (BF-14).
+               OR EXISTS (
+                 SELECT 1
+                   FROM ${S}fee_charges c
+                  WHERE c."billId" = p.id
+                    AND (
+                      translate(btrim(c.line ->> 'propertyNumber'), ${EASTERN_DIGITS}, ${LATIN_DIGITS}) = ${propertyNumber}
+                      OR CASE WHEN jsonb_typeof(c.line -> 'units') = 'array'
+                              THEN EXISTS (
+                                SELECT 1
+                                  FROM jsonb_array_elements(c.line -> 'units') AS unit
+                                 WHERE translate(btrim(unit ->> 'propertyNumber'), ${EASTERN_DIGITS}, ${LATIN_DIGITS})
+                                       = ${propertyNumber}
+                              )
+                              ELSE false
+                         END
+                    )
+               )
+             )
            ORDER BY p."dueDate" ASC, p.id
         `,
       ),
@@ -132,6 +158,32 @@ export class ParcelDuesService {
       ),
     ]);
 
+    /*
+      The found bills' charges, every status (a penalty stands where its charge does, paid
+      or not), each with what is still owed on it: its amount less its allocations, which
+      sum to what payments settled (BF-13; a reversal is a negative row).
+    */
+    const chargeRows =
+      linked.length === 0
+        ? []
+        : await withConnectionRetry(() =>
+            this.db.$queryRaw<Array<ParcelChargeRow & { billId: string }>>`
+              SELECT c.id, c."billId", c.kind::text AS kind, c.status::text AS status, c."periodKey",
+                     c.line, c."penaltyOfChargeId",
+                     GREATEST(c.amount - COALESCE((SELECT sum(a.amount) FROM ${S}payment_allocations a
+                                                    WHERE a."chargeId" = c.id), 0), 0)::float8 AS owed
+                FROM ${S}fee_charges c
+               WHERE c."billId" = ANY(${linked.map((row) => row.id)}::uuid[])
+               ORDER BY c."periodKey", c."raisedAt", c.id
+            `,
+          );
+    const chargesOf = new Map<string, ParcelChargeRow[]>();
+    for (const charge of chargeRows) {
+      const list = chargesOf.get(charge.billId) ?? [];
+      list.push(charge);
+      chargesOf.set(charge.billId, list);
+    }
+
     const now = new Date();
     const base = (row: OpenBillRow) => ({
       paymentId: row.id,
@@ -141,24 +193,44 @@ export class ParcelDuesService {
       title: row.title,
       dueDate: row.dueDate.toISOString(),
       // OVERDUE is derived, as everywhere: a stored status lags the calendar.
-      paymentStatus: row.status === 'UNPAID' && row.dueDate < now ? ('OVERDUE' as const) : row.status,
+      paymentStatus:
+        row.status === 'UNPAID' && isOverdueOn(row.dueDate, municipalToday(now)) ? ('OVERDUE' as const) : row.status,
       remaining: Math.max(Number(row.amount) - Number(row.paidAmount), 0),
     });
 
     const bills: ParcelDuesBill[] = linked.flatMap((row) => {
+      const bill = base(row);
+      const charges = chargesOf.get(row.id);
+      // A bill with charges is read by them, exactly (BF-14); one from before 0129 by its lines.
+      if (charges) {
+        const here = parcelChargesOf(charges, propertyNumber);
+        return here ? [{ ...bill, ...here }] : [];
+      }
       const part = parcelShareOf(row.assessment, propertyNumber);
       if (!part) return [];
-      const bill = base(row);
       return [
         {
           ...bill,
           onParcel: part.wholeBill ? bill.remaining : Math.round(bill.remaining * part.share),
           unitCodes: part.unitCodes,
           wholeBill: part.wholeBill,
+          charges: [],
         },
       ];
     });
-    const unlinked = unlinkedRows.map(base);
+    // A bill found on the parcel is never also «unlinked», even when its parcel's charges are paid.
+    const found = new Set(linked.map((row) => row.id));
+    const unlinked = unlinkedRows.filter((row) => !found.has(row.id)).map(base);
+
+    // A credit is the person's, not the parcel's (BF-74): shown beside what they owe, never netted off it.
+    const names = new Map<string, string>();
+    for (const bill of [...bills, ...unlinked]) {
+      if (bill.citizenId && bill.citizenName) names.set(bill.citizenId, bill.citizenName);
+    }
+    const credits = await openCreditBalances(this.db, S, [...names.keys()]);
+    const openCredits = [...credits].flatMap(([citizenId, balances]) =>
+      balances.map((entry) => ({ citizenId, citizenName: names.get(citizenId)!, ...entry })),
+    );
 
     return {
       propertyNumber,
@@ -166,6 +238,7 @@ export class ParcelDuesService {
       bills,
       unlinked,
       unlinkedTotal: unlinked.reduce((sum, bill) => sum + bill.remaining, 0),
+      openCredits,
     };
   }
 }

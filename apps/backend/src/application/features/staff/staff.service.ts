@@ -55,6 +55,7 @@ import {
 import { sameId } from '../../common/ids';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /** A Day3ati role goes only on a role that works the system (`DAY3ATI_STAFF_ROLES`), never «مشاهد فقط». */
 function assertMayHoldDay3atiRole(role: string | undefined): void {
@@ -564,7 +565,7 @@ export class StaffService {
     */
     const registrations = await this.db.registration.findMany({
       where: creditedRegistrationsWhere([inspectorId]),
-      orderBy: { submittedAt: 'desc' },
+      orderBy: NEWEST_FILING_FIRST,
       include: {
         citizen: {
           select: {

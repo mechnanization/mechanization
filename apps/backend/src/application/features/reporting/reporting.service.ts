@@ -1,12 +1,15 @@
-import { citizenDisplayName, csvCell } from '@mechanization/shared-schemas';
+import { citizenDisplayName, csvCell, municipalToday } from '@mechanization/shared-schemas';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { RedisCacheService } from '../../../infrastructure/cache/redis-cache.service';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
+import { Prisma } from '../../../generated/tenant-client';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { EVENTS, OnAppEvent, publish } from '../../common/events';
+import { overdueSql } from '../fees/overdue';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 export interface DashboardCounters {
   total: number;
@@ -385,6 +388,10 @@ export class ReportingService {
       censusBuildingsWithFilings: number;
     };
 
+    // «متأخرة» by the municipal day (`overdueSql`, BF-43): a bill due today is not overdue today.
+    const today = municipalToday();
+    const pastDue = overdueSql(Prisma.sql`"dueDate"`, today);
+    const billPastDue = overdueSql(Prisma.sql`p."dueDate"`, today);
     const [row] = await withConnectionRetry(() =>
       this.db.$queryRaw<AnalyticsRow[]>`
         WITH owned_parcels AS (
@@ -526,12 +533,12 @@ export class ReportingService {
             AS "outstandingTotal",
           -- Derived from the due date on read, never stored: a flag written by
           -- a nightly job is wrong for every hour between a due date passing
-          -- and the job next running.
+          -- and the job next running. By the municipal day, never now() (BF-43).
           COALESCE((SELECT sum(amount - "paidAmount") FROM ${this.S}citizen_payments
-                     WHERE "paymentStatus" = 'UNPAID' AND "dueDate" < now()), 0)::float8
+                     WHERE "paymentStatus" = 'UNPAID' AND ${pastDue}), 0)::float8
             AS "overdueTotal",
           (SELECT count(*)::int FROM ${this.S}citizen_payments
-            WHERE "paymentStatus" = 'UNPAID' AND "dueDate" < now())
+            WHERE "paymentStatus" = 'UNPAID' AND ${pastDue})
             AS "overdueCount",
           (SELECT count(*)::int FROM ${this.S}citizen_payments
             WHERE "paymentStatus" = 'PENDING_REVIEW')
@@ -543,7 +550,7 @@ export class ReportingService {
                       COALESCE(sum(p."paidAmount"), 0)::float8 AS collected,
                       COALESCE(sum(p.amount - p."paidAmount")
                         FILTER (WHERE p."paymentStatus" = 'UNPAID'
-                                  AND p."dueDate" < now()), 0)::float8 AS overdue
+                                  AND ${billPastDue}), 0)::float8 AS overdue
                  -- A generated month spine, LEFT JOINed: a month in which the
                  -- municipality billed nothing has to plot as a zero, not go
                  -- missing and silently shorten the axis.
@@ -1003,7 +1010,7 @@ export class ReportingService {
             },
           },
         },
-        orderBy: { submittedAt: 'desc' },
+        orderBy: NEWEST_FILING_FIRST,
       });
 
       if (rows.length === 0) break;
@@ -1104,6 +1111,8 @@ export class ReportingService {
   @OnAppEvent(EVENTS.REQUEST_BILL_RAISED)
   /** An approved old-debts batch, or one linked line, raises bills on citizens' files (task 5). */
   @OnAppEvent(EVENTS.ARREARS_BILLS_RAISED)
+  /** A night's art. 109 penalties raise bills' amounts (BF-42). */
+  @OnAppEvent(EVENTS.LATE_PENALTIES_CHANGED)
   /**
    * The census moves the map, so the census has to clear the map's cache.
    *
