@@ -12,7 +12,7 @@
 > have **not** been run; see §11.3 before trusting it in the field.
 > The handful of things deliberately not covered are listed under "What is not
 > covered" in §6 and §10 — none of them block field use.
-> **Last verified against the code:** `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
+> **Last verified against the code:** `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
 > (on `develop@e9e79ff`, uncommitted): §16, «أنواع المباني» and «قائمة الإعفاء من الرسوم» on the unit
 > drawer, 2026-11-16.
 > **Created:** 2026-09-09 · **Branch to use:** `feat/building-census` (off `develop`)
@@ -2517,3 +2517,21 @@ the backfill, the trigger, the keys), `features/buildings/unit-types.spec.ts` (t
 `features/buildings/unit-types.integration.spec.ts` (a unit filed under its type, the base taken from it, an
 inactive type, the fill on the next save, blueprints and inline units, the fixed bases, the audit rows),
 `lib/unit-types.test.ts` (the options a picker offers), `route-inventory.spec.ts`.
+
+## 18. A vacancy confirmed for its year, and two occupants in one flat (billing sprint, 2026-12-03)
+
+Two rules the billing sprint added to the census's own (docs/billing-charges-plan.md §3.4 and §4; open-decisions §32).
+
+- **«تأكيد الشغور» counts for the calendar year it was observed in (BF-2A, D8).** It lapses on 31 December, Beirut's
+  calendar, and a «شاغرة» or «قيد الإنجاز» flat with no confirmation of the year has its occupancy fee held for review,
+  whatever the owner says (`unprovenVacancy`, shared `unit-status-rule.ts`). A holding with no census unit stated
+  «شاغرة» is never proven. The rule is judged on a day, so it never opens a «تعارض في حالة الوحدة» case; it is seen in
+  «قوائم العمل الميداني» › «شغور بحاجة إلى تأكيد» (`GET buildings/vacancies-to-confirm`, `census-worklists.ts`), lapsed
+  confirmations first, and counted per building in «ملاحظات الجودة» (`VACANCIES_TO_CONFIRM`).
+- **Renewing.** «تأكيد الشغور» on a flat whose confirmation lapsed ends last year's row `RENEWED` (0126) and writes this
+  year's, carrying the first one's `previousUnitStatus`, so «إلغاء التأكيد» on the renewed one still puts back what the
+  flat said before any of them. The matrix and the drawer offer «تجديد تأكيد الشغور» on a lapsed one; a second
+  confirmation in the same year is still `UNIT_VACANCY_ALREADY_CONFIRMED`.
+- **Two occupants in one flat are a conflict (BF-60).** Two current مستأجر spells, or a مستأجر beside a شاغل بتسامح,
+  raise `SEVERAL_OCCUPANTS` in `settleUnitStatus`: the flat's «تعارض» case asks a person to end the spell that is not
+  the occupancy (a couple or flatmates on two files are one occupancy), and its occupancy fee is held until then.

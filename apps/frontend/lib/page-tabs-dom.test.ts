@@ -166,6 +166,7 @@ describe('«قوائم العمل الميداني» (NAV-04)', () => {
     expect([...document.querySelectorAll('[role="tab"]')].map((node) => node.textContent)).toEqual([
       'Unsurveyed units',
       'Awaiting re-inspection',
+      'Vacancies to confirm',
     ]);
     expect(panels()).toEqual(['unsurveyed']);
     expect(document.querySelector('h1')?.textContent).toBe('Field worklists');

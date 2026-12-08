@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { feeScopeWarnings, type CreateFeeNotice, type FeeMatrixBracket } from '@mechanization/shared-schemas';
+import { feeScopeWarnings, unitPayer, type CreateFeeNotice, type FeeMatrixBracket } from '@mechanization/shared-schemas';
 import type { PrismaClient as TenantPrismaClient } from '../../../../generated/tenant-client';
 import type { FeeNoticesService } from '../fee-notices.service';
 import type { RecurringBillingService } from '../recurring-billing.service';
@@ -128,10 +128,9 @@ export async function expectBills(
  * The billing invariants, as breaches a person can read:
  *  1. no unit charged in full more than once per notice and period;
  *  2. co-owners' parts add up to the whole unit (on a notice that reaches them all);
- *  3. whoever is charged for a unit is the person the bearer rule names — the
- *     occupant under OCCUPANT (the owner of a flat nobody else occupies), the
- *     owner under OWNER. This is today's payer rule; the payer table (BF-20)
- *     replaces it here when it lands.
+ *  3. whoever is charged for a unit holds the role the payer table names for
+ *     its state under the bearer (`unitPayer`, BF-20) — the occupant under
+ *     OCCUPANT (the owner of a flat nobody else occupies), the owner under OWNER.
  */
 export function invariantBreaches(
   bills: readonly BillRow[],
@@ -164,14 +163,17 @@ export function invariantBreaches(
       const part = line.ownerShare ? line.ownerShare.numerator / line.ownerShare.denominator : null;
       record(fact, who, part);
 
-      const owner = fact.owners.some((holder) => holder.citizenId === bill.citizenId);
+      // The payer table's cell (BF-20): who pays a unit in this state under this bearer.
+      const occupant = fact.occupants[0]?.role;
+      const state = occupant === 'TENANT' ? 'RENTED' : occupant === 'FREE_OCCUPANT' ? 'FREE_OCCUPIED' : fact.status;
+      const role = unitPayer(state, bearer);
       const payer =
-        bearer === 'OWNER'
-          ? owner
-          : fact.occupants.length > 0
-            ? fact.occupants.some((occupant) => occupant.citizenId === bill.citizenId)
-            : owner;
-      if (!payer) breaches.push(`${who} is billed for ${fact.key}, whose ${bearer === 'OWNER' ? 'owner' : 'occupant'} is someone else`);
+        role === 'owner'
+          ? fact.owners.some((holder) => holder.citizenId === bill.citizenId)
+          : fact.occupants.some(
+              (held) => held.citizenId === bill.citizenId && held.role === (role === 'tenant' ? 'TENANT' : 'FREE_OCCUPANT'),
+            );
+      if (!payer) breaches.push(`${who} is billed for ${fact.key}, whose payer under ${bearer} is the ${role}`);
     }
   }
 

@@ -3,6 +3,7 @@ import {
   CITIZEN_RESIDENCE,
   defaultUnitStates,
   DWELLING_UNIT_TYPE,
+  FEE_PAYER_PRESETS,
   FEE_TARGET_CATEGORY,
   MAX_UNIT_LEVELS,
   feeMatrixSchema,
@@ -10,15 +11,14 @@ import {
   feeScopeWarnings,
   normalizeDigits,
   STRUCTURAL_UNIT_TYPE,
-  UNIT_STATUS,
   UNIT_TYPE,
-  UNOCCUPIED_UNIT_STATUS,
   type CitizenResidence,
   type FeeBasis,
   type FeeBearer,
   type FeeFrequency,
   type FeeMatrixBracket,
   type FeeNoticePreviewInput,
+  type FeePayerPreset,
   type FeeScopeWarning,
   type FeeTargetCategory,
   type UnitStatus,
@@ -503,39 +503,14 @@ export function unitStatesOf(values: Pick<NoticeDraft, 'unitStates' | 'bearer'>)
 }
 
 /**
- * «الوحدات المشمولة» on the details step (the user's decision, 2026-10-27): the
- * short answer to «حالة الوحدة», whose six boxes on the scope step are the long
- * one. «الشاغلة» is every status but `UNOCCUPIED_UNIT_STATUS` — «مسكن موسمي»
- * counts as occupied, as the enum says — «الشاغرة» is those two, and «الكل»
- * all six. Both write the same `unitStates`, so the two never disagree.
+ * «من يدفع» on the details step (BF-20): a preset of the payer table sets the
+ * bearer and the states together. The states go as null — follow the bearer, as
+ * an untouched notice does — when they are the bearer's own, so a preset is
+ * stored exactly as the same choice was before (`noticePayload` drops them too).
  */
-export const UNIT_OCCUPANCY = ['OCCUPIED', 'VACANT', 'ALL'] as const;
-export type UnitOccupancy = (typeof UNIT_OCCUPANCY)[number];
-
-export function occupancyStates(occupancy: UnitOccupancy): UnitStatus[] {
-  const unoccupied = (state: UnitStatus) => (UNOCCUPIED_UNIT_STATUS as readonly string[]).includes(state);
-  if (occupancy === 'OCCUPIED') return UNIT_STATUS.filter((state) => !unoccupied(state));
-  if (occupancy === 'VACANT') return UNIT_STATUS.filter(unoccupied);
-  return [...UNIT_STATUS];
-}
-
-/** Which of the three the statuses are, or null for a mix ticked box by box on the scope step. */
-export function occupancyOf(states: readonly UnitStatus[]): UnitOccupancy | null {
-  return (
-    UNIT_OCCUPANCY.find((occupancy) => {
-      const expected = occupancyStates(occupancy);
-      return expected.length === states.length && expected.every((state) => states.includes(state));
-    }) ?? null
-  );
-}
-
-/**
- * The `unitStates` a choice of the three sends: null — follow the bearer, as
- * an untouched notice does — when it is what the bearer charges anyway.
- */
-export function unitStatesFor(occupancy: UnitOccupancy, bearer: FeeBearer): UnitStatus[] | null {
-  const states = occupancyStates(occupancy);
-  return occupancyOf(defaultUnitStates(bearer)) === occupancy ? null : states;
+export function presetPatch(preset: FeePayerPreset): Pick<NoticeDraft, 'bearer' | 'unitStates'> {
+  const { bearer, unitStates } = FEE_PAYER_PRESETS[preset];
+  return { bearer, unitStates: sameStates(unitStates, defaultUnitStates(bearer)) ? null : [...unitStates] };
 }
 
 /** A choice in the list's own order, so the same ticks always send the same list. */

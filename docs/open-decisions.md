@@ -1518,6 +1518,17 @@ them out is [billing-charges-plan.md](billing-charges-plan.md); the review that 
 | S9 | Law and practice | **Build the practice now; the legal adviser confirms it before the release**, as a gate in BF-71. The rule is the practice (D14); art. 102 supports it (the basic rolls are drawn on the situation of 31 December), and art. 11 is the reason vacancy relief exists (D8) |
 | S10 | (raised by BF-01, from art. 11) The amount of D7's supplementary charge | **By cause.** A unit occupied before the period began but found or released late (surveyed late, released from review) owes the **whole period**. A unit whose occupancy began during the period (a new building, a first tenant) owes the **months left**, a part of a month counted as a whole month (art. 11) |
 
+### 32.2a Taken while building (2026-12-03)
+
+Asked by the tickets that carry them out, each answered with the option recommended.
+
+| # | Question | Answer |
+|---|---|---|
+| D8a | (BF-2A) Does «قيد الإنجاز» need the same yearly «تأكيد الشغور» as «شاغرة»? | **Yes, the same proof.** An owner's own «قيد الإنجاز» took a flat out of every occupancy fee as «شاغرة» did; without a confirmation of the year it is held for review |
+| D8b | (BF-2A) A holding no census unit backs, stated «شاغرة», can never carry a confirmation | **Held**, like an unconfirmed census flat (D8: relief needs the confirmation). Released once the census surveys it and an officer confirms it |
+| S8a | (BF-62) How S8's «every open card of every filing» is carried out, when billing, the file, the edit form and the census sync all read the newest filing | **Carry the cards forward**: a filing attached to an existing file takes the earlier filing's open cards, as «دمج ملفين» moves a merged file's; files already holding two filings get a one-off repair on production that the user runs. Not «billing reads every filing», which would charge cards nobody can see or end |
+| BF-60 | Is a household of two files in one flat (a couple, flatmates) one occupancy or two? | **One** (taken in the plan, from the rule that a flat has one occupant-fee bearer): two current مستأجر or شاغل بتسامح spells are a review conflict for a person to settle |
+
 ### 32.3 What the law says (Law 60/1988, «الرسوم والعلاوات البلدية»)
 
 Read on 2026-12-03 from the official text published by the Directorate General of Local Administrations and Councils

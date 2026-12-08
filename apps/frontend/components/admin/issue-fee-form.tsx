@@ -8,6 +8,9 @@ import {
   ArrowRight,
   Check,
   ClipboardList,
+  DoorOpen,
+  FileText,
+  HeartHandshake,
   KeyRound,
   Loader2,
   Receipt,
@@ -22,10 +25,11 @@ import {
   getLabels,
   FEE_FREQUENCY,
   FEE_BASIS,
-  FEE_BEARER,
+  FEE_PAYER_PRESET,
   FEE_TARGET_CATEGORY,
+  payerPresetOf,
 } from '@mechanization/shared-schemas';
-import type { FeeBasis, FeeBearer, FeeFrequency, FeeNoticePreviewResult } from '@mechanization/shared-schemas';
+import type { FeeBasis, FeeFrequency, FeeNoticePreviewResult, FeePayerPreset } from '@mechanization/shared-schemas';
 import { FormSection } from '@/components/admin/fees/form-section';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
 import { NoticeScopeFields, SCOPE_FIELD_ID, ScopeWarnings } from '@/components/admin/fees/notice-scope';
@@ -38,15 +42,11 @@ import {
   noticeWarnings,
   STEP_FIELDS,
   stepOf,
-  occupancyOf,
-  UNIT_OCCUPANCY,
-  unitStatesFor,
-  unitStatesOf,
+  presetPatch,
   type BracketField,
   type CheckedStep,
   type NoticeDraft,
   type NoticeField,
-  type UnitOccupancy,
 } from '@/lib/fee-notice-draft';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -54,7 +54,6 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { ChoiceCard, Field } from '@/components/ui/field';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
@@ -104,11 +103,14 @@ const EMPTY: IssueFeeValues = {
   matrixBrackets: [],
 };
 
-/** One glyph per bearer, so the two are told apart before they are read. */
-const BEARER_ICON = {
-  OCCUPANT: UserRound,
+/** One glyph per preset of «من يدفع», so they are told apart before they are read. */
+const PAYER_PRESET_ICON = {
+  ACTUAL_OCCUPANT: UserRound,
   OWNER: KeyRound,
-} as const;
+  TENANTS_ONLY: FileText,
+  FREE_OCCUPANTS_ONLY: HeartHandshake,
+  VACANT_UNITS: DoorOpen,
+} as const satisfies Record<FeePayerPreset, unknown>;
 
 const AUDIENCE_ICON = {
   ALL: Users,
@@ -263,8 +265,9 @@ export function IssueFeeForm({
   const set = (patch: Partial<IssueFeeValues>) => {
     setValues((previous) => {
       const next = { ...previous, ...patch };
-      // The statuses follow the bearer until the clerk ticks one under it: a new bearer starts from its own.
-      if (patch.bearer && patch.bearer !== previous.bearer) next.unitStates = null;
+      // The statuses follow the bearer until the clerk ticks one under it: a new bearer starts from its own,
+      // unless the same change names them (a preset of «من يدفع» sets both).
+      if (patch.bearer && patch.bearer !== previous.bearer && !('unitStates' in patch)) next.unitStates = null;
       // A confirmation answers the warnings it was given, not the ones a changed scope raises.
       if (SCOPE_INPUTS.some((field) => field in patch)) next.scopeConfirmed = false;
       return next;
@@ -275,8 +278,8 @@ export function IssueFeeForm({
   const chosen = picked && picked.id === values.targetCitizenId ? picked : undefined;
   const recurring = values.frequency !== 'ONCE';
   const flat = values.basis === 'FLAT';
-  /** «الوحدات المشمولة»: which of the three the notice's statuses are, or null for a mix from the scope step. */
-  const occupancy = occupancyOf(unitStatesOf(values));
+  /** «من يدفع»: the preset the bearer and its statuses are, or null for a mix ticked on the scope step. */
+  const payerPreset = payerPresetOf(values.bearer, values.unitStates);
 
   const issues = noticeIssues(values);
   const stepIssues = (step: CheckedStep): NoticeField[] =>
@@ -451,68 +454,44 @@ export function IssueFeeForm({
                 </div>
 
                 {/*
-                  Hidden under FLAT, where it decides nothing.
+                  «من يدفع» (BF-20, decision D3): the payer table's presets, one
+                  choice that sets the bearer and the statuses together — what
+                  the bearer cards and «الوحدات المشمولة» each set half of. The
+                  rule behind every preset is shared with the server
+                  (`FEE_PAYER_PRESETS`, `unitPayer`), and a preset is stored as
+                  the same choice was before (`presetPatch`). A mix ticked box by
+                  box on the scope step selects none and says so.
 
-                  A flat notice charges its amount to everyone it targets and
-                  never asks the register what they hold, so there is no unit
-                  for a bearer rule to include or exclude. Showing the control
-                  there would offer a clerk a lever that does not move — and the
-                  value is preserved rather than reset, so a notice toggled to
-                  FLAT and back does not quietly lose the choice on the way.
+                  Hidden under FLAT, where it decides nothing: a flat notice
+                  charges a person, never a unit, so there is no unit for the
+                  table to give a payer. The value is kept, so a notice toggled
+                  to FLAT and back does not quietly lose it.
 
-                  Two cards rather than a dropdown because this is the sentence
-                  that decides who in the town pays: both answers are on screen
-                  at the moment of choosing, not one behind a click. Titles only
-                  (the user's decision, 2026-10-27): the paragraph under each
-                  crowded the step, and what the choice means is said where it
-                  takes effect — each box of «حالة الوحدة» on the next step names
-                  who pays for it under this bearer.
+                  Cards rather than a dropdown because this is the sentence that
+                  decides who in the town pays: every answer is on screen at the
+                  moment of choosing. Each box of «حالة الوحدة» on the next step
+                  names who pays for it under the choice.
                 */}
                 {flat ? null : (
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium">
-                      {t('bearer')} <span className="text-destructive" aria-hidden>*</span>
+                      {t('payer.label')} <span className="text-destructive" aria-hidden>*</span>
                     </legend>
-                    <div role="radiogroup" aria-label={t('bearer')} className="grid gap-2 sm:grid-cols-2">
-                      {FEE_BEARER.map((option) => (
+                    <div role="radiogroup" aria-label={t('payer.label')} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                      {FEE_PAYER_PRESET.map((option) => (
                         <ChoiceCard
                           key={option}
-                          name="fee-bearer"
+                          name="fee-payer"
                           value={option}
-                          checked={values.bearer === option}
-                          onChange={(next) => set({ bearer: next as FeeBearer })}
-                          title={labels.feeBearer[option]}
-                          icon={BEARER_ICON[option]}
+                          checked={payerPreset === option}
+                          onChange={(next) => set(presetPatch(next as FeePayerPreset))}
+                          title={labels.feePayerPreset[option]}
+                          icon={PAYER_PRESET_ICON[option]}
                         />
                       ))}
                     </div>
-                  </fieldset>
-                )}
-
-                {/*
-                  «الوحدات المشمولة»: occupied, vacant or both — the short answer
-                  to «حالة الوحدة», which the scope step asks box by box. One
-                  value behind both (`unitStatesFor`, `occupancyOf`), so a mix
-                  ticked there selects none of the three here and says so. Under
-                  the bearer, which sets its default, and hidden under FLAT with
-                  it: a flat fee charges a person, not a unit.
-                */}
-                {flat ? null : (
-                  <fieldset className="space-y-2">
-                    <legend className="text-sm font-medium">{t('occupancy.label')}</legend>
-                    <SegmentedControl
-                      aria-label={t('occupancy.label')}
-                      value={occupancy ?? ''}
-                      onChange={(next) =>
-                        set({ unitStates: unitStatesFor(next as UnitOccupancy, values.bearer) })
-                      }
-                      options={UNIT_OCCUPANCY.map((option) => ({
-                        value: option,
-                        label: t(`occupancy.${option}`),
-                      }))}
-                    />
-                    {occupancy === null ? (
-                      <p className="text-xs text-muted-foreground">{t('occupancy.custom')}</p>
+                    {payerPreset === null ? (
+                      <p className="text-xs text-muted-foreground">{t('payer.custom')}</p>
                     ) : null}
                   </fieldset>
                 )}

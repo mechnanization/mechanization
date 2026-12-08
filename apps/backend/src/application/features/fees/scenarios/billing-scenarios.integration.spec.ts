@@ -111,7 +111,8 @@ describeIfDb('billing scenarios on the test town', () => {
           H35: 100_000, // a house known only from its card
           H39: 100_000, // a shop known only from its card
         },
-        // Not billed: vacant (H07 with proof, H08 without), under construction (H09), uninhabitable (H17),
+        // Not billed: vacant (H07 confirmed in 2026; H08 on the owner's word, held as BF-2A's unproven relief),
+        // under construction (H09, held likewise), uninhabitable (H17),
         // held under review (H18: the owner's card says «مؤجرة» and nobody rents it), let or lent (H02, H04,
         // H28, H31), a mosque exempt from fees (H30), a tenant who left (H24) and an owner of a vacant flat (H25).
         unassessable: ['H38'], // a building the census has not counted
@@ -213,14 +214,71 @@ describeIfDb('billing scenarios on the test town', () => {
     );
   });
 
+  it('holds vacancy relief nobody proved for the year, and lets off only a flat confirmed empty that year (BF-2A, D8)', async () => {
+    await extendTown(harness.town, {
+      households: [{ key: 'G4-OWNER', firstName: 'جميل', lastName: 'صعب' }],
+      buildings: [
+        {
+          key: 'G4',
+          parcel: '904',
+          zone: 'Z2',
+          structureType: 'RESIDENTIAL_BUILDING',
+          units: [
+            // Confirmed at 00:30 on 1 January in Beirut (22:30 UTC the day before): 2026's, proven.
+            { key: 'g4-a', unitType: 'APARTMENT', area: 80, status: 'VACANT', owners: [{ household: 'G4-OWNER' }], vacancyConfirmed: '2025-12-31T22:30:00.000Z' },
+            // Confirmed at 23:30 on 31 December in Beirut: 2025's, lapsed on the night it was made.
+            { key: 'g4-b', unitType: 'APARTMENT', area: 80, status: 'VACANT', owners: [{ household: 'G4-OWNER' }], vacancyConfirmed: '2025-12-31T21:30:00.000Z' },
+            // The owner's word alone.
+            { key: 'g4-c', unitType: 'APARTMENT', area: 80, status: 'VACANT', owners: [{ household: 'G4-OWNER' }] },
+            // «قيد الإنجاز» needs the same proof (the user's decision of 2026-12-03).
+            { key: 'g4-d', unitType: 'APARTMENT', area: 80, status: 'UNDER_CONSTRUCTION', owners: [{ household: 'G4-OWNER' }] },
+            { key: 'g4-e', unitType: 'APARTMENT', area: 80, status: 'OWNER_OCCUPIED', owners: [{ household: 'G4-OWNER' }] },
+          ],
+        },
+      ],
+      // A house no census unit backs, stated «شاغرة»: nothing can prove it (the user's decision of 2026-12-03).
+      cardOnly: [{ key: 'g4-house', household: 'G4-OWNER', propertyType: 'HOUSE', parcel: '905', zone: 'Z2', unitType: 'INDEPENDENT_HOUSE', area: 120, status: 'VACANT' }],
+    });
+    const notice = (over: { unitStates?: string[] } = {}) =>
+      ({
+        title: 'رسم الإشغال',
+        amount: 100_000,
+        basis: 'PER_UNIT',
+        bearer: 'OCCUPANT',
+        frequency: 'ANNUALLY',
+        targetType: 'INDIVIDUAL_CITIZEN',
+        targetCitizenId: harness.town.citizen('G4-OWNER'),
+        dueDate: '2026-03-31',
+        ...over,
+      }) as unknown as Parameters<typeof harness.feeNotices.previewNotice>[0];
+
+    // An occupancy fee: the lived-in flat is billed; the proven vacancy is out of scope; the rest are held.
+    const occupancy = await harness.feeNotices.previewNotice(notice());
+    expect(occupancy).toMatchObject({ billedCitizens: 1, expectedRevenue: 100_000 });
+    expect(occupancy.notCharged).toMatchObject({ heldUnits: 4, outOfScopeUnits: 1, outOfScopeByState: { VACANT: 1 } });
+
+    // A notice that charges empty units gives no relief, so nothing is held: all six to their owner.
+    const everyState = ['OWNER_OCCUPIED', 'RENTED', 'FREE_OCCUPIED', 'SEASONAL', 'VACANT', 'UNDER_CONSTRUCTION'];
+    const charged = await harness.feeNotices.previewNotice(notice({ unitStates: everyState }));
+    expect(charged).toMatchObject({ billedCitizens: 1, expectedRevenue: 600_000 });
+    expect(charged.notCharged).toMatchObject({ heldUnits: 0, outOfScopeUnits: 0 });
+
+    // 2027: even the confirmation of 1 January 2026 has lapsed, and the flat is held until confirmed again.
+    const nextYear = await harness.feeNotices.previewNotice({ ...notice(), dueDate: '2027-03-31' });
+    expect(nextYear.notCharged).toMatchObject({ heldUnits: 5, outOfScopeUnits: 0 });
+  });
+
   // ─────────  Known gaps: each red the day its sprint ticket fixes it  ─────────
 
-  it.failing('a flat two tenants are registered in is charged once (BF-60, audit finding 8b)', async () => {
+  it('holds a flat two occupants are registered in, and bills neither, while one tenant pays as ever (BF-60, audit finding 8b)', async () => {
     await extendTown(harness.town, {
       households: [
         { key: 'G1-OWNER', firstName: 'سمير', lastName: 'حيدر' },
         { key: 'G1-T1', firstName: 'كريم', lastName: 'شحادة' },
         { key: 'G1-T2', firstName: 'وسام', lastName: 'شحادة' },
+        { key: 'G1-T3', firstName: 'رامي', lastName: 'زين' },
+        { key: 'G1-F1', firstName: 'هدى', lastName: 'زين' },
+        { key: 'G1-T4', firstName: 'فادي', lastName: 'مراد' },
       ],
       buildings: [
         {
@@ -230,6 +288,7 @@ describeIfDb('billing scenarios on the test town', () => {
           structureType: 'RESIDENTIAL_BUILDING',
           units: [
             {
+              // Two tenants in one clinic: each card would be charged the whole fee.
               key: 'g1-clinic',
               unitType: 'CLINIC',
               area: 70,
@@ -240,11 +299,41 @@ describeIfDb('billing scenarios on the test town', () => {
                 { household: 'G1-T2', role: 'TENANT' },
               ],
             },
+            {
+              // A tenant and a شاغل بتسامح: still one clinic, one occupant who pays.
+              key: 'g1-clinic-b',
+              unitType: 'CLINIC',
+              area: 60,
+              status: 'RENTED',
+              owners: [{ household: 'G1-OWNER' }],
+              occupants: [
+                { household: 'G1-T3', role: 'TENANT' },
+                { household: 'G1-F1', role: 'FREE_OCCUPANT' },
+              ],
+            },
+            {
+              // One tenant: billed as ever.
+              key: 'g1-clinic-c',
+              unitType: 'CLINIC',
+              area: 50,
+              status: 'RENTED',
+              owners: [{ household: 'G1-OWNER' }],
+              occupants: [{ household: 'G1-T4', role: 'TENANT' }],
+            },
           ],
         },
       ],
     });
-    const bills = await issueAndRead(harness, { basis: 'PER_UNIT', bearer: 'OCCUPANT', amount: 100_000, categories: ['CLINIC'] });
+    const spec = { basis: 'PER_UNIT' as const, bearer: 'OCCUPANT' as const, amount: 100_000, categories: ['CLINIC'] };
+    const { clientRequestId: _key, ...asked } = noticeInput(spec);
+
+    // The preview is the issue's own plan: the two clinics held and counted, once each.
+    const preview = await harness.feeNotices.previewNotice(asked);
+    expect(preview.notCharged.heldUnits).toBe(2);
+    expect(preview.billedCitizens).toBe(1);
+
+    const bills = await issueAndRead(harness, spec);
+    expect(bills.map((bill) => [harness.town.household(bill.citizenId!), Number(bill.amount)])).toEqual([['G1-T4', 100_000]]);
     expect(invariantBreaches(bills, harness.town, 'OCCUPANT', true)).toEqual([]);
   });
 

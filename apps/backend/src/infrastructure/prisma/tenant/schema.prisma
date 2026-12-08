@@ -1221,10 +1221,14 @@ enum VacancyBasis {
 /// Why a confirmed vacancy was lifted — and therefore what the unit goes back
 /// to. `RECORDED_IN_ERROR` restores the state the confirmation replaced;
 /// `NO_LONGER_VACANT` leaves the unit occupied-by-someone-unrecorded, which is
-/// the presumption the law starts from. See `VACANCY_END_REASON`.
+/// the presumption the law starts from. `RENEWED` (0126) ends last year's
+/// confirmation when an officer confirms the flat empty again in a new
+/// calendar year: a confirmation lapses on 31 December (BF-2A, D8), and one
+/// stands on a unit at a time. See `VACANCY_END_REASON`.
 enum VacancyEndReason {
   RECORDED_IN_ERROR
   NO_LONGER_VACANT
+  RENEWED
 }
 
 /// One physical structure standing on a parcel.

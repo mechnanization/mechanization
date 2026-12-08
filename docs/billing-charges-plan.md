@@ -1,6 +1,10 @@
 # Billing charges: the plan for «MECH Sprint 5 – Billing»
 
-Last verified against the code: `feat/billing-foundation` (on `develop@e503633c`), 2026-12-03.
+Last verified against the code: `feat/billing-payer-review-rules` (on `feat/billing-foundation`, with
+`chore/migration-0126` merged in): the readers of an unreadable scope (BF-73), the payer table (BF-20), two occupants
+a review conflict (BF-60), vacancy relief by the year and its renewal, worklist and count (BF-2A), the migration
+numbers moved up by one (§10), BF-62's design (§3.7), the production counts for BF-2A and BF-62, 2026-12-03; `feat/billing-foundation` (on `develop@e503633c`),
+2026-12-03.
 
 The design the billing sprint builds against (Jira sprint 346, tickets labelled `billing-sprint`, ids `BF-xx`). The
 decisions it carries out, who took them and when, and the law behind them are in
@@ -9,10 +13,12 @@ Today's engine, which this replaces piece by piece, is described in
 [fees-system-rearchitecture-specification.md](fees-system-rearchitecture-specification.md) and in the «Co-owner
 billing» to «من يشمل الإشعار» sections of [apps/backend/CLAUDE.md](../apps/backend/CLAUDE.md).
 
-**Status.** A plan. Only the foundation is built: the strict scope reader (BF-02), «متأخرة» by the municipal day
+**Status.** A plan. Built: the foundation — the strict scope reader (BF-02), «متأخرة» by the municipal day
 (BF-43), an area of 0 and a closed file's notice (BF-61), and the scenario harness (BF-03,
-[apps/backend/src/application/features/fees/scenarios/](../apps/backend/src/application/features/fees/scenarios/README.md)).
-Every table and route below is still to come, and nothing here describes production.
+[apps/backend/src/application/features/fees/scenarios/](../apps/backend/src/application/features/fees/scenarios/README.md))
+— and on top of it the readers that list notices (BF-73, §5.1), the payer table (BF-20, §4), two occupants as a review
+conflict (BF-60, §4) and vacancy relief by the year (BF-2A, §3.4). Every table and route of §2 and §5–§8 is still to
+come, and nothing here describes production.
 
 ---
 
@@ -161,8 +167,34 @@ bill (D5 of 2026-10-23). Both are `it.failing` cases in the harness until BF-11 
 - **Exempt** (`isFeeExemptOn`, 0104): judged on the first day of the period. No charge; counted in the preview.
 - **Uninhabitable** (a current «غير صالحة للسكن» reading): no charge of any fee, owner-borne included (the decision
   of 2026-10-07).
-- **Vacant** (D8): relief only with a standing «تأكيد الشغور»; a unit stated vacant without one is held for review, and
-  relief lapses on 31 December, so the next year's period finds it unconfirmed until it is confirmed again (BF-2A).
+- **Vacant** (D8, BF-2A, built): relief only with a «تأكيد الشغور» observed in the billing day's calendar year, on
+  Beirut's calendar (`unprovenVacancy`, `vacancyProvenFor` in shared `unit-status-rule.ts`). It lapses on 31 December,
+  so the next year's period finds the flat unproven until an officer confirms it again.
+  - **«قيد الإنجاز» needs the same proof** (the user's decision of 2026-12-03): an owner's own answer is the same
+    loophole for both states.
+  - **A holding no census unit backs** (a house, a shop known only from its card) that states «شاغرة» can carry no
+    confirmation, which sits on a census unit, so it is always unproven (the user's decision of 2026-12-03). It is
+    released when the census surveys it and an officer confirms it.
+  - **Held, not let off — only where the notice would let it off.** Under an occupancy fee whose states leave the empty
+    ones out, an unproven flat is held for review and counted (`reliefUnproven` on the billable unit, `assessCitizen`);
+    a notice that charges empty flats gives no relief, so nothing is held there. An owner-borne fee follows the deed and
+    holds nothing, as before.
+  - **Renewal.** Confirming a flat again in a later year ends last year's confirmation `RENEWED` (migration 0126) and
+    writes this year's, carrying what the first one replaced, so an undo still restores the flat's state before any of
+    them; within the same year a second confirmation is still refused. The matrix and the drawer offer «تجديد تأكيد
+    الشغور» on a lapsed one, and the vacancy panel says the fee is held until it is renewed.
+  - **Where it is seen.** «قوائم العمل الميداني» › «شغور بحاجة إلى تأكيد» (`GET buildings/vacancies-to-confirm`,
+    lapsed ones first) lists the flats, and «ملاحظات الجودة» counts them per building and year
+    (`VACANCIES_TO_CONFIRM`), both from one SQL scope (`unconfirmedVacancyScope`) so they and the bill name the same
+    flats. The worklist reads the unit's own answer; a flat with none whose owner's card says «شاغرة» is held by billing
+    and joins the list once «مراجعة حالة الوحدات» writes the card's answer onto it.
+  - **On production** (counted 2026-12-03 through `prod_ro`, the worklist's own rule; `tenant_albazourieh`, the one
+    municipality the read-only views cover): 569 census flats claim the relief. 315 hold a confirmation, every one made
+    in 2026; 153 «شاغرة» and 101 «قيد الإنجاز» have none. So a run judged in 2026 holds **254** flats, and one judged in
+    2027 holds **all 569** until they are confirmed again — the 315 confirmations lapse on 31 December 2026, and renewing
+    them is the field round the worklist exists for, before the first 2027 run. No card without a census unit states
+    either («شاغرة» or «قيد الإنجاز»: 0 cards, 0 lines), so D8b changes nothing there today. Re-count before the release
+    (BF-71).
 
 ### 3.5 The supplementary charge (D7, S10)
 
@@ -186,6 +218,24 @@ a «رسم النظافة» notice on «مدرسة» issued on 15 February finds
 says how many units it found already charged. To give schools their own rate, the clerk issues the schools' notice
 first.
 
+### 3.7 A second filing (S8, BF-62)
+
+S8 decided that every open card of every filing of the person is billed. The whole system reads a person's file as
+their newest filing — billing (`holdingsOf`), the citizen file, the edit form, and the census sync, which on the next
+edit ends every spell the newest filing does not claim (`endUnclaimed`) — so billing alone reading the older filings
+would charge cards nobody can see or end, and the next edit would end their spells anyway. **So the cards are carried
+forward** (the user's decision of 2026-12-03): when a filing is attached to an existing file, the earlier filing's open
+cards move onto it, as «دمج ملفين» moves a merged file's (`citizen-merge.plan.ts`): a flat restated on both keeps one
+copy and the other ends «سُجِّل خطأً», an owner on one and a tenant on the other refuses, and the «غير مؤكَّد» flags
+follow their cards. Files that already hold two filings get a one-off repair the user runs on production (a guarded
+dry run first). Built in its own PR, after BF-2A.
+
+**On production** (counted 2026-12-03 through `prod_ro`, `tenant_albazourieh`): of 1,693 files with a filing, 4 have
+two or more, and only **2 files keep open cards on an older filing — 2 cards in all**. One of the two is restated on the
+newest filing (the same kind and رقم العقار: a copy to end «سُجِّل خطأً»), the other is to move; no flat is held in one
+role on one filing and another on the other. The repair is two cards, done by the guarded hand-written procedure of a
+data repair rather than a script; the attach-time carry-forward is what keeps it from recurring.
+
 ## 4. The payer table (BF-20)
 
 One rule, shared by the preview, the issue, the run and the screens: for each unit state, who pays. «الشاغل» is the
@@ -201,8 +251,23 @@ person with a live TENANT or FREE_OCCUPANT spell, else the owner who occupies it
 | UNDER_CONSTRUCTION | — | the owner(s) | — | — | the owner(s) |
 
 «—» is not charged. The clerk may change any cell; a change from the preset's own column is a warning confirmed on the
-review, as `FEE_SCOPE_WARNING` is today. Two tenants in one flat (finding 8b) are a review conflict, not two full
-charges (BF-60).
+review, as `FEE_SCOPE_WARNING` is today.
+
+**Built (BF-20).** The table is shared-schemas' (`fee.schema.ts`): `unitPayer(state, bearer)` is a cell when the state
+is charged, `payerOf(state, scope)` adds «—» (`nobody`) for a state the notice leaves out, `payerRoleOfCard` is the role
+a card gives its holder, and `FEE_PAYER_PRESETS` / `payerPresetOf` are the five presets. The server's `bearsFee` is
+`unitPayer(feeUnitState(unit), bearer) === payerRoleOfCard(card)`, which `fee-payer.test.ts` holds to the rule it
+replaced for every bearer, card and state. Each preset is the same `(bearer, unitStates)` pair the earlier controls
+stored, so a notice issued through one is stored as before (`presetPatch` on the frontend). On «إصدار رسم جديد» one
+«من يدفع» choice replaces the bearer cards and «الوحدات المشمولة»; the scope step's six boxes stay as the custom choice,
+each naming its payer from the table. A preset's deliberate «حالة مستبعدة» warning is worded as the preset, with the
+same code to confirm. The table moving to «على من» with the rest of the form is BF-32's.
+
+**Two occupants in one flat (BF-60, built).** Two current مستأجر spells, or a مستأجر and a شاغل بتسامح, are a review
+conflict (`SEVERAL_OCCUPANTS` in `settleUnitStatus`), not two full charges: the flat is held under an occupancy fee and
+counted, its «تعارض في حالة الوحدة» case asks a person to end the spell that is not the occupancy, and «ملاحظات الجودة»
+lists it with the other held flats. **A household of two files — a couple, or flatmates sharing the rent — is one
+occupancy**: a flat has one occupant-fee bearer, and the rule does not choose whose file it is.
 
 ## 5. The contracts
 
@@ -220,6 +285,13 @@ charges (BF-60).
 **The rollback rule** (BF-02, built): the stored scope's reader is strict, so a build that meets one of these keys
 refuses the notice (`FEE_NOTICE_SCOPE_UNREADABLE`) and the run records it FAILED, billing nobody. The strict reader is
 on `main` before any of BF-12, BF-24, BF-25 or BF-26 merges.
+
+**The readers that list notices** (BF-73, built) read such a notice through `readableScopeOf`, which answers `null`
+where `scopeOf` refuses, so one notice cannot fail them all: «إشعارات الرسوم» names it with its filters unknown
+(`scopeUnreadable`) and keeps «إيقاف الإشعار»; the duplicate check lists it as a possible duplicate the clerk confirms
+by id (`scopeUnreadable` on the duplicate), never a refusal of every similar notice; «فواتير تأثّرت بتصحيحات» leaves its
+bills out and counts them (`totals.scopeUnreadable`). Whatever bills — the issue, the preview's own scope, the
+recurring run — keeps the strict reader. BF-73 reaches `main` with BF-02, before BF-24, BF-25 or BF-26.
 
 ### 5.2 Preview v2 (BF-33)
 
@@ -269,15 +341,16 @@ A due date is a calendar day (BF-43). It stays a `TIMESTAMP(3)` holding 00:00 UT
 ## 10. Migrations and release
 
 The tenant chain stands at **0125** on `develop` (2026-12-03, every unmerged branch checked; none holds a higher
-number). The sprint's migrations, in order, each in its own `chore/migration-NNNN` PR merged before its code
+number); BF-2A's `0126` took the first number, so the four below each moved up by one. The sprint's migrations, in order, each in its own `chore/migration-NNNN` PR merged before its code
 ([database.md](database.md#migrations)):
 
 | # | Ticket | What |
 |---|---|---|
-| 0126 | BF-27 | `fee_types`, `fee_notices.feeTypeId` (nullable), the seed types |
-| 0127 | BF-22 | `property_entries.unitTypeId`, `building_units.unitTypeId` (nullable, FK `unit_type_entries`) |
-| 0128 | BF-10 | `fee_charges`, `payment_allocations`, their indexes and the unique keys of §2.1 |
-| 0129 | BF-40 | `violation_types`, `violation_fines`, `fee_charges.penaltyOfChargeId` |
+| 0126 | BF-2A | `VacancyEndReason.RENEWED` — **written, `chore/migration-0126`** |
+| 0127 | BF-27 | `fee_types`, `fee_notices.feeTypeId` (nullable), the seed types |
+| 0128 | BF-22 | `property_entries.unitTypeId`, `building_units.unitTypeId` (nullable, FK `unit_type_entries`) |
+| 0129 | BF-10 | `fee_charges`, `payment_allocations`, their indexes and the unique keys of §2.1 |
+| 0130 | BF-40 | `violation_types`, `violation_fines`, `fee_charges.penaltyOfChargeId` |
 
 Re-check the numbers across every unmerged branch before each PR (`git branch -r --no-merged origin/develop`):
 parallel branches reuse numbers and nothing errors.
@@ -303,4 +376,7 @@ Filled by each ticket's sweep: a bug or gap found outside its ticket, filed in t
 |---|---|---|
 | BF-01 | S7 (credits on the file) has no ticket: the correction of a paid charge needs `citizen_credits`, its use against later charges, and its refund voucher | BF-74 (D3-495) |
 | BF-02 | After a rollback, one notice whose scope this build cannot read fails the whole «إشعارات الرسوم» list, the duplicate-notice check of every similar new notice, and «فواتير تأثّرت بتصحيحات», since each reads every notice's scope through `scopeOf` | BF-73 (D3-494); blocks BF-24, BF-25, BF-26 |
+| BF-2A | A holding no census unit backs that states «شاغرة» could never carry a «تأكيد الشغور», and so stayed out of every occupancy fee on the card's word | Decided by the user (2026-12-03) and built in BF-2A: held as unproven relief |
+| BF-2A | Renewing a lapsed confirmation needed an end reason that is true of it (`RECORDED_IN_ERROR` and `NO_LONGER_VACANT` are not) | `RENEWED`, migration 0126, built in BF-2A |
+| BF-62 | Billing every filing's cards (S8) would charge cards the file, the edit form and the census sync do not read | Decided by the user (2026-12-03): carry the cards forward on attach (§3.7); its own PR |
 | BF-61 | Stopping a notice emits no event the quality cache hears, so «إشعار متكرر على ملف مؤرشف أو مدموج» stays up to `QUALITY_CACHE_TTL_SECONDS` (180 s by default) after the notice is stopped | not filed: within BF-61's own finding, documented |
