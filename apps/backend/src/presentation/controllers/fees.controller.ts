@@ -19,6 +19,14 @@ import {
   FEE_NOTICES_PAGE_MAX,
   FEE_READ_ROLES,
   FEE_SETTLE_ROLES,
+  CHARGE_LOWER_ROLES,
+  CREDIT_REFUND_ROLES,
+  lowerChargeSchema,
+  type LowerChargeInput,
+  applyCreditSchema,
+  type ApplyCreditInput,
+  refundCreditSchema,
+  type RefundCreditInput,
   PAYMENT_REVERSE_ROLES,
   PAYMENT_REVIEW_MARK_ROLES,
   PAYMENT_REVIEW_READ_ROLES,
@@ -58,6 +66,7 @@ import { FeeNoticesService } from '../../application/features/fees/fee-notices.s
 import { RecurringBillingService } from '../../application/features/fees/recurring-billing.service';
 import { BillLifecycleService } from '../../application/features/fees/bill-lifecycle.service';
 import { WhishCheckoutService } from '../../application/features/fees/whish-checkout.service';
+import { CitizenCreditsService } from '../../application/features/fees/citizen-credits.service';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
 import { CurrentActor } from '../decorators/current-actor.decorator';
@@ -98,6 +107,7 @@ export class FeesController {
     private readonly billLifecycle: BillLifecycleService,
     private readonly whish: WhishCheckoutService,
     private readonly config: ConfigService,
+    private readonly credits: CitizenCreditsService,
   ) {}
 
   // ───────────────────────────  Settings  ───────────────────────────
@@ -472,6 +482,53 @@ export class FeesController {
     return this.billLifecycle.writeOffCharge(chargeId, body, actor);
   }
 
+  // ─────────────────────  Credits on a file (0131, BF-74)  ─────────────────────
+
+  /**
+   * «تخفيض البند»: a charge lowered (a correction, an accepted appeal). What it
+   * had been paid above its new amount moves off the bill into a credit on the
+   * person's file; no money moves. The manager's alone.
+   */
+  @Roles(...CHARGE_LOWER_ROLES)
+  @Post('charges/:chargeId/lower')
+  async lowerCharge(
+    @Param('chargeId', new UuidPipe()) chargeId: string,
+    @Body(new ZodValidationPipe(lowerChargeSchema)) body: LowerChargeInput,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.credits.lowerCharge(chargeId, body, actor);
+  }
+
+  /** «استعمال الرصيد الدائن»: the bill's own citizen's credits pay its open charges. No receipt; no money moves. */
+  @Roles(...FEE_SETTLE_ROLES)
+  @Post('payments/:id/apply-credit')
+  async applyCredit(
+    @Param('id', new UuidPipe()) id: string,
+    @Body(new ZodValidationPipe(applyCreditSchema)) body: ApplyCreditInput,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.credits.apply(id, body, actor);
+  }
+
+  /** «صرف رصيد دائن»: the manager's «PV-» voucher pays part of a credit out in cash. Moves treasury money. */
+  @Roles(...CREDIT_REFUND_ROLES)
+  @Post('credits/:creditId/refund')
+  async refundCredit(
+    @Param('creditId', new UuidPipe()) creditId: string,
+    @Body(new ZodValidationPipe(refundCreditSchema)) body: RefundCreditInput,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.credits.refund(creditId, body, actor);
+  }
+
+  /** A person's credits with what became of each, and the open balance per currency: whoever reads their bills. */
+  @Roles(...FEE_READ_ROLES)
+  @Get('citizens/:citizenId/credits')
+  async citizenCredits(@Param('citizenId', new UuidPipe()) citizenId: string) {
+    const [credits, balance] = await Promise.all([this.credits.list(citizenId, 'STAFF'), this.credits.balance(citizenId)]);
+    return { credits, balance };
+  }
+
   /**
    * Reverses one recorded movement.
    *
@@ -584,6 +641,24 @@ export class FeesController {
    * asking for "my payments" is a bug, and answering it with an empty list
    * would hide that rather than surface it.
    */
+  /**
+   * «رصيدي الدائن» (BF-74): the signed-in citizen's own credits and their open
+   * balance, without the staff member who lowered the charge. Refuses a staff
+   * token, as `payments/mine` does.
+   */
+  @SelfService("a citizen's own credits; refuses staff")
+  @Get('credits/mine')
+  async myCredits(@CurrentUser() user: SessionClaims) {
+    if (user.kind !== 'CITIZEN') {
+      throw new ForbiddenError({
+        code: 'CITIZENS_ONLY',
+        message: 'This is available to citizens only.',
+      });
+    }
+    const [credits, balance] = await Promise.all([this.credits.list(user.sub, 'CITIZEN'), this.credits.balance(user.sub)]);
+    return { credits, balance };
+  }
+
   @SelfService("a citizen's own bills; refuses staff")
   @Get('payments/mine')
   async mine(@CurrentUser() user: SessionClaims) {

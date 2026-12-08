@@ -1,5 +1,16 @@
 import type { AuditEntry } from '../api-client';
-import type { BillChargeLine, ParcelDues } from '@mechanization/shared-schemas';
+import type {
+  ApplyCreditInput,
+  ApplyCreditResult,
+  BillChargeLine,
+  CitizenCreditBalance,
+  CitizenCreditView,
+  LowerChargeInput,
+  LowerChargeResult,
+  ParcelDues,
+  RefundCreditInput,
+  RefundCreditResult,
+} from '@mechanization/shared-schemas';
 import { FEE_NOTICES_PAGE_MAX, type CitizenSettingsField, type CancelBill, type CurrencyCode, type DeclarePayment, type FeeAssessment, type FeeAssessmentLine, type FeeBasis, type FeeBearer, type FeeFrequency, type FeeMatrixBracket, type FeeNoticePeriodSummary, type FeeNoticePreviewInput, type FeeNoticePreviewResult, type FeeUnassessable, type SharedUnitBillView, type CancelNotice, type PaymentMethod, type PaymentStatus, type ReverseTransaction, type SettlePayment, type BulkSettlePayments, type SettlementReceipt, type BillArrearsView, type BillWriteOffView, type WriteOffBillInput, type FeeTypeView, type FeeTypeRevenue, type CreateFeeTypeInput, type UpdateFeeTypeInput, type PublicHolidayView, type CreatePublicHolidayInput, type UpdatePublicHolidayInput } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests } from '../request-cache';
 import { apiFetch, type Session } from './core';
@@ -1210,4 +1221,61 @@ export async function updatePublicHoliday(
 /** Takes a day off the list. The manager's. */
 export async function deletePublicHoliday(tenant: string, token: string, id: string): Promise<void> {
   return apiFetch<void>(tenant, `/public-holidays/${encodeURIComponent(id)}`, { token, method: 'DELETE' });
+}
+
+// ─────────────────────  Credits on a person's file (0131, BF-74)  ─────────────────────
+
+export type { ApplyCreditResult, LowerChargeResult, RefundCreditResult } from '@mechanization/shared-schemas';
+
+/** A person's credits, each with what became of it, and the open balance per currency. */
+export interface CitizenCredits {
+  credits: CitizenCreditView[];
+  balance: CitizenCreditBalance;
+}
+
+/** Staff: one person's credits (`FEE_READ_ROLES`). */
+export function getCitizenCredits(tenant: string, token: string, citizenId: string, signal?: AbortSignal) {
+  return apiFetch<CitizenCredits>(tenant, `/fees/citizens/${encodeURIComponent(citizenId)}/credits`, { token, signal });
+}
+
+/** The portal: the signed-in citizen's own credits, without the staff member who raised each. */
+export function getMyCredits(tenant: string, token: string) {
+  return apiFetch<CitizenCredits>(tenant, '/fees/credits/mine', { token });
+}
+
+/**
+ * «تخفيض البند» (the manager, `CHARGE_LOWER_ROLES`): the charge's new amount and why. What it had been paid above the
+ * new amount comes off the bill into a credit on the person's file; no money moves. The body is the shared schema's.
+ */
+export async function lowerCharge(tenant: string, token: string, chargeId: string, input: LowerChargeInput) {
+  const result = await apiFetch<LowerChargeResult>(tenant, `/fees/charges/${encodeURIComponent(chargeId)}/lower`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  invalidateRequests(`fee-summary:${tenant}`);
+  return result;
+}
+
+/**
+ * «استعمال الرصيد الدائن» (`FEE_SETTLE_ROLES`): the bill's own citizen's credits pay its open charges, oldest credit
+ * first. No receipt, no money moves. `clientRequestId` is required: a pressed-twice use would spend the credit twice.
+ */
+export async function applyCredit(tenant: string, token: string, billId: string, input: ApplyCreditInput) {
+  const result = await apiFetch<ApplyCreditResult>(tenant, `/fees/payments/${encodeURIComponent(billId)}/apply-credit`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  invalidateRequests(`fee-summary:${tenant}`);
+  return result;
+}
+
+/** «صرف رصيد دائن» (the manager, `CREDIT_REFUND_ROLES`): a «PV-» voucher pays part of one credit out from a wallet. */
+export function refundCredit(tenant: string, token: string, creditId: string, input: RefundCreditInput) {
+  return apiFetch<RefundCreditResult>(tenant, `/fees/credits/${encodeURIComponent(creditId)}/refund`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }

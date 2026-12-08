@@ -118,6 +118,24 @@ export const ERROR_CODES = [
   // BF-81: the same four paths would strand a violation fine tied to the unit, in any status, approved or not
   // (`violation_fines.unitId` is RESTRICT, 0130); `params.unitCode` names the first unit fined.
   'UNIT_HAS_VIOLATION_FINES',
+  // BF-74 (S7): «تخفيض البند» — the new amount is not below the charge's (`params.amount`); the charge is
+  // cancelled or written off; the bill takes no change (cancelled, written off, awaiting a claim's review).
+  'FEE_CHARGE_LOWER_NOT_BELOW',
+  'FEE_CHARGE_LOWER_NOT_ALLOWED',
+  // BF-74: a credit — none open to use (`CREDIT_NONE_OPEN`); the bill owes nothing or takes no credit
+  // (`CREDIT_BILL_NOT_PAYABLE`: no charges, another currency, not the credit holder's own bill);
+  // a refund above the credit's balance (`params.balance`); no such credit; a retry key used for another act.
+  'CREDIT_NONE_OPEN',
+  'CREDIT_BILL_NOT_PAYABLE',
+  'CREDIT_REFUND_ABOVE_BALANCE',
+  'CREDIT_REFUND_CURRENCY_MISMATCH',
+  'CREDIT_NOT_FOUND',
+  'CREDIT_REQUEST_REUSED',
+  // BF-83: «دمج ملفين» carried the credit to another file while this act waited for it; reopen the file it is on.
+  'CREDIT_MOVED',
+  // BF-74: part of this receipt paid a charge lowered since into a credit; reversing it would take back money the
+  // credit already holds (`details.chargeId`).
+  'PAYMENT_REVERSAL_CHARGE_CREDITED',
   // Nothing is left on the bill to write off: it is paid.
   'BILL_WRITE_OFF_NOTHING_LEFT',
   // The council's decision is dated after today (`params.today`).

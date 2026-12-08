@@ -3,7 +3,9 @@
 Status: **DESIGN, with stages 1 to 5 built, settling several bills at once (§3.7), «شطب» a bill's
 remainder (§3.8, 2026-11-21), payments settling unit charges and «شطب» of one charge (§3.8, §3.9, BF-13,
 2026-12-05, `feat/billing-payments-settle`), the art. 109 late penalty as a charge on its fee's bill (§3.10, BF-42,
-2026-12-06, `feat/billing-late-penalty`), and one
+2026-12-06, `feat/billing-late-penalty`), credits on a file (§3.11, BF-74 part 1, and part 2's screens on
+`feat/billing-credits-screens`, 2026-12-06, `feat/billing-credits`, migration 0131; carried by «دمج ملفين», BF-83,
+2026-12-08, `feat/billing-merge-carries-credits`, migration 0133), and one
 register for income and expenses with its own recording page (§4.6, 2026-10-12) (see section 14).** It records the design agreed in discussion, 2026-10-06. The §7.2 adjustment
 entry, an opening balance for a wallet added after go-live, and transfer write-offs are not
 built, and every table, column, enum value and error code for them is a *proposal* until its
@@ -593,6 +595,28 @@ that still stands, so the bill reads as paid on the day its money arrived). The 
 (`FEE_LATE_PENALTY_RAISED` / `_GROWN` / `_LOWERED`, `FEE_LATE_PENALTIES_RUN`), actor SYSTEM. Rules and limits:
 [billing-charges-plan.md](billing-charges-plan.md) §8.
 
+### 3.11 Credits on a file (BF-74, 2026-12-06, `feat/billing-credits`, migration 0131)
+
+A paid charge lowered by the manager («تخفيض البند») moves what it was paid above its new amount **off the bill** into
+a credit on the person's file (the product owner's choice of 2026-12-06): the charge, the bill's `amount` and its
+`paidAmount` drop together, and a negative allocation tied to the credit keeps the allocations equal to `paidAmount`.
+**No money moves and no treasury entry is written**: the cash stays in the safe, owed back to the person. The credit
+leaves in one of two ways. Used on a later charge («استعمال الرصيد الدائن», the counter's roles): an APPLIED use and an
+allocation, no receipt, no wallet entry — the money already sits in the safe from the first receipt. Paid out
+(«صرف رصيد دائن», the manager): a «PV-» voucher under the reserved category `CREDIT_REFUNDS` «ردّ رصيد دائن» from a
+wallet of the credit's currency, the wallet debited like any voucher, and a REFUNDED use beside it in one
+transaction; cancelling the voucher puts the money back in the wallet and the credit back on the file (an opposing
+use). A receipt that paid a charge lowered into a credit since cannot be reversed
+(`PAYMENT_REVERSAL_CHARGE_CREDITED`). «دمج ملفين» carries the absorbed file's credits to the kept one and its undo
+carries them back (0133, BF-83): no money moves, the credit is owed to the same person. Rules and figures:
+[billing-charges-plan.md](billing-charges-plan.md) §2.4.
+
+The screens (BF-74 part 2, `feat/billing-credits-screens`): «صرف رصيد دائن» is a button on each credit of the
+person's file, for the manager alone (`RefundCreditDialog`): a wallet in the credit's currency, its balance on each
+option and the balance after under it, the amount up to what the credit holds, and a retry key per credit
+(`credit:refund:<creditId>`). The credit is used at the counter (the cash and settle pages) and in
+«تسديد الفواتير المحددة» before the notes are counted, so the cash taken is what is left after it.
+
 ---
 
 ## 4. Income — manual vouchers (Step 2)
@@ -868,6 +892,8 @@ so is the one amount limit, the ceiling on the accountant's urgent path.)
 8. مساعدات اجتماعية وإغاثية (social and emergency relief)
 9. نفقات متفرقة (miscellaneous)
 10. رسوم تحويل ومصرفية (transfer and bank fees — used by transfer fees, Section 6)
+11. ردّ رصيد دائن (credit refunds, seeded by `0131` at sort order 95 — reserved to «صرف رصيد دائن», §3.11, like
+    «تعويضات المسح والجباية» to «صرف عمولة»)
 
 Managed by `SUPER_ADMIN`; deactivated, never deleted. Salaries are only a category
 here. A payroll module with a line per employee is **out of scope**; paying one

@@ -33,6 +33,7 @@ import { receiptPayment, type Method, type SettleResult } from '@/components/adm
 import { SettleFields } from '@/components/admin/fees/settle/settle-fields';
 import { SettleSummary } from '@/components/admin/fees/settle/settle-summary';
 import { useSettleReads } from '@/components/admin/fees/settle/use-settle-reads';
+import { ApplyCreditOffer } from '@/components/admin/fees/credits/apply-credit-offer';
 
 /**
  * «تسجيل دفعة» — one bill settled at the counter, in cash, by Whish, or as a
@@ -115,6 +116,7 @@ export default function SettlePaymentPage({
     read so the screen and the receipt can say who he is, and the press waits for it. A shared unit bill chooses its payer apart.
   */
   const tThird = useTranslations('counterPayment.thirdParty');
+  const tCredit = useTranslations('credits.apply');
   const payerParam = useSearchParams().get('payer');
   const thirdPartyId = payment && !payment.sharedUnit ? thirdPartyPayerId(payerParam, payment.citizenId) : null;
   const thirdPartyFile = useStaffQuery({
@@ -451,6 +453,26 @@ export default function SettlePaymentPage({
             </div>
           </div>
         </Alert>
+      ) : null}
+
+      {/* «استعمال الرصيد الدائن» (0131, BF-74): the citizen's credit offered before anything is collected. */}
+      {payment.citizenId && !settled ? (
+        <ApplyCreditOffer
+          tenant={tenant}
+          base={base}
+          token={token}
+          locale={locale}
+          citizenId={payment.citizenId}
+          bill={{ ...payment, shared: Boolean(payment.sharedUnit) }}
+          disabled={submitting}
+          onApplied={async (result) => {
+            toast.success(tCredit('done', { amount: formatLbp(result.applied, locale) }));
+            // What is left is what the clerk now collects: the amount starts from it again.
+            setAmount(formatTypedAmount(String(Math.round(result.remaining)), 0));
+            void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
+            if (token) await rereadBill(token);
+          }}
+        />
       ) : null}
 
       {submitError ? (

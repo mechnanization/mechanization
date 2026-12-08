@@ -12,6 +12,7 @@ import {
 import type { PriorHolderDebt } from '@mechanization/shared-schemas';
 import { priorDebtPayHref } from '@/lib/third-party-payer';
 import { PriorHolderDebtList } from '@/components/prior-holder-debts';
+import { CitizenCreditsSection } from '@/components/admin/fees/credits/citizen-credits-section';
 import type {
   CitizenFeeTotals,
   CitizenProfile,
@@ -214,6 +215,9 @@ export function FeesPanel({
               <PriorHolderDebtList debts={priorDebts} billHref={canManage ? priorBillHref : undefined} />
             </section>
           ) : null}
+
+          {/* «رصيد دائن» (0131, BF-74): what the municipality holds for this person, beside their bills, never netted off them. */}
+          <CitizenCreditsSection tenant={tenant} base={`/${tenant}/${locale}/${adminPath}`} locale={locale} citizenId={citizen.id} />
         </div>
       </CollapsibleSection>
 

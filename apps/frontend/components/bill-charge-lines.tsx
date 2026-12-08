@@ -142,6 +142,14 @@ function chargePlace(charge: BillChargeLine, t: ChargeWords, separator: string):
   );
 }
 
+/** Where one charge falls — its unit, or a person-level charge's units — in the words of a bill's lines; null when it names none. */
+export function ChargePlace({ charge }: { charge: BillChargeLine }): React.JSX.Element | null {
+  const t = useTranslations("billCharges");
+  const tCommon = useTranslations("common");
+  const where = chargePlace(charge, t, tCommon("listSeparator"));
+  return where ? <span className="break-words">{where}</span> : null;
+}
+
 /** «وحدة B1-3 · عقار 1234» for one charge's unit, in the words of a bill's lines. */
 export function ChargeUnitPlace({
   unitCode,

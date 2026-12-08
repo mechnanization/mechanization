@@ -45,6 +45,7 @@ import { ArrearsBillMark, useArrearsPropertyText } from '@/components/arrears-bi
 import { BillChargeLines, ChargeUnitPlace } from '@/components/bill-charge-lines';
 import { writableCharges } from '@/lib/charge-write-off';
 import type { BillChargeLine } from '@mechanization/shared-schemas';
+import { ApplyCreditOffer } from '@/components/admin/fees/credits/apply-credit-offer';
 import {
   BILL_CANCEL_ROLES,
   BILL_WRITE_OFF_ROLES,
@@ -188,6 +189,7 @@ export default function SettleCashPage({
   const [chargeToWriteOff, setChargeToWriteOff] = useState<BillChargeLine | null>(null);
   const tWriteOff = useTranslations('counterPayment.writeOff');
   const tCancel = useTranslations('counterPayment.cancelBill');
+  const tCredit = useTranslations('credits.apply');
   const arrearsPropertyText = useArrearsPropertyText();
   /*
     The shared contract decides the reason (`cancelBillSchema`, as the route
@@ -376,6 +378,24 @@ export default function SettleCashPage({
             : undefined
         }
       />
+
+      {/* «استعمال الرصيد الدائن» (0131, BF-74): the citizen's credit offered before any cash is counted. */}
+      {payment && !notice ? (
+        <ApplyCreditOffer
+          tenant={tenant}
+          base={base}
+          token={token}
+          locale={locale}
+          citizenId={citizenId}
+          bill={{ ...payment, shared: Boolean(payment.sharedUnit) }}
+          disabled={busy || Boolean(receipt)}
+          onApplied={async (result) => {
+            toast.success(tCredit('done', { amount: formatLbp(result.applied, locale) }));
+            void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
+            await queryClient.invalidateQueries({ queryKey: ['citizen-profile', tenant, citizenId] });
+          }}
+        />
+      ) : null}
 
       {canCancel || canWriteOff ? (
         <div className="flex flex-wrap justify-end gap-2">
