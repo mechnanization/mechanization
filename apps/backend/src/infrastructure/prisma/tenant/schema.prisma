@@ -3136,8 +3136,9 @@ enum CitizenCreditUseKind {
 
 /// A credit on a person's file (0131; S7, BF-74): money paid on a charge that was
 /// lowered afterwards. It stays in the safe and is owed back: used against the
-/// person's next charges, or paid out by a voucher the manager approves. Append-only;
-/// its balance is `amount` less its live uses.
+/// person's next charges, or paid out by a voucher the manager approves. Append-only,
+/// but `citizenId` moves alone with «دمج ملفين» and its undo (0133, BF-83); its balance
+/// is `amount` less its live uses.
 model CitizenCredit {
   id                 String    @id @default(uuid()) @db.Uuid
   citizenId          String    @db.Uuid
