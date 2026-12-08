@@ -112,6 +112,9 @@ export const ERROR_CODES = [
   // BF-13: «شطب» of one charge — no such charge; or it is not open (`params.status`: PAID, CANCELLED, WRITTEN_OFF).
   'FEE_CHARGE_NOT_FOUND',
   'FEE_CHARGE_NOT_OPEN',
+  // BF-75: a unit delete, a building delete, «حذف تصحيحي» or «دمج كدوبلكس» would strand a unit's charges, in any
+  // status (`fee_charges.unitId` is RESTRICT, 0129); `params.unitCode` names the first unit charged.
+  'UNIT_HAS_CHARGES',
   // Nothing is left on the bill to write off: it is paid.
   'BILL_WRITE_OFF_NOTHING_LEFT',
   // The council's decision is dated after today (`params.today`).
