@@ -382,10 +382,10 @@ export function ClaimForm({
   };
 
   return (
-    // `overflow-clip`, not `-hidden`: the same rounded clip, without making the
-    // card a scroll container that the preview's sticky figures and the pinned
-    // actions would stick to instead of the page's scroll.
-    <div className="w-full overflow-clip rounded-lg border bg-card">
+    // No `overflow-clip` or `-hidden`: a date field's calendar opens inside this card and a clip cut it off at the
+    // card's bottom edge. Neither is needed for the corners: the one full-width fill, the pinned actions' bar, is
+    // rounded itself, and a scroll container would take the sticky figures and the bar away from the page's scroll.
+    <div className="w-full rounded-lg border bg-card">
       <div className="border-b p-4 sm:px-6">
         <Stepper
           label={t('stepsLabel')}
@@ -729,7 +729,7 @@ export function ClaimForm({
         the scope's boxes, a town's preview — so the way on is never a scroll
         away; at the card's foot otherwise. Clear of a phone's home indicator.
       */}
-      <div className="sticky bottom-0 z-10 flex flex-row items-center justify-between gap-2 border-t bg-card px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+      <div className="sticky bottom-0 z-10 flex flex-row items-center justify-between gap-2 rounded-b-lg border-t bg-card px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
         {stepIndex === 0 ? (
           <Button asChild variant="ghost">
             <Link href={backHref}>{t('cancel')}</Link>
