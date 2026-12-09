@@ -2227,6 +2227,9 @@ model SystemSettings {
   exchangeRateTolerancePercent Decimal @default(3) @db.Decimal(5, 2)
   /// Above this, on an exchange's non-base side, it is reviewed whatever its rate (0084).
   largeExchangeThreshold       Decimal @default(1000) @db.Decimal(14, 2)
+  /// Art. 109's late penalty, % a month, the rate a new billing starts from (0134).
+  /// A billing keeps the rate it was issued with: moving this never rewrites one.
+  latePenaltyPercent           Decimal @default(2) @db.Decimal(5, 2)
 
   // ── Configuration held as documents ─────────────────────────────────────
 
@@ -2448,6 +2451,12 @@ model FeeNotice {
   /// exactly as it stands.
   isActive Boolean @default(true)
 
+  /// Whether this notice's bills draw art. 109's late penalty, and at what rate
+  /// (% a month), chosen at issue and fixed (0134). The recurring run copies
+  /// both onto each bill it raises.
+  lateFeeApplies     Boolean @default(true)
+  latePenaltyPercent Decimal @default(2) @db.Decimal(5, 2)
+
   issuedById String? @db.Uuid
   issuedBy   User?   @relation("FeeIssuedBy", fields: [issuedById], references: [id])
 
@@ -2531,6 +2540,12 @@ model CitizenPayment {
   paidAmount Decimal  @default(0) @db.Decimal(14, 2)
   currency   String   @default("LBP")
   dueDate    DateTime
+
+  /// Whether this bill draws art. 109's late penalty, and at what rate (% a
+  /// month): what the nightly job and the bill's screen read (0134). Written
+  /// at issue, from the notice or «تكليف مباشر», and never changed.
+  lateFeeApplies     Boolean @default(true)
+  latePenaltyPercent Decimal @default(2) @db.Decimal(5, 2)
 
   /// How this amount was arrived at, when it was not simply the notice's own.
   ///
