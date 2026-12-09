@@ -277,6 +277,9 @@ export const ERROR_CODES = [
   // changes; a custom type's base while units are filed under it (`params.count`).
   'UNIT_TYPE_NOT_FOUND',
   'UNIT_NOT_HELD_BY_CITIZEN',
+  // A bracket for more than one level that names a municipality type whose base is not a dwelling (per-type brackets): `params.name`,
+  // the type's name — the schema judges a named base itself, but cannot know a type's.
+  'FEE_MATRIX_TYPE_SINGLE_LEVEL',
   'UNIT_TYPE_INACTIVE',
   'UNIT_TYPE_NAME_TAKEN',
   'UNIT_TYPE_SYSTEM_BASE',

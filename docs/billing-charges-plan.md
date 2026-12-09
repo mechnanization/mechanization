@@ -555,6 +555,8 @@ occupancy**: a flat has one occupant-fee bearer, and the rule does not choose wh
 
 ### 5.1 Scope v2 (BF-24, BF-25, BF-26)
 
+**The bracket table names types too (D17 of the fee spec, 2026-12-09).** A `TIERED_AREA` notice's brackets may carry `unitTypeIds` beside `unitTypes`; the planner (`planCharges`) and `assessCitizen` read the notice's `unitTypes` map (`indexTypeTargets`) into `matchBracket`, so the unit's own type wins and a miss is `NO_BRACKET` once a type has a table of its own. «خارج الجدول» in the preview lists the units by type (`outsideTable[].unitTypeId`). No migration: the table is JSON on the notice.
+
 `fee_notices.scope` gains four keys, each absent meaning «no filter»:
 
 | Key | Type | Meaning |

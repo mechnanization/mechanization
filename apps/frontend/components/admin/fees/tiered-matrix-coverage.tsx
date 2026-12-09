@@ -3,7 +3,7 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { getLabels, unitLevelsLabel } from '@mechanization/shared-schemas';
-import type { BracketDraft, CoverageScale } from '@/lib/fee-notice-draft';
+import { typeNamesById, type BracketDraft, type CoverageScale } from '@/lib/fee-notice-draft';
 import { cn } from '@/lib/utils';
 import { focusField } from './tiered-matrix-cells';
 
@@ -29,6 +29,7 @@ export function CoverageBars({
   const t = useTranslations('fees.matrix.coverage');
   const tm = useTranslations('fees.matrix');
   const labels = getLabels(locale);
+  const typeNames = typeNamesById(value, locale);
   const steps = scales.flatMap((scale) => scale.steps);
   const gaps = steps.filter((step) => step.kind === 'gap').length;
   const overlaps = steps.filter((step) => step.kind === 'bracket' && step.overlaps).length;
@@ -44,12 +45,15 @@ export function CoverageBars({
       </h3>
       {scales.map((scale) => {
         const scaleName = t('scale', {
-          types: scale.unitTypes.map((type) => labels.unitType[type]).join(tm('separator')),
+          types: [
+            ...scale.unitTypes.map((type) => labels.unitType[type]),
+            ...scale.unitTypeIds.map((id) => typeNames.get(id) ?? id),
+          ].join(tm('separator')),
           levels: unitLevelsLabel(scale.levels, locale) ?? tm('oneLevel'),
         });
         let tone = 0;
         return (
-          <div key={`${scale.levels}:${scale.unitTypes.join(',')}`} className="space-y-1">
+          <div key={`${scale.levels}:${scale.unitTypes.join(',')}:${scale.unitTypeIds.join(',')}`} className="space-y-1">
             <p className="text-xs text-muted-foreground">{scaleName}</p>
             <ol aria-label={scaleName} className="flex w-full gap-0.5">
               {scale.steps.map((step) => {

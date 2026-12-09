@@ -776,6 +776,12 @@ const bracketArea = z
  * for more than one level names dwelling types only. The duplex and triplex
  * brackets replace the roof factor (`levelFactors`), which TIERED_AREA does not
  * read. Amounts are whole pounds, like every notice amount.
+ *
+ * **What a bracket prices.** `unitTypes` names **bases** («محل», «مكتب»): every unit of that base, the municipality's types
+ * on it included, and one added later. `unitTypeIds` names the municipality's **own types** («مطعم», «مسجد»): units of
+ * exactly that type, priced apart from their base (per-type brackets, decided 2026-12-08: a restaurant and a mosque are not a shop and
+ * an office). A bracket names either or both, at least one. A unit follows the scale of its own type when some bracket
+ * names that type, else the scale of its base, else it is outside the table (`matchBracket`).
  */
 export const feeMatrixBracketSchema = z
   .object({
@@ -791,8 +797,13 @@ export const feeMatrixBracketSchema = z
       .max(80, 'اسم الفئة طويل جداً'),
     unitTypes: z
       .array(z.enum(UNIT_TYPE), typeError({ required: 'اختر نوع الوحدة' }))
-      .min(1, 'اختر نوعاً واحداً على الأقل من الوحدات')
       .refine((types) => new Set(types).size === types.length, 'نوع الوحدة مكرّر في الفئة'),
+    /** The municipality's types by id (`unit_types`), absent for none. Whether each exists is the server's to check. */
+    unitTypeIds: z
+      .array(uuid, typeError({ invalid: 'اختر نوع الوحدة' }))
+      .max(FEE_NOTICE_UNIT_TYPES_MAX, 'أنواع وحدات كثيرة في فئة واحدة')
+      .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, 'نوع الوحدة مكرّر في الفئة')
+      .optional(),
     levels: unitLevelsField.default(1),
     minArea: bracketArea,
     maxArea: bracketArea.nullable(),
@@ -802,6 +813,11 @@ export const feeMatrixBracketSchema = z
     path: ['maxArea'],
     message: 'الحد الأعلى للمساحة يجب أن يكون أكبر من الحد الأدنى',
   })
+  .refine((bracket) => bracket.unitTypes.length + (bracket.unitTypeIds?.length ?? 0) > 0, {
+    path: ['unitTypes'],
+    message: 'اختر نوعاً واحداً على الأقل من الوحدات',
+  })
+  // A named base is judged here; a named type by its base, which this package does not know: the server and the screen do.
   .refine((bracket) => bracket.levels === 1 || bracket.unitTypes.every(canSpanLevels), {
     path: ['levels'],
     message: 'المسكن وحده يمتد على أكثر من طابق: اختر شقة أو منزلاً مستقلاً',
@@ -862,18 +878,27 @@ export const feeMatrixSchema = z
     }
   });
 
+/** What `bracketScales` and `matchBracket` read of a bracket: the bases and the municipality's types it names. */
+type BracketTypes = Pick<FeeMatrixBracket, 'unitTypes'> & { unitTypeIds?: readonly string[] };
+
 /**
  * The table split into its scales: one per (unit type, level count) a bracket
  * names, each sorted by `minArea`, every row with its index in the table.
- * A bracket naming three unit types sits on three scales.
+ * A bracket naming three unit types sits on three scales. A base and a
+ * municipality type are different scales even when the type sits on that base:
+ * the type's own table does not have to agree with its base's.
  */
-export function bracketScales<B extends Pick<FeeMatrixBracket, 'unitTypes' | 'levels' | 'minArea'>>(
+export function bracketScales<B extends BracketTypes & Pick<FeeMatrixBracket, 'levels' | 'minArea'>>(
   brackets: readonly B[],
 ): Array<Array<{ bracket: B; index: number }>> {
   const scales = new Map<string, Array<{ bracket: B; index: number }>>();
   brackets.forEach((bracket, index) => {
-    for (const unitType of bracket.unitTypes) {
-      const key = `${unitType}:${bracket.levels}`;
+    const named = [
+      ...bracket.unitTypes.map((unitType) => `base:${unitType}`),
+      ...(bracket.unitTypeIds ?? []).map((id) => `type:${id.toLowerCase()}`),
+    ];
+    for (const token of named) {
+      const key = `${token}:${bracket.levels}`;
       const scale = scales.get(key) ?? [];
       scale.push({ bracket, index });
       scales.set(key, scale);
@@ -887,7 +912,7 @@ export function bracketScales<B extends Pick<FeeMatrixBracket, 'unitTypes' | 'le
 /**
  * Why a unit has no bracket:
  *
- *  - `NOT_IN_TABLE`: no bracket names its type at any level count, or it has no
+ *  - `NOT_IN_TABLE`: no bracket names its type, or its base, at any level count, or it has no
  *    unit type at all (a أرض or خيمة card). The table does not price it, so the
  *    notice does not charge it: the biller counts it as outside the table
  *    (decision D11, 2026-10-26), it does not refuse the citizen over it.
@@ -902,7 +927,7 @@ type BracketMiss = 'NOT_IN_TABLE' | 'NO_AREA' | 'NO_BRACKET';
 /**
  * The bracket one unit falls in, or why it falls in none.
  *
- * The scale is the unit's own type and level count (D1, D7); on it, the
+ * The scale is the unit's own type and level count (D1, D7; `scaleOf` says which type: its own, else its base); on it, the
  * bracket whose range holds the area, `minArea` included and `maxArea` not.
  * A table that passed `feeMatrixSchema` holds at most one such bracket. A unit
  * the table does not price, or one with no area, is a miss and is never priced
@@ -919,23 +944,41 @@ export function hasMeasuredArea(area: number | null | undefined): area is number
   return area !== null && area !== undefined && Number.isFinite(area) && area > 0;
 }
 
-export function matchBracket<B extends Pick<FeeMatrixBracket, 'unitTypes' | 'levels' | 'minArea' | 'maxArea'>>(
-  unit: { unitType: string | null; unitArea: number | null; levels?: number | null },
+/**
+ * Which scale a unit is priced on (per-type brackets): its own type's when some bracket names that type by id, else its base's, else
+ * none. A unit's type is its own id, or — where nobody gave it one (a card-only shop) — the municipality's system type of
+ * its base (`types.systemIdByBase`, read by the caller), so a bracket on the system type «محل» still reaches it. A type no
+ * bracket names falls to its base's brackets, and one that names neither is outside the table. Once a bracket names the
+ * unit's type, the base's brackets are not read for it: a level count or an area its own table lacks is `NO_BRACKET`, not a
+ * quiet fall back to a price the type was taken out of.
+ */
+function scaleOf<B extends BracketTypes>(
+  unit: { unitType: string | null; unitTypeId?: string | null },
   brackets: readonly B[],
-): { kind: 'matched'; bracket: B } | { kind: 'miss'; reason: BracketMiss } {
-  const unitType = unit.unitType;
-  if (unitType === null || !brackets.some((row) => (row.unitTypes as readonly string[]).includes(unitType))) {
-    return { kind: 'miss', reason: 'NOT_IN_TABLE' };
+  types?: { systemIdByBase: ReadonlyMap<string, string> },
+): B[] {
+  const ownId = (unit.unitTypeId ?? (unit.unitType ? types?.systemIdByBase.get(unit.unitType) : undefined))?.toLowerCase();
+  if (ownId) {
+    const byType = brackets.filter((row) => row.unitTypeIds?.some((id) => id.toLowerCase() === ownId));
+    if (byType.length > 0) return byType;
   }
+  const unitType = unit.unitType;
+  return unitType === null ? [] : brackets.filter((row) => (row.unitTypes as readonly string[]).includes(unitType));
+}
+
+export function matchBracket<B extends BracketTypes & Pick<FeeMatrixBracket, 'levels' | 'minArea' | 'maxArea'>>(
+  unit: { unitType: string | null; unitTypeId?: string | null; unitArea: number | null; levels?: number | null },
+  brackets: readonly B[],
+  /** The municipality's system type of each base, for a unit with no type of its own. Absent: units are read by base. */
+  types?: { systemIdByBase: ReadonlyMap<string, string> },
+): { kind: 'matched'; bracket: B } | { kind: 'miss'; reason: BracketMiss } {
+  const scale = scaleOf(unit, brackets, types);
+  if (scale.length === 0) return { kind: 'miss', reason: 'NOT_IN_TABLE' };
   if (!hasMeasuredArea(unit.unitArea)) return { kind: 'miss', reason: 'NO_AREA' };
   const area = unit.unitArea;
   const levels = unitLevels(unit);
-  const bracket = brackets.find(
-    (row) =>
-      (row.unitTypes as readonly string[]).includes(unitType) &&
-      row.levels === levels &&
-      area >= row.minArea &&
-      (row.maxArea === null || area < row.maxArea),
+  const bracket = scale.find(
+    (row) => row.levels === levels && area >= row.minArea && (row.maxArea === null || area < row.maxArea),
   );
   return bracket ? { kind: 'matched', bracket } : { kind: 'miss', reason: 'NO_BRACKET' };
 }
@@ -1534,7 +1577,14 @@ export const feeNoticePreviewResultSchema = z.object({
    * so a type the clerk forgot to put in the table shows before «إصدار», not
    * after. Empty under every other basis.
    */
-  outsideTable: z.array(z.object({ unitType: z.string().nullable(), count: z.number().int().min(1) })),
+  outsideTable: z.array(
+    z.object({
+      unitType: z.string().nullable(),
+      /** The unit's own type, when the municipality's list has one for it: a restaurant, a mosque (per-type brackets). Absent on an older server. */
+      unitTypeId: z.string().nullable().optional(),
+      count: z.number().int().min(1),
+    }),
+  ),
   unassessable: z.array(feeUnassessableSchema),
   /** Who is reached, who is billed, and why the rest are not (BF-33). */
   people: feePreviewPeopleSchema,

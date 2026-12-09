@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import type { CreateFeeNotice, FeeNoticePreviewInput } from '@mechanization/shared-schemas';
+import type { CreateFeeNotice, FeeMatrixBracket, FeeNoticePreviewInput } from '@mechanization/shared-schemas';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
 import { migrateTenantSchema } from '../../../infrastructure/prisma/tenant-migrator';
@@ -282,5 +282,86 @@ describeIfDb('billing targets real unit types (BF-24)', () => {
     const issued = await issue(input);
     const bill = await db.citizenPayment.findFirstOrThrow({ where: { feeNoticeId: issued.noticeId, citizenId: owners.house }, select: { amount: true } });
     expect(Number(bill.amount)).toBe(200_000);
+  });
+
+  describe('«جدول الفئات» whose brackets name a unit type (per-type brackets)', () => {
+    const bracketRow = (row: Partial<FeeMatrixBracket> & Pick<FeeMatrixBracket, 'code' | 'amount'>): FeeMatrixBracket => ({
+      labelAr: `الفئة ${row.code}`,
+      unitTypes: [],
+      levels: 1,
+      minArea: 0,
+      maxArea: null,
+      ...row,
+    });
+    const tieredNotice = (matrixBrackets: FeeMatrixBracket[], over: Partial<FeeNoticePreviewInput> = {}): FeeNoticePreviewInput => ({
+      ...base,
+      title: `فئات ${randomUUID().slice(0, 8)}`,
+      amount: 0,
+      basis: 'TIERED_AREA',
+      targetType: 'ALL_CITIZENS',
+      matrixBrackets,
+      ...over,
+    });
+    const billsOf = async (noticeId: string): Promise<Record<string, number>> =>
+      Object.fromEntries(
+        (await db.citizenPayment.findMany({ where: { feeNoticeId: noticeId, periodKey: '2026' }, select: { citizenId: true, amount: true } })).map((bill) => [
+          bill.citizenId,
+          Number(bill.amount),
+        ]),
+      );
+
+    it('prices a mosque by its own bracket and every other office by «مكتب»’s, the preview, the issue and the next year’s run agreeing', async () => {
+      const input = tieredNotice([
+        bracketRow({ code: 'O', unitTypes: ['OFFICE'], amount: 500_000 }),
+        bracketRow({ code: 'M', unitTypeIds: [mosqueType], amount: 50_000 }),
+      ]);
+      const preview = await within(() => feeNotices.previewNotice(input));
+      const issued = await issue(input);
+      const bills = await billsOf(issued.noticeId);
+      // The school's type was switched off and has no bracket: it still follows its base. The untyped office is read as «مكتب».
+      expect(bills).toEqual({ [owners.mosque]: 50_000, [owners.office]: 500_000, [owners.untyped]: 500_000, [owners.school]: 500_000 });
+      expect(preview.expectedRevenue).toBe(Object.values(bills).reduce((sum, amount) => sum + amount, 0));
+      await within(() => recurringBilling.runRecurringBilling(new Date('2027-04-10T09:00:00.000Z')));
+      const next: Record<string, number> = Object.fromEntries(
+        (await db.citizenPayment.findMany({ where: { feeNoticeId: issued.noticeId, periodKey: '2027' }, select: { citizenId: true, amount: true } })).map((bill) => [bill.citizenId, Number(bill.amount)]),
+      );
+      expect(next).toEqual(bills);
+    });
+
+    it('keeps the type ids as sent, still matches them in any case, and answers a retry from the first notice', async () => {
+      const key = randomUUID();
+      const input = tieredNotice([bracketRow({ code: 'M', unitTypeIds: [mosqueType.toUpperCase()], amount: 50_000 })]);
+      const first = await issue(input, key);
+      const stored = await db.feeNotice.findUniqueOrThrow({ where: { id: first.noticeId }, select: { matrixBrackets: true } });
+      expect(stored.matrixBrackets).toMatchObject([{ code: 'M', unitTypeIds: [mosqueType.toUpperCase()] }]);
+      await expect(issue(input, key)).resolves.toMatchObject({ replayed: true });
+      expect(await billsOf(first.noticeId)).toEqual({ [owners.mosque]: 50_000 });
+    });
+
+    it('lists a unit no bracket names apart by its type: the municipality’s own type is its own row, a card-only shop is a shop', async () => {
+      const preview = await within(() => feeNotices.previewNotice(tieredNotice([bracketRow({ code: 'M', unitTypeIds: [mosqueType], amount: 50_000 })])));
+      expect(preview.outsideTable).toEqual(
+        expect.arrayContaining([
+          { unitType: 'OFFICE', unitTypeId: officeType, count: 1 },
+          { unitType: 'OFFICE', unitTypeId: schoolType, count: 1 },
+          { unitType: 'SHOP', unitTypeId: null, count: 1 },
+          { unitType: 'INDEPENDENT_HOUSE', unitTypeId: null, count: 1 },
+        ]),
+      );
+    });
+
+    it('refuses a type that does not exist, in the preview and the issue, and writes nothing', async () => {
+      const input = tieredNotice([bracketRow({ code: 'X', unitTypeIds: [randomUUID()], amount: 1_000 })]);
+      const before = await db.feeNotice.count();
+      await expect(within(() => feeNotices.previewNotice(input))).rejects.toMatchObject({ code: 'UNIT_TYPE_NOT_FOUND' });
+      await expect(issue(input)).rejects.toMatchObject({ code: 'UNIT_TYPE_NOT_FOUND' });
+      expect(await db.feeNotice.count()).toBe(before);
+    });
+
+    it('refuses a bracket for more than one level that names a type on a base that cannot span levels', async () => {
+      const input = tieredNotice([bracketRow({ code: 'S2', unitTypeIds: [shopType], levels: 2, amount: 1_000 })]);
+      await expect(within(() => feeNotices.previewNotice(input))).rejects.toMatchObject({ code: 'FEE_MATRIX_TYPE_SINGLE_LEVEL' });
+      await expect(issue(input)).rejects.toMatchObject({ code: 'FEE_MATRIX_TYPE_SINGLE_LEVEL' });
+    });
   });
 });

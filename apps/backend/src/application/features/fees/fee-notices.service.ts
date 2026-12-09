@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { citizenDisplayName, FEE_PREVIEW_PAYERS_EXPORT_MAX, feeNoticeScopeSchema, feeStatesApply, municipalDayStart, municipalToday } from '@mechanization/shared-schemas';
+import { canSpanLevels, citizenDisplayName, FEE_PREVIEW_PAYERS_EXPORT_MAX, feeNoticeScopeSchema, feeStatesApply, municipalDayStart, municipalToday } from '@mechanization/shared-schemas';
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../../../generated/tenant-client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -176,7 +176,7 @@ export interface NoticePlan {
     /** Already charged for this fee type and period (D6, D14). Each unit once. */
     alreadyChargedUnits: number;
   };
-  outsideTable: Array<{ unitType: string | null; count: number }>;
+  outsideTable: Array<{ unitType: string | null; unitTypeId: string | null; count: number }>;
 }
 
 /** The charges a write keeps, the bill's figure rebuilt from them. */
@@ -329,9 +329,11 @@ export class FeeNoticesService {
     const places = await this.fees.resolvePlace(input);
     const { holders, names } = await this.fees.chargeHolders(citizenIds, { ...input, places }, exemptOn);
     const levelFactors = input.basis === 'PER_UNIT' ? await this.fees.levelFactors() : undefined;
-    // A unit type by id is a target like a category; the types are read only when a notice names one (`categoriesOf`).
+    // A unit type by id is a target like a category; the types are read only when a notice names one (`categoriesOf`), or
+    // prices by type: a bracket table reads the system type of a unit that has none (per-type brackets).
     const targets = categoriesOf(input);
-    const unitTypes = targets?.some(isUnitTypeId) ? await this.fees.loadUnitTypeTargets() : undefined;
+    const unitTypes =
+      targets?.some(isUnitTypeId) || input.basis === 'TIERED_AREA' ? await this.fees.loadUnitTypeTargets() : undefined;
     const plan = planCharges({
       notice: {
         amount: input.amount,
@@ -440,6 +442,38 @@ export class FeeNoticesService {
     const found = await client.unitTypeEntry.findMany({ where: { id: { in: ids } }, select: { id: true } });
     if (found.length !== ids.length) {
       throw new NotFoundError({ code: 'UNIT_TYPE_NOT_FOUND', message: 'A unit type the notice names does not exist.' });
+    }
+  }
+
+  /**
+   * The municipality types a TIERED_AREA table names by id (per-type brackets): each must exist, or the notice is refused
+   * `UNIT_TYPE_NOT_FOUND` rather than priced by a bracket nothing can match; and a bracket for more than one level may name
+   * only types on a dwelling base, as it may only name dwelling bases (`feeMatrixBracketSchema` cannot know a type's).
+   */
+  private async assertMatrixTypesValid(
+    client: Prisma.TransactionClient,
+    input: { basis?: string; matrixBrackets?: readonly FeeMatrixBracket[] },
+  ): Promise<void> {
+    if (input.basis !== 'TIERED_AREA') return;
+    const named = [...new Set((input.matrixBrackets ?? []).flatMap((bracket) => (bracket.unitTypeIds ?? []).map((id) => id.toLowerCase())))];
+    if (named.length === 0) return;
+    const rows = await client.unitTypeEntry.findMany({ where: { id: { in: named } }, select: { id: true, baseType: true, nameAr: true } });
+    if (rows.length !== named.length) {
+      throw new NotFoundError({ code: 'UNIT_TYPE_NOT_FOUND', message: 'A unit type the bracket table names does not exist.' });
+    }
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    for (const bracket of input.matrixBrackets ?? []) {
+      if (bracket.levels === 1) continue;
+      for (const id of bracket.unitTypeIds ?? []) {
+        const type = byId.get(id.toLowerCase());
+        if (type && !canSpanLevels(type.baseType)) {
+          throw new ValidationError({
+            code: 'FEE_MATRIX_TYPE_SINGLE_LEVEL',
+            message: 'A bracket for more than one level names a unit type that is not a dwelling.',
+            params: { name: type.nameAr },
+          });
+        }
+      }
     }
   }
 
@@ -600,6 +634,7 @@ export class FeeNoticesService {
     await this.assertPeriodNotBeforeCutoff(this.db as Prisma.TransactionClient, input.frequency, dueDate);
     const feeTypeId = await this.feeTypeOf(this.db as Prisma.TransactionClient, input);
     await this.assertUnitTypesExist(this.db as Prisma.TransactionClient, input);
+    await this.assertMatrixTypesValid(this.db as Prisma.TransactionClient, input);
     await this.assertUnitsHeld(input, issueBillingDay(input.frequency, input.dueDate));
     const citizenIds = await this.fees.resolveTargets(input);
     const charged =
@@ -797,6 +832,7 @@ export class FeeNoticesService {
     // «نوع الرسم» (BF-29): one that exists, is in use and recurs as the notice does.
     const feeTypeId = await this.feeTypeOf(this.db as Prisma.TransactionClient, input);
     await this.assertUnitTypesExist(this.db as Prisma.TransactionClient, input);
+    await this.assertMatrixTypesValid(this.db as Prisma.TransactionClient, input);
     await this.assertUnitsHeld(input, issueBillingDay(input.frequency, input.dueDate));
 
     const citizenIds = await this.fees.resolveTargets(input);

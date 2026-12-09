@@ -22,6 +22,9 @@ import {
   standardBrackets,
   statesApplyTo,
   toMatrix,
+  typeNamesById,
+  typeNamesOf,
+  typeRefOf,
   wholeMetres,
   UNIT_TYPE_PRESETS,
   withExtensions,
@@ -494,6 +497,90 @@ describe('«مدّ الفئة»: a bracket priced at more levels', () => {
     const added = nextBracket(table);
     expect(added).toMatchObject({ levels: '1', minArea: '151' });
     expect(added.extendsKey).toBeUndefined();
+  });
+});
+
+describe('a bracket for the municipality\'s own types (per-type brackets)', () => {
+  // Real v4 ids: the schema checks them.
+  const MOSQUE = typeRefOf({ id: '3f2b8c1e-5d4a-4e6b-9a7c-1b2d3e4f5a6b', baseType: 'OFFICE', nameAr: 'مسجد', nameEn: 'Mosque' });
+  const VILLA = typeRefOf({ id: '8a1c4d2e-6b3f-4c5d-8e7f-9a0b1c2d3e4f', baseType: 'INDEPENDENT_HOUSE', nameAr: 'فيلا', nameEn: null });
+  const own = (over: Partial<BracketDraft>) =>
+    bracket({ code: 'M', labelAr: 'مساجد', unitTypes: [], minArea: '0', maxArea: '', amount: '700,000', ...over });
+
+  it('sends the type ids beside the bases, and nothing at all when a bracket names no type', () => {
+    expect(toMatrix([A])[0]).not.toHaveProperty('unitTypeIds');
+    expect(toMatrix([own({ types: [MOSQUE] })])[0]).toMatchObject({ unitTypes: [], unitTypeIds: [MOSQUE.id] });
+    expect(toMatrix([own({ types: [MOSQUE], unitTypes: ['SHOP'] })])[0]).toMatchObject({
+      unitTypes: ['SHOP'],
+      unitTypeIds: [MOSQUE.id],
+    });
+  });
+
+  it('takes a bracket that names a type and no base, and refuses one that names neither', () => {
+    expect(matrixIssues([own({ types: [MOSQUE] })]).ok).toBe(true);
+    const neither = matrixIssues([own({ types: [] })]);
+    expect(neither.ok).toBe(false);
+    expect(neither.rows[0]!.unitTypes).toBeTruthy();
+  });
+
+  it('refuses more than one level for a type that is not a dwelling, and takes it for a dwelling\'s', () => {
+    const mosque = matrixIssues([own({ types: [MOSQUE], levels: '2' })]);
+    expect(mosque.ok).toBe(false);
+    expect(mosque.rows[0]!.levels).toBeTruthy();
+    expect(matrixIssues([own({ types: [VILLA], levels: '2' })]).ok).toBe(true);
+  });
+
+  it('gives a type its own coverage scale, apart from the base it sits on', () => {
+    const table = [A, own({ types: [MOSQUE], minArea: '0', maxArea: '200' })];
+    const scales = coverage(table);
+    expect(scales).toHaveLength(2);
+    expect(scales.find((scale) => scale.unitTypeIds.length > 0)).toMatchObject({ unitTypes: [], unitTypeIds: [MOSQUE.id.toLowerCase()] });
+    expect(scales.find((scale) => scale.unitTypes.length > 0)?.unitTypeIds).toEqual([]);
+  });
+
+  it('keeps a type\'s gap and overlap checks to its own brackets', () => {
+    const gappy = [
+      own({ code: 'M1', types: [MOSQUE], minArea: '0', maxArea: '50' }),
+      own({ code: 'M2', types: [MOSQUE], minArea: '60', maxArea: '' }),
+    ];
+    expect(coverage(gappy)[0]!.steps.map((step) => step.kind)).toEqual(['bracket', 'gap', 'bracket']);
+    // The same areas on the base are another table, so they leave this one whole.
+    expect(coverage([...gappy, A]).filter((scale) => scale.unitTypeIds.length > 0)).toHaveLength(1);
+  });
+
+  it('extends a dwelling type to more levels, and sends the extension its dwelling types alone', () => {
+    const both = own({ types: [MOSQUE, VILLA] });
+    const table = extendBracket([both], both.key).map((row) => (row.extendsKey ? { ...row, amount: '900,000' } : row));
+    expect(table).toHaveLength(2);
+    expect(table[1]!.types).toEqual([MOSQUE, VILLA]);
+    expect(toMatrix(table)[1]).toMatchObject({ levels: 2, unitTypeIds: [VILLA.id] });
+    expect(matrixIssues(table).ok).toBe(true);
+  });
+
+  it('offers no extension for a bracket whose types are all premises', () => {
+    const mosques = own({ types: [MOSQUE] });
+    expect(nextExtensionLevels([mosques], mosques.key)).toBeNull();
+    expect(extendBracket([mosques], mosques.key)).toHaveLength(1);
+  });
+
+  it('carries the types to the next bracket, as it carries the bases', () => {
+    const next = nextBracket([own({ types: [MOSQUE], maxArea: '100' })]);
+    expect(next.types).toEqual([MOSQUE]);
+    expect(next.minArea).toBe('101');
+  });
+
+  it('names the types in the page\'s language, the Arabic one when there is no English name', () => {
+    const row = own({ types: [MOSQUE, VILLA] });
+    expect(typeNamesOf(row, 'ar')).toEqual(['مسجد', 'فيلا']);
+    expect(typeNamesOf(row, 'en')).toEqual(['Mosque', 'فيلا']);
+    expect(typeNamesById([row], 'en').get(MOSQUE.id.toLowerCase())).toBe('Mosque');
+  });
+
+  it('sends the same table the preview and the issue take', () => {
+    const matrixBrackets = [A, own({ types: [MOSQUE] })];
+    const payload = noticePayload(draft({ basis: 'TIERED_AREA', amount: '', matrixBrackets }));
+    expect(payload.matrixBrackets?.[1]).toMatchObject({ unitTypeIds: [MOSQUE.id] });
+    expect(payload.matrixBrackets?.[0]).not.toHaveProperty('unitTypeIds');
   });
 });
 
