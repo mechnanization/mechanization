@@ -8,6 +8,7 @@ import {
   type FeeUnassessableReason,
 } from '@mechanization/shared-schemas';
 import type { BillableUnit } from '../../../domain/entities/billable-unit';
+import type { UnitTypeTargets } from './unit-type-targets';
 
 /** The unit that stopped an assessment, as the register holds it (`feeUnassessableSchema`). */
 export type UnassessableUnit = NonNullable<FeeUnassessable['unit']>;
@@ -123,6 +124,8 @@ export interface TieredPricing {
 export function priceTieredUnits(
   units: readonly BillableUnit[],
   brackets: readonly FeeMatrixBracket[],
+  /** The municipality's system type of each base: what a unit with no type of its own is read as (`matchBracket`, per-type brackets). */
+  types?: UnitTypeTargets,
 ): TieredPricing {
   const seen = new Set<string>();
   const priced: TieredUnit[] = [];
@@ -135,7 +138,7 @@ export function priceTieredUnits(
       seen.add(unit.unitId);
     }
 
-    const match = matchBracket(unit, brackets);
+    const match = matchBracket(unit, brackets, types);
     if (match.kind === 'miss') {
       if (match.reason === 'NOT_IN_TABLE') {
         outside.push({ unitId: unit.unitId ?? null, unitType: unit.unitType });

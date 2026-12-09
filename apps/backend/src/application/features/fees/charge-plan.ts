@@ -215,8 +215,11 @@ export interface ChargePlan {
   people: Map<string, PersonNotes>;
   /** Units out of the notice's states (0100), by state, each unit once. */
   outOfScopeByState: Record<string, number>;
-  /** TIERED_AREA units no bracket names (D11), by unit type, each unit once. */
-  outsideTableByType: Array<{ unitType: string | null; count: number }>;
+  /**
+   * TIERED_AREA units no bracket names (D11), by unit type, each unit once. A type of the municipality's own is its own
+   * row (`unitTypeId`): a restaurant outside the table beside the shops the table prices (per-type brackets).
+   */
+  outsideTableByType: Array<{ unitType: string | null; unitTypeId: string | null; count: number }>;
   conflicts: PlannedConflict[];
   /** The unit keys `alreadyCharged` kept off this run, for the preview's «محتسبة في إشعار آخر» (BF-29). */
   alreadyChargedKeys: string[];
@@ -325,7 +328,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
   const seen = emptyNotes();
   const people = new Map<string, Record<keyof ChargePlanCounts, Set<string>>>();
   const stateOf = new Map<string, string>();
-  const typeOf = new Map<string, string | null>();
+  const typeOf = new Map<string, { unitType: string | null; unitTypeId: string | null }>();
   /** One unit left uncharged for one reason: counted once across the run, and on its holder's own notes. */
   const leftOut = new Map<string, PlannedLeftOut>();
   const note = (reason: keyof ChargePlanCounts, key: string, citizenId: string, unit?: BillableUnit) => {
@@ -428,8 +431,13 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
       const state = stateOf.get(key);
       if (state) byState[state] = (byState[state] ?? 0) + 1;
     }
-    const byType = new Map<string | null, number>();
-    for (const key of seen.outsideTable) byType.set(typeOf.get(key) ?? null, (byType.get(typeOf.get(key) ?? null) ?? 0) + 1);
+    const byType = new Map<string, { unitType: string | null; unitTypeId: string | null; count: number }>();
+    for (const key of seen.outsideTable) {
+      const type = typeOf.get(key) ?? { unitType: null, unitTypeId: null };
+      const row = byType.get(`${type.unitType ?? ''}|${type.unitTypeId ?? ''}`) ?? { ...type, count: 0 };
+      row.count += 1;
+      byType.set(`${type.unitType ?? ''}|${type.unitTypeId ?? ''}`, row);
+    }
     return {
       charges,
       leftOut: [...leftOut.values()],
@@ -437,7 +445,7 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
       counts: countsOf(seen, borne),
       people: new Map([...people].map(([citizenId, mine]) => [citizenId, countsOf(mine, new Set())])),
       outOfScopeByState: byState,
-      outsideTableByType: [...byType].map(([unitType, count]) => ({ unitType, count })),
+      outsideTableByType: [...byType.values()],
       conflicts,
       alreadyChargedKeys: [...seen.alreadyCharged],
     };
@@ -533,10 +541,10 @@ export function planCharges(input: ChargePlanInput): ChargePlan {
         if (!notice.matrixBrackets) {
           throw new Error('planCharges: a TIERED_AREA notice reached the planner without its bracket table');
         }
-        const match = matchBracket(unit, notice.matrixBrackets);
+        const match = matchBracket(unit, notice.matrixBrackets, notice.unitTypes);
         if (match.kind === 'miss') {
           if (match.reason === 'NOT_IN_TABLE') {
-            typeOf.set(key, unit.unitType);
+            typeOf.set(key, { unitType: unit.unitType, unitTypeId: unit.unitTypeId?.toLowerCase() ?? null });
             note('outsideTable', key, holder.citizenId, unit);
             continue;
           }

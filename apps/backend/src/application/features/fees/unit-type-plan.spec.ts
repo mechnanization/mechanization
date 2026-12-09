@@ -1,4 +1,4 @@
-import type { FeeBasis } from '@mechanization/shared-schemas';
+import type { FeeBasis, FeeMatrixBracket } from '@mechanization/shared-schemas';
 import { billableUnits, type BillablePropertyEntry } from '../../../domain/entities/billable-unit';
 import { planCharges, type ChargeHolder, type ChargePlanNotice } from './charge-plan';
 import { indexTypeTargets } from './unit-type-targets';
@@ -169,5 +169,95 @@ describe('a house, whose census flat is the record that wins (audit finding 9)',
     // Typed by its census flat, not the card: a notice on that type reaches it, and one on another type does not.
     expect(billed(plan([MOSQUE], [holder('owner', duplex)]))).toEqual(['owner']);
     expect(billed(plan([OFFICE], [holder('owner', duplex)]))).toEqual([]);
+  });
+});
+
+describe('a TIERED_AREA notice whose brackets name the municipality’s unit types (per-type brackets)', () => {
+  const bracket = (row: Partial<FeeMatrixBracket> & Pick<FeeMatrixBracket, 'code' | 'amount'>): FeeMatrixBracket => ({
+    labelAr: `الفئة ${row.code}`,
+    unitTypes: [],
+    levels: 1,
+    minArea: 0,
+    maxArea: null,
+    ...row,
+  });
+  /** «مكتب» priced by the base; «مسجد» priced on its own; «محل» not in the table at all. */
+  const TABLE: FeeMatrixBracket[] = [
+    bracket({ code: 'O', unitTypes: ['OFFICE'], amount: 500_000 }),
+    bracket({ code: 'M', unitTypeIds: [MOSQUE], amount: 50_000 }),
+  ];
+  const tiered = (holders: ChargeHolder[], brackets: FeeMatrixBracket[] = TABLE) =>
+    planCharges({
+      notice: { amount: 0, basis: 'TIERED_AREA' as FeeBasis, matrixBrackets: brackets, unitTypes: types },
+      holders,
+    });
+  const amounts = (result: ReturnType<typeof tiered>) =>
+    Object.fromEntries(result.charges.map((charge) => [charge.liableCitizenId, charge.amount]));
+
+  const town = [
+    holder('mosque', flat({ census: MOSQUE })),
+    holder('office', flat({ census: OFFICE })),
+    holder('untypedOffice', flat({ census_unit: false })),
+    holder('shop', flat({ base: 'SHOP', census_unit: false })),
+  ];
+
+  it('prices a mosque by its own bracket and an office by the base’s, side by side on one base', () => {
+    expect(amounts(tiered(town))).toEqual({ mosque: 50_000, office: 500_000, untypedOffice: 500_000 });
+  });
+
+  it('prices a type nobody gave a bracket by its base: a school added later still follows «مكتب»', () => {
+    const SCHOOL = '55555555-5555-4555-8555-555555555555';
+    const withSchool = planCharges({
+      notice: {
+        amount: 0,
+        basis: 'TIERED_AREA' as FeeBasis,
+        matrixBrackets: TABLE,
+        unitTypes: indexTypeTargets([
+          { id: MOSQUE, baseType: 'OFFICE', isSystem: false },
+          { id: OFFICE, baseType: 'OFFICE', isSystem: true },
+          { id: SCHOOL, baseType: 'OFFICE', isSystem: false },
+        ]),
+      },
+      holders: [holder('school', flat({ census: SCHOOL }))],
+    });
+    expect(amounts(withSchool)).toEqual({ school: 500_000 });
+  });
+
+  it('leaves a type outside the table once it has a table of its own that does not reach the unit', () => {
+    // A mosque of 400 m² against a mosque table that stops at 100: it is not priced as an office, as the base would be.
+    const narrow = [
+      bracket({ code: 'O', unitTypes: ['OFFICE'], amount: 500_000 }),
+      bracket({ code: 'M', unitTypeIds: [MOSQUE], maxArea: 100, amount: 50_000 }),
+    ];
+    const result = tiered([holder('mosque', flat({ census: MOSQUE, area: 400 }))], narrow);
+    expect(result.charges).toEqual([]);
+  });
+
+  it('reads a card-only shop as the system type «محل» and a card-only line’s own type as its type', () => {
+    const SHOP_TABLE = [bracket({ code: 'S', unitTypeIds: [SHOP], amount: 70_000 }), ...TABLE];
+    expect(amounts(tiered([holder('cardShop', flat({ base: 'SHOP', census_unit: false }))], SHOP_TABLE))).toEqual({ cardShop: 70_000 });
+    expect(amounts(tiered([holder('cardMosque', flat({ line: MOSQUE, census_unit: false }))]))).toEqual({ cardMosque: 50_000 });
+  });
+
+  it('counts a unit no bracket names outside the table, by its type, and charges nothing', () => {
+    const result = tiered(town);
+    expect(result.outsideTableByType).toEqual([{ unitType: 'SHOP', unitTypeId: null, count: 1 }]);
+    expect(result.counts.outsideTable).toBe(1);
+  });
+
+  it('lists an outside-table unit of the municipality’s own type as its own row, apart from its base', () => {
+    const noMosque = [bracket({ code: 'S', unitTypes: ['SHOP'], amount: 70_000 })];
+    const result = tiered(town, noMosque);
+    expect(result.outsideTableByType).toEqual(
+      expect.arrayContaining([
+        { unitType: 'OFFICE', unitTypeId: MOSQUE, count: 1 },
+        { unitType: 'OFFICE', unitTypeId: OFFICE, count: 1 },
+      ]),
+    );
+  });
+
+  it('compares a type id without regard to case: a bracket saved upper case still names the unit', () => {
+    const upper = [bracket({ code: 'M', unitTypeIds: [MOSQUE.toUpperCase()], amount: 50_000 })];
+    expect(amounts(tiered([holder('mosque', flat({ census: MOSQUE }))], upper))).toEqual({ mosque: 50_000 });
   });
 });

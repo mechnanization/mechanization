@@ -1846,6 +1846,7 @@
     "BUILDING_TYPE_SYSTEM_STRUCTURE": "A system type keeps its structure. Add a new type instead of changing it",
     "UNIT_TYPE_NOT_FOUND": "This unit type does not exist",
     "UNIT_NOT_HELD_BY_CITIZEN": "One or more of the chosen units are not held by this person now: choose among their units only",
+    "FEE_MATRIX_TYPE_SINGLE_LEVEL": "“{name}” does not span levels: duplex and triplex brackets are for a flat or an independent house only",
     "UNIT_TYPE_INACTIVE": "The type “{name}” is switched off and cannot be chosen for a new unit. Choose another, or switch it back on under Unit types",
     "UNIT_TYPE_NAME_TAKEN": "Another type is already called “{name}”",
     "UNIT_TYPE_SYSTEM_BASE": "A system type keeps its base. Add a new type instead of changing it",
@@ -3735,7 +3736,12 @@
       "unitTypesShort": "Unit types",
       "actions": "Actions",
       "cellLabel": "{field}, row {row}",
-      "typesOneByOne": "Type by type",
+      "typesOneByOne": "Whole categories",
+      "typesOneByOneHint": "A whole category prices every unit on it that no single type's own table names.",
+      "wholeCategory": "All {type} units",
+      "typesFromList": "Municipality types",
+      "typesFromListHint": "A chosen type is priced on its own table; its units leave the table of their base category.",
+      "typeSwitchedOff": "(switched off)",
       "noTypes": "None chosen"
     },
     "preview": {

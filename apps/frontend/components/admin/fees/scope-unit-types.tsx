@@ -55,15 +55,20 @@ export function UnitTypesSection({
     const needle = term.trim().toLowerCase();
     return needle ? list.filter((type) => `${type.nameAr} ${type.nameEn ?? ''}`.toLowerCase().includes(needle)) : list;
   }, [list, term]);
-  // The types the bracket table prices, by base: what «مطابقة جدول الفئات» ticks.
-  const tableBases = useMemo(
-    () =>
-      values.basis === 'TIERED_AREA'
-        ? new Set(toMatrix(values.matrixBrackets).flatMap((bracket) => bracket.unitTypes as readonly string[]))
-        : new Set<string>(),
-    [values.basis, values.matrixBrackets],
-  );
-  const tableMatches = list.filter((type) => tableBases.has(type.baseType));
+  // What the bracket table prices (per-type brackets): the bases it names, and the types it names by id. «مطابقة جدول الفئات» ticks the
+  // types the table reaches either way — a type with no bracket of its own follows its base.
+  const table = useMemo(() => {
+    const bases = new Set<string>();
+    const ids = new Set<string>();
+    if (values.basis === 'TIERED_AREA') {
+      for (const bracket of toMatrix(values.matrixBrackets)) {
+        for (const base of bracket.unitTypes as readonly string[]) bases.add(base);
+        for (const id of bracket.unitTypeIds ?? []) ids.add(id.toLowerCase());
+      }
+    }
+    return { bases, ids };
+  }, [values.basis, values.matrixBrackets]);
+  const tableMatches = list.filter((type) => table.ids.has(type.id.toLowerCase()) || table.bases.has(type.baseType));
 
   return (
     <div className="space-y-3">
