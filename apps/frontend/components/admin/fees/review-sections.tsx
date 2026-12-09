@@ -499,6 +499,7 @@ export function ReviewLeftOut({
   input,
   result,
   locale,
+  typeNames,
 }: {
   tenant: string;
   base: string;
@@ -506,6 +507,8 @@ export function ReviewLeftOut({
   input: FeeNoticePreviewInput;
   result: FeeNoticePreviewResult;
   locale: string;
+  /** The municipality's types by id, lower-cased: a row of units outside the table may be one type of a base (per-type brackets). */
+  typeNames?: ReadonlyMap<string, string>;
 }) {
   const t = useTranslations('fees.preview.leftOut');
   const tPreview = useTranslations('fees.preview');
@@ -565,9 +568,13 @@ export function ReviewLeftOut({
             <p>{tPreview('outsideTable', { count: result.notCharged.outsideTableUnits })}</p>
             <ul className="mt-1 list-disc ps-5">
               {result.outsideTable.map((row) => (
-                <li key={row.unitType ?? 'none'}>
+                <li key={`${row.unitType ?? 'none'}:${row.unitTypeId ?? ''}`}>
                   {tPreview('outsideTableLine', {
-                    type: row.unitType ? ((labels.unitType as Record<string, string>)[row.unitType] ?? row.unitType) : tPreview('outsideTableNoType'),
+                    type:
+                      (row.unitTypeId ? typeNames?.get(row.unitTypeId.toLowerCase()) : undefined) ??
+                      (row.unitType
+                        ? ((labels.unitType as Record<string, string>)[row.unitType] ?? row.unitType)
+                        : tPreview('outsideTableNoType')),
                     count: row.count,
                   })}
                 </li>

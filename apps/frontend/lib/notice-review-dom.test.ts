@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getLabels } from '@mechanization/shared-schemas';
+import { getLabels, unitTypeName } from '@mechanization/shared-schemas';
 import type { FeeNoticePreviewResult, FeePreviewChargeRow, FeePreviewLeftOutRow, FeePreviewPayerRow } from '@mechanization/shared-schemas';
 import { ApiRequestError, previewFeeLeftOut, previewFeeNotice, previewFeePayerCharges, previewFeePayers, previewFeePayersExport } from '@/lib/api-client';
 import { downloadCsv } from '@/lib/csv';
 import { NoticeReview } from '@/components/admin/fees/notice-review';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { emptyNotice } from '@/lib/claim-draft';
-import { PROPERTY_KINDS, type NoticeDraft } from '@/lib/fee-notice-draft';
+import { emptyBracket, PROPERTY_KINDS, typeRefOf, type NoticeDraft } from '@/lib/fee-notice-draft';
 
 /*
   «المراجعة» (BF-34, D3-479), mounted with the preview's three answers stood in for: the sentence, the figures, the
@@ -552,6 +552,37 @@ describe.each(['en', 'ar'] as const)('«ما لا يُحتسب»: the units left
     const section = q('[data-review="left-out"]')!.textContent ?? '';
     expect(section).toContain('3');
     expect(section).toContain(getLabels(locale).unitType.SHOP);
+  });
+
+  it('names a municipality type by its own name, in the table and among the units the table does not price (per-type brackets)', async () => {
+    const mosque = typeRefOf({ id: '3f2b8c1e-5d4a-4e6b-9a7c-1b2d3e4f5a6b', baseType: 'OFFICE', nameAr: 'مسجد', nameEn: 'Mosque' });
+    vi.mocked(previewFeeNotice).mockResolvedValue(
+      result({
+        notCharged: { ...result().notCharged, outsideTableUnits: 7 },
+        // Mosques whose table stops short of their area (a type with a table of its own is never priced as its base), and offices nobody typed.
+        outsideTable: [
+          { unitType: 'OFFICE', unitTypeId: mosque.id, count: 5 },
+          { unitType: 'OFFICE', unitTypeId: null, count: 2 },
+        ],
+      }),
+    );
+    const tiered: NoticeDraft = {
+      ...NOTICE,
+      basis: 'TIERED_AREA',
+      amount: '',
+      matrixBrackets: [
+        { ...emptyBracket(), touched: true, code: 'M', labelAr: 'مساجد', unitTypes: [], types: [mosque], minArea: '0', maxArea: '', amount: '700,000' },
+      ],
+    };
+    await mount(locale, tiered);
+    const brackets = [...document.body.querySelectorAll('table')].find((table) => table.textContent?.includes('مساجد'));
+    expect(brackets?.textContent).toContain(unitTypeName(mosque, locale));
+    const outside = [...document.body.querySelectorAll('[data-review="left-out"] li')].map((line) => line.textContent ?? '');
+    const mosques = outside.find((line) => line.includes(unitTypeName(mosque, locale)));
+    expect(mosques, 'the line for the mosques').toBeTruthy();
+    expect(mosques).toContain('5');
+    // The offices nobody typed are still the base's name.
+    expect(outside.some((line) => line.includes(getLabels(locale).unitType.OFFICE) && line.includes('2'))).toBe(true);
   });
 
   it('draws nothing when no unit is left out and no file either', async () => {

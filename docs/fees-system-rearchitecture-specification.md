@@ -8,6 +8,8 @@
 > co-owners pay parts on their own bills under every basis, no shared unit bill is written, and the ones written before
 > stay owed and payable as D5 describes; D8 is kept by the charge (once per unit and period, per fee type across notices).
 > [billing-charges-plan.md](billing-charges-plan.md) §2.3, §3.2, §3.6.
+> **D17 (2026-12-08, built 2026-12-09, `feat/tiered-unit-type-brackets`):** a bracket may name the municipality's own
+> unit types by id, beside the bases (D7), and a type with a table of its own is priced by it alone.
 > Replaces the earlier draft, which re-specified rules the fee engine already
 > has and contradicted decisions already taken (D28, migration 0075).
 > **Last verified against the code:** `feat/billing-charges-issue` (on `feat/billing-fee-types-planner`): D5 superseded by
@@ -53,6 +55,7 @@ document says otherwise, these win.
 | **D6 Batch cancel** | Cancelling a notice cancels every bill nothing has been paid on, leaves bills with money on them (`paidAmount > 0`) or a claim waiting (`PENDING_REVIEW`), reports which and why, and sets the notice `isActive = false` so the recurring run does not re-issue it. **Amended 2026-10-26 by D12:** the bills of the periods the manager names, not every period; stopping is its own act. |
 | **D7 Bracket scope** | Staff choose, per bracket, which unit types it applies to (any of `UnitType`) and its level count. |
 | **D15 Notice scope** (2026-10-26; written as D8, renumbered on 2026-10-27 when merged with the review's D8–D14) | Every basis, not only `TIERED_AREA`. A notice to everyone is narrowed by three filters, in this order: the unit statuses it charges (all six `UnitStatus` values; no recorded status counts as owner-occupied), the kinds of file (`CitizenResidence`), and several categories at once. The bearer still decides who pays a unit in scope. Defaults are what the law levies on the bearer. Departing from it is allowed with a warning the clerk confirms: an occupancy fee on شاغرة or قيد الإنجاز units (charged to the owner), or a status or kind of file the law charges left out. Not a per-bracket column: the statuses apply to the whole notice. Migration `0100_fee_notice_scope`; `feeNoticeScopeSchema`. **The rollback rule** (BF-02, 2026-12-03): the stored scope is read strictly, so a key a newer build stored (`unitTypeIds`, `zoneIds`, `propertyNumbers`, `unitIds`: [billing-charges-plan.md](billing-charges-plan.md) §5.1) fails the read with `FEE_NOTICE_SCOPE_UNREADABLE` and the recurring run records the notice FAILED under that code, billing nobody, instead of dropping the key and billing the notice unfiltered. The strict reader reaches `main` before any build that writes a new key. |
+| **D17 Brackets by unit type** (2026-12-08; the user chose option A of three) | A bracket's «أنواع الوحدات» (D7) names **bases** (`unitTypes`: every unit of the base, the types the municipality adds later included) and, beside them, the municipality's own types by id (`unitTypeIds`: exactly that type). `UnitType` stays the system-wide base: the census's dwelling rules, the staff statistics and billing read it, so it is not replaced by one enum value per type. Only the **pricing** moves to the type. **Which table prices a unit** (`scaleOf`, `matchBracket`): the brackets that name the unit's own type if any bracket does; otherwise the brackets that name its base; otherwise the unit is outside the table (D11). **Once a type has a table of its own there is no falling back to the base:** an area that table does not cover is `NO_BRACKET`, never priced as the base, so a mosque is not priced as an office by mistake. A unit's own type is its census unit's, else its card line's, else its card's, else the system type of its base (`UnitTypeTargets`), so a shop nobody typed is read as «محل». More than one level stays for dwellings: a bracket for two levels or more may name only types whose base is a dwelling (`FEE_MATRIX_TYPE_SINGLE_LEVEL`, `canSpanLevels`). The table is stored as JSON on the notice, so **no migration**; a notice issued before keeps its meaning byte for byte (no `unitTypeIds` key is sent for a table of bases alone), the preview, the issue and the recurring run read one rule, and a type id that does not exist is refused `UNIT_TYPE_NOT_FOUND` in the preview and the issue. |
 
 ### Decisions of the review (2026-10-26)
 
@@ -195,7 +198,8 @@ export const feeMatrixBracketSchema = z
   .object({
     code: z.string().trim().min(1),                    // «A», «B» …
     labelAr: z.string().trim().min(1),
-    unitTypes: z.array(z.enum(UNIT_TYPE)).min(1),       // D7
+    unitTypes: z.array(z.enum(UNIT_TYPE)),              // D7: bases; empty when the bracket names types (D17)
+    unitTypeIds: z.array(z.uuid()).max(/* FEE_NOTICE_UNIT_TYPES_MAX */).optional(), // D17: the municipality's types, exactly
     levels: unitLevelsField.default(1),                 // D1: 1, 2 (duplex), 3 (triplex) …
     minArea: z.number().nonnegative(),                  // inclusive
     maxArea: z.number().positive().nullable(),          // exclusive; null = no ceiling
@@ -240,10 +244,12 @@ governs. `UNIT_TYPE` and `unitLevelsField` must be the existing exports; check
 
 ## 5. Calculation
 
-1. `matchBracket(unit, brackets)` is a pure function in shared-schemas, so
+1. `matchBracket(unit, brackets, types?)` is a pure function in shared-schemas, so
    the unit drawer (Phase 8) shows the same answer the biller charges. It
    returns the bracket, or a miss: `NO_AREA`, or `NO_BRACKET` for a type, level
-   count or area the table does not price.
+   count or area the table does not price. `types` is the municipality's list
+   (`UnitTypeTargets`): with it a bracket naming the unit's own type is read first (D17); without
+   it, as before, only the bases are read.
 2. `assessCitizen` gets a `TIERED_AREA` branch beside `PER_UNIT` and
    `PER_AREA` (`priceTieredUnits`, `tiered-area.ts`). Exemptions,
    habitability, review holds and the bearer rule run first, unchanged; the

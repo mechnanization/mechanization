@@ -2462,6 +2462,7 @@ and the census all read. So each unit type **takes the behaviour of one premises
 | 7 | The type's own fee is set **on the fee notice** (the notice picks the custom type as a target), not stored on the type. A later phase. |
 | 8 | Phase 1 now: types that follow a base, in their own migration PR (0109) first, then the API, the tab and the pickers. |
 | 7 (built) | **Built 2026-12-05 (BF-24):** a fee notice picks types by id (`unitTypeIds` in its scope) and bills units of exactly that type; a unit's type is the census unit's, else its card's, else its base's system type. A type's *own fee amount* is still not stored on the type. |
+| 7 (built, 2) | **Built 2026-12-09 (D17 of the fee spec):** a bracket table («جدول الفئات») may name a type by id, so a mosque or a restaurant has a price of its own while its base keeps deciding every census rule; a type with no table follows its base's. The unit-type menu of the matrix lists the municipality's types beside the bases. |
 | 10 | Every municipality starts with 27 default types (0110): the public, utility, worship, health, shop and workshop types, **one type per name** — a pair such as «مسجد / كنيسة» is two. Each takes the base whose picture and billing fit: `OFFICE` for مدرسة, شركة كهرباء, مؤسسة مياه, سرايا, مبنى بلدي, مخفر, مركز أمني, مسجد, كنيسة, دار عبادة, مصرف; `CLINIC` for مستوصف, مركز صحي; `SHOP` for مطعم, مقهى, صيدلية, مخبز, فرن, محطة وقود, سوبرماركت, ملحمة, صالون حلاقة, صالون تجميل; `WAREHOUSE` for ورشة, مشغل, معمل, مصنع. The «figure» a type shows is its base's elevation picture (`property-illustrations.tsx` draws by `unitType`), so no drawing code changed. They are ordinary rows, not system rows (one system row per base). Public buildings and places of worship are billed as offices until exempted on «قائمة الإعفاء من الرسوم». |
 | 11 | «Their figures» (the user, with a screenshot of the building drawing): each default type is drawn **as itself** in the elevation, as **fully separate drawings**, not a symbol on the base's front; **defaults only** — the manager picks no figure. 27 drawings, one per default type (`UNIT_FIGURE`, `unit-figures.tsx`), kept in `unit_types.figureKey` (0111) so a rename keeps it. This corrects the reading of decision 10, where "figures" meant the base's picture. |
 | 9 | One flat list on screen (after the first build showed a base column and a system / municipality badge): the form asks for the names only, nothing says what a type bills as, and a new type bills as `DEFAULT_UNIT_TYPE_BASE` (`OFFICE`). The base stays in the data and the API. |
@@ -2481,7 +2482,8 @@ and the census all read. So each unit type **takes the behaviour of one premises
   `units.unitTypeId` is nullable in this release and backfilled; reading it as always set is a later
   contract step.
 - **A custom type bills as its base** — `OFFICE` for one added from the screen. The same fees, brackets
-  and exemptions. To exempt a unit, use «قائمة الإعفاء من الرسوم». No screen shows or changes a type's
+  and exemptions, **until a bracket table names the type by id** (D17 of the fee spec): then that table prices it, and
+  only it. A type added later is in the matrix's menu at once, with no deploy. To exempt a unit, use «قائمة الإعفاء من الرسوم». No screen shows or changes a type's
   base, and none offers a fee of its own for a type yet.
 - The duplicate-unit question on a floor still matches on the **base** (`floor` and `unitType`), so two
   custom types with one base on a floor are asked about, as two shops are.

@@ -33,6 +33,7 @@ import {
   type NoticeDraft,
 } from '@/lib/fee-notice-draft';
 import { feeReadout } from '@/lib/fee-readout';
+import { useUnitTypes } from '@/lib/unit-types';
 import { changeFeeType, feeTypeLines, type FeeTypeField } from '@/lib/fee-type-defaults';
 import { useFeeTypes } from '@/lib/fee-types';
 import {
@@ -310,6 +311,12 @@ export function ClaimForm({
 
   const current = steps[Math.min(stepIndex, lastStep)]!;
   const isLast = stepIndex === lastStep;
+  // «أنواع الوحدات» (per-type brackets): every type, read only while the bracket table is on screen, for the table's unit-type menu.
+  // The scope step reads the same list under the same key, so one read serves both.
+  const bracketTypes = useUnitTypes(tenant, base, draft.kind === 'fee' && current === 'brackets' ? token : null, {
+    includeInactive: true,
+    errorMessage: tScope('types.failed'),
+  });
   // A preview answers for the notice it was read for: leaving the review step drops it.
   useEffect(() => {
     if (current !== 'review') setPreview(null);
@@ -576,6 +583,7 @@ export function ClaimForm({
                 value={values.matrixBrackets}
                 onChange={(matrixBrackets) => set({ matrixBrackets })}
                 locale={locale}
+                unitTypes={bracketTypes.data ?? []}
                 showErrors={checked.brackets}
               />
             </section>

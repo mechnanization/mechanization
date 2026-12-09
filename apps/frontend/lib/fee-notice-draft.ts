@@ -12,6 +12,7 @@ import {
   normalizeDigits,
   STRUCTURAL_UNIT_TYPE,
   UNIT_TYPE,
+  unitTypeName,
   type CitizenResidence,
   type FeeBasis,
   type FeeBearer,
@@ -23,6 +24,7 @@ import {
   type FeeTargetCategory,
   type UnitStatus,
   type UnitType,
+  type UnitTypeView,
 } from '@mechanization/shared-schemas';
 
 /**
@@ -31,13 +33,29 @@ import {
  * from the screen (`fee-notice-draft.test.ts`).
  */
 
+/**
+ * One of the municipality's own unit types a bracket names by id (per-type brackets, decided 2026-12-08): «مطعم», «مسجد», priced apart
+ * from their base. Its base and names travel with it, so a row, the coverage bars, the review and the preview say it
+ * without reading the list again, and a bracket for more than one level can tell a dwelling's type from a shop's.
+ */
+export interface BracketTypeRef {
+  id: string;
+  /** The base the type is billed as everywhere else: only a dwelling's may span levels. */
+  base: UnitType;
+  nameAr: string;
+  nameEn: string | null;
+}
+
 /** One bracket of a TIERED_AREA table as typed: strings, so a half-typed figure is kept as it is. */
 export interface BracketDraft {
   /** A local key for React; never sent. */
   key: string;
   code: string;
   labelAr: string;
+  /** The **bases** it prices whole: every unit on them, the municipality's types included, unless a bracket names that type. */
   unitTypes: UnitType[];
+  /** The municipality's **types** it prices by themselves. Absent is none, as in every draft built before per-type brackets. */
+  types?: BracketTypeRef[];
   levels: string;
   minArea: string;
   /** Empty for no ceiling: the top bracket. */
@@ -80,6 +98,28 @@ export function emptyBracket(): BracketDraft {
     amount: '',
     touched: false,
   };
+}
+
+/** The municipality's types a draft names, in the order chosen. */
+export function typesOf(draft: Pick<BracketDraft, 'types'>): readonly BracketTypeRef[] {
+  return draft.types ?? [];
+}
+
+/** A type of the municipality's list as a bracket names it. */
+export function typeRefOf(type: Pick<UnitTypeView, 'id' | 'baseType' | 'nameAr' | 'nameEn'>): BracketTypeRef {
+  return { id: type.id, base: type.baseType, nameAr: type.nameAr, nameEn: type.nameEn };
+}
+
+/** The types' names in the page's language, for a summary line. */
+export function typeNamesOf(draft: Pick<BracketDraft, 'types'>, locale: string): string[] {
+  return typesOf(draft).map((ref) => unitTypeName(ref, locale));
+}
+
+/** Every type the table's rows name, by id: what the review and the preview read the sent table's ids back through. */
+export function typeNamesById(drafts: readonly Pick<BracketDraft, 'types'>[], locale: string): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const draft of drafts) for (const ref of typesOf(draft)) names.set(ref.id.toLowerCase(), unitTypeName(ref, locale));
+  return names;
 }
 
 /** The unit types a bracket can price: every type but a floor nobody occupies. */
@@ -195,6 +235,11 @@ export function extensionsOf(drafts: readonly BracketDraft[], key: string): Brac
   return drafts.filter((draft) => draft.extendsKey === key);
 }
 
+/** A bracket prices a dwelling — a base or a type of the municipality's on one — and so may be extended to more levels. */
+function pricesDwelling(draft: BracketDraft): boolean {
+  return draft.unitTypes.some(canSpanLevels) || typesOf(draft).some((ref) => canSpanLevels(ref.base));
+}
+
 /**
  * The level count the bracket's next extension prices: one above the highest
  * of the bracket and its extensions. Null when none is left — past
@@ -203,7 +248,7 @@ export function extensionsOf(drafts: readonly BracketDraft[], key: string): Brac
  */
 export function nextExtensionLevels(drafts: readonly BracketDraft[], key: string): number | null {
   const base = drafts.find((draft) => draft.key === key);
-  if (!base || base.extendsKey || !base.unitTypes.some(canSpanLevels)) return null;
+  if (!base || base.extendsKey || !pricesDwelling(base)) return null;
   const top = Math.max(...[base, ...extensionsOf(drafts, key)].map((draft) => Number(draft.levels) || 1));
   return top < MAX_UNIT_LEVELS ? top + 1 : null;
 }
@@ -240,6 +285,7 @@ export function withExtensions(drafts: readonly BracketDraft[]): BracketDraft[] 
         minArea: base.minArea,
         maxArea: base.maxArea,
         unitTypes: [...base.unitTypes],
+        types: [...typesOf(base)],
       },
     ];
   });
@@ -263,13 +309,26 @@ export function nextBracket(drafts: readonly BracketDraft[]): BracketDraft {
   );
   const fresh = { ...emptyBracket(), ...bracketName(highest + 1) };
   return last
-    ? { ...fresh, unitTypes: [...last.unitTypes], levels: last.levels, minArea: floorAfter(last.maxArea) }
+    ? {
+        ...fresh,
+        unitTypes: [...last.unitTypes],
+        types: [...typesOf(last)],
+        levels: last.levels,
+        minArea: floorAfter(last.maxArea),
+      }
     : fresh;
 }
 
-/** Two brackets price at least one unit type at the same level count. */
+/**
+ * Two brackets price at least one base, or one of the municipality's types, at the same level count. A type and its base
+ * are two scales (`bracketScales`), so they share none.
+ */
 function shareScale(a: BracketDraft, b: BracketDraft): boolean {
-  return a.levels === b.levels && a.unitTypes.some((type) => b.unitTypes.includes(type));
+  if (a.levels !== b.levels) return false;
+  const typesOfB = new Set(typesOf(b).map((ref) => ref.id.toLowerCase()));
+  return (
+    a.unitTypes.some((type) => b.unitTypes.includes(type)) || typesOf(a).some((ref) => typesOfB.has(ref.id.toLowerCase()))
+  );
 }
 
 /**
@@ -308,7 +367,10 @@ export type CoverageStep =
 
 /** One scale of the table — or several that hold the same brackets, drawn as one bar. */
 export interface CoverageScale {
+  /** The bases on it. */
   unitTypes: UnitType[];
+  /** The municipality's types on it, by id (per-type brackets): a scale of their own, apart from their base's. */
+  unitTypeIds: string[];
   levels: number;
   steps: CoverageStep[];
 }
@@ -327,16 +389,31 @@ export function coverage(drafts: readonly BracketDraft[]): CoverageScale[] {
       (bracket) => Number.isFinite(bracket.minArea) && (bracket.maxArea === null || Number.isFinite(bracket.maxArea)),
     );
   const scales = new Map<string, CoverageScale>();
+  // A scale per base and per municipality type a bracket names: a type is read on its own table, apart from its base's.
+  const namedTypeIds = [
+    ...new Set(readable.flatMap((bracket) => (bracket.unitTypeIds ?? []).map((id) => id.toLowerCase()))),
+  ];
+  const members: Array<{ unitType: UnitType } | { unitTypeId: string }> = [
+    ...PRICED_UNIT_TYPES.map((unitType) => ({ unitType })),
+    ...namedTypeIds.map((unitTypeId) => ({ unitTypeId })),
+  ];
   for (const levels of [...new Set(readable.map((bracket) => bracket.levels))].sort((a, b) => a - b)) {
-    for (const unitType of PRICED_UNIT_TYPES) {
+    for (const member of members) {
       const rows = readable
-        .filter((bracket) => bracket.levels === levels && bracket.unitTypes.includes(unitType))
+        .filter(
+          (bracket) =>
+            bracket.levels === levels &&
+            ('unitType' in member
+              ? bracket.unitTypes.includes(member.unitType)
+              : (bracket.unitTypeIds ?? []).some((id) => id.toLowerCase() === member.unitTypeId)),
+        )
         .sort((a, b) => a.minArea - b.minArea || a.index - b.index);
       if (rows.length === 0) continue;
       const key = `${levels}:${rows.map((row) => row.index).join(',')}`;
       const known = scales.get(key);
       if (known) {
-        known.unitTypes.push(unitType);
+        if ('unitType' in member) known.unitTypes.push(member.unitType);
+        else known.unitTypeIds.push(member.unitTypeId);
         continue;
       }
       const steps: CoverageStep[] = [];
@@ -356,7 +433,12 @@ export function coverage(drafts: readonly BracketDraft[]): CoverageScale[] {
           overlaps: previous !== undefined && (ceiling === null || row.minArea < (ceiling as number)),
         });
       });
-      scales.set(key, { unitTypes: [unitType], levels, steps });
+      scales.set(key, {
+        unitTypes: 'unitType' in member ? [member.unitType] : [],
+        unitTypeIds: 'unitTypeId' in member ? [member.unitTypeId] : [],
+        levels,
+        steps,
+      });
     }
   }
   return [...scales.values()];
@@ -378,20 +460,28 @@ function figure(text: string): number {
  * stops short of — «0 – 50» as [0, 51).
  */
 export function toMatrix(drafts: readonly BracketDraft[]): FeeMatrixBracket[] {
-  return drafts.map((draft) => ({
-    code: draft.code.trim(),
-    labelAr: draft.labelAr.trim(),
+  return drafts.map((draft) => {
     /*
       An extension prices its base's types at more levels, and only a dwelling
       spans levels (`units_levels_dwelling_only`): the dwellings among them are
-      sent, the rest could match no unit, and the schema refuses them there.
+      sent, the rest could match no unit, and the schema refuses them there. The
+      same holds for the municipality's types, judged by the base each is on.
     */
-    unitTypes: draft.extendsKey ? draft.unitTypes.filter(canSpanLevels) : draft.unitTypes,
-    levels: Number(draft.levels),
-    minArea: figure(draft.minArea),
-    maxArea: draft.maxArea.trim() === '' ? null : figure(draft.maxArea) + 1,
-    amount: figure(draft.amount),
-  }));
+    const typeIds = (draft.extendsKey ? typesOf(draft).filter((ref) => canSpanLevels(ref.base)) : typesOf(draft)).map(
+      (ref) => ref.id,
+    );
+    return {
+      code: draft.code.trim(),
+      labelAr: draft.labelAr.trim(),
+      unitTypes: draft.extendsKey ? draft.unitTypes.filter(canSpanLevels) : draft.unitTypes,
+      // Absent, not empty, for a table of bases alone: the notice a clerk sent before per-type brackets is byte for byte the same.
+      ...(typeIds.length > 0 ? { unitTypeIds: typeIds } : {}),
+      levels: Number(draft.levels),
+      minArea: figure(draft.minArea),
+      maxArea: draft.maxArea.trim() === '' ? null : figure(draft.maxArea) + 1,
+      amount: figure(draft.amount),
+    };
+  });
 }
 
 /**
@@ -406,6 +496,16 @@ export function matrixIssues(drafts: readonly BracketDraft[]): {
   const parsed = feeMatrixSchema.safeParse(toMatrix(drafts));
   const rows: Array<Partial<Record<BracketField, string>>> = drafts.map(() => ({}));
   let table: string | null = null;
+  // The schema cannot know the base a type is on, so a bracket for more than one level that names a shop's or an office's
+  // type is refused here with the schema's own words for a base, before the server's `FEE_MATRIX_TYPE_SINGLE_LEVEL` is.
+  let typesOnOneLevel = false;
+  drafts.forEach((draft, at) => {
+    if (draft.extendsKey || Number(draft.levels) === 1) return;
+    if (typesOf(draft).some((ref) => !canSpanLevels(ref.base))) {
+      rows[at]!.levels = SINGLE_LEVEL_ONLY;
+      typesOnOneLevel = true;
+    }
+  });
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const [index, field] = issue.path;
@@ -416,8 +516,11 @@ export function matrixIssues(drafts: readonly BracketDraft[]): {
       }
     }
   }
-  return { ok: parsed.success, rows, table };
+  return { ok: parsed.success && !typesOnOneLevel, rows, table };
 }
+
+/** The schema's words (`feeMatrixBracketSchema`) for a bracket of more than one level that names a type which is not a dwelling. */
+const SINGLE_LEVEL_ONLY = 'المسكن وحده يمتد على أكثر من طابق: اختر شقة أو منزلاً مستقلاً';
 
 /** The wizard's fields, as typed. */
 /**

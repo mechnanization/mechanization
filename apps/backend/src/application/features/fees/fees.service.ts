@@ -670,7 +670,7 @@ export function assessCitizen(
     if (!notice.matrixBrackets) {
       throw new Error('assessCitizen: a TIERED_AREA notice reached assessment without its bracket table');
     }
-    const priced = priceTieredUnits(owed, notice.matrixBrackets);
+    const priced = priceTieredUnits(owed, notice.matrixBrackets, notice.unitTypes);
     // The own bill is withheld; the priced units go to the run for the units this citizen shares (D10).
     const withheld = unsurveyedDetail ?? priced.unassessable;
     if (withheld) return { kind: 'unassessable', ...withheld, tieredUnits: priced.units };

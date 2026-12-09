@@ -37,6 +37,7 @@ import {
   parcelList,
   PROPERTY_KINDS,
   toMatrix,
+  typeNamesById,
   typedAmount,
   statesApplyTo,
   unitStatesOf,
@@ -131,6 +132,11 @@ function ReviewBody({
     errorMessage: tScope('place.failed'),
     reference: true,
   });
+  // The municipality's types a bracket or a row left out names (per-type brackets): the table's own rows first, since they carry the
+  // names the clerk saw, then the list for a type read back from a stored notice.
+  const bracketTypeNames = new Map<string, string>();
+  for (const type of unitTypes.data ?? []) bracketTypeNames.set(type.id.toLowerCase(), unitTypeName(type, locale));
+  for (const [id, name] of typeNamesById(values.matrixBrackets, locale)) bracketTypeNames.set(id, name);
   const typed = values.unitTypeIds !== null;
   const chosenUnits = !bulk && values.unitIds !== null;
   const parcels = bulk ? parcelList(values.parcels) : [];
@@ -226,6 +232,7 @@ function ReviewBody({
             brackets={toMatrix(values.matrixBrackets)}
             counts={preview?.result?.brackets ?? null}
             locale={locale}
+            typeNames={bracketTypeNames}
             action={edit('brackets', t('review.brackets'))}
           />
         ) : null}
@@ -255,7 +262,15 @@ function ReviewBody({
             <ReviewDistribution breakdowns={preview.result.breakdowns} locale={locale} />
             <ReviewPayers tenant={tenant} base={base} token={token} input={noticePayload(values)} locale={locale} />
             <ReviewNotBilled people={preview.result.people} />
-            <ReviewLeftOut tenant={tenant} base={base} token={token} input={noticePayload(values)} result={preview.result} locale={locale} />
+            <ReviewLeftOut
+              tenant={tenant}
+              base={base}
+              token={token}
+              input={noticePayload(values)}
+              result={preview.result}
+              locale={locale}
+              typeNames={bracketTypeNames}
+            />
             <PreviewFindings result={preview.result} locale={locale} />
           </>
         ) : null}

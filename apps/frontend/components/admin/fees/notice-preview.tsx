@@ -156,12 +156,15 @@ export function PreviewBrackets({
   counts,
   locale,
   action,
+  typeNames,
 }: {
   /** The table as sent (`toMatrix`): an extension's types are the dwellings among its base's. */
   brackets: readonly FeeMatrixBracket[];
   counts: FeeNoticePreviewResult['brackets'] | null;
   locale: string;
   action?: React.ReactNode;
+  /** The municipality's types by id, lower-cased, in the page's language: what a bracket's `unitTypeIds` stand for (per-type brackets). */
+  typeNames?: ReadonlyMap<string, string>;
 }) {
   const t = useTranslations('fees.issueForm.review');
   const tMatrix = useTranslations('fees.matrix');
@@ -194,7 +197,12 @@ export function PreviewBrackets({
                   </TableCell>
                   <TableCell>
                     {t('unitsLine', {
-                      types: typesSummary(bracket.unitTypes, locale, tMatrix),
+                      types: typesSummary(
+                        bracket.unitTypes,
+                        locale,
+                        tMatrix,
+                        (bracket.unitTypeIds ?? []).map((id) => typeNames?.get(id.toLowerCase()) ?? id),
+                      ),
                       levels: unitLevelsLabel(bracket.levels, locale) ?? tMatrix('oneLevel'),
                     })}
                   </TableCell>
