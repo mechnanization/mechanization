@@ -154,6 +154,9 @@ function toIsoDay(year: number, monthIndex: number, day: number): string {
   return `${year}-${mm}-${dd}`;
 }
 
+/** The gap between the field and its panel (`mt-2`/`mb-2`), counted in the room the panel needs. */
+const PANEL_GAP = 8;
+
 function parseIsoDay(value: string): { year: number; month: number; day: number } | null {
   const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return null;
@@ -178,6 +181,9 @@ export function DatePicker({
 }: DatePickerProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  // Opens above the field when the page ends before the panel does (a field low in a card or a dialog).
+  const [above, setAbove] = React.useState(false);
 
   // `-u-nu-latn` so the day numbers in the grid are Latin, matching the amount
   // and reference fields these calendars sit beside. See `lib/dates.ts`.
@@ -200,6 +206,25 @@ export function DatePicker({
     setViewYear(anchor?.year ?? today.getFullYear());
     setViewMonth(anchor?.month ?? today.getMonth());
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  /*
+    Below the field unless the viewport has no room for the panel there and has more above: measured before the
+    paint that shows it, so it never flashes below first. The panel stays in this tree (a Radix dialog switches off
+    pointer events outside its own content, so a portal would be dead inside one), which is also why the card
+    around a field must not clip it (`ClaimForm`'s card did, and cut the calendar off at its bottom edge).
+  */
+  React.useLayoutEffect(() => {
+    if (!open) {
+      setAbove(false);
+      return;
+    }
+    const field = rootRef.current?.getBoundingClientRect();
+    const panel = panelRef.current?.offsetHeight ?? 0;
+    if (!field) return;
+    const room = panel + PANEL_GAP;
+    const below = window.innerHeight - field.bottom;
+    setAbove(below < room && field.top > below);
   }, [open]);
 
   // Outside click / Escape close the panel.
@@ -351,8 +376,12 @@ export function DatePicker({
 
       {open ? (
         <div
+          ref={panelRef}
           role="dialog"
-          className="absolute z-50 mt-2 w-[300px] rounded-lg border bg-card p-3 shadow-lg"
+          className={cn(
+            'absolute z-50 w-[300px] rounded-lg border bg-card p-3 shadow-lg',
+            above ? 'bottom-full mb-2' : 'mt-2',
+          )}
         >
           {/* Month header — arrows step by one month; the two dropdowns jump straight to any month/year. */}
           <div className="mb-2 flex items-center justify-between gap-1">
