@@ -3,6 +3,7 @@ import { allocateDocumentNumber } from '../../common/document-number';
 import { ConflictError, NotFoundError } from '../../common/exceptions';
 import { assertNotMergedAway } from '../citizens/merged-away';
 import { writeDirectCharges, type DirectChargeInput } from './direct-charge';
+import type { LatePenaltyTerms } from './late-penalty-terms';
 
 /**
  * Raises one bill against one citizen with no fee notice behind it, inside the
@@ -38,6 +39,11 @@ export async function raiseOneOffBill(
      * «تكليف مباشر», the default, names nothing. The bill is one person-level charge either way.
      */
     charge?: Partial<Pick<DirectChargeInput, 'source' | 'reference' | 'properties'>>;
+    /**
+     * Art. 109 on this bill (0134): «تكليف مباشر» passes the clerk's choice and rate (`latePenaltyTermsOf`). Absent, the
+     * columns' defaults; a request's fee is never penalised whatever they say (`UNPENALISED_DIRECT_SOURCES`, BF-85).
+     */
+    latePenalty?: LatePenaltyTerms;
   },
 ): Promise<{ id: string; invoiceNumber: string; currency: string }> {
   const citizen = await tx.user.findFirst({
@@ -67,6 +73,7 @@ export async function raiseOneOffBill(
       invoiceNumber,
       issuedById: input.issuedById,
       clientRequestId: input.clientRequestId ?? null,
+      ...(input.latePenalty ?? {}),
     },
     select: { id: true, currency: true },
   });

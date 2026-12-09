@@ -791,7 +791,7 @@ describeIfDb('billing scenarios on the test town', () => {
     try {
       const written = await db.$transaction((tx) =>
         feeNotices.writeCharges(tx as never, {
-          notice: { id: notice.id, feeTypeId: null, title: 'رسم', amount: 100_000, basis: 'PER_UNIT' },
+          notice: { id: notice.id, feeTypeId: null, title: 'رسم', amount: 100_000, basis: 'PER_UNIT', lateFeeApplies: true, latePenaltyPercent: 2 },
           dueDate: new Date('2026-03-31'),
           periodKey: '2026',
           issuedById: null,

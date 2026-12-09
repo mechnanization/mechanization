@@ -17,14 +17,15 @@ import { municipalDayStart } from '@mechanization/shared-schemas';
  *   charge less what its live allocations had paid by then, by the receipt's own moment. A payment on the
  *   first day of a month is too late for that month; one the day before is not. So a charge paid on 10 May
  *   keeps the 4% of April and May and grows no further: frozen, never compounded.
- * - **How much**: 2% of each late month's unpaid amount, summed, then rounded once: to whole pounds for
- *   LBP, to the cent otherwise.
+ * - **How much**: the bill's rate (2% unless the billing said otherwise: `latePenaltyPercent`, 0134) of each late
+ *   month's unpaid amount, summed, then rounded once: to whole pounds for LBP, to the cent otherwise.
  *
  * Not on a fine or a penalty (D11, art. 109 is on the fee), **not on an old debt or a request's fee** (a `DIRECT`
  * charge whose `line.source` is `ARREARS` or `REQUEST`: the books' own penalty is an old debt's penalty, and a request
  * waits on its fee, the product owner's decision of 2026-12-07, BF-85), not while the charge is cancelled or written
- * off, and not for a fee type whose `lateFeeApplies` is off. A typeless charge (a notice issued before 0127)
- * is penalised: the law binds the municipality to collect it, and only a type can say otherwise.
+ * off, and not where the penalty is switched off: by the fee type's `lateFeeApplies` (0127), or by the billing's own
+ * choice, fixed on its bill at issue (0134, BF-89, decided 2026-12-09). A typeless charge (a notice issued before
+ * 0127) is penalised unless its billing said otherwise.
  *
  * Frozen once paid, never reduced by paying: a payment dated today never changes the months before it. A receipt
  * dated on an earlier day (a collector's round entered late) counts from that day, so the job
@@ -34,9 +35,6 @@ import { municipalDayStart } from '@mechanization/shared-schemas';
 
 /** Art. 107: the months a notified charge may be paid in without a penalty. */
 const ART_107_GRACE_MONTHS = 2;
-/** Art. 109: the percentage added for each month, or part of a month, of delay. */
-export const ART_109_PERCENT_PER_MONTH = 2;
-
 /** The kinds art. 109 reaches: a fee, however it was raised. Never a fine (D11) or a penalty. */
 export const PENALISED_CHARGE_KINDS = ['PERIODIC', 'SUPPLEMENTARY', 'DIRECT'] as const;
 
@@ -110,8 +108,10 @@ export function lateMonthStarts(dueDay: string, today: string, holidays: PublicH
 export interface PenalisableCharge {
   kind: string;
   status: string;
-  /** The fee type's art. 109 switch; true for a charge with no type. */
+  /** Art. 109's switch: the fee type's (true for a charge with no type) and the bill's own (0134), both on. */
   lateFeeApplies: boolean;
+  /** The bill's rate, % a month (0134): what its billing fixed at issue, never the setting as it stands today. */
+  ratePercent: number;
   amount: number;
   currency: string;
   /** The bill's due date: a calendar day at 00:00 UTC (BF-43). */
@@ -120,7 +120,10 @@ export interface PenalisableCharge {
   source?: string | null;
 }
 
-/** One live allocation to the charge: money in (> 0) or a reversal (< 0), at its receipt's moment. */
+/**
+ * One live allocation to the charge: money in (> 0) or a reversal (< 0), at its receipt's moment, or, for a credit
+ * applied (0131), the moment it was applied: a credit counts from then (decided 2026-12-09).
+ */
 export interface ChargePayment {
   at: Date;
   amount: number;
@@ -166,9 +169,11 @@ export function latePenaltyOf(
     return { start, unpaid: unpaidCents / 100, unpaidCents };
   });
 
-  // In hundredths of a cent: the percentages summed exactly, rounded once.
-  const exact = months.reduce((sum, month) => sum + month.unpaidCents * ART_109_PERCENT_PER_MONTH, 0);
-  const amountCents = charge.currency === 'LBP' ? Math.round(exact / 10_000) * 100 : Math.round(exact / 100);
+  // The rate in hundredths of a percent (two decimals at most), so the sum is an exact integer, in ten-thousandths
+  // of a cent; rounded once.
+  const rateHundredths = Math.round(charge.ratePercent * 100);
+  const exact = months.reduce((sum, month) => sum + month.unpaidCents * rateHundredths, 0);
+  const amountCents = charge.currency === 'LBP' ? Math.round(exact / 1_000_000) * 100 : Math.round(exact / 10_000);
   return {
     applies: true,
     deadline: paymentDeadline(dueDay, holidays),

@@ -292,6 +292,10 @@ export const ERROR_CODES = [
   'FEE_TYPE_FREQUENCY_IN_USE',
   'FEE_TYPE_INACTIVE',
   'FEE_TYPE_FREQUENCY_MISMATCH',
+  // Art. 109 per billing (0134, BF-89): the penalty asked for on a notice whose fee type switches it off
+  // (`params.name`); the municipality's rate moved by anyone but the manager.
+  'FEE_LATE_PENALTY_TYPE_OFF',
+  'LATE_PENALTY_RATE_MANAGER_ONLY',
   'PUBLIC_HOLIDAY_NOT_FOUND',
   'PUBLIC_HOLIDAY_DAY_TAKEN',
   // «غرامة مخالفة» (migration 0130, BF-41): a fine or a violation type that does not exist; a name taken

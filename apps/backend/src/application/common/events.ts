@@ -195,6 +195,9 @@ export interface FeeIssued {
   chargedUnitCount?: number;
   /** «نوع الرسم» (0127, BF-29); null for a notice with none. */
   feeTypeId?: string | null;
+  /** Art. 109 on the bills issued (0134, BF-89): whether the penalty runs, and its rate, % a month. */
+  lateFeeApplies?: boolean;
+  latePenaltyPercent?: number;
   /** Null on a scheduled run, which no person caused. */
   actorId?: string | null;
   actorRole?: string | null;

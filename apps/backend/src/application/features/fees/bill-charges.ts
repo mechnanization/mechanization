@@ -1,7 +1,7 @@
 import type { BillChargeLine, FeeChargeKindValue, FeeChargeStatusValue } from '@mechanization/shared-schemas';
 import { municipalToday } from '@mechanization/shared-schemas';
 import type { Prisma, PrismaClient } from '../../../generated/tenant-client';
-import { ART_109_PERCENT_PER_MONTH, latePenaltyOf, type PublicHolidays } from './late-penalty';
+import { latePenaltyOf, type PublicHolidays } from './late-penalty';
 
 /**
  * The municipality's public holidays (0132), `YYYY-MM-DD`, as `latePenaltyOf` reads them: the nightly job and every
@@ -34,10 +34,11 @@ export const BILL_CHARGES_SELECT = {
       penaltyOfChargeId: true,
       amount: true,
       currency: true,
-      // What a penalty reads of the charge it penalises: its bill's due day and its type's switch (BF-44).
-      bill: { select: { dueDate: true } },
+      // What a penalty reads of the charge it penalises: its bill's due day, switch and rate (0134), its type's switch (BF-44).
+      bill: { select: { dueDate: true, lateFeeApplies: true, latePenaltyPercent: true } },
       feeType: { select: { lateFeeApplies: true } },
-      allocations: { select: { amount: true, paymentTransaction: { select: { occurredAt: true } } } },
+      // A credit's rows (0131) have no receipt and count from `createdAt`, as the job reads them.
+      allocations: { select: { amount: true, createdAt: true, paymentTransaction: { select: { occurredAt: true } } } },
     },
     orderBy: [{ periodKey: 'asc' }, { raisedAt: 'asc' }, { id: 'asc' }],
   },
@@ -67,15 +68,17 @@ const cents = (value: unknown): number => Math.round(Number(value) * 100);
  */
 function penaltyReading(parent: ChargeRow | undefined, now: Date, holidays: PublicHolidays): BillChargeLine['penalty'] {
   if (!parent) return null;
-  // Receipts only, as the job reads them (its JOIN on payment_transactions): a credit's rows (0131) carry none.
-  const payments = parent.allocations.flatMap((allocation) =>
-    allocation.paymentTransaction ? [{ at: allocation.paymentTransaction.occurredAt, amount: Number(allocation.amount) }] : [],
-  );
+  // Every live allocation, as the job reads them: a receipt at its moment, a credit's row (0131) when it was written.
+  const payments = parent.allocations.map((allocation) => ({
+    at: allocation.paymentTransaction?.occurredAt ?? allocation.createdAt,
+    amount: Number(allocation.amount),
+  }));
   const verdict = latePenaltyOf(
     {
       kind: parent.kind,
       status: parent.status,
-      lateFeeApplies: parent.feeType?.lateFeeApplies ?? true,
+      lateFeeApplies: (parent.feeType?.lateFeeApplies ?? true) && parent.bill.lateFeeApplies,
+      ratePercent: Number(parent.bill.latePenaltyPercent),
       amount: Number(parent.amount),
       currency: parent.currency,
       dueDate: parent.bill.dueDate,
@@ -90,7 +93,7 @@ function penaltyReading(parent: ChargeRow | undefined, now: Date, holidays: Publ
   const unpaidNow = cents(parent.amount) - payments.reduce((sum, payment) => sum + cents(payment.amount), 0);
   return {
     months: verdict.months.filter((month) => month.unpaid > 0).length,
-    ratePercent: ART_109_PERCENT_PER_MONTH,
+    ratePercent: Number(parent.bill.latePenaltyPercent),
     deadline: verdict.deadline,
     frozen: parent.status !== 'OPEN' || unpaidNow <= 0,
   };

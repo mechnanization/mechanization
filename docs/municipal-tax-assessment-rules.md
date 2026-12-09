@@ -1,7 +1,7 @@
 # قواعد احتساب الرسوم البلدية وجبايتها، كما يطبّقها النظام
 ## Municipal fee rules, as the system applies them
 
-Last verified against the code: `chore/merge-train-2026-12-08`: §10.1's exemption of old debts and request fees from art. 109 as decided (BF-85), §12.4's credits carried by «دمج ملفين» (BF-83), 2026-12-08; `fix/billing-penalty-missed-nights` (on `fix/billing-newest-filing-tie-break`): §10.1, a fee paid during missed nights still draws its penalty, a removed holiday reaches a settled bill (BF-87), 2026-12-08; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`), with the rules of
+Last verified against the code: `feat/penalty-choice` (on `develop@f61903fe`): §10.1, the penalty chosen per billing at the municipality's rate, each bill keeping its own, and a credit counted from the day it was used (BF-89), 2026-12-09; `chore/merge-train-2026-12-08`: §10.1's exemption of old debts and request fees from art. 109 as decided (BF-85), §12.4's credits carried by «دمج ملفين» (BF-83), 2026-12-08; `fix/billing-penalty-missed-nights` (on `fix/billing-newest-filing-tie-break`): §10.1, a fee paid during missed nights still draws its penalty, a removed holiday reaches a settled bill (BF-87), 2026-12-08; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`), with the rules of
 #366, #373 and #374 (BF-14's rest and BF-74) read on `feat/billing-credits-screens`, 2026-12-07 (BF-63, audit finding
 21), BF-85's decision added. Nothing here is on `main` yet: this is the billing sprint's stack before its release (BF-72).
 
@@ -182,24 +182,32 @@ Last verified against the code: `chore/merge-train-2026-12-08`: §10.1's exempti
 **القاعدة.** ما لم يُسدَّد حتى نهاية مهلة المادة 107 تُضاف إليه **2% عن كل شهر تأخير، وكسر الشهر شهر كامل**، على
 المبلغ غير المسدّد من الرسم، **لا على الغرامة نفسها**.
 
+- **لكل إصدار خياره (قرار المالك، 2026-12-09):** عند إصدار إشعار رسم أو «تكليف مباشر» يختار الموظف «تُحتسب غرامة
+  التأخير» أو لا، ونسبتها الشهرية. يبدأ الخيار كما يقول نوع الرسم (ومُفعَّلاً إن لم يكن نوع)، ونوعٌ أُطفئت فيه الغرامة
+  يبقى مُطفأً ولا يُفعَّل على إشعاره. تبدأ النسبة بنسبة البلدية في «الإعدادات › المالية» (2% في البدء، يغيّرها المدير
+  وحده). **تُثبَّت على كل فاتورة عند إصدارها**: تغيير نسبة البلدية بعد ذلك يسري على ما يصدر بعده فقط، وتبقى كل فاتورة
+  صادرة بنسبتها، ويحمل الإشعار المتكرّر خياره إلى كل دورة.
+
 - **المهلة:** شهران من استحقاق الفاتورة. إن وقع آخر يوم في **سبت أو أحد أو عطلة رسمية مُدرجة** امتدّ إلى أول يوم عمل.
   استحقاق 31 كانون الثاني: لا شيء حتى 31 آذار، 2% من 1 نيسان، 4% من 1 أيار.
 - **العطل الرسمية** يدرجها مدير البلدية في «العطل الرسمية» (تحت «المزيد» في صفحة الرسوم). عطلة تُدرج متأخرة تصحّح غرامة
   احتُسبت قبلها في الليلة التالية؛ وحذفها يعيد الغرامة في الليلة التالية، **حتى على فاتورة سُدّدت** فتُفتح من جديد بالغرامة
   وحدها. عطلة حُذفت خطأً تُصحَّح بـ«شطب» الغرامة.
 - **ما يُقاس:** غير المسدّد عند بداية كل شهر تأخير (منتصف ليل بيروت)، بتاريخ كل وصل. وصل مؤرَّخ قبل شهر محسوب (جولة جابٍ
-  أُدخلت متأخرة) يخفّض الغرامة إلى ما يعطيه التاريخ، ولا تنزل أبداً تحت ما دُفع منها.
+  أُدخلت متأخرة) يخفّض الغرامة إلى ما يعطيه التاريخ، ولا تنزل أبداً تحت ما دُفع منها. **رصيد دائن** استُعمل على الرسم
+  يُحسب من لحظة استعماله، إذ لا وصل له (BF-89).
 - **تُجمَّد** ليلة سداد الرسم، وتبقى الأشهر التي بدأت قبل السداد محسوبة. **لا تُعفى إلا بـ«شطب»** بقرار.
 - **ليلة فائتة لا تُسقط شيئاً:** إن لم تعمل المهمة الليلية أياماً وسُدِّد الرسم كاملاً بعد المهلة خلالها، تحسب الليلة
   التالية ما تأخّر، وتُفتح الفاتورة المسدَّدة من جديد بالغرامة (BF-87).
-- **لا تسري** على غرامة مخالفة، ولا على نوع رسم أُطفئت فيه، ولا على بند مشطوب أو ملغى.
+- **لا تسري** على غرامة مخالفة، ولا على نوع رسم أُطفئت فيه، ولا على فاتورة صدرت بلا غرامة، ولا على بند مشطوب أو ملغى.
 - **ترتيب الدفع:** الدفعة تسدّد الرسم أولاً ثم غرامته؛ وبين البنود الأقدم استحقاقاً أولاً.
 - غرامة واحدة لكل رسم: شطبها وحدها يُنهي المادة 109 على ذلك الرسم. عفوٌ يمحو ما تراكم حتى تاريخ ويترك ما بعده لا يُعبَّر
   عنه بعد؛ للمالك أن يقرّر إن كان مطلوباً.
 
 القرار: D10 (2026-12-01)، S3 (2026-12-03)، أيام العطلة: قرار 2026-12-06 وBF-80، الليالي الفائتة وحذف عطلة: قرار
-2026-12-08 (BF-87). في الشيفرة: `latePenaltyOf`
-(`late-penalty.ts`)، `LatePenaltyService` كل ليلة 02:30 UTC، `public_holidays` (0132). **قراءة المنفّذ تنتظر تأكيد
+2026-12-08 (BF-87)، الخيار والنسبة لكل إصدار والرصيد الدائن: قرار 2026-12-09 (BF-89). في الشيفرة: `latePenaltyOf`
+(`late-penalty.ts`)، `LatePenaltyService` كل ليلة 02:30 UTC، `public_holidays` (0132)، `latePenaltyTermsOf`
+(`late-penalty-terms.ts`) و`lateFeeApplies`/`latePenaltyPercent` على الإشعار والفاتورة والإعدادات (0134). **قراءة المنفّذ تنتظر تأكيد
 المالك:** تخفيض الغرامة بوصل مؤرَّخ قبلها ([billing-charges-plan.md](billing-charges-plan.md) §8).
 
 **ما لا تفرضه المادة 109:** ديون السنوات السابقة («ARR-») تحمل غرامتها من الدفاتر القديمة، فالمهمة الليلية **لا

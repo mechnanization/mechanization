@@ -52,6 +52,7 @@ interface CandidateRow {
   feeNoticeId: string | null;
   periodKey: string;
   lateFeeApplies: boolean;
+  ratePercent: string;
   dueDate: Date;
   source: string | null;
   invoiceNumber: string | null;
@@ -91,7 +92,8 @@ interface CandidateRow {
  *
  * **Frozen**: once the fee is paid (no later month starts unpaid; the months before still count), once it is
  * written off on its own («شطب» of the charge), and once its fee type's `lateFeeApplies` is switched off; the last
- * two neither grow nor lower. A
+ * two neither grow nor lower. A bill whose billing chose no penalty (`citizen_payments."lateFeeApplies"`, 0134) is
+ * never read, and each bill is penalised at its own rate (`latePenaltyPercent`, fixed at issue, BF-89). A
  * cancelled bill cancels its penalty with its other open charges (`cancelChargesOfBills`). A bill waiting for a
  * clerk's review of a reported transfer (PENDING_REVIEW) is left for a later night: the claim is judged on what
  * the bill owed when it was made. Old debts («ARR-») and the other bills without charges carry no penalty: their
@@ -208,11 +210,12 @@ export class LatePenaltyService {
       OR (c."status" = 'PAID' AND p."id" IS NULL
         AND b."paymentStatus" IN ('UNPAID', 'OVERDUE', 'PAID')
         AND EXISTS (
+          -- A credit applied (0131) has no receipt and counts from the moment it was applied (decided 2026-12-09).
           SELECT 1
             FROM ${this.S}payment_allocations a
-            JOIN ${this.S}payment_transactions r ON r."id" = a."paymentTransactionId"
+            LEFT JOIN ${this.S}payment_transactions r ON r."id" = a."paymentTransactionId"
            WHERE a."chargeId" = c."id"
-             AND r."occurredAt" >= b."dueDate" + interval '2 months'
+             AND COALESCE(r."occurredAt", a."createdAt") >= b."dueDate" + interval '2 months'
         ))
       )
     )`;
@@ -235,6 +238,7 @@ export class LatePenaltyService {
        WHERE c."kind"::text = ANY(${[...PENALISED_CHARGE_KINDS]}::text[])
          AND ${this.chargeToJudge()}
          AND COALESCE(t."lateFeeApplies", true)
+         AND b."lateFeeApplies"
          AND b."dueDate" < ${dueBefore}
        ORDER BY 1
     `;
@@ -257,7 +261,8 @@ export class LatePenaltyService {
              c."amount"::text AS "amount", c."currency", c."billId"::text AS "billId",
              c."liableCitizenId"::text AS "liableCitizenId", c."feeTypeId"::text AS "feeTypeId",
              c."feeNoticeId"::text AS "feeNoticeId", c."periodKey",
-             COALESCE(t."lateFeeApplies", true) AS "lateFeeApplies",
+             (COALESCE(t."lateFeeApplies", true) AND b."lateFeeApplies") AS "lateFeeApplies",
+             b."latePenaltyPercent"::text AS "ratePercent",
              b."dueDate", c."line"->>'source' AS "source", b."invoiceNumber",
              p."id"::text AS "penaltyId", p."amount"::text AS "penaltyAmount", p."status"::text AS "penaltyStatus"
         FROM ${this.S}fee_charges c
@@ -271,12 +276,17 @@ export class LatePenaltyService {
     `;
     if (candidates.length === 0) return { raised: 0, grown: 0, lowered: 0, billsChanged: 0, billsSettled: 0, billsReopened: 0 };
 
-    // The fees' allocations by their receipts' moments, and what has been paid toward each penalty.
+    /*
+      The fees' allocations by their receipts' moments, and what has been paid toward each penalty. A credit's rows
+      (0131: a credit applied, or the part of a lowered charge moved into one) have no receipt: they count from the
+      moment they were written (decided 2026-12-09, docs/billing-release-plan.md §6). Before, the JOIN dropped them,
+      and a fee paid partly by a credit was penalised on its whole amount.
+    */
     const chargeIds = [...candidates.map((row) => row.id), ...candidates.flatMap((row) => (row.penaltyId ? [row.penaltyId] : []))];
     const allocations = await tx.$queryRaw<Array<{ chargeId: string; amount: string; at: Date }>>`
-      SELECT a."chargeId"::text AS "chargeId", a."amount"::text AS "amount", t."occurredAt" AS "at"
+      SELECT a."chargeId"::text AS "chargeId", a."amount"::text AS "amount", COALESCE(t."occurredAt", a."createdAt") AS "at"
         FROM ${this.S}payment_allocations a
-        JOIN ${this.S}payment_transactions t ON t."id" = a."paymentTransactionId"
+        LEFT JOIN ${this.S}payment_transactions t ON t."id" = a."paymentTransactionId"
        WHERE a."chargeId" = ANY(${chargeIds}::uuid[])
     `;
     const paymentsOf = new Map<string, ChargePayment[]>();
@@ -299,6 +309,7 @@ export class LatePenaltyService {
           kind: row.kind,
           status: row.status,
           lateFeeApplies: row.lateFeeApplies,
+          ratePercent: Number(row.ratePercent),
           amount: Number(row.amount),
           currency: row.currency,
           dueDate: row.dueDate,

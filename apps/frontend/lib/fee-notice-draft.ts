@@ -26,6 +26,7 @@ import {
   type UnitType,
   type UnitTypeView,
 } from '@mechanization/shared-schemas';
+import { latePenaltyPayload, type LatePenaltyChoice } from '@/lib/late-penalty-choice';
 
 /**
  * «إصدار رسم جديد» as the wizard holds it, and as the API takes it — pure, so
@@ -556,7 +557,7 @@ export function parcelList(text: string): string[] {
   return [...seen];
 }
 
-export interface NoticeDraft {
+export interface NoticeDraft extends LatePenaltyChoice {
   /**
    * «نوع الرسم» (0127, BF-28, BF-29, BF-31): the catalogue entry the clerk picked, or '' for none. It fills the fields
    * below (`feeTypeDefaults`), fixes the frequency to the type's, and is sent: a typed notice charges a unit once per
@@ -669,6 +670,8 @@ export function noticePayload(values: NoticeDraft): FeeNoticePreviewInput {
     dueDate: values.dueDate,
     instructions: values.instructions.trim() || undefined,
     matrixBrackets: tiered ? toMatrix(values.matrixBrackets) : undefined,
+    // Art. 109 (0134, BF-89): fixed on every bill at issue; a type that is off is answered by its own box, never sent ticked.
+    ...latePenaltyPayload(values),
   };
   // The statuses go where they decide something (BF-77): every rate-based basis, and a FLAT notice aimed at units.
   const sendStates = feeStatesApply(payload) && !sameStates(states, defaultUnitStates(values.bearer));
@@ -764,6 +767,7 @@ export type NoticeField =
   | 'matrixBrackets'
   | 'dueDate'
   | 'instructions'
+  | 'latePenaltyPercent'
   | 'unitStates'
   | 'residences'
   | 'targetCategories'
@@ -778,7 +782,7 @@ export type NoticeField =
  * «جدول الفئات» is a step of its own, shown under TIERED_AREA alone.
  */
 export const STEP_FIELDS = {
-  details: ['title', 'amount', 'dueDate', 'instructions'],
+  details: ['title', 'amount', 'dueDate', 'latePenaltyPercent', 'instructions'],
   brackets: ['matrixBrackets'],
   target: ['unitStates', 'residences', 'targetCategories', 'unitTypeIds', 'zoneIds', 'propertyNumbers', 'unitIds', 'targetCitizenId'],
 } as const satisfies Record<string, readonly NoticeField[]>;

@@ -29,6 +29,7 @@ import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { formatDate, formatDay } from '@/lib/dates';
 import { getZones } from '@/lib/api-client';
 import { useStaffQuery } from '@/lib/use-staff-query';
+import { LatePenaltyText } from '@/components/admin/fees/late-penalty-fields';
 import { useUnitTypes } from '@/lib/unit-types';
 import {
   duplicatesConfirmed,
@@ -108,6 +109,7 @@ function ReviewBody({
 }: NoticeReviewProps & { preview: NoticePreviewState | null }) {
   const t = useTranslations('fees.issueForm');
   const tScope = useTranslations('fees.scope');
+  const tLate = useTranslations('fees.latePenalty');
   const labels = getLabels(locale);
 
   const flat = values.basis === 'FLAT';
@@ -220,6 +222,9 @@ function ReviewBody({
             </SummaryRow>
             <SummaryRow label={t('review.dueDate')}>
               {values.dueDate ? formatDay(values.dueDate) : '—'}
+            </SummaryRow>
+            <SummaryRow label={tLate('review.label')}>
+              <LatePenaltyText choice={values} />
             </SummaryRow>
             {values.instructions.trim() ? (
               <SummaryRow label={t('review.instructions')}>{values.instructions.trim()}</SummaryRow>

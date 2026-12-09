@@ -1,6 +1,7 @@
 import {
   DEFAULT_EXCHANGE_TOLERANCE_PERCENT,
   DEFAULT_LARGE_EXCHANGE_THRESHOLD,
+  LATE_PENALTY_PERCENT_DEFAULT,
   type CurrencyCode,
   type FeeFrequency,
 } from '@mechanization/shared-schemas';
@@ -32,6 +33,8 @@ export interface FinanceDraft {
   tolerancePercent: string;
   /** Above this, in the secondary currency, an exchange is reviewed whatever its rate (0084). */
   largeExchangeThreshold: string;
+  /** Art. 109's rate a month, as typed (0134, BF-90); the manager's to change. */
+  latePenaltyPercent: string;
 }
 
 export const EMPTY_FINANCE: FinanceDraft = {
@@ -50,6 +53,7 @@ export const EMPTY_FINANCE: FinanceDraft = {
   salaryCeilingUsd: '',
   tolerancePercent: String(DEFAULT_EXCHANGE_TOLERANCE_PERCENT),
   largeExchangeThreshold: String(DEFAULT_LARGE_EXCHANGE_THRESHOLD),
+  latePenaltyPercent: String(LATE_PENALTY_PERCENT_DEFAULT),
 };
 
 export function toFinanceDraft(settings: MunicipalitySettings): FinanceDraft {
@@ -70,6 +74,7 @@ export function toFinanceDraft(settings: MunicipalitySettings): FinanceDraft {
     // Always sent to staff; the defaults only cover a response that left them out.
     tolerancePercent: String(settings.exchangeRateTolerancePercent ?? DEFAULT_EXCHANGE_TOLERANCE_PERCENT),
     largeExchangeThreshold: String(settings.largeExchangeThreshold ?? DEFAULT_LARGE_EXCHANGE_THRESHOLD),
+    latePenaltyPercent: String(settings.latePenaltyPercent ?? LATE_PENALTY_PERCENT_DEFAULT),
   };
 }
 

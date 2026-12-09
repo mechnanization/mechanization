@@ -1,6 +1,6 @@
 # دليل الموظف: إصدار المطالبات والغرامات وبراءة الذمة
 
-Last verified against the code: `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`), the screens' copy
+Last verified against the code: `fix/billing-penalty-choice` (on `develop@f61903fe`, BF-88/89/90), the box and the rate, 2026-12-09; `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`), the screens' copy
 read on `feat/billing-flat-payer-step` (#375, the tip of the «إصدار مطالبة» chain) and the role sets in
 `packages/shared-schemas/src/role-sets.ts`, 2026-12-08 (BF-72). For the clerk, in Arabic, one page. It describes the
 billing sprint's screens, which are **not in production yet** ([billing-release-plan.md](billing-release-plan.md));
@@ -56,8 +56,15 @@ the full rules are [municipal-tax-assessment-rules.md](municipal-tax-assessment-
 ## ٥. غرامة التأخير (المادة 109)
 
 يحسبها النظام كل ليلة، لا الموظف: بعد شهرين من الاستحقاق (يمتدّ إلى أول يوم عمل بعد سبت أو أحد أو عطلة رسمية مُدرجة)
-تُضاف **2% عن كل شهر**، وكسر الشهر شهر، على غير المسدّد من الرسم لا على الغرامة. في الصندوق تسدّد الدفعة **الرسم أولاً
-ثم غرامته**، والأقدم استحقاقاً أولاً. لا تُعفى إلا بـ«شطب» بقرار.
+تُضاف **نسبة الفاتورة عن كل شهر** (2% ما لم يُحدَّد غيرها)، وكسر الشهر شهر، على غير المسدّد من الرسم لا على الغرامة. في الصندوق
+تسدّد الدفعة **الرسم أولاً ثم غرامته**، والأقدم استحقاقاً أولاً. لا تُعفى إلا بـ«شطب» بقرار.
+
+- **عند الإصدار تختار**: في خطوة «الرسم» وفي «تكليف مباشر» مربّع «تُحتسب غرامة التأخير». يبدأ كما يقول نوع الرسم؛ نوع
+  بلا غرامة يقفله ويقول السبب. تحته النسبة الشهرية، تبدأ بنسبة البلدية ويجوز تغييرها لهذه المطالبة وحدها. المراجعة
+  تعيد قراءة اختيارك، و«إشعارات الرسوم» تُظهره على كل إشعار.
+- **يُثبَّت عند الإصدار**: لا يُغيَّر بعده. كل فاتورة تحتفظ بنسبتها، فتغيير نسبة البلدية لا يمسّ ما صدر قبله.
+- **نسبة البلدية**: الإعدادات ← المالية ← «نسبة غرامة التأخير الشهرية»، يعدّلها مدير النظام وحده.
+- **الرصيد الدائن** المستعمَل في التسديد يُحسب من يوم استعماله، كالوصل من تاريخه.
 
 ## ٦. ما تفحصه «براءة ذمة» الآن
 

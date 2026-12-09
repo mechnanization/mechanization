@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { BillTypeSelect } from '@/components/admin/bill-type-select';
 import { CitizenPicker, type PickedCitizen } from '@/components/admin/citizen-picker';
 import { FormSection } from '@/components/admin/fees/form-section';
+import { LatePenaltyFields, LatePenaltyText } from '@/components/admin/fees/late-penalty-fields';
 import { Button } from '@/components/ui/button';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -21,6 +22,7 @@ export const CHARGE_FIELD_ID: Record<ChargeField, string> = {
   title: 'charge-title',
   amount: 'charge-amount',
   dueDate: 'charge-due',
+  latePenaltyPercent: 'charge-late-rate',
 };
 
 /**
@@ -125,6 +127,9 @@ export function ChargeFields({
             />
           </Field>
         </div>
+
+        {/* Art. 109 (BF-90): a charge has no type, so nothing locks the box; it starts ticked at the municipality's rate. */}
+        <LatePenaltyFields choice={charge} set={set} idPrefix="charge" lockedBy={null} rateError={fieldError('latePenaltyPercent')} />
       </FormSection>
     </div>
   );
@@ -142,6 +147,7 @@ export function ChargeReview({
 }) {
   const t = useTranslations('fees.charge');
   const tForm = useTranslations('fees.issueForm');
+  const tLate = useTranslations('fees.latePenalty');
   const amount = typedAmount(charge.amount);
   const section = tForm('steps.charge');
   return (
@@ -173,6 +179,9 @@ export function ChargeReview({
             <span className="font-normal text-muted-foreground">{tForm('lbp')}</span>
           </SummaryRow>
           <SummaryRow label={t('dueDate')}>{charge.dueDate ? formatDay(charge.dueDate) : '—'}</SummaryRow>
+          <SummaryRow label={tLate('review.label')}>
+            <LatePenaltyText choice={charge} />
+          </SummaryRow>
         </SummaryList>
       </FormSection>
     </div>

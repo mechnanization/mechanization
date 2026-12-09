@@ -37,8 +37,11 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/t/ar/a/settings',
   useSearchParams: () => nav.search,
 }));
+/** The signed-in role: the manager unless a case says otherwise (the late-penalty rate is the manager's, BF-90). */
+const session = vi.hoisted(() => ({ role: 'SUPER_ADMIN', viewerRole: 'SUPER_ADMIN' }));
 vi.mock('@/lib/use-staff-session', () => ({
-  useStaffSession: () => ({ token: 'tok', user: { id: 'me', role: 'SUPER_ADMIN', name: 'Rima' } }),
+  useStaffSession: () => ({ token: 'tok', user: { id: 'me', role: session.role, name: 'Rima' } }),
+  useStaffRole: () => session.viewerRole,
 }));
 vi.mock('@/lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-client')>()),
@@ -77,6 +80,7 @@ const SETTINGS = {
   salaryUrgentCeilingUsd: null,
   exchangeRateTolerancePercent: 2,
   largeExchangeThreshold: 1000,
+  latePenaltyPercent: 2.5,
   levelFactors: { '1': 1 },
 };
 
@@ -153,6 +157,8 @@ beforeEach(() => {
     async (_tenant, _token, input) => ({ ...SETTINGS, ...input }) as never,
   );
   vi.mocked(importCadastre).mockReset();
+  session.role = 'SUPER_ADMIN';
+  session.viewerRole = 'SUPER_ADMIN';
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -280,7 +286,39 @@ describe('«إعدادات البلدية», in both languages (the net)', () =>
       exchangeRateTolerancePercent: 2,
       largeExchangeThreshold: 1000,
     });
+    // A save about something else never writes art. 109's rate.
+    expect(vi.mocked(updateMunicipalitySettings).mock.calls[0][2]).not.toHaveProperty('latePenaltyPercent');
     expect(text()).toContain(words.saved);
+  });
+
+  it.each(['ar', 'en'] as const)('finance: the manager changes art. 109’s rate, and a wrong one is refused, in %s', async (locale) => {
+    const messages = locale === 'ar' ? ar : en;
+    await mount(locale, 'finance');
+    expect(text()).toContain(messages.settings.latePenalty.label);
+    expect(text()).toContain(messages.settings.latePenalty.hint);
+    expect(field('late-penalty-percent').value).toBe('2.5');
+    expect(field('late-penalty-percent').readOnly).toBe(false);
+
+    await type('late-penalty-percent', '120');
+    expect(text()).toContain(messages.settings.latePenalty.invalid);
+    await press(WORDS[locale].save);
+    expect(updateMunicipalitySettings).not.toHaveBeenCalled();
+
+    await type('late-penalty-percent', '3');
+    await press(WORDS[locale].save);
+    expect(vi.mocked(updateMunicipalitySettings).mock.calls[0][2]).toMatchObject({ latePenaltyPercent: 3 });
+  });
+
+  // The page is the manager's today (SETTINGS_ROLES); the section's own check is held through the role it reads.
+  it('finance: anyone but the manager reads the rate and sends nothing for it', async () => {
+    session.viewerRole = 'ACCOUNTANT';
+    await mount('en', 'finance');
+    expect(field('late-penalty-percent').value).toBe('2.5');
+    expect(field('late-penalty-percent').readOnly).toBe(true);
+    expect(text()).toContain(en.settings.latePenalty.managerOnly);
+    await type('due-days', '45');
+    await press(WORDS.en.save);
+    expect(vi.mocked(updateMunicipalitySettings).mock.calls[0][2]).not.toHaveProperty('latePenaltyPercent');
   });
 
   it.each(['ar', 'en'] as const)('the cadastre: its words, a wrong file, an import, in %s', async (locale) => {

@@ -12,6 +12,7 @@ import {
   chargeCitizen,
   getCitizenFeeUnits,
   getFeeTypes,
+  getMunicipalitySettings,
   getUnitTypes,
   getZones,
   issueFeeNotice,
@@ -48,6 +49,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   chargeCitizen: vi.fn(),
   getCitizenFeeUnits: vi.fn(),
   getFeeTypes: vi.fn(),
+  getMunicipalitySettings: vi.fn(),
   getUnitTypes: vi.fn(),
   getZones: vi.fn(),
   issueFeeNotice: vi.fn(),
@@ -253,6 +255,7 @@ beforeEach(() => {
   vi.mocked(chargeCitizen).mockReset();
   vi.mocked(issueFeeNotice).mockReset();
   vi.mocked(getFeeTypes).mockReset().mockResolvedValue(CATALOGUE);
+  vi.mocked(getMunicipalitySettings).mockReset().mockResolvedValue({ latePenaltyPercent: 2 } as never);
   vi.mocked(getUnitTypes).mockReset().mockResolvedValue(UNIT_TYPES);
   vi.mocked(getZones).mockReset().mockResolvedValue({ zones: ZONES } as never);
   vi.mocked(getCitizenFeeUnits).mockReset().mockResolvedValue({ items: HIS_UNITS });
@@ -982,5 +985,86 @@ describe.each(['en', 'ar'] as const)('the step «على من»: types, place, un
     await click(buttonText(scope().types.selected));
     await settle();
     expect(document.body.textContent).toContain(scope().types.retry);
+  });
+});
+
+describe.each(['en', 'ar'] as const)('art. 109’s late penalty, chosen per billing (BF-90), in %s', (locale) => {
+  const late = () => messages[locale].fees.latePenalty;
+  const settle = async () => {
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  };
+  const box = (prefix: string) => byId(`${prefix}-late-fee`) as unknown as HTMLButtonElement;
+  const unsavedAsked = (): boolean => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it('starts a charge ticked at the municipality’s rate, which is not an edit to lose', async () => {
+    await mount('charge', locale);
+    await settle();
+    expect(getMunicipalitySettings).toHaveBeenCalled();
+    expect(box('charge').getAttribute('aria-checked')).toBe('true');
+    expect(byId('charge-late-rate').value).toBe('2');
+    expect(unsavedAsked()).toBe(false);
+    await typeInto(byId('charge-late-rate'), '3');
+    expect(unsavedAsked()).toBe(true);
+  });
+
+  it('sends the rate the clerk typed, and reads it back on the review', async () => {
+    vi.mocked(chargeCitizen).mockResolvedValue({ id: 'b1', replayed: false, invoiceNumber: 'INV-1' } as never);
+    await mount('charge', locale);
+    await settle();
+    await typeInto(byId('charge-late-rate'), '3');
+    await fillCharge(locale);
+    expect(text()).toContain(late().review.rate.replace('{rate}', '3'));
+    await click(buttonText(words(locale).issueForm.issue));
+    expect(vi.mocked(chargeCitizen).mock.calls[0]![2]).toMatchObject({ lateFeeApplies: true, latePenaltyPercent: 3 });
+  });
+
+  it('unticked, hides the rate and sends no penalty', async () => {
+    vi.mocked(chargeCitizen).mockResolvedValue({ id: 'b1', replayed: false, invoiceNumber: 'INV-1' } as never);
+    await mount('charge', locale);
+    await settle();
+    await click(box('charge'));
+    expect(byId('charge-late-rate')).toBeNull();
+    await fillCharge(locale);
+    expect(text()).toContain(late().review.none);
+    await click(buttonText(words(locale).issueForm.issue));
+    const body = vi.mocked(chargeCitizen).mock.calls[0]![2];
+    expect(body.lateFeeApplies).toBe(false);
+    expect(body).not.toHaveProperty('latePenaltyPercent');
+  });
+
+  it('refuses a rate the server would refuse, on the rate field, in the page’s language', async () => {
+    await mount('charge', locale);
+    await settle();
+    await typeInto(byId('charge-late-rate'), '150');
+    await fillCharge(locale);
+    expect(text()).toContain(late().rateInvalid);
+    // Still on the step, the rate marked: the focus moves there on the next frame, which jsdom does not paint.
+    expect(byId('charge-late-rate').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('locks the fee’s box off, and says why, under a type that takes no penalty', async () => {
+    const NO_PENALTY = feeType({
+      id: '33333333-3333-4333-8333-333333333333',
+      nameAr: 'رسم بلا غرامة',
+      nameEn: 'Fee without penalty',
+      lateFeeApplies: false,
+      sortOrder: 2,
+    });
+    vi.mocked(getFeeTypes).mockResolvedValue([...CATALOGUE, NO_PENALTY]);
+    await mount('fee', locale);
+    await settle();
+    expect(box('fee').getAttribute('aria-checked')).toBe('true');
+    expect(byId('fee-late-rate').value).toBe('2');
+    await chooseOption('fee-type', 2);
+    await settle();
+    expect(box('fee').getAttribute('aria-checked')).toBe('false');
+    expect(box('fee').disabled).toBe(true);
+    expect(byId('fee-late-rate')).toBeNull();
+    const name = locale === 'en' ? NO_PENALTY.nameEn! : NO_PENALTY.nameAr;
+    expect(text()).toContain(late().lockedByType.replace('{name}', name));
   });
 });

@@ -395,6 +395,9 @@ export class AuditService {
         ...(payload.chargeCount !== undefined ? { chargeCount: payload.chargeCount } : {}),
         ...(payload.chargedUnitCount !== undefined ? { chargedUnitCount: payload.chargedUnitCount } : {}),
         ...(payload.feeTypeId ? { feeTypeId: payload.feeTypeId } : {}),
+        // Art. 109 on this notice's bills (0134): the choice made at issue and the rate it fixed.
+        ...(payload.lateFeeApplies !== undefined ? { lateFeeApplies: payload.lateFeeApplies } : {}),
+        ...(payload.latePenaltyPercent !== undefined ? { latePenaltyPercent: payload.latePenaltyPercent } : {}),
         periodKey: payload.periodKey,
       },
     });

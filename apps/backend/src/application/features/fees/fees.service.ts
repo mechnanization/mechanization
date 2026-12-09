@@ -6,6 +6,7 @@ import {
   isOverdueOn,
   DEFAULT_EXCHANGE_TOLERANCE_PERCENT,
   DEFAULT_LARGE_EXCHANGE_THRESHOLD,
+  LATE_PENALTY_PERCENT_DEFAULT,
   chargedUnitStates,
   claimsVacancyRelief,
   feeNoticeScopeSchema,
@@ -68,6 +69,7 @@ import { assertNotMergedAway } from '../citizens/merged-away';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { exchangeRuleChangeAllowed } from '../treasury/transfers.plan';
 import { raiseOneOffBill } from './one-off-bill';
+import { latePenaltyTermsOf } from './late-penalty-terms';
 import { chooseableUnitIds, flatBearing, unitChosen, type ChargeHolder } from './charge-plan';
 import { inPlace, parcelSpellings, placeOf, type Place } from './place-targets';
 import { billsOwedBy, responsibleDebtorId, SHARED_BILL_INCLUDE, sharedUnitView } from './shared-bill-view';
@@ -929,6 +931,8 @@ const FINANCE_SETTING_KEYS = [
   'salaryUrgentCeilingUsd',
   'exchangeRateTolerancePercent',
   'largeExchangeThreshold',
+  // Art. 109's rate a new billing starts from (0134): a bill keeps its own, so only later bills read a change.
+  'latePenaltyPercent',
 ] as const;
 
 /**
@@ -1322,6 +1326,8 @@ export class FeesService {
       salaryUrgentCeilingUsd: row?.salaryUrgentCeilingUsd == null ? null : Number(row.salaryUrgentCeilingUsd),
       exchangeRateTolerancePercent: row ? Number(row.exchangeRateTolerancePercent) : DEFAULT_EXCHANGE_TOLERANCE_PERCENT,
       largeExchangeThreshold: row ? Number(row.largeExchangeThreshold) : DEFAULT_LARGE_EXCHANGE_THRESHOLD,
+      // «نسبة غرامة التأخير الشهرية» (0134): what a new billing's rate starts from.
+      latePenaltyPercent: row ? Number(row.latePenaltyPercent) : LATE_PENALTY_PERCENT_DEFAULT,
 
       // «معامل السقوف» (0095). The column default where the row predates it.
       levelFactors: readLevelFactors(row ? row.levelFactors : DEFAULT_LEVEL_FACTORS),
@@ -1374,6 +1380,7 @@ export class FeesService {
           salaryUrgentCeilingUsd: true,
           exchangeRateTolerancePercent: true,
           largeExchangeThreshold: true,
+          latePenaltyPercent: true,
           levelFactors: true,
         },
       });
@@ -1457,6 +1464,17 @@ export class FeesService {
         });
       }
 
+      /*
+        Art. 109's rate (0134) decides what every bill issued after it draws a month late, so it is the manager's, as
+        the exchange rule is; the same value sent back by an accountant's save is not a change and is not written.
+      */
+      if (!manager && valueChanged(input.latePenaltyPercent, previous?.latePenaltyPercent)) {
+        throw new ForbiddenError({
+          code: 'LATE_PENALTY_RATE_MANAGER_ONLY',
+          message: 'Only the manager changes the late-penalty rate.',
+        });
+      }
+
       const data = {
         whishMoneyNumber: blankToNull(input.whishMoneyNumber),
         cashOfficeHours: blankToNull(input.cashOfficeHours),
@@ -1494,6 +1512,7 @@ export class FeesService {
         // The exchange rule, likewise: checked above, and written only by the manager.
         exchangeRateTolerancePercent: manager ? input.exchangeRateTolerancePercent : undefined,
         largeExchangeThreshold: manager ? input.largeExchangeThreshold : undefined,
+        latePenaltyPercent: manager ? input.latePenaltyPercent : undefined,
 
         // Replaced whole: a level count left out of the table is no longer priced.
         levelFactors: input.levelFactors,
@@ -2964,6 +2983,9 @@ export class FeesService {
     dueDate: string;
     /** One id per press of «تكليف» (0102); a retry is answered with the first bill. */
     clientRequestId?: string;
+    /** Art. 109 on this bill (0134): absent, it applies at the municipality's rate. */
+    lateFeeApplies?: boolean;
+    latePenaltyPercent?: number;
     actor: StaffActor;
   }) {
     /*
@@ -2980,6 +3002,8 @@ export class FeesService {
 
     // An archived file takes no new fees (develop, 0a5f6db); `raiseOneOffBill` refuses it too.
     await this.chargeableCitizen(input.citizenId);
+    // A charge has no fee type: the penalty applies unless the clerk unticked it, at the setting's rate unless typed.
+    const latePenalty = await latePenaltyTermsOf(this.db as Prisma.TransactionClient, input, null);
 
     /*
       One bill, so the number goes straight into the row rather than through
@@ -3014,6 +3038,7 @@ export class FeesService {
         dueDate: new Date(input.dueDate),
         issuedById: input.actor.id,
         clientRequestId: input.clientRequestId ?? null,
+        latePenalty,
       });
       await this.auditTrail.recordInTransaction({
         actorId: input.actor.id,
@@ -3029,6 +3054,8 @@ export class FeesService {
           amount: input.amount,
           currency: bill.currency,
           dueDate: input.dueDate,
+          // Art. 109 as fixed on the bill (0134).
+          ...latePenalty,
         },
       });
       return { id: bill.id, invoiceNumber: bill.invoiceNumber, raced: null };
@@ -3067,19 +3094,41 @@ export class FeesService {
    */
   private async replayCharge(
     tx: Prisma.TransactionClient,
-    input: { clientRequestId?: string; citizenId: string; title: string; amount: number; dueDate: string },
+    input: {
+      clientRequestId?: string;
+      citizenId: string;
+      title: string;
+      amount: number;
+      dueDate: string;
+      lateFeeApplies?: boolean;
+      latePenaltyPercent?: number;
+    },
   ): Promise<{ id: string; invoiceNumber: string | null; replayed: true } | null> {
     if (!input.clientRequestId) return null;
     const bill = await tx.citizenPayment.findUnique({
       where: { clientRequestId: input.clientRequestId },
-      select: { id: true, citizenId: true, title: true, amount: true, dueDate: true, invoiceNumber: true },
+      select: {
+        id: true,
+        citizenId: true,
+        title: true,
+        amount: true,
+        dueDate: true,
+        invoiceNumber: true,
+        lateFeeApplies: true,
+        latePenaltyPercent: true,
+      },
     });
     if (!bill) return null;
     const same =
       bill.citizenId?.toLowerCase() === input.citizenId.toLowerCase() &&
       bill.title === input.title &&
       Number(bill.amount) === input.amount &&
-      bill.dueDate.getTime() === new Date(input.dueDate).getTime();
+      bill.dueDate.getTime() === new Date(input.dueDate).getTime() &&
+      // Art. 109 (0134), compared as sent: an absent choice took its default at the first press.
+      (input.lateFeeApplies === undefined || input.lateFeeApplies === bill.lateFeeApplies) &&
+      (input.latePenaltyPercent === undefined ||
+        !bill.lateFeeApplies ||
+        Number(bill.latePenaltyPercent) === input.latePenaltyPercent);
     if (!same) {
       throw new ConflictError({
         code: 'FEE_CHARGE_REQUEST_REUSED',

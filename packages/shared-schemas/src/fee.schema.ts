@@ -996,6 +996,32 @@ const noticeAmount = z.coerce
   .max(1_000_000_000, 'المبلغ كبير جداً — يرجى المراجعة');
 
 /**
+ * Art. 109's late penalty: the rate a billing starts from while the municipality has set none (0134's column
+ * default), and the bounds a rate is held to — above 0, at most 100, two decimals at most, as 0134's CHECKs
+ * hold `latePenaltyPercent` on the settings, the notice and the bill.
+ */
+export const LATE_PENALTY_PERCENT_DEFAULT = 2;
+const LATE_PENALTY_PERCENT_MAX = 100;
+
+/** «نسبة غرامة التأخير الشهرية»: % a month, on a billing and in the settings (0134, decided 2026-12-09). */
+export const latePenaltyPercentSchema = z
+  .number(typeError({ required: 'أدخل نسبة غرامة التأخير', invalid: 'أدخل نسبة غرامة التأخير' }))
+  .positive('نسبة غرامة التأخير يجب أن تكون أكبر من صفر')
+  .max(LATE_PENALTY_PERCENT_MAX, 'نسبة غرامة التأخير لا تتجاوز 100')
+  .refine(hasAtMostTwoDecimals, 'خانتان عشريتان على الأكثر');
+
+/**
+ * Whether a billing draws art. 109's penalty, and at what rate (0134, BF-89, decided 2026-12-09): a fee notice
+ * and «تكليف مباشر» each say it at issue, and it is fixed there. Absent, `lateFeeApplies` is the fee type's switch
+ * (true for a typeless notice and for a one-off charge) and the rate is the municipality's setting. A type whose
+ * switch is off refuses `true` (`FEE_LATE_PENALTY_TYPE_OFF`). The rate is read only when the penalty applies.
+ */
+const latePenaltyChoice = {
+  lateFeeApplies: z.boolean().optional(),
+  latePenaltyPercent: latePenaltyPercentSchema.optional(),
+};
+
+/**
  * What a notice says, before the wizard's retry key: shared by issuing it
  * (`createFeeNoticeSchema`) and previewing it (`feeNoticePreviewSchema`), so
  * the preview reads exactly what the issue would.
@@ -1056,6 +1082,8 @@ const feeNoticeFields = z.object({
    * notice issued before it, which bills once per notice as before.
    */
   feeTypeId: uuid.optional(),
+  /** Art. 109 on this notice's bills (0134): see `latePenaltyChoice`. */
+  ...latePenaltyChoice,
   dueDate: z
     .string(typeError({ required: 'تاريخ الاستحقاق مطلوب' }))
     .min(1, 'تاريخ الاستحقاق مطلوب'),
@@ -1762,6 +1790,12 @@ export const systemSettingsSchema = z.object({
     .positive('الحد يجب أن يكون أكبر من صفر')
     .max(999_999_999_999)
     .optional(),
+  /**
+   * «نسبة غرامة التأخير الشهرية» (art. 109, 0134): the rate a new billing starts from. A bill keeps the rate it was
+   * issued with, so moving this reaches only what is issued after. The manager's alone, as the exchange rule is
+   * (`LATE_PENALTY_RATE_MANAGER_ONLY`).
+   */
+  latePenaltyPercent: latePenaltyPercentSchema.optional(),
 
   /**
    * «سقف الدفع العاجل»: the most an accountant may pay, per voucher, before the
@@ -1854,6 +1888,8 @@ export const chargeCitizenSchema = z.object({
     .max(120),
   amount: lbpAmount,
   dueDate: z.string(typeError({ required: 'تاريخ الاستحقاق مطلوب' })).min(1),
+  /** Art. 109 on this bill (0134): see `latePenaltyChoice`; a charge has no type, so absent is «applies». */
+  ...latePenaltyChoice,
   /**
    * One id per press of «تكليف» (0102). A retry after a lost answer sends the
    * same id and is answered with the bill the first press raised; before it,
