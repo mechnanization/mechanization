@@ -12,7 +12,7 @@
 > have **not** been run; see §11.3 before trusting it in the field.
 > The handful of things deliberately not covered are listed under "What is not
 > covered" in §6 and §10 — none of them block field use.
-> **Last verified against the code:** `feat/fx-17-editor-levels` (on `feat/fx-10-unit-levels-api`): §15, the editor's levels segment and house mode (FX-17), 2026-12-10; `feat/fx-10-unit-levels-api` (on `develop@d89f02a2`): §15, `levels` on a matrix save and on create (FX-10), 2026-12-10; `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
+> **Last verified against the code:** `feat/fx-16-unit-type-chips` (on `feat/fx-17-editor-levels`): §15, the unit type as chips in the units step (FX-16), 2026-12-10; `feat/fx-17-editor-levels` (on `feat/fx-10-unit-levels-api`): §15, the editor's levels segment and house mode (FX-17), 2026-12-10; `feat/fx-10-unit-levels-api` (on `develop@d89f02a2`): §15, `levels` on a matrix save and on create (FX-10), 2026-12-10; `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
 > (on `develop@e9e79ff`, uncommitted): §16, «أنواع المباني» and «قائمة الإعفاء من الرسوم» on the unit
 > drawer, 2026-11-16.
 > **Created:** 2026-09-09 · **Branch to use:** `feat/building-census` (off `develop`)
@@ -2370,6 +2370,12 @@ under the control and sends nothing. On a «منزل مستقل» the floors and
 baseline compares it, so setting a duplex back to one level is a change) and on an add above one; `flattenGridUnits` sends it
 on a create only above one, so a queued offline body keeps its shape. Tested in `unit-grid-levels-dom.test.ts` and
 `building-editor-dom.test.ts`.
+
+**The unit type as chips (FX-16, 2026-12-10).** The sheet's «نوع الوحدة» is `UnitTypeChips`, not a Select: the first nine premises, in
+`unitTypeOptions` order, as a 3-column grid of 48px chips (a chosen type past the ninth takes the ninth place); above nine,
+«أنواع أخرى…» swaps the body for a search box and the whole list (filter as you type, «رجوع» changes nothing, focus goes to the box
+and back to the button). PILOTIS and EMPTY_FLOOR sit in their own labelled row and always show. A pick still sets `unitType` and
+`unitTypeId` through `chosenType`, so the save body is unchanged. Tested in `unit-type-chips-dom.test.ts`.
 
 **Verified:** `unit-levels.spec.ts`, `unit-levels-billing.spec.ts`,
 `record-editing-guards.spec.ts`, `house-growth.integration.spec.ts` (Postgres 17:

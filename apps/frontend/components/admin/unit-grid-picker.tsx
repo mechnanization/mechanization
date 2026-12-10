@@ -19,14 +19,8 @@ import { Field } from '@/components/ui/field';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { canSpanLevels, unitLevelsLabel } from '@mechanization/shared-schemas';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Sheet } from '@/components/ui/sheet';
+import { UnitTypeChips } from './unit-type-chips';
 import { useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
 import { occupancyDot } from '@/lib/occupancy';
@@ -1479,9 +1473,11 @@ export function UnitGridPicker({
             ) : null}
 
             <Field label={en ? 'Unit Type' : 'نوع الوحدة'} htmlFor="grid-unit-type" required>
-              <Select
+              <UnitTypeChips
+                id="grid-unit-type"
+                options={panelUnitTypes}
                 value={optionValueOf(panel, panelUnitTypes)}
-                onValueChange={(value) => {
+                onChange={(value) => {
                   const chosen = chosenType(value, panelUnitTypes);
                   if (!chosen) return;
                   setPanel((current) =>
@@ -1496,18 +1492,7 @@ export function UnitGridPicker({
                       : current,
                   );
                 }}
-              >
-                <SelectTrigger id="grid-unit-type" className="h-9">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {panelUnitTypes.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              />
             </Field>
 
             {canSpanLevels(panel.unitType) ? (

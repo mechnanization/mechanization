@@ -6293,6 +6293,14 @@
     "failed": "Could not save the unit area.",
     "invalid": "The area is not valid"
   },
+  "unitTypePicker": {
+    "label": "Unit type",
+    "more": "Other types…",
+    "search": "Search unit types",
+    "back": "Back",
+    "noMatch": "No unit type matches.",
+    "structural": "Floors without homes"
+  },
   "unitLevels": {
     "picker": {
       "label": "Levels of this home",
