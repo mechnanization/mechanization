@@ -136,3 +136,22 @@ export async function fetchCadastreAsset(
   }
   return loadCadastreAsset(tenant, token, asset, version);
 }
+
+/**
+ * See `fetchCadastreAsset`, but a fresh early download is read and left in place for the layer that asked for it
+ * to take. For a caller that wants only a glance at a file the map is about to draw: taking it would make the map
+ * download it again. With no early download there is nothing to share, and the file is read and not kept.
+ */
+export async function peekCadastreAsset(
+  tenant: string,
+  token: string | null | undefined,
+  asset: CadastreAssetName,
+  version?: string | number,
+): Promise<FeatureCollection | null> {
+  const held = early.get(earlyKey(tenant, asset, version));
+  if (held && Date.now() - held.at < EARLY_FOR_MS) {
+    const data = await held.promise;
+    if (data || !token) return data;
+  }
+  return loadCadastreAsset(tenant, token, asset, version);
+}

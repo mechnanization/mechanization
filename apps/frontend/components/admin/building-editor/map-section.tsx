@@ -24,6 +24,8 @@ import { StepField } from './step-field';
  * read from the editor's scope is a prop under the same name.
  */
 export function MapSection({
+  tenant,
+  sessionToken,
   editing,
   zones,
   outline,
@@ -41,6 +43,8 @@ export function MapSection({
   noPinReason,
   setNoPinReason,
 }: {
+  tenant: string;
+  sessionToken: string | null;
   editing: boolean;
   zones: ZoneSummary[];
   outline: Geometry | null;
@@ -80,6 +84,8 @@ export function MapSection({
 
       >
         <ParcelPinPicker
+          tenant={tenant}
+          sessionToken={sessionToken}
           outline={outline}
           outlineChecked={outlineChecked}
           fallbackCentre={fallbackCentre}

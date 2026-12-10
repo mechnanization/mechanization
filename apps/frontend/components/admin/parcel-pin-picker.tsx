@@ -9,10 +9,10 @@ import { Button } from '@/components/ui/button';
 import type { CadastreAssetName } from '@/lib/api-client';
 import { fetchCadastreAsset } from '@/lib/cadastre-assets';
 import { geometryBounds, pointInGeometry } from '@/lib/map-geometry';
+import { FALLBACK_CENTRE, municipalityFrame } from '@/lib/municipality-frame';
 import { MAPBOX_ACCESS_TOKEN } from '@/lib/public-config';
 import { HUE } from '@/components/admin/map/map-palette';
 
-export const FALLBACK_CENTER: [number, number] = [35.2654, 33.2539];
 export const SATELLITE_STYLE = 'mapbox://styles/mapbox/satellite-v9';
 export const PIN_COLOR = HUE.amber500;
 export const MAP_LOAD_TIMEOUT_MS = 12_000;
@@ -241,6 +241,8 @@ export function floorLabel(floor: number, en: boolean): string {
  * the camera follows the parcel.
  */
 export function ParcelPinPicker({
+  tenant,
+  sessionToken = null,
   outline,
   outlineChecked,
   fallbackCentre,
@@ -254,6 +256,9 @@ export function ParcelPinPicker({
   locale,
   className,
 }: {
+  /** Whose town the map opens on while nothing else says where to look (`municipalityFrame`). */
+  tenant: string;
+  sessionToken?: string | null;
   outline: Geometry | null;
   /** False until the outline lookup has run — distinguishes "none" from "not yet". */
   outlineChecked: boolean;
@@ -315,6 +320,11 @@ export function ParcelPinPicker({
   } | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  const tenantRef = useRef({ tenant, sessionToken });
+  tenantRef.current = { tenant, sessionToken };
+  /** Whether something other than the town already says where to look: a parcel, a sector or a pin. */
+  const hasTargetRef = useRef(false);
+  hasTargetRef.current = Boolean(geometryBounds(outline) || geometryBounds(zoneOutline) || fallbackCentre || pin);
 
   /**
    * Identifies the sector currently painted, for the "frame it once" guard.
@@ -354,7 +364,7 @@ export function ParcelPinPicker({
       const map = new mapboxgl.Map({
         container: containerRef.current,
         style: SATELLITE_STYLE,
-        center: FALLBACK_CENTER,
+        center: FALLBACK_CENTRE,
         zoom: 15,
         attributionControl: false,
         cooperativeGestures: true,
@@ -372,6 +382,17 @@ export function ParcelPinPicker({
       map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-left');
 
       const marker = new mapboxgl.Marker({ color: PIN_COLOR, draggable: true });
+
+      // A move with an `originalEvent` is the officer's hand; the camera's own moves have none.
+      let moved = false;
+      map.on('movestart', (event) => {
+        if ((event as { originalEvent?: unknown }).originalEvent) moved = true;
+      });
+      void municipalityFrame(tenantRef.current.tenant, tenantRef.current.sessionToken).then((frame) => {
+        if (cancelled || moved || hasTargetRef.current) return;
+        if (frame.bounds) map.fitBounds(frame.bounds, { padding: 24, duration: 0 });
+        else map.jumpTo({ center: frame.centre });
+      });
 
       map.on('click', (event) => {
         const point: [number, number] = [event.lngLat.lng, event.lngLat.lat];

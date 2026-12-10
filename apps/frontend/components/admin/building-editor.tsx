@@ -551,6 +551,8 @@ export function BuildingEditor({
               />
 
               <MapSection
+                tenant={tenant}
+                sessionToken={sessionToken}
                 editing={editing}
                 zones={zones}
                 outline={outline}

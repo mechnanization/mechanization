@@ -7,6 +7,7 @@ import type { Polygon } from 'geojson';
 import { useTranslations } from 'next-intl';
 import { Loader2, MousePointerClick, SquareDashedMousePointer } from 'lucide-react';
 import { fetchCadastreAsset } from '@/lib/cadastre-assets';
+import { FALLBACK_CENTRE, municipalityFrame } from '@/lib/municipality-frame';
 import { MAPBOX_ACCESS_TOKEN } from '@/lib/public-config';
 import { MapLayerControl } from './map-layer-control';
 import {
@@ -20,7 +21,6 @@ import { HUE, boundaryFill, boundaryLine, labelHalo, labelText } from '@/compone
 
 mapboxgl.accessToken = MAPBOX_ACCESS_TOKEN;
 
-const FALLBACK_CENTER: [number, number] = [35.2654, 33.2539];
 const FALLBACK_ZOOM = 13.5;
 const PARCEL_LABEL_MIN_ZOOM = 16;
 
@@ -92,6 +92,8 @@ export function ZoneEditorMap({
   tRef.current = t;
   const tokenRef = useRef(token);
   tokenRef.current = token;
+  const tenantRef = useRef(tenant);
+  tenantRef.current = tenant;
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
@@ -279,7 +281,7 @@ export function ZoneEditorMap({
     const map = new mapboxgl.Map({
       container: containerRef.current,
       style: styleFor(DEFAULT_BASEMAP),
-      center: FALLBACK_CENTER,
+      center: FALLBACK_CENTRE,
       zoom: FALLBACK_ZOOM,
       // The box-select gesture below owns shift+drag, which Mapbox otherwise
       // binds to its own zoom-to-box.
@@ -296,7 +298,20 @@ export function ZoneEditorMap({
     map.on('load', () => attachLayersSafely(map));
     mapRef.current = map;
 
+    // The town's own view once it is known, unless the officer has already moved the map.
+    let moved = false;
+    let gone = false;
+    map.on('movestart', (event) => {
+      if ((event as { originalEvent?: unknown }).originalEvent) moved = true;
+    });
+    void municipalityFrame(tenantRef.current, tokenRef.current).then((frame) => {
+      if (gone || moved) return;
+      if (frame.bounds) map.fitBounds(frame.bounds, { padding: 24, duration: 0 });
+      else map.jumpTo({ center: frame.centre });
+    });
+
     return () => {
+      gone = true;
       mapRef.current = null;
       try {
         map.remove();
