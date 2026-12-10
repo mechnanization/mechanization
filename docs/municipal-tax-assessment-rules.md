@@ -1,7 +1,7 @@
 # قواعد احتساب الرسوم البلدية وجبايتها، كما يطبّقها النظام
 ## Municipal fee rules, as the system applies them
 
-Last verified against the code: `feat/penalty-choice` (on `develop@f61903fe`): §10.1, the penalty chosen per billing at the municipality's rate, each bill keeping its own, and a credit counted from the day it was used (BF-89), 2026-12-09; `chore/merge-train-2026-12-08`: §10.1's exemption of old debts and request fees from art. 109 as decided (BF-85), §12.4's credits carried by «دمج ملفين» (BF-83), 2026-12-08; `fix/billing-penalty-missed-nights` (on `fix/billing-newest-filing-tie-break`): §10.1, a fee paid during missed nights still draws its penalty, a removed holiday reaches a settled bill (BF-87), 2026-12-08; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`), with the rules of
+Last verified against the code: working tree on `develop@d89f02a2`, 2026-12-10 (§9 accounts for an empty first assessment and prorates a known mid-period start on the first run); `feat/penalty-choice` (on `develop@f61903fe`): §10.1, the penalty chosen per billing at the municipality's rate, each bill keeping its own, and a credit counted from the day it was used (BF-89), 2026-12-09; `chore/merge-train-2026-12-08`: §10.1's exemption of old debts and request fees from art. 109 as decided (BF-85), §12.4's credits carried by «دمج ملفين» (BF-83), 2026-12-08; `fix/billing-penalty-missed-nights` (on `fix/billing-newest-filing-tie-break`): §10.1, a fee paid during missed nights still draws its penalty, a removed holiday reaches a settled bill (BF-87), 2026-12-08; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`), with the rules of
 #366, #373 and #374 (BF-14's rest and BF-74) read on `feat/billing-credits-screens`, 2026-12-07 (BF-63, audit finding
 21), BF-85's decision added. Nothing here is on `main` yet: this is the billing sprint's stack before its release (BF-72).
 
@@ -160,8 +160,9 @@ Last verified against the code: `feat/penalty-choice` (on `develop@f61903fe`): �
 
 ## 9. الوحدة التي تظهر في منتصف الفترة: البند الإضافي
 
-**القاعدة.** وحدة صارت قابلة للتكليف بعد تكليف فترتها تأخذ **بنداً إضافياً** في الليلة التالية، إن لم يُكلَّف أحد عنها
-في تلك الفترة:
+**القاعدة.** وحدة صارت قابلة للتكليف بعد احتساب فترتها تأخذ **بنداً إضافياً** في الليلة التالية، إن لم يُكلَّف أحد عنها.
+يُعتدّ بأول احتساب مكتمل ولو لم يصدر عنه أي تكليف أو فشلت محاولة لاحقة. وإذا بدأ استحقاق الوحدة في منتصف الفترة،
+تُحسب لها الأشهر الباقية حتى لو كان ذلك أول احتساب للفترة.
 
 - **كانت مشغولة قبل الفترة وعُرفت متأخرة** (مُسحت في حزيران، فُكّ حجزها، أو عُرفت من بطاقتها): **الفترة كلها**.
 - **بدأ إشغالها في الفترة** (أول مستأجر، مبنى جديد سُكن في أيلول): **الأشهر الباقية، وكسر الشهر شهر كامل** (المادة 11).

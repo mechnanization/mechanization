@@ -770,13 +770,102 @@ describeIfDb('billing scenarios on the test town', () => {
     const periodic = bills.filter((bill) => bill.charges.every((charge) => charge.kind === 'PERIODIC'));
     expect(periodic.length).toBeGreaterThan(0);
     expect(new Set(periodic.map((bill) => bill.dueDate.toISOString()))).toEqual(new Set(['2027-03-31T00:00:00.000Z']));
-    // The supplementary bill: raised 2027-11-10, plus the 89 days from 2027-01-01 to 2027-03-31.
-    const supplementary = bills.filter((bill) => bill.charges.some((charge) => charge.kind === 'SUPPLEMENTARY'));
-    expect(supplementary.map((bill) => [town.household(bill.citizenId!), bill.dueDate.toISOString()])).toEqual([
-      ['G6-OWNER', '2028-02-07T00:00:00.000Z'],
+    const supplementary = new Map(bills
+      .filter((bill) => bill.charges.some((charge) => charge.kind === 'SUPPLEMENTARY'))
+      .map((bill) => [town.household(bill.citizenId!), bill.dueDate]));
+    // The buyer's occupancy began in the period, so its first run uses the supplementary due date.
+    expect(supplementary.get('G3-BUYER')?.toISOString()).toBe('2027-05-01T00:00:00.000Z');
+    // 10 November plus the 89 days from 1 January to 31 March.
+    const laterBillDueDate = supplementary.get('G6-OWNER')!;
+    expect(laterBillDueDate.toISOString()).toBe('2028-02-07T00:00:00.000Z');
+    expect(isOverdueOn(laterBillDueDate, '2027-11-10')).toBe(false);
+    expect(supplementary.size).toBe(2);
+  });
+
+  it('keeps the empty first assessment through a failed run and prorates late starts even without an earlier assessment (BF-12, BF-84)', async () => {
+    const { db, recurringBilling, town } = harness;
+    // A yearly fee of 120,000 due 31 March, aimed at a kind nobody holds on 1 January 2027: the first night bills nothing.
+    const noticeData = {
+      title: 'رسم موقف',
+      amount: 120_000,
+      basis: 'PER_UNIT',
+      frequency: 'ANNUALLY',
+      targetType: 'BUILDING_CATEGORY',
+      targetCategory: 'GARAGE',
+      dueDate: new Date('2026-03-31T00:00:00.000Z'),
+      isActive: true,
+    } as const;
+    const notice = await db.feeNotice.create({ data: noticeData });
+    const runEntry = () => db.billingRunEntry.findUniqueOrThrow({
+      where: { feeNoticeId_periodKey: { feeNoticeId: notice.id, periodKey: '2027' } },
+    });
+    const firstAssessedOn = new Date('2027-01-01T00:00:00.000Z');
+    await recurringBilling.runRecurringBilling(new Date('2027-01-01T02:00:00.000Z'));
+    expect(await db.citizenPayment.count({ where: { feeNoticeId: notice.id, periodKey: '2027' } })).toBe(0);
+    expect(await runEntry()).toMatchObject({ outcome: 'SKIPPED', firstAssessedOn });
+
+    // An unreadable scope leaves the latest run failed without undoing January's completed assessment.
+    await db.feeNotice.update({ where: { id: notice.id }, data: { scope: { unknownScopeKey: true } } });
+    await recurringBilling.runRecurringBilling(new Date('2027-02-01T02:00:00.000Z'));
+    expect(await runEntry()).toMatchObject({ outcome: 'FAILED', failureKind: 'FEE_NOTICE_SCOPE_UNREADABLE', firstAssessedOn });
+    await db.feeNotice.update({ where: { id: notice.id }, data: { scope: {} } });
+
+    // A separate typeless notice with no earlier run checks that only the known late start
+    // gets a supplementary bill on that notice's first assessment.
+    const firstRunNotice = await db.feeNotice.create({ data: { ...noticeData, title: 'رسم موقف آخر' } });
+
+    // In June two garages become billable: one first occupied on 10 June, one the census only found then and its owner has had since 2025.
+    await extendTown(town, {
+      households: [
+        { key: 'G7-NEW', firstName: 'سامي', lastName: 'حداد' },
+        { key: 'G7-OLD', firstName: 'ليلى', lastName: 'حداد' },
+      ],
+      buildings: [
+        {
+          key: 'G7',
+          parcel: '909',
+          zone: 'Z2',
+          structureType: 'RESIDENTIAL_BUILDING',
+          units: [
+            { key: 'g7-new', unitType: 'GARAGE', area: 20, status: 'OWNER_OCCUPIED', owners: [{ household: 'G7-NEW' }] },
+            { key: 'g7-old', unitType: 'GARAGE', area: 20, status: 'OWNER_OCCUPIED', owners: [{ household: 'G7-OLD' }] },
+          ],
+        },
+      ],
+    });
+    const longAgo = new Date('2025-01-02T00:00:00.000Z');
+    await db.unitOccupancy.updateMany({ where: { unitId: town.unit('g7-new'), toDate: null }, data: { fromDate: new Date('2027-06-10T00:00:00.000Z') } });
+    await db.unitOccupancy.updateMany({ where: { unitId: town.unit('g7-old'), toDate: null }, data: { fromDate: longAgo } });
+    await db.unit.update({ where: { id: town.unit('g7-old') }, data: { createdAt: longAgo } });
+
+    await recurringBilling.runRecurringBilling(new Date('2027-06-10T02:00:00.000Z'));
+    await recurringBilling.runRecurringBilling(new Date('2027-06-10T03:00:00.000Z')); // the same night again: nothing new
+    const billsFor = async (feeNoticeId: string) => {
+      const bills = await db.citizenPayment.findMany({
+        where: { feeNoticeId, periodKey: '2027' },
+        select: { citizenId: true, amount: true, dueDate: true, billSequence: true, charges: { select: { kind: true, amount: true, cause: true, monthsCharged: true } } },
+      });
+      return bills.map((bill) => ({
+        who: town.household(bill.citizenId!),
+        amount: Number(bill.amount),
+        due: bill.dueDate.toISOString(),
+        sequence: bill.billSequence,
+        charges: bill.charges.map((charge) => [charge.kind, Number(charge.amount), charge.cause, charge.monthsCharged]),
+      })).sort((a, b) => a.who.localeCompare(b.who));
+    };
+    await db.feeNotice.updateMany({ where: { id: { in: [notice.id, firstRunNotice.id] } }, data: { isActive: false } });
+
+    // Raised on 10 June, 160 days after the period's first day, and due 160 days after 31 March.
+    const due = '2027-09-07T00:00:00.000Z';
+    const lateStart = { who: 'G7-NEW', amount: 70_000, due, sequence: 1, charges: [['SUPPLEMENTARY', 70_000, 'BEGAN_IN_PERIOD', 7]] };
+    expect(await billsFor(notice.id)).toEqual([
+      lateStart,
+      { who: 'G7-OLD', amount: 120_000, due, sequence: 1, charges: [['SUPPLEMENTARY', 120_000, 'BILLABLE_BEFORE_PERIOD', null]] },
     ]);
-    // So it is not «متأخرة» the day it is raised, and the late-penalty window (BF-42) starts from its own due date.
-    expect(isOverdueOn(supplementary[0]!.dueDate, '2027-11-10')).toBe(false);
+    expect(await billsFor(firstRunNotice.id)).toEqual([
+      lateStart,
+      { who: 'G7-OLD', amount: 120_000, due: '2027-03-31T00:00:00.000Z', sequence: 1, charges: [['PERIODIC', 120_000, null, null]] },
+    ]);
   });
 
   it('bills nobody whose file closed between the plan and the write (BF-12, audit finding 20)', async () => {

@@ -364,7 +364,9 @@ describeIfDb('money and races on one town, the invariants after every step (BF-7
       });
       expect(charged).toHaveLength(1);
       expect(['M-SALE-SELLER', 'M-SALE-BUYER']).toContain(town.household(charged[0]!.liableCitizenId));
-      expect(Number(charged[0]!.amount)).toBe(60_000);
+      // The buyer owes from February, whether the run sees the sale on the first night or the second.
+      const holder = town.household(charged[0]!.liableCitizenId);
+      expect(Number(charged[0]!.amount)).toBe(holder === 'M-SALE-BUYER' ? 55_000 : 60_000);
       await holds();
     });
 

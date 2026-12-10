@@ -296,6 +296,7 @@ export class CitizenMergeService {
       */
       await lockCitizenCredits(this.db, this.tenantContext.schemaName, [input.keepId, input.absorbId]);
       await this.lockArrearsLines();
+      await this.lockNoticesAimedAt(input.absorbId);
       const ids = [input.keepId, input.absorbId].sort();
       await this.db.$queryRaw`
         SELECT id FROM ${this.S}users WHERE id IN (${ids[0]}::uuid, ${ids[1]}::uuid) ORDER BY id FOR UPDATE
@@ -426,6 +427,7 @@ export class CitizenMergeService {
       // The undo moves credits and old-debt lines back: the same locks as the merge, in its order, before the rows.
       await lockCitizenCredits(this.db, this.tenantContext.schemaName, [merge.survivorId, merge.absorbedId]);
       await this.lockArrearsLines();
+      await this.lockNoticesAimedAt(merge.survivorId);
       const ids = [merge.survivorId, merge.absorbedId].sort();
       await this.db.$queryRaw`
         SELECT id FROM ${this.S}users WHERE id IN (${ids[0]}::uuid, ${ids[1]}::uuid) ORDER BY id FOR UPDATE
@@ -1054,6 +1056,19 @@ export class CitizenMergeService {
    */
   private async lockArrearsLines(): Promise<void> {
     await this.db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${this.tenantContext.schemaName}:arrears-lines`}))`;
+  }
+
+  /**
+   * The notices aimed at one person, locked in id order **before** the two users' rows. The merge re-aims the
+   * absorbed person's notices (`feeNotice.updateMany`), its undo puts them back; the recurring run takes a
+   * notice's row first (`FOR UPDATE`) and then the rows of the people it bills (`writeCharges`, `FOR SHARE`).
+   * Taken here after the users' `FOR UPDATE`, the two met a notice aimed at the person being merged in opposite
+   * orders and Postgres killed one as a deadlock; in the run's order they wait for each other instead.
+   */
+  private async lockNoticesAimedAt(citizenId: string): Promise<void> {
+    await this.db.$queryRaw`
+      SELECT id FROM ${this.S}fee_notices WHERE "targetCitizenId" = ${citizenId}::uuid ORDER BY id FOR UPDATE
+    `;
   }
 
   /**

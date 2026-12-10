@@ -40,7 +40,7 @@ export interface Household {
 /** A census unit and its truth. `status` is what the census and the cards agree on. */
 interface TownUnit {
   key: UnitKey;
-  unitType: 'APARTMENT' | 'SHOP' | 'OFFICE' | 'INDEPENDENT_HOUSE' | 'CLINIC' | 'WAREHOUSE';
+  unitType: 'APARTMENT' | 'SHOP' | 'OFFICE' | 'INDEPENDENT_HOUSE' | 'CLINIC' | 'WAREHOUSE' | 'GARAGE';
   /** A default unit type by its drawing key (`unit_type_entries.figureKey`): the unit is written with its base. */
   figure?: 'SCHOOL' | 'PHARMACY' | 'MOSQUE';
   area: number;

@@ -125,6 +125,7 @@ export class RecurringBillingService {
     let invoicesCreated = 0;
 
     let noticesFailed = 0;
+    const today = municipalToday(now);
 
     // Read once per run: the same for every notice (old-debts task 6).
     const cutoffYear =
@@ -202,14 +203,14 @@ export class RecurringBillingService {
           this.logger.log(
             `Recurring "${notice.title}" (${periodKey}): skipped, its one citizen's file takes no new fees (${(error as DomainError).code})`,
           );
-          await this.recordBillingRun(notice.id, periodKey, startedAt, { outcome: 'SKIPPED' });
+          await this.recordBillingRun(notice.id, periodKey, startedAt, { outcome: 'SKIPPED', assessedOn: today });
           continue;
         }
         throw error;
       }
 
       if (citizenIds.length === 0) {
-        await this.recordBillingRun(notice.id, periodKey, startedAt, { outcome: 'SKIPPED' });
+        await this.recordBillingRun(notice.id, periodKey, startedAt, { outcome: 'SKIPPED', assessedOn: today });
         continue;
       }
 
@@ -229,7 +230,6 @@ export class RecurringBillingService {
       */
       const matrixBrackets =
         notice.basis === 'TIERED_AREA' ? feeMatrixSchema.parse(notice.matrixBrackets) : undefined;
-      const today = municipalToday(now);
       /*
         What the period already holds (D14, BF-29): a unit charged for this fee
         type and period, by this notice on an earlier night or by another notice
@@ -311,6 +311,7 @@ export class RecurringBillingService {
         await this.recordBillingRun(notice.id, periodKey, startedAt, {
           outcome: 'SKIPPED',
           citizensConsidered: citizenIds.length,
+          assessedOn: today,
         });
         continue;
       }
@@ -348,14 +349,15 @@ export class RecurringBillingService {
           `;
           if (!live?.isActive) return { count: 0, charges: 0, units: 0, stopped: true };
 
-          /*
-            A period's charges stand (D8, D14). The first night of a period
-            raises its periodic charges; every later night of it, only what the
-            period does not hold yet — a unit surveyed, registered, released
-            from review or habitable again since — as a supplementary charge on
-            a bill of its own (D7), whole or for the months left.
-          */
           const billedBefore = await tx.citizenPayment.count({ where: { feeNoticeId: notice.id, periodKey } });
+          // An earlier completed assessment counts even if it billed nobody. A later failure updates
+          // the run ledger's outcome and preserves the first assessment date.
+          const earlierAssessment = await tx.billingRunEntry.findUnique({
+            where: { feeNoticeId_periodKey: { feeNoticeId: notice.id, periodKey } },
+            select: { firstAssessedOn: true },
+          });
+          const firstAssessedOn = earlierAssessment?.firstAssessedOn?.toISOString().slice(0, 10);
+          const supplementary = billedBefore > 0 || (firstAssessedOn !== undefined && firstAssessedOn < today);
           const written = await this.notices.writeCharges(tx, {
             notice: {
               id: notice.id,
@@ -371,7 +373,7 @@ export class RecurringBillingService {
             periodKey,
             // Who started the run (`POST fees/recurring/run`), or nobody for the scheduled run (0091).
             issuedById: actor?.id ?? null,
-            kind: billedBefore > 0 ? 'SUPPLEMENTARY' : 'PERIODIC',
+            kind: supplementary ? 'SUPPLEMENTARY' : 'PERIODIC',
             bills,
             today,
           });
@@ -418,9 +420,10 @@ export class RecurringBillingService {
         invoicesCreated += created.count;
 
         await this.recordBillingRun(notice.id, periodKey, startedAt, {
-          outcome: 'ISSUED',
+          outcome: created.count > 0 ? 'ISSUED' : 'SKIPPED',
           citizensConsidered: citizenIds.length,
           invoicesCreated: created.count,
+          assessedOn: today,
         });
       } catch (error) {
         noticesFailed += 1;
@@ -468,23 +471,28 @@ export class RecurringBillingService {
       citizensConsidered?: number;
       invoicesCreated?: number;
       failureKind?: string;
+      assessedOn?: string;
     },
   ): Promise<void> {
-    const data = {
-      outcome: result.outcome,
-      citizensConsidered: result.citizensConsidered ?? 0,
-      invoicesCreated: result.invoicesCreated ?? 0,
-      failureKind: result.failureKind ?? null,
-      startedAt,
-      finishedAt: new Date(),
-    };
-
     try {
-      await this.db.billingRunEntry.upsert({
-        where: { feeNoticeId_periodKey: { feeNoticeId, periodKey } },
-        create: { feeNoticeId, periodKey, ...data },
-        update: data,
-      });
+      // Keep the latest result and earliest completed assessment in one atomic write.
+      // With a null input, LEAST preserves the date of any completed assessment.
+      await this.db.$executeRaw`
+        INSERT INTO ${this.S}billing_run_entries AS recorded
+          ("feeNoticeId", "periodKey", "outcome", "citizensConsidered", "invoicesCreated",
+           "failureKind", "startedAt", "finishedAt", "firstAssessedOn")
+        VALUES (${feeNoticeId}::uuid, ${periodKey}, ${result.outcome}::${this.S}"BillingRunOutcome",
+                ${result.citizensConsidered ?? 0}, ${result.invoicesCreated ?? 0},
+                ${result.failureKind ?? null}, ${startedAt}, ${new Date()}, ${result.assessedOn ?? null}::date)
+        ON CONFLICT ("feeNoticeId", "periodKey") DO UPDATE
+          SET "outcome" = EXCLUDED."outcome",
+              "citizensConsidered" = EXCLUDED."citizensConsidered",
+              "invoicesCreated" = EXCLUDED."invoicesCreated",
+              "failureKind" = EXCLUDED."failureKind",
+              "startedAt" = EXCLUDED."startedAt",
+              "finishedAt" = EXCLUDED."finishedAt",
+              "firstAssessedOn" = LEAST(recorded."firstAssessedOn", EXCLUDED."firstAssessedOn")
+      `;
     } catch (error) {
       this.logger.error(
         `could not record the billing run for notice ${feeNoticeId} (${periodKey}): ${

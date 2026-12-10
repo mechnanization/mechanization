@@ -193,6 +193,10 @@ export class LatePenaltyService {
    * penalty, `b` its bill):
    *  - a fee still open, or paid with its penalty still owed (a receipt dated earlier may lower it), on a bill still
    *    owed;
+   *  - a fee whose penalty the night itself lowered to nothing (`CANCELLED`), which a day taken off the holiday list
+   *    may bring back: the rule is asked again, on a bill owed or PAID. Nothing else writes `CANCELLED` on a charge of
+   *    a live bill (a cancelled bill is not judged, an explicit waiver is `WRITTEN_OFF`), so a cancelled penalty here
+   *    is a recalculated zero, never a decision (review of 2026-12-10);
    *  - a fee paid in full with no penalty yet, whose receipts reach past art. 107's two months, on a bill owed or PAID
    *    (BF-87, decided 2026-12-08). The job missed the nights that would have raised it, and the history still says the
    *    fee was unpaid when a late month began. The rule decides from the receipts' dates; a fee paid in time gives 0
@@ -205,9 +209,9 @@ export class LatePenaltyService {
     return Prisma.sql`(
       NOT (c."kind"::text = 'DIRECT' AND COALESCE(c."line"->>'source', '') = ANY(${[...UNPENALISED_DIRECT_SOURCES]}::text[]))
       AND (
-      ((c."status" = 'OPEN' OR (c."status" = 'PAID' AND p."status" = 'OPEN'))
+      ((c."status" = 'OPEN' OR (c."status" = 'PAID' AND p."status" IN ('OPEN', 'CANCELLED')))
         AND b."paymentStatus" IN ('UNPAID', 'OVERDUE'))
-      OR (c."status" = 'PAID' AND p."id" IS NULL
+      OR (c."status" = 'PAID' AND (p."id" IS NULL OR p."status" = 'CANCELLED')
         AND b."paymentStatus" IN ('UNPAID', 'OVERDUE', 'PAID')
         AND EXISTS (
           -- A credit applied (0131) has no receipt and counts from the moment it was applied (decided 2026-12-09).
@@ -302,8 +306,10 @@ export class LatePenaltyService {
     let grown = 0;
     let lowered = 0;
     for (const row of candidates) {
-      // A penalty already paid, written off or cancelled on its own stands as it is.
-      if (row.penaltyId && row.penaltyStatus !== 'OPEN') continue;
+      // A penalty already paid or written off stands as it is. One this job lowered to nothing (`CANCELLED`) is judged
+      // again: a holiday taken off the list can make it owed once more (BF-87).
+      if (row.penaltyId && row.penaltyStatus !== 'OPEN' && row.penaltyStatus !== 'CANCELLED') continue;
+      const restoring = row.penaltyStatus === 'CANCELLED';
       const verdict = latePenaltyOf(
         {
           kind: row.kind,
@@ -320,7 +326,8 @@ export class LatePenaltyService {
         holidays,
       );
       if (!verdict.applies) continue;
-      const held = row.penaltyAmount === null ? 0 : Number(row.penaltyAmount);
+      // A cancelled penalty keeps the figure it was raised at, but the bill does not carry it: it holds nothing.
+      const held = row.penaltyAmount === null || restoring ? 0 : Number(row.penaltyAmount);
       if (cents(verdict.amount) === cents(held)) continue;
       const facts = {
         chargeId: row.id,
@@ -364,8 +371,10 @@ export class LatePenaltyService {
 
       let penaltyId = row.penaltyId;
       if (penaltyId) {
-        await tx.feeCharge.update({ where: { id: penaltyId }, data: { amount: verdict.amount } });
-        grown += 1;
+        // The same row, never a second one: `penaltyOfChargeId` is unique (0130).
+        await tx.feeCharge.update({ where: { id: penaltyId }, data: restoring ? { amount: verdict.amount, status: 'OPEN' } : { amount: verdict.amount } });
+        if (restoring) raised += 1;
+        else grown += 1;
       } else {
         const created = await tx.feeCharge.create({
           data: {
@@ -390,11 +399,11 @@ export class LatePenaltyService {
         actorId: null,
         actorType: 'SYSTEM',
         actorRole: null,
-        action: row.penaltyId ? 'FEE_LATE_PENALTY_GROWN' : 'FEE_LATE_PENALTY_RAISED',
+        action: row.penaltyId && !restoring ? 'FEE_LATE_PENALTY_GROWN' : 'FEE_LATE_PENALTY_RAISED',
         entityType: 'FeeCharge',
         entityId: penaltyId,
-        before: row.penaltyId ? { amount: held } : null,
-        after: { ...facts, amount: verdict.amount },
+        before: restoring ? { amount: held, status: 'CANCELLED' } : row.penaltyId ? { amount: held } : null,
+        after: restoring ? { ...facts, amount: verdict.amount, status: 'OPEN', restored: true } : { ...facts, amount: verdict.amount },
       });
     }
 

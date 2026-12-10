@@ -1,6 +1,6 @@
 # The billing sprint: the release plan, the pre-flight counts, the test pass on develop
 
-Last verified against the code: `docs/billing-release-no-staging` (on `develop@360f41a5`, #394 and #395 merged): §5 is the test pass on `develop` and the local database, not a staging pass (there is no staging environment, the user, 2026-12-10), and B3's "before it" column says so; §1 and §2 still describe the sprint as it stood on 2026-12-08, 2026-12-10; `feat/penalty-choice` (on `develop@f61903fe`): §6's credit × penalty finding closed by BF-89, with migration 0134, 2026-12-09; `chore/merge-train-2026-12-08`: §2's train and the meetings resolved on it, §5 not walked before `develop`, §6's B1 decided and the credit × penalty finding, 2026-12-08; `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`, #387), the production counts of §4 taken 2026-12-08, with every
+Last verified against the code: working tree on `develop@d89f02a2`, 2026-12-10 (B2 includes migration 0136 before the billing code that reads the first assessment date); `docs/billing-release-no-staging` (on `develop@360f41a5`, #394 and #395 merged): §5 is the test pass on `develop` and the local database, not a staging pass (there is no staging environment, the user, 2026-12-10), and B3's "before it" column says so; §1 and §2 still describe the sprint as it stood on 2026-12-08, 2026-12-10; `feat/penalty-choice` (on `develop@f61903fe`): §6's credit × penalty finding closed by BF-89, with migration 0134, 2026-12-09; `chore/merge-train-2026-12-08`: §2's train and the meetings resolved on it, §5 not walked before `develop`, §6's B1 decided and the credit × penalty finding, 2026-12-08; `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`, #387), the production counts of §4 taken 2026-12-08, with every
 open pull request's head and base read from GitHub and every billing migration read on `chore/migration-0133` (#388),
 2026-12-08 (BF-72, BF-71). **Nothing below has been run: no pull request of the sprint is merged, every box is
 unchecked, and the file says so until a person ticks one with evidence.** Code wins: where this file and the code
@@ -21,7 +21,7 @@ production, the candidate and cutover) is [database-environments.md](database-en
 - **The sprint** is 61 open pull requests stacked on one another, none merged. Its tenant migrations are
   **0126–0133**, all on one chain, each number used once across every open branch (checked 2026-12-08). **0134** is
   taken by the per-billing late penalty (BF-88, 2026-12-09), which ships after 0133 in its own migration pull request;
-  the next free number is **0135**.
+  migration **0136** records the first completed billing assessment and ships after vacancy migration 0135 (#419) and ahead of its reader. The next free number is **0137**.
 - **Two are drafts:** #366 (Abed, BF-14's rest), which the credits chain stands on, and #375 (Abed, BF-77).
 
 ## 2. The pull requests, and the order they merge into `develop`
@@ -89,8 +89,8 @@ audit, the backup, production's migrations (staging first, then production), and
 |---|---|---|---|
 | **B0** | Not billing: 0124/0125 and the System Admin console | its own plan | `main` holds 0125 and registry `0002`. Billing's numbers start at 0126, so these go first. |
 | **B1** | #304 and #307: the strict scope reader (BF-02), the lists that survive an unreadable scope (BF-73), «متأخرة» by the municipal day, the payer table, vacancy relief by the year and its worklist | migration **0126** alone, as `chore/migration-0126` to `main` | the notices list and «فواتير تأثّرت بتصحيحات» load; «شغور بحاجة إلى تأكيد» shows the count of §4's query 4. The field round that renews the year's «تأكيد الشغور» can start here, before the first run of 2027. |
-| **B2** | Migrations **0127 → 0133**, one pull request each, in order | B1 live | each Deploy Backend log says `applied 01NN_… to tenant_<slug>` for **every** municipality and `Production healthy after cutover`. |
-| **B3** | All the code of §2 | the pre-flight counts (§4) read and kept in the pull request; the test pass (§5) with evidence; **the legal adviser's confirmation of D14 and S9** (BF-71); every meeting of §2 resolved | the counts again: notice bills still 0, `fee_charges` 0 until a manager issues; the nightly jobs' first night (`FEE_LATE_PENALTIES_RUN` in the audit log, the recurring run's line); one bill paid at the counter, its receipt's «تفصيل الفاتورة», `/metrics` and health green. |
+| **B2** | Migrations **0127 → 0136**, one pull request each, in order | B1 live | each Deploy Backend log says `applied 01NN_… to tenant_<slug>` for **every** municipality and `Production healthy after cutover`. |
+| **B3** | The code of §2 and the billing release fixes | the pre-flight counts (§4) read and kept in the pull request; the test pass (§5) with evidence; **the legal adviser's confirmation of D14 and S9** (BF-71); every meeting of §2 resolved | the counts again: notice bills still 0, `fee_charges` 0 until a manager issues; the nightly jobs' first night (`FEE_LATE_PENALTIES_RUN` in the audit log, the recurring run's line); one bill paid at the counter, its receipt's «تفصيل الفاتورة», `/metrics` and health green. |
 | **B4** | BF-15: the shared unit bill and the JSON-line readers retired; any destructive DDL in its own migration | B3 live, and §4's query 2 on production shows no row in the old shapes | as BF-15's ticket says. |
 
 **Why B1 holds #307 and not #304 alone.** A rollback returns to the previous build. Once B3 writes notices with the new
@@ -241,7 +241,7 @@ database is small and synthetic, so the production pre-flight counts (§4) carry
 and B3's first night on production is read closely (§3, "After it, check").
 
 **Preconditions.** The backend and frontend run from `develop` (head `360f41a5` or later) against the local Docker
-database (`apps/backend/.env` pinned to `municipality_db_local`, non-negotiable 1), with 0126–0134 applied by
+database (`apps/backend/.env` pinned to `municipality_db_local`, non-negotiable 1), with 0126–0136 applied by
 `pnpm db:deploy:local` and the repository's synthetic seed (`pnpm db:seed`, `pnpm db:seed:census`), never real
 citizens (non-negotiable 4). Walk it in Arabic, then again in English. Attach evidence per box to B3's pull request; a
 step skipped is named, not implied.
