@@ -310,6 +310,7 @@ export function DuplexMergeButton({
   hasUpper,
   locale,
   disabled,
+  className,
   onMerged,
 }: {
   tenant: string;
@@ -318,6 +319,8 @@ export function DuplexMergeButton({
   hasUpper: boolean;
   locale: string;
   disabled?: boolean;
+  /** Lets a caller size the button as one of its tiles. */
+  className?: string;
   onMerged: (result: DuplexMergeResult) => void;
 }): React.JSX.Element | null {
   const t = useTranslations('unitLevels.merge');
@@ -326,7 +329,7 @@ export function DuplexMergeButton({
   if (role !== 'SUPER_ADMIN' || !hasUpper) return null;
   return (
     <>
-      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <Button size="sm" variant="ghost" className={className} disabled={disabled} onClick={() => setOpen(true)} aria-haspopup="dialog">
         <Layers className="size-4" aria-hidden />
         {t('button')}
       </Button>

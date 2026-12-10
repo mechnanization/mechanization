@@ -16,6 +16,8 @@ import en from '../messages/en.json';
   `BuildingUnitMatrixView` over a mocked API, one unit selected and each action opened in turn, in both locales; the markup
   is held in `__snapshots__/` and must not move when the panel does. Written against the code before the move, so the
   snapshot is the old markup: a diff here is a change to the screen, never a regenerated baseline.
+  FX-19 (D3-696) changed the actions block on purpose (a primary and 56px tiles), so that part of the baseline was regenerated
+  once, in that commit; the rest of the panel is unchanged.
 */
 afterEach(() => {
   cleanup();
