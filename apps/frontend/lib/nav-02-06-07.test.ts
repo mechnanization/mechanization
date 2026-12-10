@@ -188,7 +188,8 @@ describe('the other doors stay open', () => {
   it('opens «تسجيل مواطن جديد» from the register’s header, the unsurveyed worklist and a unit in the matrix', () => {
     expect(read('app/[tenant]/[locale]/[adminPath]/(protected)/citizens/page.tsx')).toMatch(/\/citizens\/new/);
     expect(read('components/admin/worklists/unsurveyed-worklist.tsx')).toMatch(/\/citizens\/new/);
-    expect(read('components/admin/building-unit-matrix-view.tsx')).toMatch(/\/citizens\/new/);
+    // «ملف جديد» under «إضافة شخص إلى الوحدة»: in the matrix's unit panel since FX-18.
+    expect(read('components/admin/units/unit-action-panel.tsx')).toMatch(/\/citizens\/new/);
   });
 
   it('opens «فواتير تأثّرت بتصحيحات» from the fees page, to the roles that may read it', () => {

@@ -188,7 +188,9 @@ describe('every census form sends its key (the sources)', () => {
     ['components/admin/case-editor.tsx', ['CENSUS_KEY_SCOPES.newCase'], 1],
     ['components/admin/building-unit-forms.tsx', ['CENSUS_KEY_SCOPES.visit(', 'CENSUS_KEY_SCOPES.followUpCase('], 2],
     ['components/admin/building-unit-matrix-drawer.tsx', ['CENSUS_KEY_SCOPES.unitCase(', 'CENSUS_KEY_SCOPES.damage('], 3],
-    ['components/admin/building-unit-matrix-view.tsx', ['CENSUS_KEY_SCOPES.unitCase(', 'CENSUS_KEY_SCOPES.damage('], 3],
+    // The full-page matrix, in two files since FX-18: the unit panel writes a case and a unit's reading, the view the whole building's. Three in all.
+    ['components/admin/units/unit-action-panel.tsx', ['CENSUS_KEY_SCOPES.unitCase(', 'CENSUS_KEY_SCOPES.damage('], 2],
+    ['components/admin/building-unit-matrix-view.tsx', ['CENSUS_KEY_SCOPES.damage('], 1],
   ] as const)('%s', (file, scopes, writes) => {
     const source = read(file);
     for (const scope of scopes) expect(source, scope).toContain(scope);
