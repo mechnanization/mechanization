@@ -12,7 +12,7 @@
 > have **not** been run; see §11.3 before trusting it in the field.
 > The handful of things deliberately not covered are listed under "What is not
 > covered" in §6 and §10 — none of them block field use.
-> **Last verified against the code:** `feat/fx-16-unit-type-chips` (on `feat/fx-17-editor-levels`): §15, the unit type as chips in the units step (FX-16), 2026-12-10; `feat/fx-17-editor-levels` (on `feat/fx-10-unit-levels-api`): §15, the editor's levels segment and house mode (FX-17), 2026-12-10; `feat/fx-10-unit-levels-api` (on `develop@d89f02a2`): §15, `levels` on a matrix save and on create (FX-10), 2026-12-10; `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
+> **Last verified against the code:** `feat/fx-15-units-touch` (on `feat/fx-16-unit-type-chips`): §15, touch on the units step (FX-15), 2026-12-10; `feat/fx-16-unit-type-chips` (on `feat/fx-17-editor-levels`): §15, the unit type as chips in the units step (FX-16), 2026-12-10; `feat/fx-17-editor-levels` (on `feat/fx-10-unit-levels-api`): §15, the editor's levels segment and house mode (FX-17), 2026-12-10; `feat/fx-10-unit-levels-api` (on `develop@d89f02a2`): §15, `levels` on a matrix save and on create (FX-10), 2026-12-10; `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
 > (on `develop@e9e79ff`, uncommitted): §16, «أنواع المباني» and «قائمة الإعفاء من الرسوم» on the unit
 > drawer, 2026-11-16.
 > **Created:** 2026-09-09 · **Branch to use:** `feat/building-census` (off `develop`)
@@ -2376,6 +2376,14 @@ on a create only above one, so a queued offline body keeps its shape. Tested in 
 «أنواع أخرى…» swaps the body for a search box and the whole list (filter as you type, «رجوع» changes nothing, focus goes to the box
 and back to the button). PILOTIS and EMPTY_FLOOR sit in their own labelled row and always show. A pick still sets `unitType` and
 `unitTypeId` through `chosenType`, so the save body is unchanged. Tested in `unit-type-chips-dom.test.ts`.
+
+**Touch on the units step (FX-15, 2026-12-10; D-4, not confirmed by the product owner).** A finger or a pen taps one cell: pointerup
+within 8px of its pointerdown opens that cell's sheet, a move past 8px or a `pointercancel` opens nothing, and there is no drag-extend (a
+wider unit is set with the sheet's width stepper). A mouse drags across cells exactly as before. The cells are `touch-manipulation`,
+not `touch-none`, so a swipe that starts on the grid scrolls the page, and they are 48px (`h-12`). The sheet's stepper and
+buttons keep `Button`'s `coarse:h-12` (the `size-8` / `h-9` overrides do not defeat it; the delete icon gains `coarse:min-w-12`). An
+empty cell still has no keyboard activation (it has only `onPointerDown`): a known gap, not changed here. Tested in
+`unit-grid-touch-dom.test.ts`; the headless-browser touch run was not done (no `playwright-core` in the repo).
 
 **Verified:** `unit-levels.spec.ts`, `unit-levels-billing.spec.ts`,
 `record-editing-guards.spec.ts`, `house-growth.integration.spec.ts` (Postgres 17:
