@@ -1854,6 +1854,8 @@
     "FEE_TYPE_NOT_FOUND": "This fee type does not exist",
     "FEE_TYPE_INACTIVE": "The fee type «{name}» is switched off, so no new notice can be issued for it",
     "FEE_TYPE_FREQUENCY_MISMATCH": "The fee type «{name}» is {frequency, select, ONCE {one-off} MONTHLY {monthly} HALF_YEARLY {half-yearly} ANNUALLY {annual} other {another frequency}}, and a notice recurs as its type does",
+    "FEE_LATE_PENALTY_TYPE_OFF": "The fee type «{name}» carries no late penalty, so this charge cannot carry one",
+    "LATE_PENALTY_RATE_MANAGER_ONLY": "Only the system administrator changes the monthly late-penalty rate.",
     "FEE_TYPE_NAME_TAKEN": "Another fee type is already called “{name}”",
     "PUBLIC_HOLIDAY_NOT_FOUND": "This holiday is not on the list",
     "PUBLIC_HOLIDAY_DAY_TAKEN": "{day} is already on the holiday list",
@@ -4013,7 +4015,8 @@
             "title": "the bill’s title",
             "basis": "how it is counted",
             "payer": "who pays",
-            "frequency": "the frequency"
+            "frequency": "the frequency",
+            "penalty": "the late penalty"
           }
         }
       },
@@ -4356,6 +4359,25 @@
         "unitId": "Choose one of the citizen’s units.",
         "propertyNumber": "The parcel number is not valid, or a unit was chosen with it.",
         "violationDateAhead": "The date of the violation has not come yet."
+      }
+    },
+    "latePenalty": {
+      "box": "Charge the late penalty",
+      "boxHint": "Art. 109: a percentage for each month late, from two months after the due date. Fixed on the bill when it is issued.",
+      "lockedByType": "The fee type «{name}» takes no late penalty.",
+      "rate": "Late penalty rate",
+      "perMonth": "% a month",
+      "rateInvalid": "Enter a rate above 0 and at most 100, with at most two decimals",
+      "settingFailed": "Could not read the late penalty rate from the municipality’s settings",
+      "review": {
+        "label": "Late penalty",
+        "none": "No late penalty",
+        "rate": "Late penalty of {rate}% a month",
+        "municipal": "Late penalty at the municipality’s monthly rate"
+      },
+      "notices": {
+        "none": "No late penalty",
+        "rate": "Penalty {rate}% a month"
       }
     }
   },
@@ -7206,6 +7228,14 @@
       "hint": "The most an accountant may pay one staff member as a month’s salary before the payment order (art. 35). Above it the manager pays it, or it goes to him as a request. It does not apply to what the manager pays. Each staff member is paid one salary per month.",
       "lbp": "Ceiling in Lebanese pounds",
       "usd": "Ceiling in US dollars"
+    },
+    "latePenalty": {
+      "heading": "Late penalty",
+      "label": "Monthly late penalty rate (art. 109)",
+      "perMonth": "% a month",
+      "hint": "Applies only to bills issued after the change; every bill already issued keeps its own rate.",
+      "managerOnly": "Only the system manager changes it. It applies only to bills issued after the change.",
+      "invalid": "Enter a rate above 0 and at most 100, with at most two decimals"
     }
   },
   "dailyClosing": {

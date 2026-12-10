@@ -5,7 +5,7 @@ import type { NoticeDraft } from '@/lib/fee-notice-draft';
   «نوع الرسم» on the fee's step «الرسم» (BF-31, D3-476; the catalogue is BF-28).
 
   Picking a type fills what the type knows — the name on the bill, how it is counted when it says, who pays by
-  default, how often — and the clerk may change all but the frequency, which a type fixes (S5, decision of
+  default, how often, whether art. 109's late penalty applies (BF-90) — and the clerk may change all but the frequency, which a type fixes (S5, decision of
   2026-12-03: «once per fee type per period» has one meaning only if a type has one frequency). Everything here
   is a pure function of the draft and the type, so the step draws it and the tests read it without a screen.
 
@@ -14,11 +14,11 @@ import type { NoticeDraft } from '@/lib/fee-notice-draft';
 */
 
 /** What a type can fill, as the overwrite question names it. */
-const FEE_TYPE_FIELDS = ['title', 'basis', 'payer', 'frequency'] as const;
+const FEE_TYPE_FIELDS = ['title', 'basis', 'payer', 'frequency', 'penalty'] as const;
 export type FeeTypeField = (typeof FEE_TYPE_FIELDS)[number];
 
 /** The slice of a notice a type speaks for. */
-type Filled = Pick<NoticeDraft, 'title' | 'basis' | 'bearer' | 'unitStates' | 'frequency'>;
+type Filled = Pick<NoticeDraft, 'title' | 'basis' | 'bearer' | 'unitStates' | 'frequency' | 'lateFeeApplies'>;
 
 /** What picking a type puts in the draft. A basis the type does not name is the clerk's, and is not in the patch. */
 export function feeTypeDefaults(type: FeeTypeView): Partial<NoticeDraft> & Pick<NoticeDraft, 'feeTypeId'> {
@@ -31,6 +31,8 @@ export function feeTypeDefaults(type: FeeTypeView): Partial<NoticeDraft> & Pick<
     bearer: type.defaultBearer as FeeBearer,
     unitStates: null,
     frequency: type.frequency as FeeFrequency,
+    // The type's switch (BF-90): a type that is off locks the box off; one that is on starts it ticked.
+    lateFeeApplies: type.lateFeeApplies,
   };
 }
 
@@ -41,6 +43,7 @@ const UNTOUCHED: Filled = {
   bearer: 'OCCUPANT',
   unitStates: null,
   frequency: 'MONTHLY',
+  lateFeeApplies: true,
 };
 
 function sameStates(a: Filled['unitStates'], b: Filled['unitStates']): boolean {
@@ -55,6 +58,7 @@ function differing(draft: Filled, from: Filled): FeeTypeField[] {
   if (draft.basis !== from.basis) fields.push('basis');
   if (draft.bearer !== from.bearer || !sameStates(draft.unitStates, from.unitStates)) fields.push('payer');
   if (draft.frequency !== from.frequency) fields.push('frequency');
+  if (draft.lateFeeApplies !== from.lateFeeApplies) fields.push('penalty');
   return fields;
 }
 
@@ -84,7 +88,10 @@ export function changeFeeType(
   return { patch, overwrites: FEE_TYPE_FIELDS.filter((field) => edited.includes(field) && changing.includes(field)) };
 }
 
-/** The lines under the picker: the type's legal basis, and whether it fixes the frequency. Pure, so tested. */
-export function feeTypeLines(type: FeeTypeView | null): { legalBasis: string | null; frequencyFixed: boolean } {
-  return { legalBasis: type?.legalBasis?.trim() || null, frequencyFixed: type !== null };
+/**
+ * The lines under the picker: the type's legal basis, whether it fixes the frequency, and whether it takes no late
+ * penalty (the box is then locked off, BF-90). Pure, so tested.
+ */
+export function feeTypeLines(type: FeeTypeView | null): { legalBasis: string | null; frequencyFixed: boolean; penaltyLockedOff: boolean } {
+  return { legalBasis: type?.legalBasis?.trim() || null, frequencyFixed: type !== null, penaltyLockedOff: type?.lateFeeApplies === false };
 }

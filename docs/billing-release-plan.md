@@ -1,6 +1,6 @@
 # The billing sprint: the release plan, the pre-flight counts, the staging pass
 
-Last verified against the code: `chore/merge-train-2026-12-08`: §2's train and the meetings resolved on it, §5 not walked before `develop`, §6's B1 decided and the credit × penalty finding, 2026-12-08; `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`, #387), the production counts of §4 taken 2026-12-08, with every
+Last verified against the code: `feat/penalty-choice` (on `develop@f61903fe`): §6's credit × penalty finding closed by BF-89, with migration 0134, 2026-12-09; `chore/merge-train-2026-12-08`: §2's train and the meetings resolved on it, §5 not walked before `develop`, §6's B1 decided and the credit × penalty finding, 2026-12-08; `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`, #387), the production counts of §4 taken 2026-12-08, with every
 open pull request's head and base read from GitHub and every billing migration read on `chore/migration-0133` (#388),
 2026-12-08 (BF-72, BF-71). **Nothing below has been run: no pull request of the sprint is merged, every box is
 unchecked, and the file says so until a person ticks one with evidence.** Code wins: where this file and the code
@@ -19,8 +19,9 @@ production, the candidate and cutover) is [database-environments.md](database-en
   `0002_platform_admin`, neither on `main`, and neither part of this sprint. The System Admin console has its own
   four releases ([platform-admin-runbook.md](platform-admin-runbook.md#the-release)).
 - **The sprint** is 61 open pull requests stacked on one another, none merged. Its tenant migrations are
-  **0126–0133**, all on one chain, each number used once across every open branch (checked 2026-12-08). The next
-  free number is **0134**.
+  **0126–0133**, all on one chain, each number used once across every open branch (checked 2026-12-08). **0134** is
+  taken by the per-billing late penalty (BF-88, 2026-12-09), which ships after 0133 in its own migration pull request;
+  the next free number is **0135**.
 - **Two are drafts:** #366 (Abed, BF-14's rest), which the credits chain stands on, and #375 (Abed, BF-77).
 
 ## 2. The pull requests, and the order they merge into `develop`
@@ -261,12 +262,13 @@ These are not settled by this file; each is a person's call.
 
 - **When B1 can go: decided 2026-12-08 (the user).** The sprint goes into `develop` with the console, and the next
   release to `main` takes both. There is no B1 cut from `main`.
-- **A credit and the late penalty (found on the train, 2026-12-08).** The nightly job reads a fee's payments through
-  `payment_allocations JOIN payment_transactions`, but a credit used on a charge (0131, BF-74) writes an allocation with
-  no receipt. When a credit pays part of a fee, the job does not see that part, and the penalty runs on the whole
-  unpaid amount. A credit that pays the whole fee is not affected: the charge is PAID, and no receipt reaches past the
-  deadline. What date counts for a credit's use (the use's own moment?) is for the product owner. The bill's screen
-  reads the same way as the job, so the two agree until this is decided.
+- **A credit and the late penalty: closed 2026-12-09 (BF-89, plan §8).** Found on the train: the nightly job read a
+  fee's payments through `payment_allocations JOIN payment_transactions`, so a credit used on a charge (0131, BF-74),
+  whose allocation has no receipt, was not seen; the penalty ran on the whole fee, and a credit that paid a fee in full
+  after its deadline left no penalty at all. Decided with the per-billing penalty: an allocation with no receipt counts
+  from its own `createdAt`, one with a receipt from the receipt's `occurredAt`. The job's two queries and the bill's
+  screen (`billChargeLines`) read it the same way, pinned by `scenarios/late-penalty-per-billing.integration.spec.ts`.
+  Migration 0134 (the per-billing switch and rate) ships before the code that reads it, like every migration here.
 - **The legal adviser's confirmation** of D14 (a periodic fee falls on whoever holds the unit when it falls) and S9.
 - **Readings for the product owner** (plan §8 and §11): a receipt dated before a counted month lowers the penalty; a
   «شطب» of a penalty ends art. 109 on that fee (no amnesty to a date); a card-only co-owned house has no أسهم; a FLAT

@@ -69,6 +69,9 @@ import { BillTypeSelect } from '@/components/admin/bill-type-select';
 import { CitizenPicker, type PickedCitizen } from '@/components/admin/citizen-picker';
 import { formatTypedAmount } from '@/lib/currency';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
+import { useStaffQuery } from '@/lib/use-staff-query';
+import { getMunicipalitySettings } from '@/lib/api-client';
+import { LatePenaltyFields } from '@/components/admin/fees/late-penalty-fields';
 import { cn } from '@/lib/utils';
 
 const AUDIENCE_ICON = {
@@ -84,6 +87,7 @@ const FIELD_ID: Record<Exclude<ClaimField, 'matrixBrackets'>, string> = {
   title: 'fee-title',
   amount: 'fee-amount',
   dueDate: 'fee-due',
+  latePenaltyPercent: 'fee-late-rate',
   instructions: 'fee-instructions',
   ...SCOPE_FIELD_ID,
   targetCitizenId: 'fee-citizen',
@@ -91,6 +95,7 @@ const FIELD_ID: Record<Exclude<ClaimField, 'matrixBrackets'>, string> = {
   'charge.title': CHARGE_FIELD_ID.title,
   'charge.amount': CHARGE_FIELD_ID.amount,
   'charge.dueDate': CHARGE_FIELD_ID.dueDate,
+  'charge.latePenaltyPercent': CHARGE_FIELD_ID.latePenaltyPercent,
   'fine.citizenId': FINE_FIELD_ID.citizenId,
   'fine.violationTypeId': FINE_FIELD_ID.violationTypeId,
   'fine.amount': FINE_FIELD_ID.amount,
@@ -190,6 +195,7 @@ export function ClaimForm({
   const tCharge = useTranslations('fees.charge');
   const tFine = useTranslations('fees.fine');
   const tCommon = useTranslations('common');
+  const tLate = useTranslations('fees.latePenalty');
   const toast = useToast();
   /** The refusal the last toast said, and when: a second press of the same one is not stacked. */
   const lastRefusal = useRef<{ said: string; at: number } | null>(null);
@@ -224,8 +230,26 @@ export function ClaimForm({
   /** «لا يطال هذا الرسم أحداً»: issuing it anyway is asked once more (S7). */
   const [confirmZero, setConfirmZero] = useState(false);
 
-  // Anything typed is something to lose; the reducer makes a new draft for every edit.
-  const guard = useLeaveGuard(draft !== initial && !submitting);
+  // Art. 109's rate a month (0134, BF-90): the rate field starts at the municipality's, read under the key every screen shares.
+  const settings = useStaffQuery({
+    queryKey: ['municipality-settings', tenant],
+    queryFn: (tok) => getMunicipalitySettings(tenant, tok),
+    tenant,
+    base,
+    token: draft.kind === 'fine' ? null : token,
+    errorMessage: tLate('settingFailed'),
+  });
+  const settingRate = settings.data?.latePenaltyPercent ?? null;
+  useEffect(() => {
+    if (settingRate !== null) dispatch({ type: 'seedRate', rate: settingRate });
+  }, [settingRate]);
+
+  // Anything typed is something to lose; the reducer makes a new draft for every edit. Seeding the rate is not an edit:
+  // a draft equal to the empty one with the setting's rate in it has nothing to lose.
+  const pristine =
+    draft === initial ||
+    (settingRate !== null && JSON.stringify(draft) === JSON.stringify(claimReducer(initial, { type: 'seedRate', rate: settingRate })));
+  const guard = useLeaveGuard(!pristine && !submitting);
 
   // «حسب فئة المساحة» (0098): the brackets carry the money, on a step of their own; there is no amount to type.
   const tiered = values.basis === 'TIERED_AREA';
@@ -263,6 +287,7 @@ export function ClaimForm({
     title: tCharge('errors.title'),
     amount: tCharge('errors.amount'),
     dueDate: tCharge('errors.dueDate'),
+    latePenaltyPercent: tLate('rateInvalid'),
   };
   const fineWords: Record<FineField, string> = {
     citizenId: tFine('errors.citizenId'),
@@ -303,6 +328,8 @@ export function ClaimForm({
   };
 
   const issues = claimIssues(draft, chargeWords, fineWords);
+  // A fee is refused in the schema's own (Arabic) words, the toast's included; the rate has its own, said in the page's language.
+  if (issues.latePenaltyPercent) issues.latePenaltyPercent = tLate('rateInvalid');
   const stepIssues = (step: CheckedClaimStep): ClaimField[] => claimStepIssues(draft, step, issues);
   /** A field's refusal, once its step has been checked. */
   const fieldError = (field: ClaimField): string | undefined => (checked[claimStepOf(field)] ? issues[field] : undefined);
@@ -560,6 +587,15 @@ export function ClaimForm({
                     {t('feeType.frequencyFixed')}
                   </p>
                 ) : null}
+
+                <LatePenaltyFields
+                  choice={values}
+                  set={set}
+                  idPrefix="fee"
+                  lockedBy={typeLines.penaltyLockedOff && pickedType ? feeTypeName(pickedType, locale) : null}
+                  // The schema words its refusal in Arabic; the step says it in the page's language.
+                  rateError={fieldError('latePenaltyPercent')}
+                />
 
                 {/* Kept with the notice: part of it, so asked with it rather than with who it reaches. */}
                 <Field label={t('instructions')} htmlFor="fee-instructions" error={fieldError('instructions')} errorElsewhere>

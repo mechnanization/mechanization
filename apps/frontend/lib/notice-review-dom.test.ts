@@ -253,6 +253,17 @@ describe.each(['en', 'ar'] as const)('the review step, in %s', (locale) => {
     expect(sentence).toContain(messages[locale].fees.preview.sentence.repeats.replace('{frequency}', '').trim().split(' ')[0]);
   });
 
+  it('reads art. 109’s penalty back as the clerk chose it (BF-90)', async () => {
+    const late = messages[locale].fees.latePenalty.review;
+    await mount(locale, { ...NOTICE, lateFeeApplies: true, latePenaltyPercent: '3' });
+    expect(q('[data-readout="late-penalty"]')?.textContent).toBe(late.rate.replace('{rate}', '3'));
+  });
+
+  it('reads an unticked penalty back as none', async () => {
+    await mount(locale, { ...NOTICE, lateFeeApplies: false, latePenaltyPercent: '3' });
+    expect(q('[data-readout="late-penalty"]')?.textContent).toBe(messages[locale].fees.latePenalty.review.none);
+  });
+
   it('reads who pays back once, as the preset it is, not again as a bearer under the fee (BF-36)', async () => {
     await mount(locale);
     const labels = [...document.body.querySelectorAll('dt, [data-summary-label], span, p')].map((node) => node.textContent?.trim());

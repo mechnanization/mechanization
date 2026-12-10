@@ -39,7 +39,12 @@ describe('what picking a fee type fills in (BF-31)', () => {
       bearer: 'OWNER',
       unitStates: null,
       frequency: 'ANNUALLY',
+      lateFeeApplies: true,
     });
+  });
+
+  it('starts the late-penalty box as the type says (BF-90)', () => {
+    expect(feeTypeDefaults(type({ lateFeeApplies: false })).lateFeeApplies).toBe(false);
   });
 
   it('leaves the basis to the clerk when the type names none', () => {
@@ -89,6 +94,17 @@ describe('picking another fee type', () => {
     expect(changeFeeType(picked, type(), sidewalks).overwrites).toEqual([]);
   });
 
+  it('asks before a type resets a late-penalty box the clerk changed, and not before one it left alone (BF-90)', () => {
+    const picked = { ...emptyNotice(), ...feeTypeDefaults(type()) };
+    // Unticked by hand: a type that takes a penalty would tick it again, so it asks; one that takes none agrees.
+    expect(changeFeeType({ ...picked, lateFeeApplies: false }, type(), sidewalks).overwrites).toEqual(['penalty']);
+    expect(changeFeeType({ ...picked, lateFeeApplies: false }, type(), type({ id: '33333333-3333-4333-8333-333333333333', lateFeeApplies: false })).overwrites).toEqual([]);
+    const off = type({ id: '44444444-4444-4444-8444-444444444444', lateFeeApplies: false });
+    const change = changeFeeType(picked, type(), off);
+    expect(change.overwrites).toEqual([]);
+    expect(change.patch.lateFeeApplies).toBe(false);
+  });
+
   it('asks before it overwrites what the clerk edited, naming only those fields', () => {
     const edited = { ...emptyNotice(), ...feeTypeDefaults(type()), title: 'القيمة التأجيرية 2026', unitStates: ['RENTED' as const] };
     expect(changeFeeType(edited, type(), sidewalks).overwrites).toEqual(['title', 'payer']);
@@ -110,11 +126,16 @@ describe('picking another fee type', () => {
 
 describe('the lines under the picker', () => {
   it('says the legal basis and that the frequency is the type’s', () => {
-    expect(feeTypeLines(type())).toEqual({ legalBasis: 'القانون 60/1988، المادة 79', frequencyFixed: true });
+    expect(feeTypeLines(type())).toEqual({ legalBasis: 'القانون 60/1988، المادة 79', frequencyFixed: true, penaltyLockedOff: false });
+  });
+
+  it('locks the late-penalty box off for a type that takes none, and never with no type', () => {
+    expect(feeTypeLines(type({ lateFeeApplies: false })).penaltyLockedOff).toBe(true);
+    expect(feeTypeLines(null).penaltyLockedOff).toBe(false);
   });
 
   it('says no legal basis for a type without one, and nothing at all with no type', () => {
-    expect(feeTypeLines(sidewalks)).toEqual({ legalBasis: null, frequencyFixed: true });
-    expect(feeTypeLines(null)).toEqual({ legalBasis: null, frequencyFixed: false });
+    expect(feeTypeLines(sidewalks)).toEqual({ legalBasis: null, frequencyFixed: true, penaltyLockedOff: false });
+    expect(feeTypeLines(null)).toEqual({ legalBasis: null, frequencyFixed: false, penaltyLockedOff: false });
   });
 });

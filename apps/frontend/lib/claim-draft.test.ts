@@ -23,12 +23,12 @@ import {
 import { emptyBracket, noticePayload, type NoticeDraft } from '@/lib/fee-notice-draft';
 
 const CITIZEN = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
-const WORDS = { citizenId: 'citizen', title: 'title', amount: 'amount', dueDate: 'due' } as const;
+const WORDS = { citizenId: 'citizen', title: 'title', amount: 'amount', dueDate: 'due', latePenaltyPercent: 'rate' } as const;
 
 const fee = (patch: Partial<NoticeDraft> = {}): ClaimDraft => ({ kind: 'fee', notice: { ...emptyNotice(), ...patch } });
 const charge = (patch: Partial<ChargeDraft> = {}): ClaimDraft => ({
   kind: 'charge',
-  charge: { citizenId: CITIZEN, title: 'رسم نفايات', amount: '1,500,000', dueDate: '2026-12-31', ...patch },
+  charge: { citizenId: CITIZEN, title: 'رسم نفايات', amount: '1,500,000', dueDate: '2026-12-31', lateFeeApplies: true, latePenaltyPercent: '', ...patch },
 });
 const TYPE = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const UNIT = '9b2d6f50-1c1e-4d0a-8f6e-3a4b5c6d7e8f';
@@ -116,7 +116,10 @@ describe('a fresh draft', () => {
   });
 
   it('gives each kind only its own fields, and never shares a list between two drafts', () => {
-    expect(emptyClaim('charge')).toEqual({ kind: 'charge', charge: { citizenId: '', title: '', amount: '', dueDate: '' } });
+    expect(emptyClaim('charge')).toEqual({
+      kind: 'charge',
+      charge: { citizenId: '', title: '', amount: '', dueDate: '', lateFeeApplies: true, latePenaltyPercent: '' },
+    });
     const [a, b] = [noticeOf(emptyClaim('fee')), noticeOf(emptyClaim('fee'))];
     a.categories.pop();
     expect(b.categories.length).toBeGreaterThan(a.categories.length);
@@ -127,6 +130,15 @@ describe('the reducer', () => {
   it('applies a fee edit and keeps what it did not touch', () => {
     const next = claimReducer(fee({ title: 'old', amount: '5' }), { type: 'notice', patch: { title: 'new' } });
     expect(noticeOf(next)).toMatchObject({ title: 'new', amount: '5' });
+  });
+
+  it('seeds the municipality’s rate into an empty rate field, never over one typed, and never into a fine (BF-90)', () => {
+    const seeded = claimReducer(emptyClaim('fee'), { type: 'seedRate', rate: 2.5 });
+    expect(noticeOf(seeded).latePenaltyPercent).toBe('2.5');
+    expect(chargeOf(claimReducer(emptyClaim('charge'), { type: 'seedRate', rate: 3 })).latePenaltyPercent).toBe('3');
+    expect(claimReducer(seeded, { type: 'seedRate', rate: 4 })).toBe(seeded);
+    const theFine = emptyClaim('fine');
+    expect(claimReducer(theFine, { type: 'seedRate', rate: 2 })).toBe(theFine);
   });
 
   it('makes a new draft for every edit, so the form can tell it was edited', () => {
@@ -248,13 +260,28 @@ describe('the steps follow from the kind and the basis', () => {
 });
 
 describe('a charge, checked against the server’s own schema', () => {
-  it('sends the four fields the schema takes, the amount read as a number', () => {
+  it('sends the fields the schema takes, the amount read as a number, and the late-penalty box always', () => {
     expect(chargePayload(chargeOf(charge()))).toEqual({
       citizenId: CITIZEN,
       title: 'رسم نفايات',
       amount: 1_500_000,
       dueDate: '2026-12-31',
+      lateFeeApplies: true,
     });
+  });
+
+  it('sends a typed rate only while the penalty applies (BF-90)', () => {
+    expect(chargePayload(chargeOf(charge({ latePenaltyPercent: '٢٫٥' })))).toMatchObject({ lateFeeApplies: true, latePenaltyPercent: 2.5 });
+    const off = chargePayload(chargeOf(charge({ lateFeeApplies: false, latePenaltyPercent: '3' })));
+    expect(off.lateFeeApplies).toBe(false);
+    expect(off).not.toHaveProperty('latePenaltyPercent');
+  });
+
+  it('refuses a rate the schema refuses, on the rate field', () => {
+    for (const rate of ['0', '101', '2.555', 'x']) {
+      expect(claimIssues(charge({ latePenaltyPercent: rate }), WORDS)).toHaveProperty(['charge.latePenaltyPercent'], 'rate');
+    }
+    expect(claimIssues(charge({ latePenaltyPercent: '3' }), WORDS)).toEqual({});
   });
 
   it('reads an Arabic keyboard’s digits as the fee’s box does, and a blank box as nothing', () => {

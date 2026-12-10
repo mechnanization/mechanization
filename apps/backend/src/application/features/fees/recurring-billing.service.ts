@@ -363,6 +363,9 @@ export class RecurringBillingService {
               title: notice.title,
               amount: Number(notice.amount),
               basis: notice.basis as FeeBasis,
+              // Art. 109 as the notice was issued with it (0134): every bill of every period keeps the notice's choice.
+              lateFeeApplies: notice.lateFeeApplies,
+              latePenaltyPercent: Number(notice.latePenaltyPercent),
             },
             dueDate,
             periodKey,

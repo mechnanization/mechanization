@@ -84,6 +84,11 @@ export interface MunicipalitySettings {
    */
   exchangeRateTolerancePercent?: number;
   largeExchangeThreshold?: number;
+  /**
+   * «نسبة غرامة التأخير الشهرية» (art. 109; 0134, BF-89): the rate a new billing starts at, in percent a month. A bill
+   * keeps the rate it was issued with. Optional on the wire for an older server.
+   */
+  latePenaltyPercent?: number;
 
   /**
    * «معامل السقوف» (0095, D28): what a flat on N levels weighs in roofs under a
@@ -197,6 +202,8 @@ export async function updateMunicipalitySettings(
 
     /** «معامل السقوف» (0095) — replaced whole when sent. */
     levelFactors: Record<string, number>;
+    /** Art. 109's rate a month (0134): the manager's alone; anyone else who changes it is refused (`LATE_PENALTY_RATE_MANAGER_ONLY`). */
+    latePenaltyPercent: number;
   }>,
 ) {
   const result = await apiFetch<MunicipalitySettings>(tenant, '/fees/settings', {
@@ -235,6 +242,9 @@ export interface FeeNoticeSummary {
   instructions: string | null;
   /** How many citizens this notice actually billed. */
   issuedCount: number;
+  /** Art. 109's late penalty as the billing chose it, fixed at issue (0134, BF-89). Absent from an older server: read as on, at the setting. */
+  lateFeeApplies?: boolean;
+  latePenaltyPercent?: number;
   /** False stops the recurring biller re-issuing it each period. */
   isActive: boolean;
   createdAt: string;
@@ -976,7 +986,16 @@ export async function chargeCitizen(
   tenant: string,
   token: string,
   /** `clientRequestId`: one id per press (`charge:new` in `lib/request-id.ts`, 0102); a retry is answered with the first bill. */
-  input: { citizenId: string; title: string; amount: number; dueDate: string; clientRequestId: string },
+  /** `lateFeeApplies` / `latePenaltyPercent`: art. 109 on this bill, fixed at issue (0134); absent, it applies at the municipality's rate. */
+  input: {
+    citizenId: string;
+    title: string;
+    amount: number;
+    dueDate: string;
+    clientRequestId: string;
+    lateFeeApplies?: boolean;
+    latePenaltyPercent?: number;
+  },
 ) {
   const result = await apiFetch<{
     id: string;

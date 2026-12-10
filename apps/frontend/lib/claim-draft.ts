@@ -1,6 +1,7 @@
 import { CITIZEN_RESIDENCE, chargeCitizenSchema, recordViolationFineSchema } from '@mechanization/shared-schemas';
 import type { ChargeCitizen, RecordViolationFineInput } from '@mechanization/shared-schemas';
 import type { KeyScope } from '@/lib/request-id';
+import { LATE_PENALTY_DEFAULT, latePenaltyPayload, seedRate, type LatePenaltyChoice } from '@/lib/late-penalty-choice';
 import {
   defaultCategories,
   noticeIssues,
@@ -34,7 +35,7 @@ export function claimKindOf(param: string | null | undefined): ClaimKind {
 }
 
 /** «تكليف مباشر»'s fields, as typed: one charge on one citizen. */
-export interface ChargeDraft {
+export interface ChargeDraft extends LatePenaltyChoice {
   citizenId: string;
   title: string;
   /** As typed: `CurrencyInput` writes it through `formatTypedAmount`, `typedAmount` reads it. */
@@ -111,12 +112,14 @@ export function emptyNotice(): NoticeDraft {
     instructions: '',
     matrixBrackets: [],
     feeTypeId: '',
+    // Art. 109 on this notice's bills (BF-90): ticked with no type, the rate the municipality's once read.
+    ...LATE_PENALTY_DEFAULT,
   };
 }
 
 export function emptyClaim(kind: ClaimKind): ClaimDraft {
   if (kind === 'fee') return { kind, notice: emptyNotice() };
-  if (kind === 'charge') return { kind, charge: { citizenId: '', title: '', amount: '', dueDate: '' } };
+  if (kind === 'charge') return { kind, charge: { citizenId: '', title: '', amount: '', dueDate: '', ...LATE_PENALTY_DEFAULT } };
   return {
     kind,
     fine: {
@@ -162,13 +165,25 @@ export type ClaimAction =
   | { type: 'charge'; patch: Partial<ChargeDraft> }
   | { type: 'fine'; patch: Partial<FineDraft> }
   /** «التالي» was refused on the bracket table: every bracket shows its problems now. */
-  | { type: 'touchBrackets' };
+  | { type: 'touchBrackets' }
+  /** The municipality's rate, read: an empty rate field takes it (`seedRate`); one the clerk typed is kept. */
+  | { type: 'seedRate'; rate: number };
 
 /**
  * One edit. An edit meant for the other kind is ignored: a draft never holds
  * a kind's fields it was not opened for.
  */
 export function claimReducer(draft: ClaimDraft, action: ClaimAction): ClaimDraft {
+  if (action.type === 'seedRate') {
+    // A fine takes no penalty; nothing to seed changes nothing, so the draft is the same object.
+    if (draft.kind === 'fine') return draft;
+    const choice = draft.kind === 'fee' ? draft.notice : draft.charge;
+    const latePenaltyPercent = seedRate(choice, action.rate);
+    if (latePenaltyPercent === null) return draft;
+    return draft.kind === 'fee'
+      ? { kind: 'fee', notice: { ...draft.notice, latePenaltyPercent } }
+      : { kind: 'charge', charge: { ...draft.charge, latePenaltyPercent } };
+  }
   if (action.type === 'charge') {
     return draft.kind === 'charge' ? { kind: 'charge', charge: { ...draft.charge, ...action.patch } } : draft;
   }
@@ -218,8 +233,8 @@ export function claimSteps(draft: ClaimDraft): ClaimStep[] {
 /** A step «التالي» checks: every step but the review, which only reads back. */
 export type CheckedClaimStep = CheckedStep | 'charge' | 'fine';
 
-export type ChargeField = 'citizenId' | 'title' | 'amount' | 'dueDate';
-const CHARGE_FIELDS: readonly ChargeField[] = ['citizenId', 'title', 'amount', 'dueDate'];
+export type ChargeField = 'citizenId' | 'title' | 'amount' | 'dueDate' | 'latePenaltyPercent';
+const CHARGE_FIELDS: readonly ChargeField[] = ['citizenId', 'title', 'amount', 'dueDate', 'latePenaltyPercent'];
 
 export type FineField =
   | 'citizenId'
@@ -267,6 +282,8 @@ export function chargePayload(charge: ChargeDraft): Omit<ChargeCitizen, 'clientR
     title: charge.title,
     amount: typedAmount(charge.amount),
     dueDate: charge.dueDate,
+    // Art. 109 on this bill (0134): a one-off charge has no type, so only its own box decides.
+    ...latePenaltyPayload(charge),
   };
 }
 

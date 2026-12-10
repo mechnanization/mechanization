@@ -17,6 +17,7 @@ const charge = (over: Partial<PenalisableCharge> = {}): PenalisableCharge => ({
   kind: 'PERIODIC',
   status: 'OPEN',
   lateFeeApplies: true,
+  ratePercent: 2,
   amount: 100_000,
   currency: 'LBP',
   dueDate: due('2027-01-31'),
@@ -223,5 +224,28 @@ describe('what art. 109 does not reach', () => {
   it('a supplementary and a direct charge are fees like any other', () => {
     expect(penaltyOn('2027-04-01', [], { kind: 'SUPPLEMENTARY' }).amount).toBe(2_000);
     expect(penaltyOn('2027-04-01', [], { kind: 'DIRECT' }).amount).toBe(2_000);
+  });
+});
+
+/*
+  BF-89: each bill carries its own rate (0134). Written from the ticket: 3% a month of what was unpaid as each month
+  began, rounded once; a USD fee to the cent.
+*/
+describe('a bill’s own rate', () => {
+  it('3% from 1 April, 6% from 1 May', () => {
+    expect(penaltyOn('2027-04-01', [], { ratePercent: 3 }).amount).toBe(3_000);
+    expect(penaltyOn('2027-05-01', [], { ratePercent: 3 }).amount).toBe(6_000);
+  });
+
+  it('2.5% of a part left unpaid', () => {
+    expect(penaltyOn('2027-04-01', [paid('2027-03-01T10:00:00.000Z', 60_000)], { ratePercent: 2.5 }).amount).toBe(1_000);
+  });
+
+  it('a USD fee to the cent at 2.25%', () => {
+    expect(penaltyOn('2027-04-01', [], { ratePercent: 2.25, currency: 'USD', amount: 333.33 }).amount).toBe(7.5);
+  });
+
+  it('a bill whose billing chose no penalty takes none', () => {
+    expect(latePenaltyOf(charge({ lateFeeApplies: false, ratePercent: 3 }), [], '2027-09-01')).toEqual({ applies: false, reason: 'FEE_TYPE_OFF' });
   });
 });

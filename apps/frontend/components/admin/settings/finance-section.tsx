@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Coins, Layers, Smartphone, UserCheck, Zap } from 'lucide-react';
-import { DEFAULT_LEVEL_FACTORS } from '@mechanization/shared-schemas';
+import { Coins, Layers, Percent, Smartphone, UserCheck, Zap } from 'lucide-react';
+import { DEFAULT_LEVEL_FACTORS, latePenaltyPercentSchema, TREASURY_ADMIN_ROLES } from '@mechanization/shared-schemas';
+import { typedRate } from '@/lib/late-penalty-choice';
+import { hasRole } from '@/lib/staff-roles';
+import { useStaffRole } from '@/lib/use-staff-session';
 import { LevelFactorsEditor } from '@/components/admin/unit-levels';
 import { ApiRequestError, logApiError, updateMunicipalitySettings } from '@/lib/api-client';
 import { currencyUnit, formatTypedAmount } from '@/lib/currency';
@@ -47,6 +50,9 @@ export function FinanceSection({
   const tCeiling = useTranslations('settings.urgentCeiling');
   const tSalary = useTranslations('settings.salaryCeiling');
   const tRules = useTranslations('finance.exchangeRules');
+  const tLate = useTranslations('settings.latePenalty');
+  /** Art. 109's rate is the manager's (BF-89): anyone else reads it and is sent nothing for it. */
+  const mayEditRate = hasRole(TREASURY_ADMIN_ROLES, useStaffRole(tenant));
   // D3-201: the treasury's ceilings, Whish and the roofs' factors are drawn only while the platform has their feature on.
   const treasuryShown = useFeatureShown('treasury');
   const feesShown = useFeatureShown('fees');
@@ -85,6 +91,10 @@ export function FinanceSection({
   const threshold = parseNumber(local.largeExchangeThreshold);
   const thresholdValid = threshold !== null && threshold > 0;
   const dueDaysValid = dueDays !== null && Number.isInteger(dueDays) && dueDays >= 0 && dueDays <= 365;
+  const lateRate = typedRate(local.latePenaltyPercent);
+  const lateRateValid = latePenaltyPercentSchema.safeParse(lateRate).success;
+  /** Sent only when the manager changed it, so a save about something else never writes it. */
+  const lateRateChanged = mayEditRate && saved !== null && local.latePenaltyPercent !== saved.latePenaltyPercent;
   /*
     Judged against what the field showed when read: an untouched ceiling is not
     sent, so a save about something else never rewrites it (the field shows a
@@ -114,6 +124,10 @@ export function FinanceSection({
       toast.error(tCeiling('invalid'));
       return;
     }
+    if (lateRateChanged && !lateRateValid) {
+      toast.error(tLate('invalid'));
+      return;
+    }
     if (local.secondaryCurrency && (!toleranceValid || !thresholdValid)) {
       toast.error(toleranceValid ? tRules('invalidThreshold') : tRules('invalidTolerance'));
       return;
@@ -141,6 +155,7 @@ export function FinanceSection({
         ...(local.secondaryCurrency && tolerance !== null && threshold !== null
           ? { exchangeRateTolerancePercent: tolerance, largeExchangeThreshold: threshold }
           : {}),
+        ...(lateRateChanged && lateRate !== undefined ? { latePenaltyPercent: lateRate } : {}),
       });
       settings.written(result);
       const next = toFinanceDraft(result);
@@ -175,6 +190,10 @@ export function FinanceSection({
     salaryLbp,
     salaryUsd,
     ceilingsValid,
+    lateRate,
+    lateRateValid,
+    lateRateChanged,
+    tLate,
     toast,
     t,
     tCommon,
@@ -352,6 +371,39 @@ export function FinanceSection({
                 <p className="text-xs leading-relaxed text-muted-foreground">{tCeiling('emptyHint')}</p>
               </FieldGroup>
             </>
+          ) : null}
+
+          {feesShown ? (
+            // Art. 109 (0134, BF-90): the rate a new billing starts at; a bill keeps the rate it was issued with.
+            <FieldGroup icon={Percent} title={tLate('heading')}>
+              <AlignedFieldGrid>
+                <SettingsField
+                  label={tLate('label')}
+                  htmlFor="late-penalty-percent"
+                  error={lateRateChanged && !lateRateValid ? tLate('invalid') : undefined}
+                >
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="late-penalty-percent"
+                      inputMode="decimal"
+                      dir="ltr"
+                      className="w-24 text-start tabular-nums"
+                      readOnly={!mayEditRate}
+                      aria-describedby="late-penalty-percent-hint"
+                      invalid={lateRateChanged && !lateRateValid}
+                      value={local.latePenaltyPercent}
+                      onChange={(e) =>
+                        setLocal({ ...local, latePenaltyPercent: e.target.value.replace(/[^\d.٠-٩٫]/g, '') })
+                      }
+                    />
+                    <span className="text-sm text-muted-foreground">{tLate('perMonth')}</span>
+                  </div>
+                </SettingsField>
+              </AlignedFieldGrid>
+              <p id="late-penalty-percent-hint" className="text-xs leading-relaxed text-muted-foreground">
+                {mayEditRate ? tLate('hint') : tLate('managerOnly')}
+              </p>
+            </FieldGroup>
           ) : null}
 
           {feesShown ? (

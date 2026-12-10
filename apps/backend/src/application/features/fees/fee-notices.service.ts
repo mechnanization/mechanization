@@ -35,6 +35,7 @@ import { addDaysToDay } from './late-penalty';
 import { planCharges, type ChargePlan, type PlannedCharge } from './charge-plan';
 import { assessmentOf, billsFromCharges, monthsLeftInPeriod, refusalReason, type PlannedBill } from './charge-bills';
 import { sameMonth, sameTarget, unconfirmed } from './duplicate-notice';
+import { latePenaltyTermsOf } from './late-penalty-terms';
 import {
   leftOutPage,
   payerCharges,
@@ -283,6 +284,9 @@ export class FeeNoticesService {
       instructions: row.instructions,
       /** How many citizens this notice actually billed. */
       issuedCount: row._count.payments,
+      /** Art. 109's late penalty as the billing chose it, fixed at issue (0134, BF-89): its bills carry both. */
+      lateFeeApplies: row.lateFeeApplies,
+      latePenaltyPercent: Number(row.latePenaltyPercent),
       isActive: row.isActive,
       createdAt: row.createdAt.toISOString(),
       };
@@ -633,6 +637,8 @@ export class FeeNoticesService {
     // Refused here as the issue refuses it, so the clerk learns at the preview, not at the press.
     await this.assertPeriodNotBeforeCutoff(this.db as Prisma.TransactionClient, input.frequency, dueDate);
     const feeTypeId = await this.feeTypeOf(this.db as Prisma.TransactionClient, input);
+    // The penalty asked for on a type that switches it off is refused at the preview, as at the issue (0134).
+    await latePenaltyTermsOf(this.db as Prisma.TransactionClient, input, feeTypeId);
     await this.assertUnitTypesExist(this.db as Prisma.TransactionClient, input);
     await this.assertMatrixTypesValid(this.db as Prisma.TransactionClient, input);
     await this.assertUnitsHeld(input, issueBillingDay(input.frequency, input.dueDate));
@@ -831,6 +837,8 @@ export class FeeNoticesService {
 
     // «نوع الرسم» (BF-29): one that exists, is in use and recurs as the notice does.
     const feeTypeId = await this.feeTypeOf(this.db as Prisma.TransactionClient, input);
+    // Art. 109 on its bills (0134): the clerk's choice, else the type's switch; the clerk's rate, else the setting.
+    const latePenalty = await latePenaltyTermsOf(this.db as Prisma.TransactionClient, input, feeTypeId);
     await this.assertUnitTypesExist(this.db as Prisma.TransactionClient, input);
     await this.assertMatrixTypesValid(this.db as Prisma.TransactionClient, input);
     await this.assertUnitsHeld(input, issueBillingDay(input.frequency, input.dueDate));
@@ -987,6 +995,7 @@ export class FeeNoticesService {
           instructions: input.instructions ?? null,
           issuedById: actor.id,
           clientRequestId: input.clientRequestId ?? null,
+          ...latePenalty,
           // The bracket table, under TIERED_AREA only (CHECK fee_notices_matrix_brackets_basis).
           ...(input.basis === 'TIERED_AREA' ? { matrixBrackets: input.matrixBrackets as never } : {}),
         },
@@ -994,7 +1003,7 @@ export class FeeNoticesService {
       });
 
       const written = await this.writeCharges(tx, {
-        notice: { id: notice.id, feeTypeId, title: input.title, amount: input.amount, basis: input.basis },
+        notice: { id: notice.id, feeTypeId, title: input.title, amount: input.amount, basis: input.basis, ...latePenalty },
         dueDate,
         periodKey,
         // Who raised them (0091, finance audit B4).
@@ -1060,6 +1069,7 @@ export class FeeNoticesService {
       chargeCount: result.charges,
       chargedUnitCount: result.units,
       feeTypeId,
+      ...latePenalty,
       unassessableCount: unassessable.length,
       exemptedUnitCount: exemptedUnits,
       heldUnitCount: heldUnits,
@@ -1168,7 +1178,16 @@ export class FeeNoticesService {
   async writeCharges(
     tx: Prisma.TransactionClient,
     args: {
-      notice: { id: string; feeTypeId: string | null; title: string; amount: number; basis: FeeBasis };
+      notice: {
+        id: string;
+        feeTypeId: string | null;
+        title: string;
+        amount: number;
+        basis: FeeBasis;
+        /** Art. 109 as the notice fixed it at issue (0134), copied onto every bill written here. */
+        lateFeeApplies: boolean;
+        latePenaltyPercent: number;
+      };
       dueDate: Date;
       periodKey: string;
       /** The notice's issuer, the staff member who started a recurring run, or nobody for the scheduled run. */
@@ -1255,6 +1274,9 @@ export class FeeNoticesService {
         periodKey,
         billSequence: (sequences.get(bill.citizenId) ?? 0) + 1,
         issuedById: args.issuedById,
+        // The bill keeps the notice's art. 109 terms: a later change of the setting never reaches it (0134).
+        lateFeeApplies: notice.lateFeeApplies,
+        latePenaltyPercent: notice.latePenaltyPercent,
       })),
     });
 
@@ -1531,10 +1553,21 @@ export class FeeNoticesService {
         feeTypeId: true,
         scope: true,
         dueDate: true,
+        lateFeeApplies: true,
+        latePenaltyPercent: true,
       },
     });
     if (!notice) return null;
     const stored = scopeOf(notice);
+    /*
+      Art. 109 (0134): a key that issued a notice without the penalty does not answer for one with it, nor one at 2%
+      for one at 3%. Compared as sent: an absent choice took its default when the first press was made.
+    */
+    const sameLatePenalty =
+      (input.lateFeeApplies === undefined || input.lateFeeApplies === notice.lateFeeApplies) &&
+      (input.latePenaltyPercent === undefined ||
+        !notice.lateFeeApplies ||
+        Number(notice.latePenaltyPercent) === input.latePenaltyPercent);
     const same =
       notice.title === input.title &&
       Number(notice.amount) === input.amount &&
@@ -1554,6 +1587,7 @@ export class FeeNoticesService {
       sameSet(stored.unitIds, input.unitIds?.length ? input.unitIds.map((id) => id.toLowerCase()) : undefined) &&
       sameSet(stored.unitStates, feeStatesApply(input) ? input.unitStates : undefined) &&
       sameSet(stored.residences, input.residences) &&
+      sameLatePenalty &&
       notice.dueDate.getTime() === new Date(input.dueDate).getTime();
     if (!same) {
       throw new ConflictError({
