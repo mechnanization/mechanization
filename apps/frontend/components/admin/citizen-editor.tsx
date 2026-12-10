@@ -1967,7 +1967,7 @@ export function CitizenEditor({
 
   if (loadError) {
     return (
-      <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <ErrorState
           compact
           description={loadError}
@@ -1995,7 +1995,7 @@ export function CitizenEditor({
   return (
     // At least as tall as the scrolling area, so the form below can stretch
     // and put its save bar at the bottom of the screen on a short step.
-    <div className="flex min-h-full w-full flex-col space-y-3.5 sm:space-y-6 px-3 py-3 sm:px-6 sm:py-6 lg:px-8 pb-20 sm:pb-8">
+    <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col space-y-3.5 sm:space-y-6 px-3 py-3 sm:px-6 sm:py-6 lg:px-8 pb-20 sm:pb-8">
       <ShellLink
         href={cancelHref}
         onClick={(event) => {
@@ -2189,7 +2189,7 @@ export function CitizenEditor({
                 value={duplicateClearedReason}
                 onChange={(event) => setDuplicateClearedReason(event.target.value)}
                 maxLength={300}
-                className="min-h-[56px] text-sm"
+                className="min-h-[56px] text-base sm:text-sm"
               />
             </div>
           ) : null}
