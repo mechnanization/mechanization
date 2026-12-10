@@ -1,6 +1,6 @@
 # The System Admin console: operating it, the staging pass, the release
 
-Last verified against the code: `docs/platform-admin-release` (on `feat/feature-enforcement`, PR G2), 2026-12-05. The
+Last verified against the code: `docs/billing-release-no-staging` (on `develop@360f41a5`): the staging pass is walked on `develop` and the local stack, there being no staging environment (the user, 2026-12-10); `docs/platform-admin-release` (on `feat/feature-enforcement`, PR G2), 2026-12-05. The
 console's code is the stack of pull requests listed in [the table below](#the-pull-requests). **Nothing in the staging
 pass or the release below has been run: every box is unchecked, and the file says so until a person ticks one with
 evidence.** Code wins: where this file and the code disagree, the code is the fact and this file is the bug.
@@ -121,6 +121,8 @@ day, each opening to its before and after (registry fields only).
 | An operator is locked out | `platform:create-operator --reset-totp` and/or `--reset-password` on the server. |
 
 ## The staging pass (before release 3)
+
+**Decided 2026-12-10 (the user): there is no staging environment, and none is coming soon.** Everything is tested on `develop` and the local stack. Wherever this pass says "staging API" or "staging", read it as a backend run from `develop` against the local Docker database (`apps/backend/.env` pinned to `municipality_db_local`), with the registry migration applied by `pnpm db:deploy:local`, both secrets in that local `.env` made by a person, and the operator made with `platform:create-operator`. It proves less than a staging run would: the local database holds the synthetic seed only, and the pm2 cluster's real instance count (plan §12.6) is not exercised, so the cache lag of a feature switched off is read on production after R3.
 
 **Preconditions, none of them checked here.** A staging API exists and is reachable (**unverified**: [security.md](security.md)
 lists whether a staging API process exists among what this repository cannot answer; if there is none, a staging API

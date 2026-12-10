@@ -853,7 +853,7 @@ Re-check the numbers across every unmerged branch before each PR (`git branch -r
 parallel branches reuse numbers and nothing errors.
 
 The release order (BF-72), worked out in full — the merge order of every pull request, the releases B0–B4, the
-rollback of each, the production pre-flight counts and the staging pass — in
+rollback of each, the production pre-flight counts and the test pass on `develop` (there is no staging) — in
 [billing-release-plan.md](billing-release-plan.md):
 
 1. **BF-02's strict reader reaches `main` first**, in a release of its own, before any build that writes a new scope key,
