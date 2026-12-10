@@ -510,6 +510,8 @@ export const createBuildingSchema = z
           takes no advisory lock for these sequences.
         */
         upsertUnitSchema.omit({ acknowledgedDuplicates: true, houseGrowth: true }).extend({
+          /** «عدد طوابق المسكن» (FX-10): absent means one level. Dwellings only, as on `PATCH units/:id`. */
+          levels: unitLevelsField.optional(),
           /**
            * The browser's own id for this unit, for the same reason the
            * building has one: a phone with no signal has to be able to put a
@@ -747,13 +749,21 @@ export const updateUnitSchema = upsertUnitSchema
 export type UpdateUnitInput = z.infer<typeof updateUnitSchema>;
 
 /** A unit's place on the grid — all a matrix save moves. */
-const matrixCell = upsertUnitSchema.pick({
-  floor: true,
-  startCol: true,
-  endCol: true,
-  unitType: true,
-  unitTypeId: true,
-});
+const matrixCell = upsertUnitSchema
+  .pick({
+    floor: true,
+    startCol: true,
+    endCol: true,
+    unitType: true,
+    unitTypeId: true,
+  })
+  .extend({
+    /**
+     * «عدد طوابق المسكن» (D-6, FX-10): how many levels this home spans upward from its floor. Absent means one on an added
+     * unit and unchanged on an updated one; the same rules as `PATCH units/:id`, applied by the same code.
+     */
+    levels: unitLevelsField.optional(),
+  });
 
 /**
  * A whole building edit in one request: the shell and the difference between

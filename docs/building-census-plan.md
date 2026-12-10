@@ -12,7 +12,7 @@
 > have **not** been run; see §11.3 before trusting it in the field.
 > The handful of things deliberately not covered are listed under "What is not
 > covered" in §6 and §10 — none of them block field use.
-> **Last verified against the code:** `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
+> **Last verified against the code:** `feat/fx-10-unit-levels-api` (on `develop@d89f02a2`): §15, `levels` on a matrix save and on create (FX-10), 2026-12-10; `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
 > (on `develop@e9e79ff`, uncommitted): §16, «أنواع المباني» and «قائمة الإعفاء من الرسوم» on the unit
 > drawer, 2026-11-16.
 > **Created:** 2026-09-09 · **Branch to use:** `feat/building-census` (off `develop`)
@@ -2353,6 +2353,14 @@ to paint over it; the building drawing lights both floors. «عدد طوابق �
 set from a panel under the selected dwelling (`unit-levels.tsx`), and the
 per-roof factors from Settings › المالية. The empty-top warning counts a home's
 levels — so a two-storey house whose unit still says one level is now flagged.
+
+**Setting it on a save (FX-10, D-6, 2026-12-10).** `levels` is an optional field of a matrix save's `add` and `update` cells
+(`matrixCell`) and of the units a building is created with. Absent means one level on an added or created unit and
+"unchanged" on an updated one, so a body queued offline before this still replays. Every path applies the rules of
+`PATCH units/:id`: a dwelling only (`UNIT_LEVELS_NOT_DWELLING`, naming the unit, said before the insert), the floors above
+free (`UNIT_LEVELS_BLOCKED`, `UNIT_ON_UPPER_LEVEL`, one function: `unit-levels-free.ts`, also run over a created building's own
+units), and `floorsCount` raised to hold the home's top level. A refusal writes nothing, and `dryRun` reports it.
+Tested in `matrix-save.integration.spec.ts` and `packages/shared-schemas/src/unit-levels-input.test.ts`.
 
 **Verified:** `unit-levels.spec.ts`, `unit-levels-billing.spec.ts`,
 `record-editing-guards.spec.ts`, `house-growth.integration.spec.ts` (Postgres 17:
