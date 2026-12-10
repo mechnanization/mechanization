@@ -1599,7 +1599,7 @@ export function FullscreenMap({
                 }}
                 placeholder={locale === 'en' ? 'Search parcel number…' : 'ابحث برقم العقار…'}
                 aria-label={locale === 'en' ? 'Search parcel number' : 'ابحث برقم العقار'}
-                className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:h-8"
+                className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1 text-base shadow-none sm:text-sm focus-visible:ring-0 focus-visible:ring-offset-0 sm:h-8"
               />
               {query ? (
                 <Button
