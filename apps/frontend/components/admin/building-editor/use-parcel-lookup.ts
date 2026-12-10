@@ -135,9 +135,20 @@ export function useParcelLookup({
       .map(([parcel]) => parcel);
   }, [zoneIndex, zoneId]);
 
+  /**
+   * What is lit: the chosen sector's parcels, or — under «كل البلدة» — every
+   * outline the editor already holds (FX-13). No extra fetch: the outlines come
+   * from the same file as the pin picker's.
+   */
   const zoneParcelFeatures = useMemo(
-    () => parcelsOf(parcelOutlines, zoneParcelNumbers),
-    [parcelOutlines, zoneParcelNumbers],
+    () => (zoneId ? parcelsOf(parcelOutlines, zoneParcelNumbers) : parcelOutlines),
+    [parcelOutlines, zoneParcelNumbers, zoneId],
+  );
+
+  /** The rest of the town, dimmed behind a chosen sector; null when nothing is chosen. */
+  const dimmedParcelFeatures = useMemo(
+    () => (zoneId ? parcelOutlines : null),
+    [parcelOutlines, zoneId],
   );
 
   const zoneFootprint = useMemo(() => footprintOf(zoneParcelFeatures), [zoneParcelFeatures]);
@@ -154,11 +165,13 @@ export function useParcelLookup({
    */
   const mapParcelLabels = useMemo(
     () =>
-      parcelsOf(
-        parcelLabelPoints,
-        resolvedParcel ? [...zoneParcelNumbers, resolvedParcel] : zoneParcelNumbers,
-      ),
-    [parcelLabelPoints, zoneParcelNumbers, resolvedParcel],
+      zoneId
+        ? parcelsOf(
+            parcelLabelPoints,
+            resolvedParcel ? [...zoneParcelNumbers, resolvedParcel] : zoneParcelNumbers,
+          )
+        : parcelLabelPoints,
+    [parcelLabelPoints, zoneParcelNumbers, resolvedParcel, zoneId],
   );
 
   const selectedZone = useMemo(
@@ -421,6 +434,7 @@ export function useParcelLookup({
 
   return {
     zoneParcelFeatures,
+    dimmedParcelFeatures,
     zoneFootprint,
     mapParcelLabels,
     selectedZone,

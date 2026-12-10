@@ -75,15 +75,32 @@ vi.mock('@/lib/offline-db', async (importOriginal) => {
   return { ...actual, offlineStorageAvailable: () => true };
 });
 
+const picker = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
+const outlines = vi.hoisted(() => ({
+  type: 'FeatureCollection' as const,
+  features: ['90300', '90301'].map((parcelNumber) => ({
+    type: 'Feature' as const,
+    properties: { parcelNumber },
+    geometry: { type: 'Point' as const, coordinates: [0, 0] },
+  })),
+}));
+
 vi.mock('@/components/admin/parcel-pin-picker', () => ({
-  ParcelPinPicker: () => null,
+  ParcelPinPicker: (props: Record<string, unknown>) => {
+    picker.props = props;
+    return null;
+  },
   footprintOf: () => null,
   outlineOf: () => null,
   parcelAt: () => null,
-  parcelsOf: () => [],
+  parcelsOf: (collection: typeof outlines | null, numbers: string[]) => {
+    if (!collection || numbers.length === 0) return null;
+    const features = collection.features.filter((feature) => numbers.includes(feature.properties.parcelNumber));
+    return features.length > 0 ? { type: 'FeatureCollection', features } : null;
+  },
   floorLabel: (floor: number) => `floor ${floor}`,
   loadParcelLabelPoints: async () => null,
-  loadParcelOutlines: async () => null,
+  loadParcelOutlines: async () => outlines,
 }));
 
 const messages = JSON.parse(readFileSync(join(__dirname, '../messages/en.json'), 'utf8'));
@@ -336,7 +353,8 @@ describe('the sector and the parcel lookup', () => {
     vi.mocked(getBuildings).mockClear();
     const form = await mount();
     await waitMs(0);
-    expect(form.container.querySelector('#building-zone'), 'the sector select').toBeTruthy();
+    const chips = [...form.container.querySelectorAll('[role=radiogroup] [role=radio]')].map((chip) => chip.textContent);
+    expect(chips, '«كل البلدة» first, then the sector').toEqual(['All of town', 'Z1 · North']);
 
     await typeInto(form.container.querySelector('#building-parcel') as HTMLInputElement, '90300');
     expect(getBuildings, 'not before the debounce').not.toHaveBeenCalledWith('t', 'tok', expect.objectContaining({ parcelNumber: '90300' }));
@@ -345,6 +363,46 @@ describe('the sector and the parcel lookup', () => {
     // the parcel's sector is read off the register, and the code shows it
     expect(form.container.textContent).toContain('Z1');
     expect(form.container.textContent).toContain('90300');
+  });
+});
+
+describe('the sector chips (FX-13)', () => {
+  const count = (key: string): number | null =>
+    ((picker.props?.[key] as { features: unknown[] } | null | undefined)?.features.length) ?? null;
+
+  it('draws every parcel under «كل البلدة», lights one sector when its chip is chosen, and goes back', async () => {
+    vi.mocked(getZones).mockResolvedValue({ zones: [{ id: 'z1', code: 'Z1', name: 'North', color: '#336699' }] } as never);
+    vi.mocked(getZoneParcelIndex).mockResolvedValue({ '90300': { id: 'z1', code: 'Z1', name: 'North' } } as never);
+    const form = await mount();
+    await waitMs(0);
+    const radios = () => [...form.container.querySelectorAll<HTMLElement>('[role=radiogroup] [role=radio]')];
+
+    expect(radios()[0].getAttribute('aria-checked'), '«كل البلدة» is the default').toBe('true');
+    expect(count('zoneParcels'), 'every outline is drawn').toBe(2);
+    expect(picker.props?.dimmedParcels, 'nothing to dim yet').toBeNull();
+    expect(picker.props?.wholeTown).toBe(true);
+    expect(form.container.querySelector('[data-testid=map-note]')?.textContent).toBe('All parcels of the municipality');
+
+    await click(radios()[1]);
+    expect(radios()[1].getAttribute('aria-checked')).toBe('true');
+    expect(count('zoneParcels'), "only the sector's parcel is lit").toBe(1);
+    expect(count('dimmedParcels'), 'the rest stays drawn, dimmed').toBe(2);
+    expect(picker.props?.wholeTown).toBe(false);
+    expect(form.container.querySelector('[data-testid=map-note]')?.textContent).toBe('Sector North only');
+
+    await click(radios()[0]);
+    expect(count('zoneParcels')).toBe(2);
+    expect(picker.props?.wholeTown).toBe(true);
+  });
+
+  it('can be chosen from the keyboard: the chips are real buttons, so Enter and Space click them', async () => {
+    vi.mocked(getZones).mockResolvedValue({ zones: [{ id: 'z1', code: 'Z1', name: 'North', color: '#336699' }] } as never);
+    const form = await mount();
+    await waitMs(0);
+    const chip = form.container.querySelectorAll<HTMLButtonElement>('[role=radiogroup] button')[1];
+    expect(chip.tagName).toBe('BUTTON');
+    expect(chip.type).toBe('button');
+    expect(chip.tabIndex).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -525,7 +583,7 @@ describe('without Cadastre', () => {
     await waitMs(0);
     expect(getZones).not.toHaveBeenCalled();
     expect(getZoneParcelIndex).not.toHaveBeenCalled();
-    expect(form.container.querySelector('#building-zone'), 'the sector select').toBeNull();
+    expect(form.container.querySelector('[role=radiogroup]'), 'the sector chips').toBeNull();
 
     await typeInto(form.container.querySelector('#building-parcel') as HTMLInputElement, '90300');
     await waitMs(450);

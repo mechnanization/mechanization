@@ -33,6 +33,8 @@ export function MapSection({
   fallbackCentre,
   zoneFootprint,
   zoneParcelFeatures,
+  dimmedParcelFeatures,
+  zoneId,
   selectedZone,
   mapParcelLabels,
   resolvedParcel,
@@ -52,6 +54,8 @@ export function MapSection({
   fallbackCentre: [number, number] | null;
   zoneFootprint: Geometry | null;
   zoneParcelFeatures: FeatureCollection<Geometry, GeoJsonProperties> | null;
+  dimmedParcelFeatures: FeatureCollection<Geometry, GeoJsonProperties> | null;
+  zoneId: string;
   selectedZone: ZoneSummary | null;
   mapParcelLabels: FeatureCollection<Geometry, GeoJsonProperties> | null;
   resolvedParcel: string | null;
@@ -63,6 +67,7 @@ export function MapSection({
   setNoPinReason: React.Dispatch<React.SetStateAction<string | null>>;
 }): React.JSX.Element {
   const t = useTranslations('buildingEditor.map');
+  const tSector = useTranslations('buildingEditor.sector');
   return (
     <>
       {/*
@@ -91,6 +96,8 @@ export function MapSection({
           fallbackCentre={fallbackCentre}
           zoneOutline={zoneFootprint}
           zoneParcels={zoneParcelFeatures}
+          dimmedParcels={dimmedParcelFeatures}
+          wholeTown={!zoneId}
           zoneColor={selectedZone?.color}
           parcelLabels={mapParcelLabels}
           parcelNumber={resolvedParcel}
@@ -99,6 +106,14 @@ export function MapSection({
           locale={locale}
           className="relative h-64 sm:h-72 lg:h-80 overflow-hidden rounded-xl border border-border"
         />
+
+        {!editing && zones.length > 0 ? (
+          <p className="mt-1.5 text-xs text-muted-foreground" data-testid="map-note">
+            {selectedZone
+              ? tSector('noteZone', { name: selectedZone.name })
+              : tSector('noteAll')}
+          </p>
+        ) : null}
 
         {pinError ? (
           <Alert variant="destructive" live="alert" className="mt-2">
