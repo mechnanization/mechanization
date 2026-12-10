@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { normalizeArabic } from '@mechanization/shared-schemas';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 /**
@@ -153,7 +154,7 @@ export function BillTypeSelect({
           {/* Search / Type input */}
           <div className="relative mb-2 shrink-0">
             <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
-            <input
+            <Input
               ref={searchInputRef}
               type="text"
               value={search}
@@ -171,7 +172,7 @@ export function BillTypeSelect({
                   ? 'Search existing bill or type new name…'
                   : 'ابحث في الرسوم السابقة أو اكتب اسماً جديداً…'
               }
-              className="w-full rounded-lg border border-border/70 bg-muted/40 ps-9 pe-8 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:bg-background transition"
+              className="h-8 coarse:h-12 rounded-lg border-border/70 bg-muted/40 ps-9 pe-8 py-1.5 text-base sm:text-xs text-foreground focus:bg-background transition"
             />
             {search ? (
               <button
@@ -344,13 +345,13 @@ export function BillTypeFilter({
         <div className="absolute end-0 z-50 mt-1.5 w-64 rounded-xl border border-border/80 bg-popover p-2 text-popover-foreground shadow-2xl backdrop-blur-md outline-none max-h-80 flex flex-col overflow-hidden animate-in fade-in-0 zoom-in-95 duration-100">
           <div className="relative mb-2 shrink-0">
             <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-            <input
+            <Input
               ref={searchInputRef}
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={isEnglish ? 'Search created bills…' : 'ابحث في الرسوم المنشأة…'}
-              className="w-full rounded-md border border-border/70 bg-muted/40 ps-8 pe-7 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:bg-background transition"
+              className="h-8 coarse:h-12 rounded-md border-border/70 bg-muted/40 ps-8 pe-7 py-1 text-base sm:text-xs text-foreground focus:bg-background transition"
             />
             {search ? (
               <button
