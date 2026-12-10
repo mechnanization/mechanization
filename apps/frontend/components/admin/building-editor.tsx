@@ -414,7 +414,7 @@ export function BuildingEditor({
   }
 
   return (
-    <div ref={rootRef} className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8 pb-28 sm:pb-12">
+    <div ref={rootRef} className="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 sm:px-6 lg:px-8 pb-28 sm:pb-12">
       {/* At the root, not inside a step: the save can be pressed from any of them. */}
       <BuildingReviewDialog
         loaded={loadedDetailRef.current}
@@ -542,14 +542,17 @@ export function BuildingEditor({
                 ) : null}
               </div>
             </CardHeader>
-            <CardContent className="space-y-5 pt-5">
+            <CardContent className="space-y-5 pt-5 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6 lg:gap-y-5 lg:space-y-0">
+              <div className="lg:col-start-2 lg:row-start-1">
               <SectorSection
                 editing={editing}
                 zones={zones}
                 zoneId={zoneId}
                 setZoneId={setZoneId}
               />
+              </div>
 
+              <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-4">
               <MapSection
                 tenant={tenant}
                 sessionToken={sessionToken}
@@ -570,7 +573,9 @@ export function BuildingEditor({
                 noPinReason={noPinReason}
                 setNoPinReason={setNoPinReason}
               />
+              </div>
 
+              <div className="lg:col-start-2 lg:row-start-2">
               <ParcelSection
                 editing={editing}
                 zones={zones}
@@ -595,7 +600,9 @@ export function BuildingEditor({
                 resolving={resolving}
                 previousCodes={previousCodes}
               />
+              </div>
 
+              <div className="lg:col-start-2 lg:row-start-3">
               <PartitionSection
                 editing={editing}
                 zones={zones}
@@ -604,7 +611,9 @@ export function BuildingEditor({
                 setPartitionNumbers={setPartitionNumbers}
                 partitionNumbers={partitionNumbers}
               />
+              </div>
 
+              <div className="lg:col-start-2 lg:row-start-4">
               <SharedParcelsSection
                 editing={editing}
                 zones={zones}
@@ -612,6 +621,7 @@ export function BuildingEditor({
                 setSharedParcels={setSharedParcels}
                 trimmedParcel={trimmedParcel}
               />
+              </div>
             </CardContent>
           </Card>
         ) : null}

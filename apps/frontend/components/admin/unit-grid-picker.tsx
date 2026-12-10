@@ -921,7 +921,7 @@ export function UnitGridPicker({
                 onChange={(e) => handleVerticalInputChange(e.target.value)}
                 onBlur={handleVerticalInputBlur}
                 aria-label={tFloors('aria')}
-                className="h-10 w-12 shrink-0 px-1 py-0 text-center font-mono text-sm font-semibold [appearance:textfield] lg:h-8 lg:text-xs [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="h-10 w-12 shrink-0 px-1 py-0 text-center font-mono text-base font-semibold [appearance:textfield] lg:h-8 lg:text-xs [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 dir="ltr"
               />
               <Button
@@ -969,7 +969,7 @@ export function UnitGridPicker({
                 onChange={(e) => handleBasementInputChange(e.target.value)}
                 onBlur={handleBasementInputBlur}
                 aria-label={en ? 'Levels below ground' : 'عدد الطوابق تحت الأرض'}
-                className="h-10 w-12 shrink-0 px-1 py-0 text-center font-mono text-sm font-semibold [appearance:textfield] lg:h-8 lg:text-xs [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="h-10 w-12 shrink-0 px-1 py-0 text-center font-mono text-base font-semibold [appearance:textfield] lg:h-8 lg:text-xs [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 dir="ltr"
               />
               <Button
@@ -1014,7 +1014,7 @@ export function UnitGridPicker({
                 onChange={(e) => handleHorizontalInputChange(e.target.value)}
                 onBlur={handleHorizontalInputBlur}
                 aria-label={en ? 'Number of columns' : 'عدد الأعمدة'}
-                className="h-10 w-12 shrink-0 px-1 py-0 text-center font-mono text-sm font-semibold [appearance:textfield] lg:h-8 lg:text-xs [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="h-10 w-12 shrink-0 px-1 py-0 text-center font-mono text-base font-semibold [appearance:textfield] lg:h-8 lg:text-xs [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 dir="ltr"
               />
               <Button
