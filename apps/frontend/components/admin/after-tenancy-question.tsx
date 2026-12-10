@@ -150,7 +150,7 @@ export function AfterTenancyQuestion({
             id={notesId}
             value={value.vacancyNotes ?? ''}
             onChange={(event) => onChange({ ...value, vacancyNotes: event.target.value })}
-            className="min-h-[64px] text-sm"
+            className="min-h-[64px] text-base sm:text-sm"
             maxLength={1000}
           />
         </div>
