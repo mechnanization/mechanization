@@ -215,6 +215,68 @@ describeIfDb('public holidays and the art. 107 deadline (BF-80)', () => {
     expect(await billOfCase('LISTED_LATE')).toEqual([100_000, 100_000, 'PAID']);
   });
 
+  it('a day listed and taken off again brings back the penalty it cancelled, on the same row, and the bill reopens (BF-87, review of 2026-12-10)', async () => {
+    const penaltyRows = () =>
+      db.feeCharge.findMany({ where: { billId: billOf.get('LISTED_LATE')!, kind: 'LATE_PENALTY' }, select: { id: true, status: true, amount: true } });
+    const listed = (await within(() => holidays.list())).find((holiday) => holiday.day === '2027-04-26')!;
+    const cancelled = await penaltyRows();
+    expect(cancelled.map((row) => row.status)).toEqual(['CANCELLED']);
+
+    // The day taken off: 27 April was the first late month all along, and the fee was paid after it began.
+    await within(() => holidays.remove(listed.id, manager()));
+    expect(await night('2027-04-29')).toMatchObject({ penaltiesRaised: 1, penaltiesGrown: 0, penaltiesLowered: 0, billsReopened: 1 });
+    expect(await penaltyOf('LISTED_LATE')).toEqual({ status: 'OPEN', amount: 2_000 });
+    expect(await billOfCase('LISTED_LATE')).toEqual([102_000, 100_000, 'UNPAID']);
+    // The same row: the penalty of a fee is unique (0130), never a second one beside the cancelled.
+    expect((await penaltyRows()).map((row) => row.id)).toEqual(cancelled.map((row) => row.id));
+    // A second night finds nothing to change.
+    expect(await night('2027-04-30')).toMatchObject({ penaltiesRaised: 0, penaltiesGrown: 0, penaltiesLowered: 0, billsReopened: 0 });
+
+    // Listed again: lowered to nothing and the bill settles again; taken off again: back once more.
+    await within(() => holidays.create({ day: '2027-04-26', nameAr: 'عطلة أُعلنت من جديد' }, manager()));
+    expect(await night('2027-05-01')).toMatchObject({ penaltiesLowered: 1, billsSettled: 1 });
+    expect(await penaltyOf('LISTED_LATE')).toEqual({ status: 'CANCELLED', amount: 2_000 });
+    expect(await billOfCase('LISTED_LATE')).toEqual([100_000, 100_000, 'PAID']);
+    const again = (await within(() => holidays.list())).find((holiday) => holiday.day === '2027-04-26')!;
+    await within(() => holidays.remove(again.id, manager()));
+    expect(await night('2027-05-02')).toMatchObject({ penaltiesRaised: 1, billsReopened: 1 });
+    expect(await penaltyOf('LISTED_LATE')).toEqual({ status: 'OPEN', amount: 2_000 });
+    expect(await billOfCase('LISTED_LATE')).toEqual([102_000, 100_000, 'UNPAID']);
+
+    // Every step is on the trail, and the second restoration says it is one.
+    const trail = await db.auditLogEntry.findMany({
+      where: { entityType: 'FeeCharge', entityId: cancelled[0]!.id, action: { startsWith: 'FEE_LATE_PENALTY' } },
+      orderBy: { createdAt: 'asc' },
+      select: { action: true, before: true, after: true },
+    });
+    expect(trail.map((entry) => entry.action)).toEqual([
+      'FEE_LATE_PENALTY_RAISED',
+      'FEE_LATE_PENALTY_LOWERED',
+      'FEE_LATE_PENALTY_RAISED',
+      'FEE_LATE_PENALTY_LOWERED',
+      'FEE_LATE_PENALTY_RAISED',
+    ]);
+    expect(trail[2]).toMatchObject({ before: { amount: 0, status: 'CANCELLED' }, after: { amount: 2_000, status: 'OPEN', restored: true, billReopened: true } });
+  });
+
+  it('a penalty the manager wrote off stays written off: only one the job itself cancelled comes back', async () => {
+    // UNPAID owes its fee and a penalty that has grown with each late month since 1 April.
+    const penalty = (await db.feeCharge.findFirstOrThrow({ where: { billId: billOf.get('UNPAID')!, kind: 'LATE_PENALTY' }, select: { id: true, status: true } }));
+    expect(penalty.status).toBe('OPEN');
+    const waived = (await penaltyOf('UNPAID'))!.amount;
+    expect(waived).toBeGreaterThan(0);
+    await services.billLifecycle.writeOffCharge(penalty.id, { reason: 'عفو عن الغرامة', decisionRef: 'قرار 7/2026', decisionDate: '2026-11-01' }, manager());
+    expect(await penaltyOf('UNPAID')).toEqual({ status: 'WRITTEN_OFF', amount: waived });
+    const billBefore = await billOfCase('UNPAID');
+
+    // Months go by and the fee is still unpaid: the waived penalty is not judged again, nor grown, nor replaced.
+    // (The other bills' penalties grow that night as the months pass; this bill's own rows are what is held.)
+    await night('2027-06-02');
+    expect(await penaltyOf('UNPAID')).toEqual({ status: 'WRITTEN_OFF', amount: waived });
+    expect(await billOfCase('UNPAID')).toEqual(billBefore);
+    expect(await db.feeCharge.count({ where: { billId: billOf.get('UNPAID')!, kind: 'LATE_PENALTY' } })).toBe(1);
+  });
+
   it('every bill’s amount is still the sum of its standing charges, and its allocations its paid amount', async () => {
     for (const which of Object.keys(CASES) as Case[]) {
       const bill = await db.citizenPayment.findUniqueOrThrow({ where: { id: billOf.get(which)! }, select: { amount: true, paidAmount: true } });

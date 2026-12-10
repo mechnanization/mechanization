@@ -1192,10 +1192,10 @@ export class FeeNoticesService {
       periodKey: string;
       /** The notice's issuer, the staff member who started a recurring run, or nobody for the scheduled run. */
       issuedById: string | null;
-      /** PERIODIC: the period's first bills; SUPPLEMENTARY: units found billable after them (D7). */
+      /** Default for the batch; a recurring bill with a mid-period start also becomes supplementary. */
       kind: 'PERIODIC' | 'SUPPLEMENTARY';
       bills: readonly PlannedBill[];
-      /** The municipal day the run judges, for a supplementary charge's months and its bill's due date. */
+      /** Supplied by the recurring run to price mid-period starts and date supplementary bills. */
       today?: string;
     },
   ): Promise<{ bills: number; charges: number; units: number }> {
@@ -1205,6 +1205,16 @@ export class FeeNoticesService {
     const charged = await this.chargedInPeriod(tx, { noticeId: notice.id, feeTypeId: notice.feeTypeId, periodKey });
 
     const liable = [...new Set(args.bills.map((bill) => bill.citizenId))];
+    /*
+      The people billed, read **and held** until this transaction ends. An archive (`setActive`) and a «دمج ملفين»
+      both write the person's row, and each needs the row lock this read takes (`FOR SHARE`: it conflicts with the
+      archive's update and the merge's `FOR UPDATE`), so neither can commit between "this file is open" and the
+      bill inserted for it: a plain read here let a merge move the file's bills, archive it, and then see a new bill
+      land on the absorbed file. A file closed before this read is not returned. The rows are taken in id order,
+      as the merge takes the two it locks, so the two never wait on each other's second row. The merge in turn
+      takes the notices it rewrites before these rows (`CitizenMergeService.merge`), the order of a run, which holds its
+      notice's row before it reaches here.
+    */
     const open = new Set(
       liable.length === 0
         ? []
@@ -1212,11 +1222,12 @@ export class FeeNoticesService {
             await tx.$queryRaw<Array<{ id: string }>>`
               SELECT "id"::text AS "id" FROM ${this.S}users
                WHERE "id" = ANY(${liable}::uuid[]) AND "kind" = 'CITIZEN' AND "isActive"
+               ORDER BY "id" FOR SHARE
             `
           ).map((row) => row.id),
     );
 
-    let kept: PlannedBill[] = [];
+    const kept: PlannedBill[] = [];
     for (const bill of args.bills) {
       if (!open.has(bill.citizenId) || charged.legacyPeople.has(bill.citizenId)) continue;
       const charges = bill.charges.filter((charge) => {
@@ -1230,14 +1241,24 @@ export class FeeNoticesService {
       if (next.amount > 0) kept.push(next);
     }
 
-    const today = args.today ?? municipalToday();
-    if (args.kind === 'SUPPLEMENTARY') {
-      const causes = await this.supplementaryCauses(tx, kept, periodKey, today);
-      kept = kept
-        .map((bill) => rebuilt(bill, bill.charges.map((charge): CausedCharge => ({ ...charge, ...causes.get(charge)! })), notice))
-        .filter((bill) => bill.amount > 0);
-    }
     if (kept.length === 0) return { bills: 0, charges: 0, units: 0 };
+
+    const today = args.today ?? municipalToday();
+    const causes = args.today !== undefined || args.kind === 'SUPPLEMENTARY'
+      ? await this.supplementaryCauses(tx, kept, periodKey, today)
+      : null;
+    const rows = kept.flatMap((original) => {
+      // A late start follows the unit's history even on the first successful run. Keep one bill
+      // per person per write and give all its lines the same due date when any line is prorated.
+      const supplementary = args.kind === 'SUPPLEMENTARY' ||
+        original.charges.some((charge) => causes?.get(charge)?.cause === 'BEGAN_IN_PERIOD');
+      const kind = supplementary ? 'SUPPLEMENTARY' as const : 'PERIODIC' as const;
+      const bill = supplementary
+        ? rebuilt(original, original.charges.map((charge): CausedCharge => ({ ...charge, ...causes?.get(charge) })), notice)
+        : original;
+      return bill.amount > 0 ? [{ id: randomUUID(), bill, kind }] : [];
+    });
+    if (rows.length === 0) return { bills: 0, charges: 0, units: 0 };
 
     const sequences = new Map(
       (
@@ -1246,18 +1267,17 @@ export class FeeNoticesService {
             FROM ${this.S}citizen_payments
            WHERE "feeNoticeId" = ${notice.id}::uuid
              AND "periodKey" = ${periodKey}
-             AND "citizenId" = ANY(${kept.map((bill) => bill.citizenId)}::uuid[])
+             AND "citizenId" = ANY(${rows.map(({ bill }) => bill.citizenId)}::uuid[])
            GROUP BY "citizenId"
         `
       ).map((row) => [row.citizenId, row.sequence]),
     );
-    const rows = kept.map((bill) => ({ id: randomUUID(), bill }));
-    const dueDate = args.kind === 'SUPPLEMENTARY' ? supplementaryDueDate(args.dueDate, periodKey, today) : args.dueDate;
+    const supplementaryDue = supplementaryDueDate(args.dueDate, periodKey, today);
 
     // Taken before the insert; see `numberInvoices`.
     const raisedAt = new Date();
     const inserted = await tx.citizenPayment.createMany({
-      data: rows.map(({ id, bill }) => ({
+      data: rows.map(({ id, bill, kind }) => ({
         id,
         citizenId: bill.citizenId,
         feeNoticeId: notice.id,
@@ -1270,7 +1290,7 @@ export class FeeNoticesService {
         */
         amount: bill.amount,
         assessment: (bill.assessment ?? undefined) as never,
-        dueDate,
+        dueDate: kind === 'SUPPLEMENTARY' ? supplementaryDue : args.dueDate,
         periodKey,
         billSequence: (sequences.get(bill.citizenId) ?? 0) + 1,
         issuedById: args.issuedById,
@@ -1280,11 +1300,11 @@ export class FeeNoticesService {
       })),
     });
 
-    const charges = rows.flatMap(({ id, bill }) =>
+    const charges = rows.flatMap(({ id, bill, kind }) =>
       bill.charges.map((planned) => {
         const charge = planned as CausedCharge;
         return {
-          kind: args.kind,
+          kind,
           feeTypeId: notice.feeTypeId,
           feeNoticeId: notice.id,
           periodKey,
@@ -1298,7 +1318,7 @@ export class FeeNoticesService {
           amount: charge.amount,
           line: (charge.line ?? (charge.units ? { units: charge.units } : undefined)) as never,
           billId: id,
-          ...(args.kind === 'SUPPLEMENTARY'
+          ...(kind === 'SUPPLEMENTARY'
             ? { cause: charge.cause ?? 'BILLABLE_BEFORE_PERIOD', monthsCharged: charge.monthsCharged ?? null }
             : {}),
           raisedAt,
