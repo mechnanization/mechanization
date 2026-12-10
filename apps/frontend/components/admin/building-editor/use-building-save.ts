@@ -175,6 +175,7 @@ export function useBuildingSave({
           was.startCol !== unit.startCol ||
           was.endCol !== unit.endCol ||
           was.unitType !== unit.unitType ||
+          was.levels !== (unit.levels ?? 1) ||
           (was.unitTypeId ?? undefined) !== (unit.unitTypeId ?? undefined))
       );
     };
@@ -212,6 +213,7 @@ export function useBuildingSave({
             endCol: unit.endCol,
             unitType: unit.unitType,
             ...(unit.unitTypeId ? { unitTypeId: unit.unitTypeId } : {}),
+            levels: unit.levels ?? 1,
           })),
       add: infoOnly
         ? []
@@ -223,6 +225,7 @@ export function useBuildingSave({
               endCol: unit.endCol,
               unitType: unit.unitType,
               ...(unit.unitTypeId ? { unitTypeId: unit.unitTypeId } : {}),
+              ...((unit.levels ?? 1) > 1 ? { levels: unit.levels } : {}),
             })),
       ...(houseGrowth ? { houseGrowth } : {}),
     };

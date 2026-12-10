@@ -6294,6 +6294,12 @@
     "invalid": "The area is not valid"
   },
   "unitLevels": {
+    "picker": {
+      "label": "Levels of this home",
+      "one": "One level",
+      "blocked": "The floor above ({floor}) already has a unit drawn there. Free those cells or choose fewer levels.",
+      "help": "A home on more than one level is one unit, drawn across the floors above it."
+    },
     "continuation": "↑ {unitCode}",
     "continuationAria": "Upper level of home {unitCode}",
     "field": {
