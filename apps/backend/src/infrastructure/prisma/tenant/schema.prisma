@@ -3925,6 +3925,9 @@ model BillingRunEntry {
   startedAt  DateTime  @default(now())
   finishedAt DateTime?
 
+  /// Earliest municipal day a run finished assessing this period, even if it billed nobody.
+  firstAssessedOn DateTime? @db.Date
+
   /// One entry per notice per period: two rows disagreeing about one period
   /// cannot answer the only question this table exists for.
   ///
