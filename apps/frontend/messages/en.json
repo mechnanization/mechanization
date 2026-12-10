@@ -6539,7 +6539,13 @@
       "title": "Building location on the map",
       "noPin": "No entrance pinned yet. Saving without a pin is permitted (residents will be represented at the parcel level).",
       "noPinLabel": "The entrance could not be pinned now",
-      "noPinPlaceholder": "e.g. no GPS signal; map does not load here"
+      "noPinPlaceholder": "e.g. no GPS signal; map does not load here",
+      "pinEntrance": "Pin the entrance",
+      "editPin": "Edit the entrance",
+      "overlayHint": "Drag with one finger · tap where the entrance is",
+      "done": "Done",
+      "doneWithPin": "Done — entrance pinned",
+      "closeMap": "Close the map"
     },
     "matrix": {
       "unitMatrix": "Unit Matrix",
@@ -6555,7 +6561,8 @@
       "allocated": "Allocated",
       "provisional": "Provisional",
       "zoneMismatch": "Parcel {parcel} is in sector {code} — {name}, not the one selected above. The code will carry {code}.",
-      "previousCodes": "Previously: <codes></codes> — still found by search."
+      "previousCodes": "Previously: <codes></codes> — still found by search.",
+      "showOnMap": "Show it"
     },
     "partition": {
       "partitioned": "Partitioned (مفروزة)",

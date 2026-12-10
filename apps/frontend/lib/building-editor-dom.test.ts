@@ -75,7 +75,12 @@ vi.mock('@/lib/offline-db', async (importOriginal) => {
   return { ...actual, offlineStorageAvailable: () => true };
 });
 
-const picker = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
+const picker = vi.hoisted(() => ({
+  /** The inline map's props, last render. */
+  props: null as Record<string, unknown> | null,
+  /** The full-screen overlay's map (FX-14): there only while the overlay is open. */
+  overlay: null as Record<string, unknown> | null,
+}));
 const outlines = vi.hoisted(() => ({
   type: 'FeatureCollection' as const,
   features: ['90300', '90301'].map((parcelNumber) => ({
@@ -87,7 +92,9 @@ const outlines = vi.hoisted(() => ({
 
 vi.mock('@/components/admin/parcel-pin-picker', () => ({
   ParcelPinPicker: (props: Record<string, unknown>) => {
-    picker.props = props;
+    // The overlay is the one picker that does not use cooperative gestures.
+    if (props.cooperative === false) picker.overlay = props;
+    else picker.props = props;
     return null;
   },
   footprintOf: () => null,
@@ -403,6 +410,121 @@ describe('the sector chips (FX-13)', () => {
     expect(chip.tagName).toBe('BUTTON');
     expect(chip.type).toBe('button');
     expect(chip.tabIndex).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('«اعرضه» and the pin overlay (FX-14)', () => {
+  const parcelCalls = (parcel: string) =>
+    vi.mocked(getBuildings).mock.calls.filter((call) => (call[2] as { parcelNumber?: string } | undefined)?.parcelNumber === parcel);
+  const field = (form: Mounted) => form.container.querySelector('#building-parcel') as HTMLInputElement;
+  const showButton = (form: Mounted) => buttons(form.container, 'Show it')[0];
+  const pinButton = (form: Mounted) => form.container.querySelector('button[class*="mt-2"][class*="h-12"]') as HTMLButtonElement;
+  const overlay = () => document.body.querySelector('[role=dialog]');
+
+  beforeEach(() => {
+    vi.mocked(getBuildings).mockClear();
+    picker.overlay = null;
+  });
+
+  it('looks the number up now, once, and tells the map to frame it each time it is asked', async () => {
+    const form = await mount();
+    await waitMs(0);
+    expect(showButton(form).disabled, 'nothing to show yet').toBe(true);
+
+    await typeInto(field(form), '90300');
+    expect(showButton(form).disabled).toBe(false);
+    expect(parcelCalls('90300'), 'not before it is asked').toHaveLength(0);
+    await click(showButton(form));
+    await waitMs(20);
+    expect(parcelCalls('90300'), 'at once, without the typing pause').toHaveLength(1);
+    expect(picker.props?.frameSignal).toBe(1);
+
+    await waitMs(450);
+    expect(parcelCalls('90300'), 'the pause that was pending did not ask again').toHaveLength(1);
+
+    await click(showButton(form));
+    await waitMs(20);
+    expect(picker.props?.frameSignal, 'the same number again frames it again').toBe(2);
+  });
+
+  it('does the same on Enter, and does not submit the form', async () => {
+    const form = await mount();
+    await waitMs(0);
+    await typeInto(field(form), '90301');
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    await act(async () => {
+      field(form).dispatchEvent(enter);
+    });
+    await waitMs(20);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(parcelCalls('90301')).toHaveLength(1);
+    expect(picker.props?.frameSignal).toBe(1);
+  });
+
+  it('says so under the field when the number is not in the cadastre', async () => {
+    const { checkPropertyNumber } = await import('@/lib/api-client');
+    vi.mocked(checkPropertyNumber).mockResolvedValueOnce({ inCadastre: false } as never);
+    const form = await mount();
+    await waitMs(0);
+    await typeInto(field(form), '99999');
+    await click(showButton(form));
+    await waitMs(20);
+    const message = messages.buildingEditor.lookup.notInCadastre as string;
+    expect(form.container.textContent).toContain(message);
+  });
+
+  it('opens a full-screen map one finger pans, sets the pin there, and «تم» closes it with focus back on the button', async () => {
+    const form = await mount();
+    await waitMs(0);
+    expect(picker.props?.tapToPin, 'inline: a finger sets no pin').toBe('fine');
+    expect(overlay(), 'closed to begin with').toBeNull();
+    expect(pinButton(form).textContent).toBe('Pin the entrance');
+
+    await click(pinButton(form));
+    expect(overlay(), 'open').not.toBeNull();
+    expect(picker.overlay?.cooperative, 'one finger pans').toBe(false);
+    expect(picker.overlay?.tapToPin, 'a tap pins').toBeUndefined();
+    expect(overlay()?.textContent).toContain('Drag with one finger');
+    expect(buttons(document.body as HTMLElement, 'Done').length).toBe(1);
+
+    // a tap in the overlay: the same acceptance rule as the inline map
+    await act(async () => {
+      (picker.overlay!.onPick as (point: [number, number]) => boolean)([35.6, 33.8]);
+    });
+    expect(buttons(document.body as HTMLElement, 'Done — entrance pinned').length, 'the bar says it is pinned').toBe(1);
+
+    await click(buttons(document.body as HTMLElement, 'Done — entrance pinned')[0]);
+    await waitMs(20);
+    expect(overlay(), 'closed').toBeNull();
+    expect(form.container.textContent, 'the pinned row shows it').toContain('33.800000, 35.600000');
+    expect(pinButton(form).textContent).toBe('Edit the entrance');
+    expect(document.activeElement, 'focus is back on the button').toBe(pinButton(form));
+  });
+
+  it('closes on Escape, and on the back gesture, and gives the history entry back', async () => {
+    const form = await mount();
+    await waitMs(0);
+
+    await click(pinButton(form));
+    await waitMs(5);
+    expect((window.history.state as { pinOverlay?: boolean } | null)?.pinOverlay, 'one entry pushed').toBe(true);
+    await act(async () => {
+      overlay()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await waitMs(20);
+    expect(overlay(), 'Escape closes it').toBeNull();
+    expect(document.activeElement).toBe(pinButton(form));
+    expect((window.history.state as { pinOverlay?: boolean } | null)?.pinOverlay, 'the entry was popped').not.toBe(true);
+
+    await click(pinButton(form));
+    await waitMs(5);
+    await act(async () => {
+      window.history.back();
+    });
+    await waitMs(20);
+    expect(overlay(), 'back closes it').toBeNull();
+    await waitMs(20);
+    expect(document.activeElement).toBe(pinButton(form));
   });
 });
 

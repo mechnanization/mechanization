@@ -178,3 +178,71 @@ describe('the pin picker opens on the town', () => {
     expect(called('fitBounds')).toHaveLength(1);
   });
 });
+
+describe('the pin picker on a phone (FX-14)', () => {
+  const setPointer = (coarse: boolean) => {
+    (window as { matchMedia?: unknown }).matchMedia = vi.fn((query: string) => ({ matches: coarse && query === '(pointer: coarse)' }));
+  };
+  const tap = async () => {
+    await act(async () => {
+      for (const handler of fake.handlers.click ?? []) handler({ lngLat: { lng: 35.15, lat: 33.15 } });
+    });
+  };
+
+  afterEach(() => {
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it('keeps one-finger-scrolls-the-page on the inline map, and gives the overlay a map one finger pans', async () => {
+    await mount();
+    expect(fake.ctor?.cooperativeGestures, 'inline').toBe(true);
+
+    await mount({ cooperative: false });
+    expect(fake.ctor?.cooperativeGestures, 'the overlay').toBe(false);
+  });
+
+  it('pins on a click from a cursor, and not on a tap from a finger, when the map is the inline one', async () => {
+    const onPick = vi.fn(() => true);
+    await mount({ tapToPin: 'fine', onPick });
+
+    setPointer(false);
+    await tap();
+    expect(onPick, 'a cursor clicks to pin').toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledWith([35.15, 33.15]);
+
+    setPointer(true);
+    await tap();
+    expect(onPick, 'a finger sets no pin inline').toHaveBeenCalledTimes(1);
+  });
+
+  it('pins on a tap from a finger in the overlay', async () => {
+    const onPick = vi.fn(() => true);
+    await mount({ tapToPin: 'always', onPick });
+
+    setPointer(true);
+    await tap();
+    expect(onPick).toHaveBeenCalledTimes(1);
+  });
+
+  it('frames the parcel again when «اعرضه» asks about the number already shown', async () => {
+    await mount({ outline: OUTLINE, frameSignal: 0 });
+    await act(async () => {
+      for (const handler of fake.handlers.load ?? []) handler({});
+    });
+    fake.calls = [];
+
+    await mount({ outline: OUTLINE, frameSignal: 1 });
+    const fits = called('fitBounds');
+    expect(fits, 'one frame, from the signal').toHaveLength(1);
+    expect(fits[0]!.args[1]).toMatchObject({ duration: 400, maxZoom: 19 });
+  });
+
+  it('makes the recentre button a 48px target under a coarse pointer (LAY-7)', async () => {
+    await mount({ outline: OUTLINE });
+    await act(async () => {
+      for (const handler of fake.handlers.load ?? []) handler({});
+    });
+    const button = [...host.querySelectorAll('button')].find((b) => /Recentre/.test(b.textContent ?? ''));
+    expect(button?.className).toContain('coarse:min-h-touch');
+  });
+});

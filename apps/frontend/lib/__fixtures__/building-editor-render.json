@@ -1,15 +1,15 @@
 {
   "create-from-a-parcel-ar": {
-    "length": 17720,
-    "sha256": "367f7b242d2031869af54fa1bfe8ad905d9fd1f560014c52e3c0e93914a14192"
+    "length": 19548,
+    "sha256": "a4d94e7f7ad6eaa1159e08cc55eb91b182cc63a23a1419d728f4c26d57359913"
   },
   "create-step0-ar": {
-    "length": 16989,
-    "sha256": "bcb1ee3ea18c2691d562af5a672d8f75ccedbe0a26c52d8fcde4551ed191b792"
+    "length": 18829,
+    "sha256": "88a2124f7d5176914cc850f385063f20ebc792f7f4e381f60ae3fe166e0bea8e"
   },
   "create-step0-en": {
-    "length": 17145,
-    "sha256": "3947a7a7845b7c5c3601d4c3a96a70f5bc9d050c023fca30b3e282cd0530ea5d"
+    "length": 18992,
+    "sha256": "15510f69c2aee42a64e17cb270171dacf7994b02048bc1041b9d1b0e479332f4"
   },
   "create-step1-ar": {
     "length": 17101,
