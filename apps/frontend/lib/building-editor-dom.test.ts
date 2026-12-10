@@ -456,6 +456,26 @@ describe('correcting a building on file', () => {
     expect(String(nav.push.mock.calls[0][0])).toContain('/buildings/b-200/matrix');
   });
 
+  it('sends the levels of a unit set to a duplex, in the save the officer confirms (FX-17)', async () => {
+    vi.mocked(getBuilding).mockResolvedValue(DETAIL as never);
+    vi.mocked(saveBuildingMatrix).mockResolvedValue(dryRunResult);
+    const form = await mount({ buildingId: 'b-200', initialStep: 1 });
+    await waitMs(0);
+
+    await click(buttons(form.container, 'Next')[0]);
+    await click(form.container.querySelector('button[title*="Z1-90200-A-001"]') as HTMLElement);
+    const duplex = [...document.body.querySelectorAll('[role=radio]')].find((el) => el.textContent?.trim() === 'Duplex') as HTMLElement;
+    expect(duplex, 'the segment, on a flat').toBeTruthy();
+    await click(duplex);
+    await click([...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save changes')!);
+
+    await click(buttons(form.container, 'Save Changes')[0]);
+    expect(vi.mocked(saveBuildingMatrix).mock.calls[0][3].update).toEqual([
+      expect.objectContaining({ id: 'u1', floor: 0, levels: 2 }),
+    ]);
+    expect(vi.mocked(saveBuildingMatrix).mock.calls[0][3].add).toEqual([]);
+  });
+
   it('keeps what was typed across a remount (a language switch), and asks nothing when nobody else has saved', async () => {
     vi.mocked(getBuilding).mockResolvedValue(DETAIL as never);
     const first = await mount({ buildingId: 'b-200', initialStep: 1 });

@@ -182,4 +182,103 @@ describeIfDb('UnitsService.saveMatrix', () => {
     const refused = results.find((result) => result.status === 'rejected') as PromiseRejectedResult;
     expect(refused.reason).toMatchObject({ code: 'BUILDING_EDITED_SINCE_OPENED' });
   });
+
+  // ── «عدد طوابق المسكن» on a matrix save and on create (FX-10, D-6) ──
+
+  it('adds a home on two levels, lifts the floor count to hold its top, and takes the floor above', async () => {
+    const { id } = await building('MX-L1');
+    await save(id, { building: {}, add: [{ floor: 1, startCol: 5, endCol: 5, unitType: 'APARTMENT', levels: 2 }] });
+
+    const duplex = await db.unit.findFirstOrThrow({ where: { buildingId: id, startCol: 5 } });
+    expect(duplex.levels).toBe(2);
+    // Floors are 0-indexed: a home from 1 to 2 needs three.
+    expect((await db.building.findUniqueOrThrow({ where: { id } })).floorsCount).toBe(3);
+    // Floor 2, column 5 is its upper level now.
+    await expect(
+      save(id, { building: {}, add: [{ floor: 2, startCol: 5, endCol: 5, unitType: 'APARTMENT' }] }),
+    ).rejects.toMatchObject({ code: 'UNIT_ON_UPPER_LEVEL' });
+  });
+
+  it('keeps an added unit at one level when levels is absent', async () => {
+    const { id } = await building('MX-L2');
+    await save(id, { building: {}, add: [{ floor: 0, startCol: 5, endCol: 5, unitType: 'APARTMENT' }] });
+    expect((await db.unit.findFirstOrThrow({ where: { buildingId: id, startCol: 5 } })).levels).toBe(1);
+  });
+
+  it('refuses levels on a shop, names the unit, and writes nothing — a dry run too', async () => {
+    const { id } = await building('MX-L3');
+    const body = { building: { name: 'لا يُكتب' }, add: [{ floor: 0, startCol: 5, endCol: 5, unitType: 'SHOP', levels: 2 }] };
+    await expect(save(id, body)).rejects.toMatchObject({ code: 'UNIT_LEVELS_NOT_DWELLING' });
+    await expect(save(id, { ...body, dryRun: true })).rejects.toMatchObject({ code: 'UNIT_LEVELS_NOT_DWELLING' });
+    expect(await db.unit.count({ where: { buildingId: id } })).toBe(4);
+    expect((await db.building.findUniqueOrThrow({ where: { id } })).name).not.toBe('لا يُكتب');
+  });
+
+  it('changes the levels of an existing unit as PATCH units/:id does: refused over a neighbour, taken once the floor is free', async () => {
+    const { id, units } = await building('MX-L4');
+    const ground = units.find((unit) => unit.floor === 0)!;
+    const above = units.filter((unit) => unit.floor === 1);
+    const cell = { id: ground.id, floor: 0, startCol: ground.startCol ?? 1, endCol: ground.endCol ?? 1, unitType: 'APARTMENT', levels: 2 };
+
+    await expect(save(id, { building: {}, update: [cell] })).rejects.toMatchObject({ code: 'UNIT_LEVELS_BLOCKED' });
+    expect((await db.unit.findUniqueOrThrow({ where: { id: ground.id } })).levels).toBe(1);
+
+    await save(id, { building: {}, remove: above.map((unit) => unit.id), update: [cell] });
+    expect((await db.unit.findUniqueOrThrow({ where: { id: ground.id } })).levels).toBe(2);
+  });
+
+  it('leaves levels alone on an update that does not send it', async () => {
+    const { id, units } = await building('MX-L5');
+    const ground = units.find((unit) => unit.floor === 0)!;
+    await db.unit.update({ where: { id: ground.id }, data: { levels: 1 } });
+    await save(id, { building: {}, update: [{ id: ground.id, floor: 0, startCol: ground.startCol ?? 1, endCol: ground.endCol ?? 1, unitType: 'APARTMENT' }] });
+    expect((await db.unit.findUniqueOrThrow({ where: { id: ground.id } })).levels).toBe(1);
+  });
+
+  it('creates a building with a house on two levels, and refuses a shop on two', async () => {
+    const make = (parcelNumber: string, unitType: string, extra: Record<string, unknown> = {}) =>
+      within(() =>
+        buildings.create(
+          {
+            parcelNumber,
+            structureType: 'RESIDENTIAL_BUILDING',
+            lifecycleStatus: 'IN_USE',
+            floorsCount: 1,
+            acknowledgedDuplicates: true,
+            units: [{ floor: 0, startCol: 1, endCol: 1, unitType, levels: 2, ...extra }],
+          } as never,
+          actor(),
+        ),
+      );
+
+    const { building: created } = await make('MX-C1', 'INDEPENDENT_HOUSE');
+    const house = await db.unit.findFirstOrThrow({ where: { buildingId: created.id } });
+    expect(house.levels).toBe(2);
+    expect((await db.building.findUniqueOrThrow({ where: { id: created.id } })).floorsCount).toBe(2);
+
+    await expect(make('MX-C2', 'SHOP')).rejects.toMatchObject({ code: 'UNIT_LEVELS_NOT_DWELLING' });
+    expect(await db.building.count({ where: { parcelNumber: 'MX-C2' } })).toBe(0);
+  });
+
+  it('refuses a created home whose upper level another inline unit sits on', async () => {
+    await expect(
+      within(() =>
+        buildings.create(
+          {
+            parcelNumber: 'MX-C3',
+            structureType: 'RESIDENTIAL_BUILDING',
+            lifecycleStatus: 'IN_USE',
+            floorsCount: 2,
+            acknowledgedDuplicates: true,
+            units: [
+              { floor: 0, startCol: 1, endCol: 1, unitType: 'APARTMENT', levels: 2 },
+              { floor: 1, startCol: 1, endCol: 1, unitType: 'APARTMENT' },
+            ],
+          } as never,
+          actor(),
+        ),
+      ),
+    ).rejects.toMatchObject({ code: 'UNIT_LEVELS_BLOCKED' });
+    expect(await db.building.count({ where: { parcelNumber: 'MX-C3' } })).toBe(0);
+  });
 });
