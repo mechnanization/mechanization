@@ -1575,6 +1575,8 @@ non-leap year, due 28 February, 29 March; quarterly and annual periods clamp the
 
 ### 12.6 End to end on staging (Story 13)
 
+**Decided 2026-12-10 (the user): there is no staging environment, and none is coming soon.** Everything is tested on `develop` and the local stack. Wherever this section says "staging API" or "staging", read it as a backend run from `develop` against the local Docker database (`apps/backend/.env` pinned to `municipality_db_local`), with the registry migration applied by `pnpm db:deploy:local`, both secrets in that local `.env` made by a person, and the operator made with `platform:create-operator`. It proves less than a staging run would: the local database holds the synthetic seed only, and the pm2 cluster's real instance count (§12.6) is not exercised, so the cache lag of a feature switched off is read on production after R3.
+
 **Not yet runnable, and the plan says so.** [security.md](security.md) lists "whether a staging API process exists" among the things this repository cannot answer, so the first step is to find out; if there is none, a staging API is its own piece of work and goes into §13 before Story 13 can finish. With one:
 
 1. A synthetic municipality, **one fixed slug reused on every run** (nothing is ever deleted from the console, §3.2, and a second creation of the same slug is a replay): create it through the console, watch `PENDING → PROVISIONING → READY`, create its first administrator by CLI.

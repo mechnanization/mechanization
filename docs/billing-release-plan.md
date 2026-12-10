@@ -1,6 +1,6 @@
-# The billing sprint: the release plan, the pre-flight counts, the staging pass
+# The billing sprint: the release plan, the pre-flight counts, the test pass on develop
 
-Last verified against the code: `feat/penalty-choice` (on `develop@f61903fe`): §6's credit × penalty finding closed by BF-89, with migration 0134, 2026-12-09; `chore/merge-train-2026-12-08`: §2's train and the meetings resolved on it, §5 not walked before `develop`, §6's B1 decided and the credit × penalty finding, 2026-12-08; `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`, #387), the production counts of §4 taken 2026-12-08, with every
+Last verified against the code: `docs/billing-release-no-staging` (on `develop@360f41a5`, #394 and #395 merged): §5 is the test pass on `develop` and the local database, not a staging pass (there is no staging environment, the user, 2026-12-10), and B3's "before it" column says so; §1 and §2 still describe the sprint as it stood on 2026-12-08, 2026-12-10; `feat/penalty-choice` (on `develop@f61903fe`): §6's credit × penalty finding closed by BF-89, with migration 0134, 2026-12-09; `chore/merge-train-2026-12-08`: §2's train and the meetings resolved on it, §5 not walked before `develop`, §6's B1 decided and the credit × penalty finding, 2026-12-08; `docs/billing-release-plan` (on `fix/billing-penalty-missed-nights`, #387), the production counts of §4 taken 2026-12-08, with every
 open pull request's head and base read from GitHub and every billing migration read on `chore/migration-0133` (#388),
 2026-12-08 (BF-72, BF-71). **Nothing below has been run: no pull request of the sprint is merged, every box is
 unchecked, and the file says so until a person ticks one with evidence.** Code wins: where this file and the code
@@ -82,7 +82,7 @@ passes once #374 is in.
 ## 3. The releases to `main`
 
 A release is the pull request of [CLAUDE.md](../CLAUDE.md#git): `develop` → `main`, one human approval, then CI and the
-audit, the backup, production's migrations (staging first, then production), and the API's candidate and cutover.
+audit, the backup, production's migrations (staging first, then production), and the API's candidate and cutover. "Staging first" is the pipeline's own step against the staging **database** ([database-environments.md](database-environments.md)); it is not a walked environment, and with no staging environment (§5) whether that step still runs is a fact to read from the first release's logs, not to assume.
 **None of it is done by an agent**: a person approves and merges each step and reads its logs.
 
 | | Holds | Before it | After it, check |
@@ -90,7 +90,7 @@ audit, the backup, production's migrations (staging first, then production), and
 | **B0** | Not billing: 0124/0125 and the System Admin console | its own plan | `main` holds 0125 and registry `0002`. Billing's numbers start at 0126, so these go first. |
 | **B1** | #304 and #307: the strict scope reader (BF-02), the lists that survive an unreadable scope (BF-73), «متأخرة» by the municipal day, the payer table, vacancy relief by the year and its worklist | migration **0126** alone, as `chore/migration-0126` to `main` | the notices list and «فواتير تأثّرت بتصحيحات» load; «شغور بحاجة إلى تأكيد» shows the count of §4's query 4. The field round that renews the year's «تأكيد الشغور» can start here, before the first run of 2027. |
 | **B2** | Migrations **0127 → 0133**, one pull request each, in order | B1 live | each Deploy Backend log says `applied 01NN_… to tenant_<slug>` for **every** municipality and `Production healthy after cutover`. |
-| **B3** | All the code of §2 | the pre-flight counts (§4) read and kept in the pull request; the staging pass (§5) with evidence; **the legal adviser's confirmation of D14 and S9** (BF-71); every meeting of §2 resolved | the counts again: notice bills still 0, `fee_charges` 0 until a manager issues; the nightly jobs' first night (`FEE_LATE_PENALTIES_RUN` in the audit log, the recurring run's line); one bill paid at the counter, its receipt's «تفصيل الفاتورة», `/metrics` and health green. |
+| **B3** | All the code of §2 | the pre-flight counts (§4) read and kept in the pull request; the test pass (§5) with evidence; **the legal adviser's confirmation of D14 and S9** (BF-71); every meeting of §2 resolved | the counts again: notice bills still 0, `fee_charges` 0 until a manager issues; the nightly jobs' first night (`FEE_LATE_PENALTIES_RUN` in the audit log, the recurring run's line); one bill paid at the counter, its receipt's «تفصيل الفاتورة», `/metrics` and health green. |
 | **B4** | BF-15: the shared unit bill and the JSON-line readers retired; any destructive DDL in its own migration | B3 live, and §4's query 2 on production shows no row in the old shapes | as BF-15's ticket says. |
 
 **Why B1 holds #307 and not #304 alone.** A rollback returns to the previous build. Once B3 writes notices with the new
@@ -231,16 +231,20 @@ over the columns the views do have is exact. معركة is not covered by any vi
 Not counted here: the shared unit bills' debtor rows (`citizen_payment_debtors` has no view), which B4 needs and query 1
 bounds (a debtor row hangs off a notice bill).
 
-## 5. The staging pass (BF-71, before B3)
+## 5. The test pass on `develop` and the local database (BF-71, before B3)
 
-**2026-12-08: not walked before `develop`.** No staging API runs (the user), so the sprint went into `develop` on the
-train's own checks: typecheck, lint, the unit and integration suites on a throwaway Postgres 17, and a rendering of
-`fees/holidays` and `fees/types`. The walk below now comes before B3 reaches `main`.
+**Decided 2026-12-10 (the user): there is no staging environment, and none is coming soon.** Everything is tested on
+`develop` against the local database. The sprint went into `develop` on the train's own checks (2026-12-08): typecheck,
+lint, the unit and integration suites on a throwaway Postgres 17, and a rendering of `fees/holidays` and `fees/types`.
+The walk below is what is still owed before B3 reaches `main`. It proves less than a staging run would: the local
+database is small and synthetic, so the production pre-flight counts (§4) carry the weight a staging copy would have,
+and B3's first night on production is read closely (§3, "After it, check").
 
-**Preconditions, none of them checked here.** A staging API runs the code of B3 against the staging database (whether
-a staging API process exists is unverified, as for the console); staging holds 0126–0133; the municipality holds the
-repository's synthetic seed, never real citizens, and nothing moves in or out (non-negotiable 4). Walk it in Arabic,
-then again in English. Attach evidence per box to B3's pull request; a step skipped is named, not implied.
+**Preconditions.** The backend and frontend run from `develop` (head `360f41a5` or later) against the local Docker
+database (`apps/backend/.env` pinned to `municipality_db_local`, non-negotiable 1), with 0126–0134 applied by
+`pnpm db:deploy:local` and the repository's synthetic seed (`pnpm db:seed`, `pnpm db:seed:census`), never real
+citizens (non-negotiable 4). Walk it in Arabic, then again in English. Attach evidence per box to B3's pull request; a
+step skipped is named, not implied.
 
 - [ ] **Citizen files** with the new card types (BF-23): a flat by real type, a house, land, a co-owned flat; the census card picker's «إضافة وحدة» (BF-82).
 - [ ] **«إصدار مطالبة», each kind:** رسم under each basis (FLAT, PER_UNIT, PER_AREA, TIERED_AREA), تكليف مباشر, غرامة.
