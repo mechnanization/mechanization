@@ -369,6 +369,7 @@ model User {
   unitVisits            UnitVisit[]          @relation("UnitVisitOfficer")
   vacanciesConfirmed    UnitVacancyConfirmation[] @relation("VacancyConfirmedBy")
   vacanciesEnded        UnitVacancyConfirmation[] @relation("VacancyEndedBy")
+  vacanciesApproved     UnitVacancyConfirmation[] @relation("VacancyApprovedBy")
   recordReviewsGiven    RecordReview[]       @relation("RecordReviewedBy")
   recordReviewsResolved RecordReview[]       @relation("RecordReviewResolvedBy")
   qualityChecksFiled    QualityCheck[]       @relation("QualityCheckOriginalOfficer")
@@ -1863,13 +1864,13 @@ model UnitVisit {
 /// `previousUnitStatus` / `previousSurveyStatus` are what makes the action
 /// undoable: the unit's own columns hold *current* state, so without a snapshot
 /// here, lifting a confirmation recorded in error could only guess what the
-/// flat said before it. Both are null on rows migration 0041 backfilled from
+/// flat said before it. Both are null on rows migration 0043 backfilled from
 /// units already marked vacant, where nobody recorded what came before either —
 /// `vacancyReversal` falls back to the unit's own visit history for those.
 ///
 /// One live confirmation per unit is enforced by a partial unique index
 /// (`unit_vacancy_confirmations_active_key ... WHERE "endedAt" IS NULL`) in
-/// migration 0041. Prisma's schema language cannot express a partial index, so
+/// migration 0043. Prisma's schema language cannot express a partial index, so
 /// it exists in SQL only — exactly as migration 0030's damage CHECK does.
 model UnitVacancyConfirmation {
   id     String @id @default(uuid()) @db.Uuid
@@ -1891,11 +1892,27 @@ model UnitVacancyConfirmation {
   confirmedById String? @db.Uuid
   confirmedBy   User?   @relation("VacancyConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
 
+  /// A report that awaits the office's confirmation (D-5, migration 0135): the
+  /// flat reads «شاغرة», but the row is no relief until one of
+  /// `VACANCY_CONFIRM_ROLES` approves it. False on every row a confirming role
+  /// wrote, and on every row written before 0135. `confirmedById` is the
+  /// reporter on a report.
+  awaitingConfirmation Boolean @default(false)
+
+  /// Who confirmed a report, and when; null on a row that was a confirmation
+  /// from the start. CHECKs in migration 0135: an approver always has a date,
+  /// and a row awaiting confirmation has neither. One-way on purpose: the
+  /// approver is `SetNull`, and the row still reads as approved after the
+  /// account is gone.
+  approvedById String? @db.Uuid
+  approvedBy   User?   @relation("VacancyApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt   DateTime?
+
   previousUnitStatus   UnitStatus?
   previousSurveyStatus SurveyStatus?
 
   /// Set together, or both null while the confirmation stands. A CHECK
-  /// constraint in migration 0041 holds the pair together.
+  /// constraint in migration 0043 holds the pair together.
   endedAt   DateTime?
   endReason VacancyEndReason?
   endNotes  String?
