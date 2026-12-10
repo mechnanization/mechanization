@@ -328,6 +328,8 @@ export function ClaimForm({
   };
 
   const issues = claimIssues(draft, chargeWords, fineWords);
+  // A fee is refused in the schema's own (Arabic) words, the toast's included; the rate has its own, said in the page's language.
+  if (issues.latePenaltyPercent) issues.latePenaltyPercent = tLate('rateInvalid');
   const stepIssues = (step: CheckedClaimStep): ClaimField[] => claimStepIssues(draft, step, issues);
   /** A field's refusal, once its step has been checked. */
   const fieldError = (field: ClaimField): string | undefined => (checked[claimStepOf(field)] ? issues[field] : undefined);
@@ -592,7 +594,7 @@ export function ClaimForm({
                   idPrefix="fee"
                   lockedBy={typeLines.penaltyLockedOff && pickedType ? feeTypeName(pickedType, locale) : null}
                   // The schema words its refusal in Arabic; the step says it in the page's language.
-                  rateError={fieldError('latePenaltyPercent') ? tLate('rateInvalid') : undefined}
+                  rateError={fieldError('latePenaltyPercent')}
                 />
 
                 {/* Kept with the notice: part of it, so asked with it rather than with who it reaches. */}

@@ -1046,6 +1046,20 @@ describe.each(['en', 'ar'] as const)('art. 109’s late penalty, chosen per bill
     expect(byId('charge-late-rate').getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('says a refused fee rate in the page’s language, in the refusal toast too, not in the schema’s Arabic', async () => {
+    await mount('fee', locale);
+    await settle();
+    await typeInto(byId('fee-late-rate'), '150');
+    await typeInto(byId('fee-title'), 'Cleaning fee');
+    await typeInto(byId('fee-amount'), '500000');
+    await typeInto(byId('fee-due'), '2026-12-31');
+    await click(buttonText(words(locale).issueForm.next));
+    expect(byId('fee-late-rate').getAttribute('aria-invalid')).toBe('true');
+    expect(text()).toContain(late().rateInvalid);
+    // The schema's own «لا تتجاوز 100» is what the toast said on /en/ before the form worded it.
+    expect(text()).not.toContain('نسبة غرامة التأخير لا تتجاوز 100');
+  });
+
   it('locks the fee’s box off, and says why, under a type that takes no penalty', async () => {
     const NO_PENALTY = feeType({
       id: '33333333-3333-4333-8333-333333333333',
