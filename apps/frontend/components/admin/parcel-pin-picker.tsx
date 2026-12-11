@@ -26,6 +26,11 @@ export const MAP_LOAD_TIMEOUT_MS = 12_000;
  */
 const PARCEL_LABEL_MIN_ZOOM = 15;
 
+/** Whether the primary pointer is a finger. jsdom has no `matchMedia`; there it is a cursor. */
+function isCoarsePointer(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+}
+
 /** Under «كل البلدة» every number is noise until the camera is this close (FX-13). */
 const WHOLE_TOWN_LABEL_MIN_ZOOM = 17;
 
@@ -259,6 +264,9 @@ export function ParcelPinPicker({
   parcelNumber = null,
   pin,
   onPick,
+  cooperative = true,
+  tapToPin = 'always',
+  frameSignal = 0,
   locale,
   className,
 }: {
@@ -308,6 +316,25 @@ export function ParcelPinPicker({
   parcelNumber?: string | null;
   pin: [number, number] | null;
   onPick: (point: [number, number]) => boolean;
+  /**
+   * Whether a finger needs a partner to move the map (Mapbox's `cooperativeGestures`).
+   *
+   * True inline, so one finger scrolls the page past the map and two move it.
+   * False in the full-screen overlay (FX-14), where the map is the whole screen
+   * and one finger pans. Read once, when the map is built.
+   */
+  cooperative?: boolean;
+  /**
+   * Which pointers may drop the pin by tapping the map.
+   *
+   * `'fine'` is the inline map: a cursor clicks to pin, a finger does not,
+   * because a tap there is usually the end of a scroll and lands the pin where
+   * the thumb happened to stop (FX-14, Q9 on D3-672). The marker can still be
+   * dragged, and the overlay pins by tap.
+   */
+  tapToPin?: 'always' | 'fine';
+  /** Bump to re-frame the parcel (or its stand-in) — «اعرضه» asking again about a number already shown. */
+  frameSignal?: number;
   locale: string;
   className?: string;
 }) {
@@ -330,6 +357,8 @@ export function ParcelPinPicker({
   } | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  const tapToPinRef = useRef(tapToPin);
+  tapToPinRef.current = tapToPin;
   const tenantRef = useRef({ tenant, sessionToken });
   tenantRef.current = { tenant, sessionToken };
   /** Whether something other than the town already says where to look: a parcel, a sector or a pin. */
@@ -377,7 +406,12 @@ export function ParcelPinPicker({
         center: FALLBACK_CENTRE,
         zoom: 15,
         attributionControl: false,
-        cooperativeGestures: true,
+        /*
+          One finger scrolls the page, two move the map — kept on the inline map
+          so a phone is never trapped inside it (FX-14, Q9 on D3-672). The
+          overlay passes false: there the map is the screen and one finger pans.
+        */
+        cooperativeGestures: cooperative,
         locale: en
           ? undefined
           : {
@@ -405,6 +439,8 @@ export function ParcelPinPicker({
       });
 
       map.on('click', (event) => {
+        // Inline on a phone the pin is set in the overlay, not by a tap that may have been a scroll.
+        if (tapToPinRef.current === 'fine' && isCoarsePointer()) return;
         const point: [number, number] = [event.lngLat.lng, event.lngLat.lat];
         onPickRef.current(point);
       });
@@ -453,7 +489,7 @@ export function ParcelPinPicker({
       cancelled = true;
       cleanup?.();
     };
-  }, [token, en, attempt]);
+  }, [token, en, attempt, cooperative]);
 
   /*
     The sector: its dissolved outline, and the parcels inside it.
@@ -693,9 +729,19 @@ export function ParcelPinPicker({
     // the only thing on screen at that point and the thing an officer who has
     // panned away is looking for.
     const zoneBounds = geometryBounds(zoneOutline);
-    if (zoneBounds)
+    if (zoneBounds) {
       mapRef.current?.map.fitBounds(zoneBounds, { padding: 24, duration: 400, maxZoom: 17 });
-  }, [outline, zoneOutline]);
+      return;
+    }
+    if (fallbackCentre) mapRef.current?.map.easeTo({ center: fallbackCentre, zoom: 18, duration: 400 });
+  }, [outline, zoneOutline, fallbackCentre]);
+
+  // «اعرضه» again: the same framing as the button, for a number the map already shows.
+  const recentreRef = useRef(recentre);
+  recentreRef.current = recentre;
+  useEffect(() => {
+    if (frameSignal > 0 && ready) recentreRef.current();
+  }, [frameSignal, ready]);
 
   return (
     <div
@@ -781,7 +827,7 @@ export function ParcelPinPicker({
         <button
           type="button"
           onClick={recentre}
-          className="absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md bg-background/90 px-2 py-1.5 text-xs font-medium text-foreground shadow-sm ring-1 ring-border backdrop-blur-sm transition-colors hover:bg-background"
+          className="absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md bg-background/90 px-2 py-1.5 text-xs font-medium coarse:min-h-touch coarse:px-3 text-foreground shadow-sm ring-1 ring-border backdrop-blur-sm transition-colors hover:bg-background"
         >
           <Crosshair className="size-3.5" aria-hidden />
           {outline
