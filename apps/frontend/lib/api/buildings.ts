@@ -238,8 +238,18 @@ export interface UnitVacancyConfirmation {
   basis: VacancyBasis | null;
   observedAt: string;
   notes: string | null;
+  /** Who wrote it: the confirming officer, or the reporter of a report (D-5). */
   confirmedById: string | null;
   confirmedByName: string | null;
+  /**
+   * A report awaiting the office's confirmation (D-5, D8c): written by a role outside
+   * `VACANCY_CONFIRMER_ROLES`. The flat reads «شاغرة», but no relief is proven in any year until it is confirmed.
+   */
+  awaitingConfirmation: boolean;
+  /** Who confirmed a report in place, and when; null on a row confirmed as it was written. */
+  approvedById: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
   previousUnitStatus: UnitStatus | null;
   previousSurveyStatus: SurveyStatus | null;
   endedAt: string | null;
@@ -1721,6 +1731,8 @@ export interface CitizenProfileVacancy {
   /** Null only on a row 0043 backfilled — the question did not exist then. */
   basis: VacancyBasis | null;
   observedAt: string;
+  /** A field inspector's report awaiting the office's confirmation (D-5): never shown as «مؤكَّدة». */
+  awaitingConfirmation: boolean;
 }
 
 export interface CitizenProfileUnit {

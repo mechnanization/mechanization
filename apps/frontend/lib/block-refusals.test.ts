@@ -55,7 +55,7 @@ describe('the block refusals (ERR-04)', () => {
       /^Unit 0102 has an owner in the building register \(ندى\) and this citizen/,
     );
     const bare = { hasUnit: 'no', unitCode: '', hasOwners: 'no', owners: '' };
-    expect(localizeApiError({ code: 'LANDLORD_LINK_UNIT_VACANT', message: 'x', params: bare }, 'ar')).toMatch(/^الوحدة مؤكَّد شغورها/);
+    expect(localizeApiError({ code: 'LANDLORD_LINK_UNIT_VACANT', message: 'x', params: bare }, 'ar')).toMatch(/^الوحدة مسجَّل شغورها/);
   });
 
   it('gives every unit-correction and duplex blocker a code the dictionaries word', () => {

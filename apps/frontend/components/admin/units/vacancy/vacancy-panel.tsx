@@ -23,6 +23,11 @@ import { EndVacancyDialog } from './end-vacancy-dialog';
  * Ones closed «سُجِّل بالخطأ» are left out and counted, exactly as occupancies
  * recorded in error are: they are not history, and a list that shows them
  * invites reading a correction as a fact.
+ *
+ * A standing **report** (D-5, D8c: a field inspector's, `awaitingConfirmation`)
+ * reads «شاغرة — بانتظار تأكيد البلدية» with who reported it and when, and the
+ * one consequence that matters: no bill and no relief until it is confirmed. It
+ * is never called «مؤكَّدة». The office confirms it from the unit's actions.
  */
 export function VacancyPanel({
   unit,
@@ -47,8 +52,10 @@ export function VacancyPanel({
   const labels = getLabels(locale);
   const [ending, setEnding] = useState<UnitVacancyConfirmation | null>(null);
   const tVacancy = useTranslations('vacancyRenewal');
+  const tReport = useTranslations('vacancyReport');
 
   const standing = activeVacancy(unit);
+  const report = standing?.awaitingConfirmation ? standing : null;
   // Made in an earlier year: it lapsed on 31 December, and the flat's occupancy fee is held until renewed (BF-2A).
   const lapsed = lapsedVacancy(unit);
   const closed = (unit.vacancies ?? []).filter(
@@ -62,7 +69,29 @@ export function VacancyPanel({
 
   return (
     <>
-      {standing ? (
+      {report ? (
+        <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3">
+          <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+            <DoorClosed className="size-3.5 shrink-0" aria-hidden />
+            {tReport('pendingTitle')}
+          </p>
+          <p className="text-xs leading-relaxed">
+            {tReport('reportedBy', {
+              name: report.confirmedByName ?? tReport('someone'),
+              date: formatDate(report.observedAt),
+            })}
+            {report.basis ? ` — ${labels.vacancyBasis[report.basis]}` : ''}
+          </p>
+          {report.notes ? <p className="text-xs leading-relaxed">{report.notes}</p> : null}
+          <p className="text-xs font-medium leading-relaxed">{tReport('pendingLine')}</p>
+          {canWrite ? (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setEnding(report)}>
+              <Undo2 className="size-4" aria-hidden />
+              {tReport('withdraw')}
+            </Button>
+          ) : null}
+        </div>
+      ) : standing ? (
         <div className="space-y-2 rounded-md border border-info/30 bg-info/5 p-3">
           <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
             <DoorClosed className="size-3.5 shrink-0 text-info" aria-hidden />
@@ -75,7 +104,15 @@ export function VacancyPanel({
               : en
                 ? 'Recorded before the basis was asked for'
                 : 'سُجِّل قبل أن يُسأل عن المستند'}
-            {standing.confirmedByName ? ` — ${standing.confirmedByName}` : ''}
+            {standing.approvedAt
+              ? ` — ${tReport('approvedBy', {
+                  reporter: standing.confirmedByName ?? tReport('someone'),
+                  approver: standing.approvedByName ?? tReport('someone'),
+                  date: formatDate(standing.approvedAt),
+                })}`
+              : standing.confirmedByName
+                ? ` — ${standing.confirmedByName}`
+                : ''}
           </p>
           {standing.notes ? (
             <p className="text-xs leading-relaxed">{standing.notes}</p>

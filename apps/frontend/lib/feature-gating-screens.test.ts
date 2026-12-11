@@ -50,7 +50,10 @@ describe('the screens ask before they draw another feature’s part', () => {
   const fileActions = read('components/admin/citizen-file/file-header-actions.tsx');
   const propertyBlock = read('components/admin/citizen-properties/property-block.tsx');
   const drawer = read('components/admin/building-unit-matrix-drawer.tsx');
-  const view = read('components/admin/building-unit-matrix-view.tsx');
+  // The full-page matrix: the view reads the switches, and hands them to the selected unit’s panel (FX-18) that draws by them.
+  const matrixView = read('components/admin/building-unit-matrix-view.tsx');
+  const view = `${matrixView}
+${read('components/admin/units/unit-action-panel.tsx')}`;
   const forms = read('components/admin/building-unit-forms.tsx');
   const header = read('components/admin/admin-header.tsx');
   const audit = read('components/admin/audit-entry.tsx');
@@ -100,6 +103,11 @@ describe('the screens ask before they draw another feature’s part', () => {
     expect(source).toMatch(/\{casesShown && action === 'case' \? \(\s*<CaseForm/);
     expect(source).toMatch(/\{feesShown \? \(\s*<FeeExemptionPanel/);
     expect(source).toMatch(/\{feesShown && showsOwnerBilling\(selectedUnit\) \? \(/);
+  });
+
+  it('the full-page matrix hands both switches to the unit panel that draws by them', () => {
+    expect(matrixView).toMatch(/casesShown={casesShown}/);
+    expect(matrixView).toMatch(/feesShown={feesShown}/);
   });
 
   it('a visit asks for a follow-up date, and so opens a case, only with Cases', () => {

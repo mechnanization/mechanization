@@ -509,6 +509,35 @@ describeIfDb('LandlordLinkService', () => {
     ]);
   });
 
+  it('tells a report from a confirmation on the file’s property card (D-5, D8c, FX-25)', async () => {
+    // A report is never shown as «مؤكَّد»: the profile carries `awaitingConfirmation` for the card to word it.
+    const { units, building } = await surveyedBlock('LNK-D5');
+    const { tenantId } = await tenantFiling({
+      landlordPhone: freshPhone().stored,
+      parcelNumber: 'LNK-D5',
+      buildingId: building.id,
+      unitIds: [units[0]!.id, units[1]!.id],
+    });
+    await db.unitVacancyConfirmation.create({
+      data: { unitId: units[0]!.id, basis: 'FIELD_INSPECTION', confirmedById: officerId, awaitingConfirmation: true },
+    });
+    await db.unitVacancyConfirmation.create({
+      data: { unitId: units[1]!.id, basis: 'FIELD_INSPECTION', confirmedById: officerId },
+    });
+
+    const profiles = new (await import('../reporting/citizen-profile.service')).CitizenProfileService(
+      context,
+      { get: async () => null, set: async () => undefined } as never,
+      { getOrThrow: () => 60 } as never,
+    );
+    const profile = await within(() => profiles.getCitizenProfile(tenantId));
+    const byUnit = new Map(
+      profile!.registrations[0]!.properties[0]!.units.map((unit) => [unit.unitId, unit.vacancy]),
+    );
+    expect(byUnit.get(units[0]!.id)).toMatchObject({ awaitingConfirmation: true });
+    expect(byUnit.get(units[1]!.id)).toMatchObject({ awaitingConfirmation: false });
+  });
+
   it('refuses a second clerk confirming a different person on a linked card', async () => {
     const { units, building } = await surveyedBlock('LNK-4');
     const phone = freshPhone();

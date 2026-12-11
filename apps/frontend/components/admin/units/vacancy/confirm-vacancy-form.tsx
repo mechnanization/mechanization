@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, DoorClosed, Loader2 } from 'lucide-react';
 import { getLabels, isUnoccupied, VACANCY_BASIS, type VacancyBasis } from '@mechanization/shared-schemas';
-import { type UnitWithOccupants } from '@/lib/api-client';
+import { type UnitVacancyConfirmation, type UnitWithOccupants } from '@/lib/api-client';
+import { formatDate } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -38,16 +40,35 @@ import { liveSpells, effectiveUnitStatus, today } from '../../building-unit-form
  * It opens under the unit's actions like «كشف ضرر» and «فتح حالة متابعة» rather
  * than as a dialog: it is one more thing recorded against the unit on screen,
  * and the panel above it already names which one.
+ *
+ * ## Who is writing what (D-5, D8c)
+ *
+ * The same route serves three acts, and the server tells them apart by the
+ * caller's role (`confirmsVacancy`); `mode` only words this form to match:
+ *
+ *   • `report` — a field inspector. The row is a report: the flat reads
+ *     «شاغرة», but nothing is billed or let off until the office confirms it.
+ *   • `confirm` — SUPER_ADMIN, ADMINISTRATIVE_OFFICER or COLLECTOR, with no
+ *     report standing: a confirmation, as before.
+ *   • `approve` — the same roles over a standing report of this year. The
+ *     server confirms the report in place: the basis and notes may be
+ *     corrected (they start as the reporter's), the day it was seen empty
+ *     stays the reporter's, so it is shown and not asked.
  */
 export function ConfirmVacancyForm({
   unit,
   locale,
   busy,
+  mode,
+  report = null,
   onSubmit,
 }: {
   unit: UnitWithOccupants;
   locale: string;
   busy: boolean;
+  mode: 'report' | 'confirm' | 'approve';
+  /** The standing report, for `approve`. */
+  report?: UnitVacancyConfirmation | null;
   /**
    * Handed to the panel's `run`, like every other form under a unit. A refusal
    * — «يسكنها مستأجر مسجَّل» — lands in the panel's error line directly under
@@ -57,11 +78,14 @@ export function ConfirmVacancyForm({
 }) {
   const en = locale === 'en';
   const labels = getLabels(locale);
+  const t = useTranslations('vacancyReport');
+  const approving = mode === 'approve' && report !== null;
   // A fresh question every time it opens — the form mounts when its button is
   // pressed, and the panel keys it on the unit so never the previous flat's.
-  const [basis, setBasis] = useState<VacancyBasis | null>(null);
+  // Confirming a report starts from what the reporter said.
+  const [basis, setBasis] = useState<VacancyBasis | null>(approving ? report.basis : null);
   const [observedAt, setObservedAt] = useState(today());
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(approving ? (report.notes ?? '') : '');
 
   const owners = liveSpells(unit).filter((occupant) => occupant.role === 'OWNER');
   const status = effectiveUnitStatus(unit);
@@ -76,6 +100,13 @@ export function ConfirmVacancyForm({
 
   return (
     <div className="space-y-3 rounded-md border bg-background p-3">
+      {mode === 'report' ? <p className="text-sm leading-relaxed">{t('reportLead')}</p> : null}
+      {approving ? (
+        <p className="text-sm leading-relaxed">
+          {t('approveLead', { name: report.confirmedByName ?? t('someone'), date: formatDate(report.observedAt) })}
+        </p>
+      ) : null}
+
       {owners.length > 0 ? (
         <SummaryList>
           <SummaryRow label={en ? 'Owner on record' : 'المالك المسجَّل'}>
@@ -89,9 +120,11 @@ export function ConfirmVacancyForm({
       {overwriting ? (
         <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs leading-relaxed">
           <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
-          {en
-            ? `The register currently says «${labels.unitStatus[overwriting]}». Confirming replaces that.`
-            : `الوحدة مسجَّلة حالياً «${labels.unitStatus[overwriting]}». التأكيد يستبدل هذه الحالة.`}
+          {mode === 'report'
+            ? t('overwriting', { status: labels.unitStatus[overwriting] })
+            : en
+              ? `The register currently says «${labels.unitStatus[overwriting]}». Confirming replaces that.`
+              : `الوحدة مسجَّلة حالياً «${labels.unitStatus[overwriting]}». التأكيد يستبدل هذه الحالة.`}
         </p>
       ) : null}
 
@@ -118,7 +151,7 @@ export function ConfirmVacancyForm({
                 aria-checked={checked}
                 onClick={() => setBasis(option)}
                 className={cn(
-                  'flex min-h-11 w-full items-center gap-3 px-1 py-2 text-start text-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'flex min-h-11 coarse:min-h-12 w-full items-center gap-3 px-1 py-2 text-start text-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   checked ? 'font-medium text-primary' : 'text-foreground',
                 )}
               >
@@ -138,18 +171,24 @@ export function ConfirmVacancyForm({
         </div>
       </fieldset>
 
-      <Field
-        label={en ? 'Seen empty on' : 'تاريخ المعاينة'}
-        htmlFor="vacancy-observed"
-      >
-        <DatePicker
-          id="vacancy-observed"
-          max={today()}
-          value={observedAt}
-          onChange={setObservedAt}
-          locale={en ? 'en' : 'ar'}
-        />
-      </Field>
+      {approving ? (
+        <SummaryList>
+          <SummaryRow label={t('seenEmptyOn')}>{formatDate(report.observedAt)}</SummaryRow>
+        </SummaryList>
+      ) : (
+        <Field
+          label={en ? 'Seen empty on' : 'تاريخ المعاينة'}
+          htmlFor="vacancy-observed"
+        >
+          <DatePicker
+            id="vacancy-observed"
+            max={today()}
+            value={observedAt}
+            onChange={setObservedAt}
+            locale={en ? 'en' : 'ar'}
+          />
+        </Field>
+      )}
 
       <Field label={en ? 'Notes' : 'ملاحظات'} htmlFor="vacancy-notes" required>
         <Textarea
@@ -170,7 +209,8 @@ export function ConfirmVacancyForm({
           if (!basis || notesMissing) return;
           onSubmit({
             basis,
-            ...(observedAt && observedAt !== today() ? { observedAt } : {}),
+            // The server keeps a report's own day when it confirms it; never send one that would read as changed.
+            ...(!approving && observedAt && observedAt !== today() ? { observedAt } : {}),
             notes: notes.trim(),
           });
         }}
@@ -180,7 +220,7 @@ export function ConfirmVacancyForm({
         ) : (
           <DoorClosed className="size-4" aria-hidden />
         )}
-        {en ? 'Confirm vacant' : 'تأكيد الشغور'}
+        {mode === 'report' ? t('submitReport') : en ? 'Confirm vacant' : 'تأكيد الشغور'}
       </Button>
     </div>
   );

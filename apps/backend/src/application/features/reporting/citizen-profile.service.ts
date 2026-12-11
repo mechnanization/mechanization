@@ -51,6 +51,8 @@ export interface CitizenProfileVacancy {
   /** Null only on a row migration 0043 backfilled — the question did not exist. */
   basis: string | null;
   observedAt: string;
+  /** A field inspector's report awaiting the office's confirmation (D-5, D8c), so the card never says «مؤكَّدة». */
+  awaitingConfirmation: boolean;
 }
 
 /** One unit inside a BUILDING — شقة, عيادة or محل. */
@@ -745,7 +747,7 @@ export class CitizenProfileService {
                           where: { endedAt: null },
                           orderBy: { observedAt: 'desc' },
                           take: 1,
-                          select: { id: true, basis: true, observedAt: true },
+                          select: { id: true, basis: true, observedAt: true, awaitingConfirmation: true },
                         },
                         // The flat's current owners — see `CitizenProfileUnit.owners`.
                         occupancies: {
@@ -1071,6 +1073,7 @@ export class CitizenProfileService {
                     id: vacancy.id,
                     basis: vacancy.basis,
                     observedAt: vacancy.observedAt.toISOString(),
+                    awaitingConfirmation: vacancy.awaitingConfirmation,
                   }
                 : null,
               owners: (unit.unit?.occupancies ?? []).map((owner) => ({

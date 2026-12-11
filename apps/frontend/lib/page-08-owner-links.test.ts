@@ -404,7 +404,7 @@ describe('the owner links (the contract)', () => {
   it("words a blocked person's reason in the page's language, never the server's sentence", async () => {
     await mountClaim('en', 'e3');
     const text = document.body.textContent ?? '';
-    expect(text).toContain('Unit X-12-A-01 is confirmed vacant');
+    expect(text).toContain('Unit X-12-A-01 is recorded as vacant');
     expect(text).not.toContain('(نص الخادم)');
   });
 });
