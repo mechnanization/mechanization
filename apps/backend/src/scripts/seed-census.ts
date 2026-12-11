@@ -446,6 +446,12 @@ async function seedCensus(
   const byLocal = new Map(staff.map((u) => [u.email!.split('@')[0], { id: u.id, role: u.role! }]));
   const admin = byLocal.get('admin')!;
   const fieldTeam = ['inspector', 'inspector2', 'inspector3', 'inspector4'].map((k) => byLocal.get(k)!).filter(Boolean);
+  /*
+    An inspector's «شاغرة» is a report awaiting the office (D-5, FX-24). Every
+    other one is confirmed by the admin, so the town shows both states. Counted,
+    not drawn: one more draw from `d` would move every seeded value after it.
+  */
+  let vacanciesReported = 0;
   const roleOf = new Map(staff.map((u) => [u.id, u.role!]));
 
   // ── The cadastre ──
@@ -827,6 +833,11 @@ async function seedCensus(
           }),
           surveyor,
         );
+        vacanciesReported += 1;
+        if (vacanciesReported % 2 === 0) {
+          // The office confirms the report; the observed day is the report's, so pass it to stay in its year.
+          await services.unitVisits.confirmVacancy(unit.id, confirmVacancySchema.parse({ basis, observedAt: visitedAt }), admin);
+        }
         continue;
       }
       await services.unitVisits.logVisit(

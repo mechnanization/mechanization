@@ -13,7 +13,7 @@ import { runInTenantTransaction } from '../../../infrastructure/context/tenant-t
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { CasesService } from '../cases/cases.service';
 import type { UnitRow, VacancyRow, VisitRow } from './building.types';
-import { activeVacancy, closeActiveVacancy, toVacancyRow } from './unit-vacancy';
+import { activeVacancy, closeActiveVacancy, confirmsVacancy, toVacancyRow } from './unit-vacancy';
 import { APP_CONFIG } from '../../common/app.config';
 import { BuildingsService, toUnitRow, toVisitRow } from './buildings.service';
 import { StaffActor } from '../../common/actor';
@@ -172,6 +172,25 @@ export class UnitVisitsService {
    * A unit already marked `DEMOLISHED` is allowed through deliberately: a
    * demolished flat is empty, and refusing here would leave the only way to say
    * so blocked behind a status nobody is going to change back.
+   *
+   * ## A report or a confirmation: the actor decides (D-5, FX-24)
+   *
+   * The user's decision of 2026-12-10: an actor in `VACANCY_CONFIRM_ROLES`
+   * (SUPER_ADMIN, ADMINISTRATIVE_OFFICER, COLLECTOR) writes a confirmation, as
+   * before; anyone else — the field inspector — writes a **report**: the same row
+   * with `awaitingConfirmation`, and the same writes on the unit. A report settles
+   * the flat «شاغرة» and proves no relief (`unprovenVacancy`), and closes no
+   * «شاغرة قيد التحقق» case: only the office's confirmation answers that. The
+   * check is here, not on the route, so every path that calls this obeys it —
+   * the matrix, the owner's statement, a tenancy or an ownership ending.
+   *
+   * A confirming role's call on a unit with a report standing from the same
+   * year **confirms the report** (`UNIT_VACANCY_APPROVED`): the approver and the
+   * day are recorded, the confirmer's basis and notes replace the reporter's (the
+   * office may hold more than the inspector saw), and the observed day stays the
+   * reporter's — it is the year the flat was seen empty, which the relief counts
+   * for. An inspector's second report in that year is refused
+   * (`UNIT_VACANCY_ALREADY_REPORTED`).
    */
   async confirmVacancy(
     unitId: string,
@@ -223,7 +242,18 @@ export class UnitVisitsService {
     const standing = await activeVacancy(this.db, unitId);
     const observedOn = municipalToday(input.observedAt ?? new Date());
     const renewing = standing !== null && municipalToday(standing.observedAt).slice(0, 4) < observedOn.slice(0, 4);
+    const confirms = confirmsVacancy(actor.role);
     if (standing && !renewing) {
+      if (standing.awaitingConfirmation && confirms) {
+        return this.approveReport(unit, standing, input, actor, options);
+      }
+      if (standing.awaitingConfirmation) {
+        throw new ConflictError({
+          code: 'UNIT_VACANCY_ALREADY_REPORTED',
+          message: `Unit ${unit.unitCode} is already reported vacant, awaiting confirmation`,
+          params: { unitCode: unit.unitCode, since: standing.observedAt.toISOString().slice(0, 10) },
+        });
+      }
       throw new ConflictError({
         code: 'UNIT_VACANCY_ALREADY_CONFIRMED',
         message: `Unit ${unit.unitCode} is already confirmed vacant`,
@@ -254,6 +284,8 @@ export class UnitVisitsService {
           ...(input.observedAt ? { observedAt: input.observedAt } : {}),
           notes: input.notes?.trim() || null,
           confirmedById: actor.id,
+          // D-5: a report until a confirming role confirms it.
+          awaitingConfirmation: !confirms,
           /*
             A renewal carries what the first confirmation replaced: the flat has
             read «شاغرة» since then, and lifting this year's in error must still
@@ -285,10 +317,10 @@ export class UnitVisitsService {
       clear somebody else's dispatch item — the specific way a case list stops
       being believed.
     */
-    const casesResolved = await this.cases.resolveVacancyCasesForUnit(unitId, actor);
+    const casesResolved = confirms ? await this.cases.resolveVacancyCasesForUnit(unitId, actor) : 0;
 
     this.buildings.record({
-      action: 'UNIT_VACANCY_CONFIRMED',
+      action: confirms ? 'UNIT_VACANCY_CONFIRMED' : 'UNIT_VACANCY_REPORTED',
       buildingId: unit.buildingId,
       before: { unitStatus: unit.unitStatus, surveyStatus: unit.surveyStatus },
       after: {
@@ -305,6 +337,64 @@ export class UnitVisitsService {
     if (options.settle !== false) await this.buildings.settle(unitId, actor, 'VACANCY_CONFIRMED');
 
     return { vacancy: toVacancyRow(vacancy), unit: toUnitRow(updated), casesResolved };
+  }
+
+  /**
+   * A confirming role confirms the report standing on a unit (D-5): the row
+   * stops awaiting, and names its approver and the day. The unit already reads
+   * «شاغرة» / `VACANT_CONFIRMED` from the report, so nothing on it changes; the
+   * relief does, through `unprovenVacancy`. Not checked against
+   * `assertMayBeCalledEmpty` again: the report passed it, and anybody recorded in
+   * the flat since has ended the report (`closeActiveVacancy`).
+   */
+  private async approveReport(
+    unit: { id: string; buildingId: string; unitCode: string; unitStatus: unknown; surveyStatus: unknown },
+    standing: NonNullable<Awaited<ReturnType<typeof activeVacancy>>>,
+    input: ConfirmVacancyInput,
+    actor: StaffActor,
+    options: { settle?: boolean },
+  ): Promise<{ vacancy: VacancyRow; unit: UnitRow; casesResolved: number }> {
+    const approvedAt = new Date();
+    const [vacancy, current] = await this.atomic(async (tx) => {
+      const approved = await tx.unitVacancyConfirmation.update({
+        where: { id: standing.id },
+        data: {
+          awaitingConfirmation: false,
+          approvedById: actor.id,
+          approvedAt,
+          basis: input.basis,
+          notes: input.notes?.trim() || standing.notes,
+        },
+        include: {
+          confirmedBy: { select: { firstName: true, lastName: true } },
+          approvedBy: { select: { firstName: true, lastName: true } },
+          endedBy: { select: { firstName: true, lastName: true } },
+        },
+      });
+      const unitRow = await tx.unit.findUniqueOrThrow({ where: { id: unit.id } });
+      return [approved, unitRow] as const;
+    });
+
+    const casesResolved = await this.cases.resolveVacancyCasesForUnit(unit.id, actor);
+
+    this.buildings.record({
+      action: 'UNIT_VACANCY_APPROVED',
+      buildingId: unit.buildingId,
+      before: { awaitingConfirmation: true, reportedById: standing.confirmedById, basis: standing.basis },
+      after: {
+        unitCode: unit.unitCode,
+        vacancyId: vacancy.id,
+        basis: vacancy.basis,
+        observedAt: vacancy.observedAt,
+        approvedAt,
+        casesResolved,
+      },
+      actor,
+    });
+
+    if (options.settle !== false) await this.buildings.settle(unit.id, actor, 'VACANCY_CONFIRMED');
+
+    return { vacancy: toVacancyRow(vacancy), unit: toUnitRow(current), casesResolved };
   }
 
   /**
