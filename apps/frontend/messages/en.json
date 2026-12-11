@@ -5175,6 +5175,10 @@
       "case": "The case this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the case.",
       "building": "The building this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the building."
     },
+    "censusOrigin": {
+      "building": "Building",
+      "unit": "Unit"
+    },
     "noPhone": {
       "label": "Does not have a phone number (elderly / special cases)",
       "note": "The two numbers below are left empty, and the record counts as complete without them. Give a relative’s number under «Contact number» so the municipality can still reach this person.",
