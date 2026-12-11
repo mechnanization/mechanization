@@ -525,7 +525,6 @@ export function CitizenForm({
       </div>
 
       <MobileActionBar
-        locale={locale}
         mode={mode}
         offline={offline}
         submitting={submitting}
@@ -548,7 +547,6 @@ export function CitizenForm({
       <div aria-hidden className="flex-1" />
 
       <DesktopActionBar
-        locale={locale}
         mode={mode}
         offline={offline}
         submitting={submitting}
