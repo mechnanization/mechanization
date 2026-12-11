@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { useTranslations } from 'next-intl';
 import type { SetOwnerBillingInput, SetUnitFeeExemptionInput } from '@mechanization/shared-schemas';
 import {
@@ -77,6 +78,9 @@ type Span = { startCol: number; endCol: number };
  * about it. Moved out of `building-unit-matrix-view.tsx` whole (FX-18): the view keeps the state, the one write guard
  * (`run`, `busy`) and every handler, and hands them down, so a press here goes through the same path it always did.
  */
+/** One 56px tile of the unit's actions: icon and label, start-aligned (FX-19). */
+const TILE = 'h-14 w-full justify-start text-start whitespace-normal';
+
 export function UnitActionPanel({
   tenant,
   locale,
@@ -173,6 +177,9 @@ export function UnitActionPanel({
   const en = locale === 'en';
   const labels = getLabels(locale);
   const tVacancy = useTranslations('vacancyRenewal');
+  const vacancyReasonId = useId();
+  // Who sees «تأكيد الشغور» is exactly who may write today. D-5 (D3-673) is the open question of who SHOULD confirm; this is its one seam. Do not change a role here.
+  const canConfirmVacancy = canWrite;
 
   /*
     Laid out the way the building above it is: the code, then what can
@@ -187,38 +194,38 @@ export function UnitActionPanel({
         </span>
       </p>
 
-      {/*
-        One width for every action: a stack on a phone, where «إضافة
-        شخص إلى الوحدة» does not fit half a screen, and even columns from
-        `sm` up.
-      */}
       {canWrite ? (
-        <div className="space-y-2">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {/*
-              The survey — people, visits, vacancy, damage, cases — is about a unit
-              somebody could live or work in. A «طابق أعمدة» or «طابق فارغ» is
-              structure: nothing to visit or declare empty, and no occupancy the
-              server would accept (`assertOccupiableUnit`). So only the edits stay.
-            */}
+        <div className="space-y-3">
+          {/*
+            «إضافة شخص إلى الوحدة» is what a visit to a unit is almost always
+            for, so it is the one full-width action; the rest are even 56px
+            tiles under it (FX-19).
+
+            The survey — people, visits, vacancy, damage, cases — is about a unit
+            somebody could live or work in. A «طابق أعمدة» or «طابق فارغ» is
+            structure: nothing to visit or declare empty, and no occupancy the
+            server would accept (`assertOccupiableUnit`). So only the edits stay.
+          */}
+          {!isStructuralUnitType(selectedUnit.unitType) ? (
+            <Button
+              className="h-12 w-full"
+              aria-pressed={action === 'occupant'}
+              disabled={busy}
+              onClick={() => {
+                setActionError(null);
+                setAction(action === 'occupant' ? null : 'occupant');
+              }}
+            >
+              <UserPlus className="size-4" aria-hidden />
+              {en ? 'Add a person to this unit' : 'إضافة شخص إلى الوحدة'}
+            </Button>
+          ) : null}
+          <div className="grid grid-cols-2 gap-2">
             {!isStructuralUnitType(selectedUnit.unitType) ? (
               <>
                 <Button
                   size="sm"
-                  className="w-full"
-                  variant={action === 'occupant' ? 'default' : 'outline'}
-                  disabled={busy}
-                  onClick={() => {
-                    setActionError(null);
-                    setAction(action === 'occupant' ? null : 'occupant');
-                  }}
-                >
-                  <UserPlus className="size-4" aria-hidden />
-                  {en ? 'Add a person to this unit' : 'إضافة شخص إلى الوحدة'}
-                </Button>
-                <Button
-                  size="sm"
-                  className="w-full"
+                  className={TILE}
                   variant={action === 'visit' ? 'default' : 'outline'}
                   disabled={busy}
                   onClick={() => {
@@ -226,7 +233,7 @@ export function UnitActionPanel({
                     setAction(action === 'visit' ? null : 'visit');
                   }}
                 >
-                  <Footprints className="size-4" aria-hidden />
+                  <Footprints className="size-4 shrink-0" aria-hidden />
                   {en ? 'Log a visit' : 'تسجيل زيارة'}
                 </Button>
                 {/*
@@ -235,25 +242,25 @@ export function UnitActionPanel({
                   «تأكيد الشغور» beside it would read as unavailable rather
                   than already done.
                 */}
-                {activeVacancy(selectedUnit) && !lapsedVacancy(selectedUnit) ? null : (
+                {canConfirmVacancy && !(activeVacancy(selectedUnit) && !lapsedVacancy(selectedUnit)) ? (
                   <Button
                     size="sm"
-                    className="w-full"
+                    className={TILE}
                     variant={action === 'vacancy' ? 'default' : 'outline'}
                     disabled={busy || vacancyBlocked !== null}
-                    title={vacancyBlocked ?? undefined}
+                    aria-describedby={vacancyBlocked ? vacancyReasonId : undefined}
                     onClick={() => {
                       setActionError(null);
                       setAction(action === 'vacancy' ? null : 'vacancy');
                     }}
                   >
-                    <DoorClosed className="size-4" aria-hidden />
+                    <DoorClosed className="size-4 shrink-0" aria-hidden />
                     {lapsedVacancy(selectedUnit) ? tVacancy('renew') : en ? 'Confirm vacant' : 'تأكيد الشغور'}
                   </Button>
-                )}
+                ) : null}
                 <Button
                   size="sm"
-                  className="w-full"
+                  className={TILE}
                   variant={action === 'damage' ? 'default' : 'outline'}
                   disabled={busy}
                   onClick={() => {
@@ -261,13 +268,13 @@ export function UnitActionPanel({
                     setAction(action === 'damage' ? null : 'damage');
                   }}
                 >
-                  <ShieldAlert className="size-4" aria-hidden />
+                  <ShieldAlert className="size-4 shrink-0" aria-hidden />
                   {en ? 'Assess this unit' : 'كشف ضرر على الوحدة'}
                 </Button>
                 {casesShown ? (
                   <Button
                     size="sm"
-                    className="w-full"
+                    className={TILE}
                     variant={action === 'case' ? 'default' : 'outline'}
                     disabled={busy}
                     onClick={() => {
@@ -275,7 +282,7 @@ export function UnitActionPanel({
                       setAction(action === 'case' ? null : 'case');
                     }}
                   >
-                    <ClipboardList className="size-4" aria-hidden />
+                    <ClipboardList className="size-4 shrink-0" aria-hidden />
                     {en ? 'Open a follow-up case' : 'فتح حالة متابعة'}
                   </Button>
                 ) : null}
@@ -283,7 +290,7 @@ export function UnitActionPanel({
             ) : null}
             <Button
               size="sm"
-              className="w-full"
+              className={TILE}
               variant={action === 'resize' ? 'default' : 'outline'}
               disabled={busy || !selectedSpan}
               onClick={() => {
@@ -300,58 +307,67 @@ export function UnitActionPanel({
                 setAction('resize');
               }}
             >
-              <MoveHorizontal className="size-4" aria-hidden />
+              <MoveHorizontal className="size-4 shrink-0" aria-hidden />
               {en ? 'Adjust width' : 'تعديل عرض الوحدة'}
             </Button>
+            {/* «دمج كدوبلكس» (D28): a flat and the one above it that are one home. */}
+            {token ? (
+              <DuplexMergeButton
+                tenant={tenant}
+                token={token}
+                unitId={selectedUnit.id}
+                hasUpper={upperFlatOf(building.units, selectedUnit) !== null}
+                locale={locale}
+                disabled={busy}
+                className={`${TILE} border border-input`}
+                onMerged={() => {
+                  setAction(null);
+                  void load();
+                }}
+              />
+            ) : null}
           </div>
-          {/*
-            Out of the grid on purpose. It deletes on a single tap, with no
-            dialog behind it, so it does not get a cell the same size as
-            «تسجيل زيارة» right beside the thumb that meant to press that.
-          */}
-          {/*
-            SUPER_ADMIN gets «حذف تصحيحي…» instead: a previewed, audited
-            delete that also works on a unit the ordinary one refuses.
-          */}
-          {/* «دمج كدوبلكس» (D28): a flat and the one above it that are one home. */}
-          {token ? (
-            <DuplexMergeButton
-              tenant={tenant}
-              token={token}
-              unitId={selectedUnit.id}
-              hasUpper={upperFlatOf(building.units, selectedUnit) !== null}
-              locale={locale}
-              disabled={busy}
-              onMerged={() => {
-                setAction(null);
-                void load();
-              }}
-            />
+          {/* A disabled action says why in text, not only in a tooltip a thumb cannot reach (CTL-8). */}
+          {vacancyBlocked && canConfirmVacancy && !isStructuralUnitType(selectedUnit.unitType) ? (
+            <p id={vacancyReasonId} className="text-sm text-muted-foreground">
+              {vacancyBlocked}
+            </p>
           ) : null}
-          {role === 'SUPER_ADMIN' && token ? (
-            <UnitCorrectionDeleteButton
-              tenant={tenant}
-              token={token}
-              unit={selectedUnit}
-              locale={locale}
-              disabled={busy}
-              onDeleted={() => {
-                setSelectedUnitId(null);
-                setAction(null);
-                void load();
-              }}
-            />
-          ) : selectedUnit.occupants.length === 0 && selectedUnit.visitCount === 0 ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => void removeUnit(selectedUnit)}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            >
-              <Trash2 className="size-4" aria-hidden />
-              {en ? 'Delete unit' : 'حذف الوحدة'}
-            </Button>
+          {/*
+            Set apart on purpose. «حذف الوحدة» deletes on a single tap, with no
+            dialog behind it, so it does not get a tile beside «تسجيل زيارة»
+            and the thumb that meant to press that. SUPER_ADMIN gets «حذف
+            تصحيحي…» instead: a previewed, audited delete that also works on
+            a unit the ordinary one refuses.
+          */}
+          {(role === 'SUPER_ADMIN' && token) || (selectedUnit.occupants.length === 0 && selectedUnit.visitCount === 0) ? (
+            <div className="flex flex-wrap gap-2 border-t pt-3">
+              {role === 'SUPER_ADMIN' && token ? (
+                <UnitCorrectionDeleteButton
+                  tenant={tenant}
+                  token={token}
+                  unit={selectedUnit}
+                  locale={locale}
+                  disabled={busy}
+                  onDeleted={() => {
+                    setSelectedUnitId(null);
+                    setAction(null);
+                    void load();
+                  }}
+                />
+              ) : (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => void removeUnit(selectedUnit)}
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                  {en ? 'Delete unit' : 'حذف الوحدة'}
+                </Button>
+              )}
+            </div>
           ) : null}
         </div>
       ) : null}

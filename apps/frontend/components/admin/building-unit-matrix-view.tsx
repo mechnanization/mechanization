@@ -726,7 +726,7 @@ export function BuildingUnitMatrixView({
   const cancelHref = `${base}/buildings`;
 
   return (
-    <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       {/*
         Wraps rather than overflows. On a phone this row can carry «رجوع», the
         section, a building code and the current step at once — more than 343px
