@@ -75,13 +75,25 @@ export type ActionKind = 'occupant' | 'case' | 'damage' | 'visit' | 'vacancy' | 
 
 type Span = { startCol: number; endCol: number };
 
+/** What the matrix hands down for the width edit of the selected unit. */
+export interface UnitResize {
+  /** The selected unit as the matrix draws it, and how far each edge may go. */
+  selectedSpan: { block: Span; limits: { minStart: number; maxEnd: number } } | null;
+  /** The span being drawn, while «تعديل عرض الوحدة» is open on this unit. */
+  activeDraft: (Span & { unitId: string }) | null;
+  /** The building's widest floor. */
+  buildingCols: number;
+  setSpanDraft: (draft: (Span & { unitId: string }) | null) => void;
+  setPendingResize: (change: { unit: UnitWithOccupants; from: Span; to: Span }) => void;
+}
+
 /**
  * The selected unit's panel on the matrix: its code, what can be done with it, the forms those open, and what is known
  * about it. Moved out of `building-unit-matrix-view.tsx` whole (FX-18): the view keeps the state, the one write guard
  * (`run`, `busy`) and every handler, and hands them down, so a press here goes through the same path it always did.
  */
 /** One 56px tile of the unit's actions: icon and label, start-aligned (FX-19). */
-const TILE = 'h-14 w-full justify-start text-start whitespace-normal';
+const TILE = 'h-14 coarse:h-14 w-full justify-start text-start whitespace-normal';
 
 export function UnitActionPanel({
   tenant,
@@ -92,13 +104,12 @@ export function UnitActionPanel({
   viewerId,
   canWrite,
   inSheet,
+  titled = true,
   casesShown,
   feesShown,
   building,
   selectedUnit,
-  selectedSpan,
-  activeDraft,
-  buildingCols,
+  resize,
   damage,
   action,
   setAction,
@@ -110,8 +121,6 @@ export function UnitActionPanel({
   vacancyBlocked,
   typeName,
   setSelectedUnitId,
-  setSpanDraft,
-  setPendingResize,
   removeUnit,
   saveVacancy,
   liftVacancy,
@@ -134,16 +143,17 @@ export function UnitActionPanel({
   canWrite: boolean;
   /** In the phone's sheet, whose title already names the unit: an open form replaces the actions, with a way back (FX-20). */
   inSheet: boolean;
+  /** Draws its own box and the unit's code. Off in the cases drawer, whose header already is both (FX-31). */
+  titled?: boolean;
   casesShown: boolean;
   feesShown: boolean;
   building: BuildingDetail;
   selectedUnit: UnitWithOccupants;
-  /** The selected unit as the matrix draws it, and how far each edge may go. */
-  selectedSpan: { block: Span; limits: { minStart: number; maxEnd: number } } | null;
-  /** The span being drawn, while «تعديل عرض الوحدة» is open on this unit. */
-  activeDraft: (Span & { unitId: string }) | null;
-  /** The building's widest floor. */
-  buildingCols: number;
+  /**
+   * «تعديل عرض الوحدة»: the matrix draws units as blocks across columns, so only it can offer this. The cases
+   * drawer lists units without a grid, passes null, and the tile is not offered there (FX-31).
+   */
+  resize: UnitResize | null;
   damage: { current: DamageLevel | null; history: DamageAssessmentRow[] } | null;
   action: ActionKind;
   setAction: (action: ActionKind) => void;
@@ -157,8 +167,6 @@ export function UnitActionPanel({
   vacancyBlocked: string | null;
   typeName: (unit: { unitType: UnitType; unitTypeId?: string | null }) => string;
   setSelectedUnitId: (unitId: string | null) => void;
-  setSpanDraft: (draft: (Span & { unitId: string }) | null) => void;
-  setPendingResize: (change: { unit: UnitWithOccupants; from: Span; to: Span }) => void;
   removeUnit: (unit: UnitWithOccupants) => Promise<void>;
   saveVacancy: (
     unit: UnitWithOccupants,
@@ -181,6 +189,8 @@ export function UnitActionPanel({
 }) {
   const en = locale === 'en';
   const labels = getLabels(locale);
+  const selectedSpan = resize?.selectedSpan ?? null;
+  const activeDraft = resize?.activeDraft ?? null;
   const tVacancy = useTranslations('vacancyRenewal');
   const tReport = useTranslations('vacancyReport');
   const vacancyReasonId = useId();
@@ -209,8 +219,8 @@ export function UnitActionPanel({
     directly under that button rather than under a list of occupants.
   */
   return (
-    <div className={inSheet ? 'space-y-4' : 'space-y-4 rounded-lg border border-primary/40 bg-primary/[0.03] p-4'}>
-      {inSheet ? null : (
+    <div className={inSheet || !titled ? 'space-y-4' : 'space-y-4 rounded-lg border border-primary/40 bg-primary/[0.03] p-4'}>
+      {inSheet || !titled ? null : (
         <p className="text-base font-bold">
           <span dir="ltr" className="font-mono">
             {building.code}-{selectedUnit.unitCode}
@@ -332,28 +342,30 @@ export function UnitActionPanel({
                 ) : null}
               </>
             ) : null}
-            <Button
-              size="sm"
-              className={TILE}
-              variant={action === 'resize' ? 'default' : 'outline'}
-              disabled={busy || !selectedSpan}
-              onClick={() => {
-                setActionError(null);
-                if (action === 'resize' || !selectedSpan) {
-                  setAction(null);
-                  return;
-                }
-                setSpanDraft({
-                  unitId: selectedUnit.id,
-                  startCol: selectedSpan.block.startCol,
-                  endCol: selectedSpan.block.endCol,
-                });
-                setAction('resize');
-              }}
-            >
-              <MoveHorizontal className="size-4 shrink-0" aria-hidden />
-              {en ? 'Adjust width' : 'تعديل عرض الوحدة'}
-            </Button>
+            {resize ? (
+              <Button
+                size="sm"
+                className={TILE}
+                variant={action === 'resize' ? 'default' : 'outline'}
+                disabled={busy || !selectedSpan}
+                onClick={() => {
+                  setActionError(null);
+                  if (action === 'resize' || !selectedSpan) {
+                    setAction(null);
+                    return;
+                  }
+                  resize.setSpanDraft({
+                    unitId: selectedUnit.id,
+                    startCol: selectedSpan.block.startCol,
+                    endCol: selectedSpan.block.endCol,
+                  });
+                  setAction('resize');
+                }}
+              >
+                <MoveHorizontal className="size-4 shrink-0" aria-hidden />
+                {en ? 'Adjust width' : 'تعديل عرض الوحدة'}
+              </Button>
+            ) : null}
             {/* «دمج كدوبلكس» (D28): a flat and the one above it that are one home. */}
             {token ? (
               <DuplexMergeButton
@@ -416,19 +428,19 @@ export function UnitActionPanel({
         </div>
       ) : null}
 
-      {activeDraft && selectedSpan ? (
+      {resize && activeDraft && selectedSpan ? (
         <SpanEditor
           en={en}
           busy={busy}
           draft={activeDraft}
           saved={selectedSpan.block}
           limits={selectedSpan.limits}
-          buildingCols={buildingCols}
-          onChange={(span) => setSpanDraft({ unitId: selectedUnit.id, ...span })}
+          buildingCols={resize.buildingCols}
+          onChange={(span) => resize.setSpanDraft({ unitId: selectedUnit.id, ...span })}
           onCancel={() => setAction(null)}
           // The same confirmation a drag asks for — one change, asked about one way (DES-5).
           onSave={() =>
-            setPendingResize({
+            resize.setPendingResize({
               unit: selectedUnit,
               from: { startCol: selectedSpan.block.startCol, endCol: selectedSpan.block.endCol },
               to: { startCol: activeDraft.startCol, endCol: activeDraft.endCol },

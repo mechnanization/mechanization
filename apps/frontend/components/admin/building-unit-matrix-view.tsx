@@ -4,7 +4,6 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Point
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import type { SetOwnerBillingInput, SetUnitFeeExemptionInput } from '@mechanization/shared-schemas';
 import {
   Building2,
   ChevronRight,
@@ -25,35 +24,24 @@ import {
   type DamageLevel,
   type HouseGrowth,
   type UpsertUnitInput,
-  type VacancyBasis,
-  type VacancyEndReason,
 } from '@mechanization/shared-schemas';
 import {
   addUnit,
   ApiRequestError,
-  confirmVacancy,
-  deleteUnit,
   duplicateUnitsOf,
-  endOccupancy,
-  endVacancy,
   getBuilding,
   getBuildingDamage,
   houseGrowthQuestionOf,
-  linkOccupancyOwner,
   logApiError,
   recordDamage,
   resizeUnitSpan,
-  setOwnerBilling,
-  setUnitFeeExemption,
-  updateUnit,
   type BuildingDetail,
   type DamageAssessmentRow,
   type DuplicateUnitCandidate,
   type HouseGrowthQuestion,
-  type UnitOccupant,
   type UnitWithOccupants,
 } from '@/lib/api-client';
-import { CENSUS_KEY_SCOPES, outcomeToast, replayWords, sendWithRetryKey, type WriteOutcome } from '@/lib/census-retry-keys';
+import { CENSUS_KEY_SCOPES, replayWords, sendWithRetryKey } from '@/lib/census-retry-keys';
 import { clearSession } from '@/lib/session';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { Alert } from '@/components/ui/alert';
@@ -74,7 +62,6 @@ import { Sheet } from '@/components/ui/sheet';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { MATRIX_UNIT_TYPES } from '@/components/citizen/unit-fields';
 import { chosenType, figuresByType, unitTypeLabel, unitTypeOptions, useUnitTypes } from '@/lib/unit-types';
-import { endTenancyMessage } from '@/components/admin/after-tenancy-question';
 import { BuildingElevation } from '@/components/admin/property-illustrations';
 import { ActivityTrail } from '@/components/admin/activity-trail';
 import { AUDIT_ENTITY } from '@/lib/audit-labels';
@@ -82,14 +69,13 @@ import {
   cellBadge,
   floorLabel,
   layoutBuilding,
-  ownerLinkMessage,
   spanLimitsAcross,
   UnitStateLegend,
   surveyStatusLabel,
   vacancyBlocker,
 } from './building-unit-forms';
-import { type EndOccupancyAnswer } from './units/occupants/end-occupancy-dialog';
 import { UnitActionPanel, type ActionKind } from './units/unit-action-panel';
+import { useUnitWrites } from './units/use-unit-writes';
 import { HouseGrowthPrompt, UnitContinuationTile } from './unit-levels';
 import { CENSUS_WRITE_ROLES, hasRole, VACANCY_CONFIRMER_ROLES } from '@/lib/staff-roles';
 import { useFeatureShown } from '@/lib/tenant-features';
@@ -162,9 +148,6 @@ export function BuildingUnitMatrixView({
   // D3-201: a follow-up case is Cases', the exemption and the owners' split of a bill are Fees'.
   const casesShown = useFeatureShown('cases');
   const feesShown = useFeatureShown('fees');
-  const tOwnerBilling = useTranslations('ownerBilling');
-  const tFeeExemption = useTranslations('feeExemption');
-  const tReport = useTranslations('vacancyReport');
   const labels = getLabels(locale);
   /** From `lg` the unit's panel sits beside the matrix; below it, it is a sheet (FX-20). jsdom has no `matchMedia`, so it gets the side panel. */
   const isDesktop = useMediaQuery('(min-width: 1024px)', true);
@@ -460,36 +443,9 @@ export function BuildingUnitMatrixView({
     question: HouseGrowthQuestion;
   } | null>(null);
   const tLevels = useTranslations('unitLevels');
-  const tArea = useTranslations('unitArea');
 
-  /** One write at a time through `run`, whatever `busy` has caught up with. */
-  const runRef = useRef(false);
-  const run = useCallback(
-    async (task: () => Promise<WriteOutcome>, failure: string) => {
-      // Checked and set before the busy state, which lands a render later: a double-click passed it (SUBMIT-02, the drawer's fix).
-      if (!token || runRef.current) return;
-      runRef.current = true;
-      setBusy(true);
-      setActionError(null);
-      try {
-        // A record an earlier press already wrote is a warning, never the fresh-success toast (SUBMIT-09).
-        const { tone, message } = outcomeToast(await task());
-        await load();
-        setAction(null);
-        if (tone === 'warning') toast.warning(message);
-        else toast.success(message);
-      } catch (caught) {
-        logApiError(caught);
-        const message = caught instanceof ApiRequestError ? caught.message : failure;
-        setActionError(message);
-        toast.error(failure, { description: message });
-      } finally {
-        setBusy(false);
-        runRef.current = false;
-      }
-    },
-    [load, toast, token],
-  );
+  const { run, removeUnit, saveVacancy, liftVacancy, closeSpell, linkOwner, saveSeasonal, saveLevels, saveArea, saveFeeExemption, saveOwnerBilling } =
+    useUnitWrites({ tenant, token, locale, load, confirmsVacancy, setAction, setBusy, setActionError, setSelectedUnitId });
 
   const addOnFloor = async (floor: number, unitType: string, acknowledged = false, houseGrowth?: HouseGrowth) => {
     // `unitType` here is the select's value (see `addingType`); what is sent is what it stands for.
@@ -542,197 +498,6 @@ export function BuildingUnitMatrixView({
     }
   };
 
-  const removeUnit = (unit: UnitWithOccupants) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await deleteUnit(tenant, token, unit.id);
-        setSelectedUnitId(null);
-        return en ? `Unit ${unit.unitCode} removed` : `تم حذف الوحدة ${unit.unitCode}`;
-      },
-      en ? 'Could not remove the unit.' : 'تعذّر حذف الوحدة.',
-    );
-
-  /*
-    «تأكيد الشغور» is a form under the unit now, like «كشف ضرر», so it goes
-    through `run`: a refusal lands in the error line under the form, which
-    stays open. The drawer does the same.
-  */
-  const saveVacancy = (
-    unit: UnitWithOccupants,
-    input: { basis: VacancyBasis; observedAt?: string; notes: string },
-  ) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        const result = await confirmVacancy(tenant, token, unit.id, {
-          basis: input.basis,
-          ...(input.observedAt ? { observedAt: input.observedAt } : {}),
-          ...(input.notes ? { notes: input.notes } : {}),
-        });
-        // The server decides report or confirmation from the token (D8c); say what it wrote.
-        if (result.vacancy.awaitingConfirmation) return tReport('reported', { unitCode: unit.unitCode });
-        return [
-          en ? `Unit ${unit.unitCode} confirmed vacant` : `تم تأكيد شغور الوحدة ${unit.unitCode}`,
-          result.casesResolved > 0
-            ? en
-              ? `${result.casesResolved} case(s) closed`
-              : `أُغلقت ${result.casesResolved} حالة`
-            : null,
-        ]
-          .filter(Boolean)
-          .join('، ');
-      },
-      confirmsVacancy ? (en ? 'Could not confirm the vacancy.' : 'تعذّر تأكيد الشغور.') : tReport('reportFailed'),
-    );
-
-  /*
-    Lifting a vacancy is still a dialog (`EndVacancyDialog`), so it does not go
-    through `run`: a refusal belongs in the dialog the officer is looking at,
-    and this rethrows for the dialog to show.
-  */
-  const liftVacancy = async (
-    unit: UnitWithOccupants,
-    input: { reason: VacancyEndReason; endedAt?: string; notes: string },
-  ) => {
-    if (!token) throw new Error('unauthenticated');
-    try {
-      await endVacancy(tenant, token, unit.id, {
-        reason: input.reason,
-        ...(input.endedAt ? { endedAt: input.endedAt } : {}),
-        ...(input.notes ? { notes: input.notes } : {}),
-      });
-    } catch (caught) {
-      logApiError(caught);
-      throw new Error(
-        caught instanceof ApiRequestError
-          ? caught.message
-          : en
-            ? 'Could not lift the vacancy.'
-            : 'تعذّر إلغاء تأكيد الشغور.',
-      );
-    }
-    await load();
-    // «لم تعد شاغرة» leaves somebody unrecorded in the flat; the form for
-    // recording them opens rather than being looked for.
-    if (input.reason === 'NO_LONGER_VACANT') setAction('occupant');
-    toast.success(
-      input.reason === 'NO_LONGER_VACANT'
-        ? en
-          ? 'Vacancy lifted — record whoever lives there now'
-          : 'أُلغي تأكيد الشغور — سجّل من يسكنها الآن'
-        : en
-          ? 'Vacancy lifted and the unit restored'
-          : 'أُلغي تأكيد الشغور وعادت الوحدة إلى حالتها السابقة',
-    );
-  };
-
-  /*
-    Ending a spell, after `EndOccupancyDialog` has asked why.
-
-    Not routed through `run`: a refusal belongs in the dialog the officer is
-    looking at, not in a toast behind it, so the error is rethrown for the
-    dialog to show and the dialog stays open.
-  */
-  const closeSpell = async (occupant: UnitOccupant, input: EndOccupancyAnswer) => {
-    if (!token) throw new Error('unauthenticated');
-    let result: Awaited<ReturnType<typeof endOccupancy>>;
-    try {
-      result = await endOccupancy(tenant, token, occupant.id, input);
-    } catch (caught) {
-      logApiError(caught);
-      throw new Error(
-        caught instanceof ApiRequestError
-          ? caught.message
-          : en
-            ? 'Could not end the occupancy.'
-            : 'تعذّر إنهاء الإشغال.',
-      );
-    }
-    await load();
-    toast.success(endTenancyMessage(result, locale));
-  };
-
-  /** «ربط بالمالك» — a refusal is rethrown for the dialog to show, as `closeSpell`'s is. */
-  const linkOwner = async (occupant: UnitOccupant, ownerId: string, confirmRecordedAfter: boolean) => {
-    if (!token) throw new Error('unauthenticated');
-    let result: Awaited<ReturnType<typeof linkOccupancyOwner>>;
-    try {
-      result = await linkOccupancyOwner(tenant, token, occupant.id, ownerId, confirmRecordedAfter);
-    } catch (caught) {
-      logApiError(caught);
-      throw new Error(
-        caught instanceof ApiRequestError
-          ? caught.message
-          : en
-            ? 'Could not link the owner.'
-            : 'تعذّر الربط بالمالك.',
-      );
-    }
-    await load();
-    toast.success(ownerLinkMessage(result, en));
-  };
-
-  const saveSeasonal = (
-    unit: UnitWithOccupants,
-    values: { presenceMonths: number[]; ownerLastStayAt: string | null; vacancyDeclaredAt: string | null },
-  ) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await updateUnit(tenant, token, unit.id, values);
-        return en ? 'Seasonal details saved' : 'تم حفظ بيانات السكن الموسمي';
-      },
-      en ? 'Could not save the seasonal details.' : 'تعذّر حفظ بيانات السكن الموسمي.',
-    );
-
-  /** «عدد طوابق المسكن» — a flat or house on several levels (0095, D28). */
-  const saveLevels = (unit: UnitWithOccupants, levels: number) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await updateUnit(tenant, token, unit.id, { levels });
-        return tLevels('field.saved', {
-          unitCode: unit.unitCode,
-          levels: unitLevelsLabel(levels, locale) ?? tLevels('field.one'),
-        });
-      },
-      tLevels('field.failed'),
-    );
-
-  /** «مساحة الوحدة» — the census area billing reads before any card's. */
-  const saveArea = (unit: UnitWithOccupants, unitArea: number) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await updateUnit(tenant, token, unit.id, { unitArea });
-        return tArea('saved', { unitCode: unit.unitCode, area: unitArea });
-      },
-      tArea('failed'),
-    );
-
-  /** «معفاة من الرسوم» — granted or lifted by a SUPER_ADMIN (0077). */
-  const saveFeeExemption = (unit: UnitWithOccupants, input: SetUnitFeeExemptionInput) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await setUnitFeeExemption(tenant, token, unit.id, input);
-        return input.reason ? tFeeExemption('granted') : tFeeExemption('lifted');
-      },
-      tFeeExemption('failed'),
-    );
-
-  /** «توزيع الرسم على المالكين» — the officer's choice for a co-owned flat (0075). */
-  const saveOwnerBilling = (unit: UnitWithOccupants, input: SetOwnerBillingInput, kind: 'save' | 'withdraw') =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await setOwnerBilling(tenant, token, unit.id, input);
-        return kind === 'withdraw' ? tOwnerBilling('withdrawn') : tOwnerBilling('saved');
-      },
-      tOwnerBilling('failed'),
-    );
-
   const cancelHref = `${base}/buildings`;
 
   /** The selected unit's panel: beside the matrix from `lg`, in a sheet below it (FX-20). */
@@ -750,9 +515,7 @@ export function BuildingUnitMatrixView({
                 feesShown={feesShown}
                 building={building}
                 selectedUnit={selectedUnit}
-                selectedSpan={selectedSpan}
-                activeDraft={activeDraft}
-                buildingCols={buildingWidth(floors)}
+                resize={{ selectedSpan, activeDraft, buildingCols: buildingWidth(floors), setSpanDraft, setPendingResize }}
                 damage={damage}
                 action={action}
                 setAction={setAction}
@@ -764,8 +527,6 @@ export function BuildingUnitMatrixView({
                 vacancyBlocked={vacancyBlocked}
                 typeName={typeName}
                 setSelectedUnitId={setSelectedUnitId}
-                setSpanDraft={setSpanDraft}
-                setPendingResize={setPendingResize}
                 removeUnit={removeUnit}
                 saveVacancy={saveVacancy}
                 liftVacancy={liftVacancy}
