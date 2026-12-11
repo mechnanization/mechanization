@@ -89,6 +89,10 @@ describeIfDb('vacancies to confirm, in «ملاحظات الجودة»', () => {
     await flat(held, 3, 'UNDER_CONSTRUCTION');
     // Lived in: not a claim.
     await flat(held, 4, 'OWNER_OCCUPIED');
+    // An inspector's report this year (D-5): waiting for the office, not lapsed.
+    await db.unitVacancyConfirmation.create({
+      data: { unitId: (await flat(held, 5, 'VACANT')).id, observedAt: new Date(Date.UTC(year, 0, 5, 9)), awaitingConfirmation: true, previousUnitStatus: 'VACANT' },
+    });
 
     settled = (await building('702')).id;
     await confirm((await flat(settled, 1, 'VACANT')).id, new Date(Date.UTC(year, 0, 5, 9)));
@@ -100,7 +104,7 @@ describeIfDb('vacancies to confirm, in «ملاحظات الجودة»', () => {
     await ddl?.end();
   }, SETUP_TIMEOUT_MS);
 
-  it('names each building once, with how many flats wait and how many lapsed, and never one confirmed this year', async () => {
+  it('names each building once, with how many flats wait, how many lapsed and how many are reports, and never one confirmed this year', async () => {
     const findings = (await scoped(() => quality.findings())).items.filter((finding) => finding.kind === 'VACANCIES_TO_CONFIRM');
 
     expect(findings).toHaveLength(1);
@@ -110,8 +114,9 @@ describeIfDb('vacancies to confirm, in «ملاحظات الجودة»', () => {
       dismissable: false,
       subjects: [expect.objectContaining({ kind: 'building', id: held })],
     });
-    expect(findings[0]!.detail).toContain(`3 وحدة`);
+    expect(findings[0]!.detail).toContain(`4 وحدة`);
     expect(findings[0]!.detail).toContain(`منها 1 انتهى تأكيدها`);
+    expect(findings[0]!.detail).toContain(`1 أبلغ مراقب عن شغورها بانتظار تأكيد البلدية`);
     expect(findings.some((finding) => finding.subjects.some((subject) => subject.id === settled))).toBe(false);
   });
 });

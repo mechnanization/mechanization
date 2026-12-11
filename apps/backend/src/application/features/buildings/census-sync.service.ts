@@ -892,12 +892,16 @@ export class CensusSyncService {
         unit: input.unit,
         basis: 'OWNER_STATEMENT',
         notes: 'تصريح المالك على بطاقته في ملفه',
-        actorId: input.actor.id,
+        // D-5: relief at once from a confirming role, a report awaiting the office from anyone else.
+        actor: input.actor,
       });
-      const casesResolved = await this.cases.resolveVacancyCasesForUnit(input.unitId, input.actor);
+      // A report answers no «شاغرة قيد التحقق» case: only the office's confirmation does (D-5).
+      const casesResolved = confirmation.awaitingConfirmation
+        ? 0
+        : await this.cases.resolveVacancyCasesForUnit(input.unitId, input.actor);
       publish(this.events, EVENTS.BUILDING_CHANGED, {
         tenantSlug: this.tenantContext.tenantSlug,
-        action: 'UNIT_VACANCY_CONFIRMED',
+        action: confirmation.awaitingConfirmation ? 'UNIT_VACANCY_REPORTED' : 'UNIT_VACANCY_CONFIRMED',
         buildingId: input.unit.buildingId,
         before: { unitStatus: input.unit.unitStatus, surveyStatus: input.unit.surveyStatus },
         after: {

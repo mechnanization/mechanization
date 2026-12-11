@@ -1235,7 +1235,7 @@ function OpenQuestion({
          alternatives: a value clears the flag, and a reason only
          matters while the gap stays a gap. */
       disabled={answerDisabled || (touched && answer.trim() !== '')}
-      className="h-8 text-xs disabled:opacity-50"
+      className="h-8 coarse:h-12 text-base sm:text-xs disabled:opacity-50"
     />
   );
 
@@ -1505,7 +1505,7 @@ function AnswerControl({
           : undefined
       }
       aria-invalid={invalid || undefined}
-      className={cn('h-9 text-xs', invalid && 'border-destructive')}
+      className={cn('h-9 coarse:h-12 text-base sm:text-xs', invalid && 'border-destructive')}
     />
   );
 }
@@ -1556,7 +1556,7 @@ function NoPhoneAnswer({ state, idBase }: { state: RecordCompletion; idBase: str
             value={noPhone.contactPhone}
             onChange={(event) => setNoPhone({ ...noPhone, contactPhone: event.target.value })}
             aria-invalid={Boolean(relativeError) || undefined}
-            className={cn('h-9 text-start text-xs', relativeError && 'border-destructive')}
+            className={cn('h-9 coarse:h-12 text-start text-base sm:text-xs', relativeError && 'border-destructive')}
           />
           {relativeError ? (
             <p role="alert" className="text-xs text-destructive">

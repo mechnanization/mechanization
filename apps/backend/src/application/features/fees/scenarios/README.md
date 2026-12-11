@@ -77,7 +77,7 @@ The notice is stopped afterwards, so the next case's recurring run bills nothing
 1. Add it to `HOUSEHOLDS` with a key (`H42`), a synthetic name, and its kind of file (`residence`,
    `archived`, `mergedInto`).
 2. Give it what it holds. A census unit goes in `BUILDINGS`, with its `status`, `owners` (with `shares`
-   and `ownerBillingMode` for co-owners), `occupants`, `former` spells, and `vacancyConfirmed`, `exempt`,
+   and `ownerBillingMode` for co-owners), `occupants`, `former` spells, and `vacancyConfirmed` (or `vacancyReported`: an inspector's report awaiting the office, D-5), `exempt`,
    `uninhabitable` or `ownerCardSays`. A holding known only from a card goes in `CARD_ONLY`.
 3. **Every whole-town case now reaches it.** Work out by hand what each one should charge it, from the
    documented rules, and add that to the case's `expected`. Never copy a figure from the engine's output.
