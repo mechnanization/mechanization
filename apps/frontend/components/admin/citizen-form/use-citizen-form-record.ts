@@ -5,6 +5,7 @@ import { askablePaths } from '@/lib/citizen-form-askable';
 import {
   collapsedAfterAdd,
   collapsedAfterRemoval,
+  collapsedOnLoad,
   groupProperties,
   holdsDisallowedType,
   holdsUnaskableFlag,
@@ -16,6 +17,7 @@ import {
   withProperty,
   withRemovedProperty,
   withUnaskableFlagsDropped,
+  type CardOpenTarget,
 } from '@/lib/citizen-form-state';
 import type { CardRemovalAnswer, CitizenFormValues, PropertyDraft } from '@/lib/citizen-form-values';
 import { carryHeldPhone } from '@/lib/citizen-contact';
@@ -37,38 +39,44 @@ export function useCitizenFormRecord({
   onValuesChange,
   config,
   locale,
+  openTarget,
 }: {
   initial: CitizenFormValues;
   onValuesChange?: (values: CitizenFormValues) => void;
   config: PublicTenantConfig;
   locale: string;
+  /** The census link this form was opened from (`?buildingId=&unitId=`): its card stays open on load. */
+  openTarget?: CardOpenTarget | null;
 }) {
   const [values, setValues] = useState<CitizenFormValues>(initial);
   /** Which property cards are folded shut. */
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set());
+
+  /*
+    Read through a ref, not listed below: the page rebuilds the target as a new object on every
+    render, and re-running the seed would throw away what has been typed. It cannot change without
+    a navigation, which remounts the form.
+  */
+  const loadTarget = useRef(openTarget);
+  loadTarget.current = openTarget;
 
   // Re-seeds when the record finishes loading. Keyed on the object identity,
   // so a parent that fetches once does not clobber what has been typed since.
   useEffect(() => {
     setValues(initial);
     /*
-      Saved properties open folded; a card not yet saved opens expanded.
+      One property opens; with several, the saved ones fold, but for the card a census link
+      names; a card not yet saved always opens (`collapsedOnLoad`, FX-07, D3-683).
 
       On the wizard's own «العقارات» page, each property is a heading the
       officer opens — and opened, it leads with its building's matrix, their
       flats lit. The earlier worry about folding («a field an officer cannot
       see is a field they do not check») is met elsewhere now: a folded card
       opens on its own on «خانات غير مؤكَّدة» when a field inside it is still
-      open, and an error lands the officer on the page that holds it.
-
-      A card with no id is the blank one a new filing starts with, or one just
-      added — folding that would hide the very thing the page is for.
+      open, and a refused save opens every card holding an error
+      (`collapsedAfterRefusal`).
     */
-    setCollapsed(
-      new Set(
-        initial.properties.flatMap((property, index) => (property.id ? [index] : [])),
-      ),
-    );
+    setCollapsed(collapsedOnLoad(initial.properties, loadTarget.current));
   }, [initial]);
 
   /*
