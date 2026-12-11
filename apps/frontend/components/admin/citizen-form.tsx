@@ -25,6 +25,7 @@ import type { CitizenFormValues } from '@/lib/citizen-form-values';
 import { askableFields, isBlank, valueAtPath } from '@/lib/citizen-form-askable';
 import { validate } from '@/lib/citizen-form-validation';
 import {
+  collapsedAfterRefusal,
   phoneNoteOf,
 } from '@/lib/citizen-form-state';
 import { StepNotesField } from './citizen-form/step-notes-field';
@@ -193,7 +194,7 @@ export function CitizenForm({
     removeEndedRows,
     toggleCollapsed,
     allowedTypes,
-  } = useCitizenFormRecord({ initial, onValuesChange, config, locale });
+  } = useCitizenFormRecord({ initial, onValuesChange, config, locale, openTarget: lockedCensusTarget });
 
   const shown = useMemo(() => (showErrors ? fieldErrors : {}), [showErrors, fieldErrors]);
 
@@ -364,18 +365,7 @@ export function CitizenForm({
       const erroredKeys = Object.keys(errors);
       // Saved properties open folded, so a complaint inside one would land
       // on a page with nothing wrong in sight. Every card holding one opens.
-      const erroredCards = new Set(
-        erroredKeys
-          .filter((key) => key.startsWith('properties.'))
-          .map((key) => Number(key.split('.')[1])),
-      );
-      if (erroredCards.size > 0) {
-        setCollapsed((current) => {
-          const next = new Set(current);
-          for (const index of erroredCards) next.delete(index);
-          return next;
-        });
-      }
+      setCollapsed((current) => collapsedAfterRefusal(current, erroredKeys));
       const firstInvalidSection =
         sections.find((s) => erroredKeys.some((key) => key.startsWith(`${s.id}.`))) ??
         sections[sections.length - 1];

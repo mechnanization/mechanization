@@ -5217,7 +5217,8 @@
       "maritalStatus": "Marital status",
       "householdMembers": "Family members living in the house (without married children)",
       "householdMembersPlaceholder": "e.g. 4"
-    }
+    },
+    "pickUnitPrompt": "Pick the unit on the plan above to see the rest of this property’s questions."
   },
   "illustrations": {
     "tents": "{count, plural, one {{count} tent} other {{count} tents}}"

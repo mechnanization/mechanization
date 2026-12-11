@@ -103,7 +103,7 @@ export function PropertyCards({
         }
 
         return (
-          <div key={group.propertyNumber} className="review-body review-group space-y-3">
+          <div key={group.propertyNumber} className="space-y-3">
             <div className="flex items-center gap-2 border-b-2 border-primary/30 pb-2 text-primary">
               <Building2 className="size-4 shrink-0" aria-hidden />
               <span className="text-sm font-semibold">

@@ -26,7 +26,7 @@ export function FormSection({
       id={id}
       data-section-invalid={invalid || undefined}
       className={cn(
-        'review-group scroll-mt-24 rounded-xl border border-border/80 bg-card shadow-2xs overflow-hidden',
+        'scroll-mt-24 rounded-xl border border-border/80 bg-card shadow-2xs overflow-hidden',
         invalid && 'border-destructive/50 ring-1 ring-destructive/20',
       )}
     >
@@ -50,7 +50,7 @@ export function FormSection({
           {description ? <p className="text-xs text-muted-foreground mt-0.5">{description}</p> : null}
         </div>
       </CardHeader>
-      <CardContent className="review-body p-4 sm:p-5">{children}</CardContent>
+      <CardContent className="p-4 sm:p-5">{children}</CardContent>
     </Card>
   );
 }

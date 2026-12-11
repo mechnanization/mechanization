@@ -49,7 +49,7 @@ import { Button } from '@/components/ui/button';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field, useFieldFocus } from '@/components/ui/field';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -194,6 +194,7 @@ export function PropertyCard({
   const labels = getLabels(locale);
   const tKind = useTranslations('citizenKind');
   const tUnitTypes = useTranslations('unitTypes');
+  const tForm = useTranslations('citizenForm');
   const ownerOnly = recordKind === 'ESTATE';
 
   /*
@@ -249,16 +250,11 @@ export function PropertyCard({
     active: false,
     unitId: null,
   });
-  const focus = useFieldFocus();
   const hasErrors = Object.keys(errors).length > 0;
-  /*
-    Held back only while nothing of theirs is chosen — and never on
-    «خانات غير مؤكَّدة», whose fields are among these, nor while a save has
-    something to say about one of them.
-  */
-  const hideRest = matrix.active && !matrix.unitId && !focus && !hasErrors;
-  /** The linked flats leave the list below while the matrix edits them — same exceptions. */
-  const matrixEditsUnits = matrix.active && !focus && !hasErrors;
+  /** Wait for a unit selection while the matrix is active, unless a field has an error. */
+  const hideRest = matrix.active && !matrix.unitId && !hasErrors;
+  /** Keep linked units in the list when a save needs to show their errors. */
+  const matrixEditsUnits = matrix.active && !hasErrors;
 
   /**
    * The censused structure this card is linked to, reported up by the picker.
@@ -523,7 +519,7 @@ export function PropertyCard({
   const nonResidentOccupant = nonResident && isNonOwner;
 
   return (
-    <Card className="review-group">
+    <Card>
       {/* Wraps on a phone, so «إنهاء الإيجار» and «حذف» drop under the title instead of crushing it. */}
       <CardHeader className="flex-row flex-wrap items-center justify-between space-y-0 gap-2 border-b">
         <button
@@ -603,7 +599,7 @@ export function PropertyCard({
         {endable ? (
           <Button
             variant="ghost"
-            className="review-hide shrink-0 gap-1.5 px-2.5 sm:px-3"
+            className="shrink-0 gap-1.5 px-2.5 sm:px-3"
             onClick={() => setEndOpen(true)}
           >
             <DoorOpen className="size-4" aria-hidden />
@@ -625,7 +621,7 @@ export function PropertyCard({
         {ownerEndable ? (
           <Button
             variant="ghost"
-            className="review-hide shrink-0 gap-1.5 px-2.5 sm:px-3"
+            className="shrink-0 gap-1.5 px-2.5 sm:px-3"
             onClick={() => setEndOwnershipOpen(true)}
           >
             <KeyRound className="size-4" aria-hidden />
@@ -636,7 +632,7 @@ export function PropertyCard({
         {canRemove ? (
           <Button
             variant="ghost"
-            className="review-hide shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={() => setConfirmingRemove(true)}
           >
             {locale === 'en' ? 'Delete' : 'حذف'}
@@ -703,7 +699,7 @@ export function PropertyCard({
         while they wait.
       */}
       <div className={cn(collapsed && 'hidden')}>
-        <CardContent className="review-body space-y-4 pt-4">
+        <CardContent className="space-y-4 pt-4">
           {/*
             What the register already knows, said once, as a statement.
 
@@ -821,7 +817,7 @@ export function PropertyCard({
             the list steps it out while the matrix is in charge, so it is
             edited in one place.
           */}
-          {matrix.active && matrix.unitId && !focus
+          {matrix.active && matrix.unitId
             ? (() => {
                 const position = units.findIndex((unit) => unit.unitId === matrix.unitId);
                 if (position < 0) return null;
@@ -870,14 +866,25 @@ export function PropertyCard({
             : null}
 
           {/*
+            Until a flat is tapped, a sentence says why the questions are not
+            there and where to go (FX-07, D3-683, as the ticket asks): an
+            empty card under the plan read as a form with nothing left to ask.
+          */}
+          {hideRest ? (
+            <Alert variant="info" data-unit-prompt="">
+              {tForm('pickUnitPrompt')}
+            </Alert>
+          ) : null}
+
+          {/*
             Everything else — the occupancy, the landlord, flats typed by hand —
             shown once one of this citizen's flats is tapped on the matrix.
             Hidden with CSS, not unmounted: what was typed stays.
           */}
-          <div className={cn('review-body space-y-4', hideRest && 'hidden')}>
+          <div className={cn('space-y-4', hideRest && 'hidden')}>
 
 
-            <div className="review-body space-y-4">
+            <div className="space-y-4">
               <Field
                 label={locale === 'en' ? 'Occupancy Type' : 'نوع الإشغال'}
                 htmlFor={`occ-${index}`}
@@ -967,7 +974,7 @@ export function PropertyCard({
               match or still waiting for a landlord the register does not hold.
             */}
             {isNonOwner ? (
-              <div className="review-body space-y-3">
+              <div className="space-y-3">
                 {/*
                   A standing owner link, stated above the two fields it locks.
 
