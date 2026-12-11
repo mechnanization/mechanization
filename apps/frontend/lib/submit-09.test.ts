@@ -187,8 +187,8 @@ describe('every census form sends its key (the sources)', () => {
   it.each([
     ['components/admin/case-editor.tsx', ['CENSUS_KEY_SCOPES.newCase'], 1],
     ['components/admin/building-unit-forms.tsx', ['CENSUS_KEY_SCOPES.visit(', 'CENSUS_KEY_SCOPES.followUpCase('], 2],
-    ['components/admin/building-unit-matrix-drawer.tsx', ['CENSUS_KEY_SCOPES.unitCase(', 'CENSUS_KEY_SCOPES.damage('], 3],
-    // The full-page matrix, in two files since FX-18: the unit panel writes a case and a unit's reading, the view the whole building's. Three in all.
+    // The unit panel writes a case and a unit's reading for the full-page matrix and the cases drawer both (FX-18, FX-31); each of the two writes the whole building's reading.
+    ['components/admin/building-unit-matrix-drawer.tsx', ['CENSUS_KEY_SCOPES.damage('], 1],
     ['components/admin/units/unit-action-panel.tsx', ['CENSUS_KEY_SCOPES.unitCase(', 'CENSUS_KEY_SCOPES.damage('], 2],
     ['components/admin/building-unit-matrix-view.tsx', ['CENSUS_KEY_SCOPES.damage('], 1],
   ] as const)('%s', (file, scopes, writes) => {
@@ -207,8 +207,8 @@ describe('every census form sends its key (the sources)', () => {
     expect(source).toMatch(/setBusy\(false\);\s*\n\s*runRef\.current = false;/);
   });
 
-  it('shows a replay as a warning in both matrices, never the fresh-success toast', () => {
-    for (const file of ['components/admin/building-unit-matrix-drawer.tsx', 'components/admin/units/use-unit-writes.ts']) {
+  it('shows a replay as a warning in the unit writes both matrices share, never the fresh-success toast', () => {
+    for (const file of ['components/admin/units/use-unit-writes.ts']) {
       expect(read(file), file).toMatch(/if \(tone === 'warning'\) toast\.warning\(message\);\s*else toast\.success\(message\);/);
     }
     expect(read('components/admin/case-editor.tsx')).toMatch(/if \(opened\.replayed\) toast\.warning\(replayWords\(locale\)\('caseOpened'\)\);/);

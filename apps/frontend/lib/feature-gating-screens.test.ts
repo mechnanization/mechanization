@@ -93,10 +93,9 @@ ${read('components/admin/units/unit-action-panel.tsx')}`;
     );
   });
 
-  it.each([
-    ['the drawer', drawer],
-    ['the full-page matrix', view],
-  ])('%s opens a follow-up case with Cases and shows the exemption and the owners’ split with Fees', (_name, source) => {
+  // The unit panel is the one place the matrix and the cases drawer draw a unit's actions (FX-31), so it is the one asked.
+  it('the unit panel opens a follow-up case with Cases and shows the exemption and the owners’ split with Fees', () => {
+    const source = view;
     expect(source).toMatch(/const casesShown = useFeatureShown\('cases'\)/);
     expect(source).toMatch(/const feesShown = useFeatureShown\('fees'\)/);
     expect(source).toMatch(/\{casesShown \? \(\s*<Button\s[^]*?فتح حالة متابعة[^]*?<\/Button>\s*\) : null\}/);
@@ -105,9 +104,14 @@ ${read('components/admin/units/unit-action-panel.tsx')}`;
     expect(source).toMatch(/\{feesShown && showsOwnerBilling\(selectedUnit\) \? \(/);
   });
 
-  it('the full-page matrix hands both switches to the unit panel that draws by them', () => {
-    expect(matrixView).toMatch(/casesShown={casesShown}/);
-    expect(matrixView).toMatch(/feesShown={feesShown}/);
+  it.each([
+    ['the full-page matrix', matrixView],
+    ['the drawer', drawer],
+  ])('%s reads both switches and hands them to the unit panel that draws by them', (_name, source) => {
+    expect(source).toMatch(/const casesShown = useFeatureShown\('cases'\)/);
+    expect(source).toMatch(/const feesShown = useFeatureShown\('fees'\)/);
+    expect(source).toMatch(/casesShown={casesShown}/);
+    expect(source).toMatch(/feesShown={feesShown}/);
   });
 
   it('a visit asks for a follow-up date, and so opens a case, only with Cases', () => {

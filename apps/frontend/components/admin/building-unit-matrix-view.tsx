@@ -515,9 +515,7 @@ export function BuildingUnitMatrixView({
                 feesShown={feesShown}
                 building={building}
                 selectedUnit={selectedUnit}
-                selectedSpan={selectedSpan}
-                activeDraft={activeDraft}
-                buildingCols={buildingWidth(floors)}
+                resize={{ selectedSpan, activeDraft, buildingCols: buildingWidth(floors), setSpanDraft, setPendingResize }}
                 damage={damage}
                 action={action}
                 setAction={setAction}
@@ -529,8 +527,6 @@ export function BuildingUnitMatrixView({
                 vacancyBlocked={vacancyBlocked}
                 typeName={typeName}
                 setSelectedUnitId={setSelectedUnitId}
-                setSpanDraft={setSpanDraft}
-                setPendingResize={setPendingResize}
                 removeUnit={removeUnit}
                 saveVacancy={saveVacancy}
                 liftVacancy={liftVacancy}
