@@ -353,7 +353,7 @@ export function UnverifiedFieldsDialog({
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={t('searchPlaceholder')}
               aria-label={t('searchLabel')}
-              className="ps-9"
+              className="ps-9 text-base sm:text-xs coarse:h-12"
             />
           </div>
         </DialogHeader>
@@ -485,7 +485,7 @@ export function UnverifiedFieldsDialog({
                                   ? 'e.g. Title deed with relative in another town'
                                   : 'مثال: سند الملكية غير متوفر حالياً'
                               }
-                              className="border-warning/40 focus-visible:ring-warning/40 bg-background"
+                              className="text-base sm:text-xs coarse:h-12 border-warning/40 focus-visible:ring-warning/40 bg-background"
                             />
                           </div>
                         ) : null}

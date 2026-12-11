@@ -132,7 +132,6 @@
     },
     "apps/frontend/components/admin/parcel-pin-picker.tsx": {
       "exports": [
-        "FALLBACK_CENTER",
         "MAP_LOAD_TIMEOUT_MS",
         "PIN_COLOR",
         "SATELLITE_STYLE",

@@ -14,6 +14,8 @@ import { CensusSyncService } from './census-sync.service';
 import { OccupancyWritesService } from './occupancy-writes.service';
 import { UnitsService } from './units.service';
 import { UnitVisitsService } from './unit-visits.service';
+import { unitsUnderReview } from './unit-status';
+import { municipalToday } from '@mechanization/shared-schemas';
 
 /**
  * The registration → census write path (P5-T1), against a real Postgres.
@@ -667,6 +669,39 @@ describeIfDb('CensusSyncService', () => {
     expect(
       await db.unitVacancyConfirmation.count({ where: { unitId: flat.id, endedAt: null } }),
     ).toBe(1);
+  });
+
+  /*
+    Path 5 of D-5 (FX-24): the owner's own «شاغرة» on their card follows the
+    actor who saved the file — relief at once from a confirming role (the rule of
+    2026-09-30, kept for them), a report awaiting the office from an inspector
+    (the user's answer of 2026-12-10).
+  */
+  it.each([
+    ['FIELD_INSPECTOR', true],
+    ['SUPER_ADMIN', false],
+    ['ADMINISTRATIVE_OFFICER', false],
+    ['COLLECTOR', false],
+  ] as const)('records the owner’s card «شاغرة» as a report or a confirmation by who saved it: %s', async (role, report) => {
+    const parcelNumber = `SYNC-D5-${role.slice(0, 3)}`;
+    const { building, units } = await surveyedBlock(parcelNumber);
+    const owner = await citizen('مالكة');
+    const flat = units[0]!;
+    const registrationId = await registrationFor({
+      citizenId: owner,
+      propertyType: 'BUILDING',
+      parcelNumber,
+      buildingId: building.id,
+      unitIds: [flat.id],
+    });
+    await db.buildingUnit.updateMany({ where: { unitId: flat.id }, data: { unitStatus: 'VACANT' } });
+
+    await census.syncRegistration({ registrationId, citizenId: owner, actor: { id: officerId, role } });
+
+    const [row] = await db.unitVacancyConfirmation.findMany({ where: { unitId: flat.id, endedAt: null } });
+    expect(row).toMatchObject({ basis: 'OWNER_STATEMENT', awaitingConfirmation: report, confirmedById: officerId });
+    const held = (await unitsUnderReview(db, [flat.id], { judgedOn: municipalToday() })).get(flat.id)?.unprovenVacancy ?? null;
+    expect(held === null).toBe(!report);
   });
 
   /*

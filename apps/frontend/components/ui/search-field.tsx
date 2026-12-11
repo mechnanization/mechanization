@@ -65,7 +65,7 @@ function SearchField({
         type="search"
         role="searchbox"
         aria-label={ariaLabel}
-        className="h-9 ps-9 pe-9 text-xs"
+        className="h-9 ps-9 pe-9 text-base sm:text-sm"
         placeholder={placeholder}
         value={draft}
         onChange={(event) => {

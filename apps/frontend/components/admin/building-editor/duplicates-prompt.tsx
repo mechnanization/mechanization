@@ -139,7 +139,7 @@ export function DuplicatesPrompt({
                     value={duplicateReason}
                     onChange={(event) => setDuplicateReason(event.target.value)}
                     maxLength={300}
-                    className="min-h-[64px] text-sm"
+                    className="min-h-[64px] text-base sm:text-sm"
                     placeholder={t('reasonPlaceholder')}
                   />
                 </div>

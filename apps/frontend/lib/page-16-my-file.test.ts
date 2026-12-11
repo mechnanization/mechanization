@@ -141,7 +141,7 @@ const PROPERTIES: CitizenProfileProperty[] = [
     unitCount: 4,
     units: [
       unit({ unitCode: 'B-1042-2-01', floor: '2', unitArea: 120, side: 'شمالي', sharedRights: ['سطح', 'مصعد'], unitStatus: 'OWNER_OCCUPIED' }),
-      unit({ unitPostedNumber: '3أ', floor: '3', censusUnitStatus: 'VACANT', vacancy: { id: 'v1', basis: 'FIELD_INSPECTION', observedAt: '2026-03-01' } }),
+      unit({ unitPostedNumber: '3أ', floor: '3', censusUnitStatus: 'VACANT', vacancy: { id: 'v1', basis: 'FIELD_INSPECTION', observedAt: '2026-03-01', awaitingConfirmation: false } }),
       unit({ unitType: null, unitStatus: 'SEASONAL', presenceMonths: [7, 8] }),
       unit({ unitType: 'SHOP', feeExemption: 'PLACE_OF_WORSHIP', feeExemptionValidUntil: '2026-12-31' }),
       unit({ unitType: 'OFFICE', feeExemption: 'PUBLIC_FACILITY' }),

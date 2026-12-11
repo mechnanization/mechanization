@@ -54,6 +54,7 @@ import {
   surveyFillExpression,
 } from './building-map-layer';
 import { fetchCadastreAsset } from '@/lib/cadastre-assets';
+import { FALLBACK_CENTRE, municipalityFrame, type MunicipalityFrame } from '@/lib/municipality-frame';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -89,7 +90,6 @@ mapboxgl.accessToken = MAPBOX_ACCESS_TOKEN;
 const PARCEL_LABEL_MIN_ZOOM = 16;
 
 /** Albazourieh's cadastre sits here; the fallback view before data loads. */
-const FALLBACK_CENTER: [number, number] = [35.2654, 33.2539];
 const FALLBACK_ZOOM = 13.5;
 
 /**
@@ -360,6 +360,8 @@ export function FullscreenMap({
 
   const [mapReady, setMapReady] = useState(false);
 
+  /** What «إعادة الضبط» returns to: the town's frame once it is known, the fallback point until then. */
+  const frameRef = useRef<MunicipalityFrame>({ centre: FALLBACK_CENTRE, bounds: null });
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
 
@@ -899,7 +901,7 @@ export function FullscreenMap({
     const map = new mapboxgl.Map({
       container: containerRef.current,
       style: styleFor(DEFAULT_BASEMAP),
-      center: restored ? [restored.lng, restored.lat] : FALLBACK_CENTER,
+      center: restored ? [restored.lng, restored.lat] : FALLBACK_CENTRE,
       zoom: restored ? restored.zoom : FALLBACK_ZOOM,
       bearing: restored?.bearing ?? 0,
       pitch: restored?.pitch ?? 0,
@@ -908,6 +910,24 @@ export function FullscreenMap({
 
     // Restoring *is* the fit, so the fit-to-all-parcels below stands down.
     if (restored) fittedRef.current = true;
+
+    /*
+      The town's own view once it is known (`municipalityFrame`), for a map that has no better place to look:
+      not a restored view, not a parcel or coordinates the page was opened on, not the fit to every parcel,
+      and not a map the user has already moved (a move with an `originalEvent` is their hand).
+    */
+    let handMoved = false;
+    let unmounted = false;
+    map.on('movestart', (event) => {
+      if ((event as { originalEvent?: unknown }).originalEvent) handMoved = true;
+    });
+    const opensOnTown = !restored && !focusParcelNumber && focusLat == null && focusLng == null;
+    void municipalityFrame(tenant, tokenRef.current).then((frame) => {
+      frameRef.current = frame;
+      if (unmounted || !opensOnTown || handMoved || fittedRef.current || selectedRef.current) return;
+      if (frame.bounds) map.fitBounds(frame.bounds, { padding: 24, duration: 0 });
+      else map.jumpTo({ center: frame.centre });
+    });
 
     trackStyleSpec(map);
 
@@ -932,6 +952,7 @@ export function FullscreenMap({
     mapRef.current = map;
 
     return () => {
+      unmounted = true;
       map.off('moveend', onMoveEnd);
       map.remove();
       mapRef.current = null;
@@ -1525,8 +1546,13 @@ export function FullscreenMap({
   const handleResetView = () => {
     const map = mapRef.current;
     if (!map) return;
+    const { centre, bounds } = frameRef.current;
+    if (bounds) {
+      map.fitBounds(bounds, { padding: 24, bearing: 0, pitch: 0, duration: 800 });
+      return;
+    }
     map.flyTo({
-      center: FALLBACK_CENTER,
+      center: centre,
       zoom: FALLBACK_ZOOM,
       bearing: 0,
       pitch: 0,
@@ -1573,7 +1599,7 @@ export function FullscreenMap({
                 }}
                 placeholder={locale === 'en' ? 'Search parcel number…' : 'ابحث برقم العقار…'}
                 aria-label={locale === 'en' ? 'Search parcel number' : 'ابحث برقم العقار'}
-                className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:h-8"
+                className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1 text-base shadow-none sm:text-sm focus-visible:ring-0 focus-visible:ring-offset-0 sm:h-8"
               />
               {query ? (
                 <Button

@@ -41,6 +41,21 @@ export const REGISTER_WRITE_ROLES = [
   'ADMINISTRATIVE_OFFICER',
 ] as const satisfies readonly StaffRole[];
 
+/**
+ * The roles whose «تأكيد الشغور» is relief (D-5, the user's decision of
+ * 2026-12-10; docs/open-decisions.md §32 D8c). Any other role that writes the
+ * register — today the field inspector — only reports a vacancy: the row stands,
+ * the flat reads «شاغرة», and its occupancy fee is held «بانتظار تأكيد البلدية»
+ * until one of these confirms it (`unprovenVacancy`). A subset of
+ * `REGISTER_WRITE_ROLES`, so the vacancy routes keep that set: the server decides
+ * report or confirmation by the actor, not by the route.
+ */
+export const VACANCY_CONFIRM_ROLES = [
+  'SUPER_ADMIN',
+  'ADMINISTRATIVE_OFFICER',
+  'COLLECTOR',
+] as const satisfies readonly (typeof REGISTER_WRITE_ROLES)[number][];
+
 /** Answer a landlord-link proposal: «ربط», «ليس هو», undo, unlink. */
 export const LANDLORD_LINK_ANSWER_ROLES = [
   'SUPER_ADMIN',

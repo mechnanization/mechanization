@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cardMatchesTarget,
   collapsedAfterAdd,
+  collapsedAfterRefusal,
   collapsedAfterRemoval,
+  collapsedOnLoad,
   groupProperties,
   holdsDisallowedType,
   holdsUnaskableFlag,
@@ -310,5 +313,56 @@ describe('the note under the phone box (phoneNoteOf)', () => {
   it('never applies «لا يملك رقم هاتف» to an estate or an institution', () => {
     expect(phoneNoteOf('', contact({ hasNoPhone: true }), 'ESTATE', 'edit')).toBeNull();
     expect(phoneNoteOf('', contact({ hasNoPhone: true }), 'INSTITUTION', 'create')).toBeNull();
+  });
+});
+
+describe('which cards are folded on load and after a refused save (FX-07, D3-683)', () => {
+  const saved = (id: string, patch: Record<string, unknown> = {}) => card({ id, ...patch });
+
+  it('one property opens, saved or not', () => {
+    expect([...collapsedOnLoad([saved('p1')])]).toEqual([]);
+    expect([...collapsedOnLoad([card()])]).toEqual([]);
+    expect([...collapsedOnLoad([])]).toEqual([]);
+  });
+
+  it('with several, the saved ones fold and a card not yet saved opens', () => {
+    expect([...collapsedOnLoad([saved('p1'), saved('p2'), saved('p3')])]).toEqual([0, 1, 2]);
+    expect([...collapsedOnLoad([saved('p1'), card(), saved('p3')])]).toEqual([0, 2]);
+  });
+
+  it('keeps open the card holding the flat ?unitId names', () => {
+    const cards = [
+      saved('p1', { propertyType: 'BUILDING', buildingId: 'b1', units: [{ unitId: 'u-1' }] }),
+      saved('p2', { propertyType: 'BUILDING', buildingId: 'b1', units: [{ unitId: 'u-2' }, { unitId: 'u-3' }] }),
+      saved('p3', { propertyType: 'HOUSE', buildingId: 'b9' }),
+    ];
+    expect([...collapsedOnLoad(cards, { buildingId: 'b1', unitId: 'u-3' })]).toEqual([0, 2]);
+    // A house keeps its one unit in its own columns: it matches on its building.
+    expect([...collapsedOnLoad(cards, { buildingId: 'b9', unitId: 'u-house' })]).toEqual([0, 1]);
+    // A link that names no flat, or a flat on no card, keeps every saved card folded.
+    expect([...collapsedOnLoad(cards, { buildingId: 'b1' })]).toEqual([0, 1, 2]);
+    expect([...collapsedOnLoad(cards, { buildingId: 'b1', unitId: 'gone' })]).toEqual([0, 1, 2]);
+    expect([...collapsedOnLoad(cards, null)]).toEqual([0, 1, 2]);
+  });
+
+  it('matches a building card by its flats, never by its building alone', () => {
+    const building = card({ propertyType: 'BUILDING', buildingId: 'b1', units: [{ unitId: 'u-1' }] });
+    expect(cardMatchesTarget(building, { buildingId: 'b1', unitId: 'u-1' })).toBe(true);
+    expect(cardMatchesTarget(building, { buildingId: 'b1', unitId: 'u-2' })).toBe(false);
+    expect(cardMatchesTarget(card({ propertyType: 'HOUSE', buildingId: 'b1' }), { buildingId: 'b2', unitId: 'u' })).toBe(false);
+  });
+
+  it('a refused save opens every folded card holding an error and keeps the other folds', () => {
+    const after = collapsedAfterRefusal(new Set([0, 1, 2]), [
+      'properties.2.occupancyType',
+      'properties.0.units.1.unitType',
+      'personal.firstName',
+    ]);
+    expect([...after]).toEqual([1]);
+  });
+
+  it('a refusal with no error inside a folded card changes nothing, and says so by returning the same set', () => {
+    const current = new Set([1]);
+    expect(collapsedAfterRefusal(current, ['personal.firstName', 'properties.0.occupancyType'])).toBe(current);
   });
 });

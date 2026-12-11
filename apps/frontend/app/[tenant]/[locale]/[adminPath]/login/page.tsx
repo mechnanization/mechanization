@@ -345,7 +345,7 @@ export default function StaffLogin({
                       autoFocus
                       required
                       placeholder="name@example.com"
-                      className="h-11 ps-10 pe-4 text-start text-sm"
+                      className="h-11 ps-10 pe-4 text-start text-base sm:text-sm"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                     />
@@ -370,7 +370,7 @@ export default function StaffLogin({
                       autoComplete="current-password"
                       required
                       placeholder="••••••••"
-                      className="h-11 ps-10 pe-11 text-start text-sm"
+                      className="h-11 ps-10 pe-11 text-start text-base sm:text-sm"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                     />

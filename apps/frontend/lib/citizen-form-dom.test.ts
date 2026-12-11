@@ -237,12 +237,22 @@ describe('the wizard', () => {
     const stepBar = form.container.querySelector('nav[aria-label="Form steps"]')!;
     expect(stepBar.querySelectorAll('li')).toHaveLength(3);
 
-    const mobileCount = mobileBar(form.container).querySelector<HTMLButtonElement>(
-      'button[aria-label="Unverified fields · 1"]',
-    )!;
-    const desktopCount = buttonWithText(desktopBar(form.container), 'Unverified fields · 1');
-    for (const button of [mobileCount, desktopCount]) {
-      await click(button);
+    // On the phone the count is in the bar's ⋯ menu (FX-06), opened from its trigger.
+    const openPhoneCount = async () => {
+      const trigger = mobileBar(form.container).querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+      expect(trigger.getAttribute('aria-label')).toBe('More actions, 1 unverified field');
+      await act(async () => {
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (node) => node.textContent?.trim() === 'Unverified fields · 1',
+      );
+      expect(item, 'the menu’s «Unverified fields · 1»').toBeTruthy();
+      await click(item!);
+    };
+    const openDesktopCount = () => click(buttonWithText(desktopBar(form.container), 'Unverified fields · 1'));
+    for (const open of [openPhoneCount, openDesktopCount]) {
+      await open();
       const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(dialog.textContent).toContain('Unverified Fields Manager');
       expect(dialog.textContent).toContain('Flagged now (1)');
@@ -250,6 +260,43 @@ describe('the wizard', () => {
       expect(document.body.querySelector('[role="dialog"]')).toBeNull();
       expect(stepBar.querySelector('[aria-current="step"]')?.getAttribute('aria-label')).toBe('Personal Info');
     }
+  });
+
+  it('opens quick save from the phone’s ⋯ menu and from the laptop’s button, on any step', async () => {
+    const form = await mount(filledRecord());
+    const fromMenu = async () => {
+      const trigger = mobileBar(form.container).querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+      await act(async () => {
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (node) => node.textContent?.trim() === 'Quick save',
+      );
+      expect(item, 'the menu’s «Quick save»').toBeTruthy();
+      await click(item!);
+    };
+    const fromButton = () => click(buttonWithText(desktopBar(form.container), 'Quick save'));
+    for (const open of [fromMenu, fromButton]) {
+      await open();
+      const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(dialog.textContent).toContain('Quick save — incomplete data');
+      await click(dialog.querySelector('button[aria-label="Close"]')!);
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    }
+  });
+
+  it('cancels from the phone’s ⋯ menu', async () => {
+    const onCancel = vi.fn();
+    const form = await mount(filledRecord(), { onCancel });
+    const trigger = mobileBar(form.container).querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    await act(async () => {
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    const cancel = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (node) => node.textContent?.trim() === 'Cancel',
+    );
+    await click(cancel!);
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it('a step change hides a page and never unmounts it: the box keeps its node and its value', async () => {

@@ -1,4 +1,4 @@
-import type { SurveyStatus, UnitStatus } from '@mechanization/shared-schemas';
+import { VACANCY_CONFIRM_ROLES, type SurveyStatus, type UnitStatus } from '@mechanization/shared-schemas';
 import type { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
 import type { VacancyRow } from './building.types';
 
@@ -18,6 +18,15 @@ import type { VacancyRow } from './building.types';
  * import cycle starts) and without a fourth constructor argument in
  * `BuildingsService`, whose specs all build it by hand.
  */
+
+/**
+ * Whether this role's «شاغرة» is relief (a confirmation) or a report awaiting the
+ * office's confirmation (D-5, the user's decision of 2026-12-10; FX-24). The rule
+ * follows the actor, not the route: every path that writes a vacancy asks this.
+ */
+export function confirmsVacancy(role: string | null | undefined): boolean {
+  return (VACANCY_CONFIRM_ROLES as readonly string[]).includes(role ?? '');
+}
 
 /** Just the delegates these helpers touch, so a transaction client fits too. */
 export type VacancyDb = Pick<TenantPrismaClient, 'unitVacancyConfirmation' | 'unitVisit'>;
@@ -173,6 +182,10 @@ export async function closeActiveVacancy(
  * The caller must already have refused what `confirmVacancy` refuses: a
  * structural unit, a vacancy already standing, and a flat somebody else is
  * registered in or that is a seasonal home (`assertMayBeCalledEmpty`).
+ *
+ * The owner's statement follows the actor (D-5, the user's answer of
+ * 2026-12-10): relief at once when a confirming role saved it, a report awaiting
+ * the office when anyone else did (`confirmsVacancy`).
  */
 export async function openVacancy(
   db: Pick<TenantPrismaClient, 'unitVacancyConfirmation' | 'unit'>,
@@ -181,7 +194,7 @@ export async function openVacancy(
     unit: { unitStatus: UnitStatus | null; surveyStatus: SurveyStatus };
     basis: 'FIELD_INSPECTION' | 'OWNER_STATEMENT' | 'NEIGHBOUR_OR_CARETAKER' | 'DECLARATION_FILED';
     notes?: string | null;
-    actorId: string | null;
+    actor: { id: string; role: string };
   },
 ) {
   const confirmation = await db.unitVacancyConfirmation.create({
@@ -189,7 +202,8 @@ export async function openVacancy(
       unitId: input.unitId,
       basis: input.basis,
       notes: input.notes?.trim() || null,
-      confirmedById: input.actorId,
+      confirmedById: input.actor.id,
+      awaitingConfirmation: !confirmsVacancy(input.actor.role),
       previousUnitStatus: input.unit.unitStatus,
       previousSurveyStatus: input.unit.surveyStatus,
     },
@@ -209,6 +223,10 @@ export function toVacancyRow(row: {
   notes: string | null;
   confirmedById: string | null;
   confirmedBy?: { firstName: string | null; lastName: string | null } | null;
+  awaitingConfirmation: boolean;
+  approvedById: string | null;
+  approvedBy?: { firstName: string | null; lastName: string | null } | null;
+  approvedAt: Date | null;
   previousUnitStatus: UnitStatus | null;
   previousSurveyStatus: SurveyStatus | null;
   endedAt: Date | null;
@@ -229,6 +247,10 @@ export function toVacancyRow(row: {
     notes: row.notes,
     confirmedById: row.confirmedById,
     confirmedByName: name(row.confirmedBy),
+    awaitingConfirmation: row.awaitingConfirmation,
+    approvedById: row.approvedById,
+    approvedByName: name(row.approvedBy),
+    approvedAt: row.approvedAt,
     previousUnitStatus: row.previousUnitStatus,
     previousSurveyStatus: row.previousSurveyStatus,
     endedAt: row.endedAt,

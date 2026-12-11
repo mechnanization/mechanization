@@ -66,7 +66,7 @@ export function ReturnForm({
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           maxLength={500}
-          className="min-h-[72px] text-sm"
+          className="min-h-[72px] text-base sm:text-sm"
           placeholder={t('placeholder')}
         />
       </div>

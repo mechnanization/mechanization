@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { adminUpdateCitizenSubmissionSchema } from '@mechanization/shared-schemas';
+import { adminUpdateCitizenSubmissionSchema, municipalToday } from '@mechanization/shared-schemas';
 import type { CreateFeeNotice } from '@mechanization/shared-schemas';
 import { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
 import { migrateTenantSchema } from '../../../infrastructure/prisma/tenant-migrator';
@@ -24,6 +24,7 @@ import type { FeeNoticesService } from '../fees/fee-notices.service';
 import { OccupancyWritesService } from '../buildings/occupancy-writes.service';
 import { UnitsService } from '../buildings/units.service';
 import { UnitVisitsService } from '../buildings/unit-visits.service';
+import { unitsUnderReview } from '../buildings/unit-status';
 import { CitizenDuplicatesService } from './citizen-duplicates.service';
 import { LandlordUnlinkService } from './landlord-unlink.service';
 import { LandlordLinkQueueService } from './landlord-link-queue.service';
@@ -383,6 +384,35 @@ describeIfDb('TenancyService', () => {
     expect(
       await db.auditLogEntry.count({ where: { entityId: linked.tenantId, action: 'TENANCY_ENDED' } }),
     ).toBe(1);
+  });
+
+  /*
+    Path 3 of D-5 (FX-24): the flat a tenant leaves «شاغرة» is a report when an
+    inspector ends the tenancy, and relief when a confirming role does.
+  */
+  it.each([
+    ['FIELD_INSPECTOR', true],
+    ['SUPER_ADMIN', false],
+    ['ADMINISTRATIVE_OFFICER', false],
+    ['COLLECTOR', false],
+  ] as const)('leaves the flat «شاغرة» as a report or a confirmation by who ended the tenancy: %s', async (role, report) => {
+    const linked = await linkedTenancy(`TNC-D5-${role.slice(0, 3)}`);
+    const unitId = linked.units[0]!.id;
+    const tenantSpell = await spell(linked.tenantId, unitId);
+
+    await within(() =>
+      tenancy.endOccupancy(
+        tenantSpell.id,
+        { reason: 'MOVED_OUT', afterStatus: 'VACANT', vacancyBasis: 'FIELD_INSPECTION' },
+        { ...actor(), role },
+      ),
+    );
+
+    const [row] = await db.unitVacancyConfirmation.findMany({ where: { unitId, endedAt: null } });
+    expect(row).toMatchObject({ awaitingConfirmation: report, approvedById: null });
+    expect((await db.unit.findUniqueOrThrow({ where: { id: unitId } })).unitStatus).toBe('VACANT');
+    const held = (await unitsUnderReview(db, [unitId], { judgedOn: municipalToday() })).get(unitId)?.unprovenVacancy ?? null;
+    expect(held === null).toBe(!report);
   });
 
   it('never re-opens an ended tenancy when the household’s file is synced again', async () => {

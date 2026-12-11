@@ -510,6 +510,8 @@ export const createBuildingSchema = z
           takes no advisory lock for these sequences.
         */
         upsertUnitSchema.omit({ acknowledgedDuplicates: true, houseGrowth: true }).extend({
+          /** «عدد طوابق المسكن» (FX-10): absent means one level. Dwellings only, as on `PATCH units/:id`. */
+          levels: unitLevelsField.optional(),
           /**
            * The browser's own id for this unit, for the same reason the
            * building has one: a phone with no signal has to be able to put a
@@ -747,13 +749,21 @@ export const updateUnitSchema = upsertUnitSchema
 export type UpdateUnitInput = z.infer<typeof updateUnitSchema>;
 
 /** A unit's place on the grid — all a matrix save moves. */
-const matrixCell = upsertUnitSchema.pick({
-  floor: true,
-  startCol: true,
-  endCol: true,
-  unitType: true,
-  unitTypeId: true,
-});
+const matrixCell = upsertUnitSchema
+  .pick({
+    floor: true,
+    startCol: true,
+    endCol: true,
+    unitType: true,
+    unitTypeId: true,
+  })
+  .extend({
+    /**
+     * «عدد طوابق المسكن» (D-6, FX-10): how many levels this home spans upward from its floor. Absent means one on an added
+     * unit and unchanged on an updated one; the same rules as `PATCH units/:id`, applied by the same code.
+     */
+    levels: unitLevelsField.optional(),
+  });
 
 /**
  * A whole building edit in one request: the shell and the difference between
@@ -1632,7 +1642,9 @@ export interface ReinspectionsPage {
 /**
  * One row of «شغور بحاجة إلى تأكيد» (BF-2A, D8): a flat that reads «شاغرة» or
  * «قيد الإنجاز» with nobody living in it, and no «تأكيد الشغور» observed this
- * calendar year — its occupancy fee is held until an officer confirms it.
+ * calendar year — its occupancy fee is held until an officer confirms it. A
+ * standing report awaiting the office's confirmation (D-5) is on it whatever
+ * its year: a report proves no relief until a confirming role confirms it.
  */
 export interface VacancyToConfirmRow {
   unitId: string;
@@ -1644,9 +1656,16 @@ export interface VacancyToConfirmRow {
   buildingCode: string;
   buildingName: string | null;
   parcelNumber: string | null;
-  /** The day last year's confirmation was observed (`YYYY-MM-DD`, Beirut), when one stands but lapsed; null when none ever did. */
+  /** The day last year's confirmation was observed (`YYYY-MM-DD`, Beirut), when one stands but lapsed; null when none ever did, and on a report. */
   lapsedOn: string | null;
-  /** Whose: the officer of the lapsed confirmation, else whoever put the building on the census. */
+  /** Whether the standing vacancy is a report awaiting the office's confirmation (D-5). */
+  awaitingConfirmation: boolean;
+  /** The day the standing report was observed (`YYYY-MM-DD`, Beirut); null unless `awaitingConfirmation`. */
+  reportedOn: string | null;
+  /**
+   * Whose: whoever wrote the standing row (the reporter of a report, the
+   * officer of a lapsed confirmation), else whoever put the building on the census.
+   */
   officerId: string | null;
   officerName: string | null;
 }
@@ -1656,6 +1675,8 @@ export interface VacanciesToConfirmPage {
   total: number;
   /** Of `total`, the flats whose confirmation stood and lapsed on 31 December. */
   lapsed: number;
+  /** Of `total`, the flats whose standing vacancy is a report awaiting the office's confirmation (D-5). */
+  awaiting: number;
   /** Whether the caller sees everyone's, not only their own. */
   seesAll: boolean;
 }

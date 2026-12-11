@@ -45,9 +45,11 @@ describe('the record hook keeps the four effects in the order they ran in', () =
     expect(record).toMatch(/useEffect\(\(\) => \{\n {4}notifyChange\.current\?\.\(values\);\n {2}\}, \[values\]\);/);
   });
 
-  it('a saved card opens folded and a new one expanded, and a record that loads late replaces what is shown', () => {
+  it('a record that loads late replaces what is shown, and its cards fold by `collapsedOnLoad` (FX-07)', () => {
     expect(record).toMatch(/setValues\(initial\);/);
-    expect(record).toMatch(/initial\.properties\.flatMap\(\(property, index\) => \(property\.id \? \[index\] : \[\]\)\)/);
+    // The census target is read through a ref, so the seed still runs on `initial` alone.
+    expect(record).toMatch(/const loadTarget = useRef\(openTarget\);\n {2}loadTarget\.current = openTarget;/);
+    expect(record).toMatch(/setCollapsed\(collapsedOnLoad\(initial\.properties, loadTarget\.current\)\);\n {2}\}, \[initial\]\);/);
   });
 
   it('adding a card folds the others from inside the same update, as it did', () => {

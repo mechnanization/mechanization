@@ -102,6 +102,8 @@ import {
   type CitizenResidence,
 } from '@mechanization/shared-schemas';
 import { mintId, type LockedCensusTarget } from './building-unit-picker';
+import { CensusOriginChip } from './census-origin-chip';
+import { censusOriginOf, type CensusOrigin } from '@/lib/census-origin';
 
 /** One empty list, so the cards' pickers do not recompute on every render while the list loads. */
 const NO_UNIT_TYPES: readonly UnitTypeView[] = [];
@@ -1031,6 +1033,12 @@ export function CitizenEditor({
   const [restoredAt, setRestoredAt] = useState<Date | null>(null);
   /** The case or building this registration was opened from could not be read, so the form opened blank (ERR-02). */
   const [unreadSources, setUnreadSources] = useState<Array<'case' | 'building'>>([]);
+  /**
+   * The building, and the tapped flat, behind `?buildingId=&unitId=`, kept as the server sent
+   * their numbers (FX-08). Set only where the building was read: no chip on a plain arrival, an
+   * edit, a queued record, or a failed fetch (which `unreadSources` says instead).
+   */
+  const [censusOrigin, setCensusOrigin] = useState<CensusOrigin | null>(null);
 
   /**
    * Whether this screen keeps a draft at all.
@@ -1092,6 +1100,7 @@ export function CitizenEditor({
 
         setConfig(tenantConfig);
         setUnreadSources(unread);
+        setCensusOrigin(censusBuilding ? censusOriginOf(censusBuilding, lockedCensusTarget?.unitId) : null);
 
         if (queueId) {
           if (!queued) {
@@ -1967,7 +1976,7 @@ export function CitizenEditor({
 
   if (loadError) {
     return (
-      <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <ErrorState
           compact
           description={loadError}
@@ -1995,7 +2004,7 @@ export function CitizenEditor({
   return (
     // At least as tall as the scrolling area, so the form below can stretch
     // and put its save bar at the bottom of the screen on a short step.
-    <div className="flex min-h-full w-full flex-col space-y-3.5 sm:space-y-6 px-3 py-3 sm:px-6 sm:py-6 lg:px-8 pb-20 sm:pb-8">
+    <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col space-y-3.5 sm:space-y-6 px-3 py-3 sm:px-6 sm:py-6 lg:px-8 pb-20 sm:pb-8">
       <ShellLink
         href={cancelHref}
         onClick={(event) => {
@@ -2020,15 +2029,19 @@ export function CitizenEditor({
           >
             <Icon className="size-4 sm:size-5" />
           </span>
-          <div className="min-w-0 space-y-0.5">
-            <h1 className="truncate text-base sm:text-2xl font-bold tracking-tight text-foreground">
+          {/*
+            The census chip (FX-08) sits under the title on a phone, above the steps, and beside
+            it from `sm`. Both shrink: the title truncates, and so does a long code in the chip.
+          */}
+          <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+            <h1 className="min-w-0 truncate text-base sm:text-2xl font-bold tracking-tight text-foreground">
               {isQueuedEdit
                 ? (locale === 'en' ? 'Correct Unsent Record' : 'تصحيح سجل غير مُرسَل')
                 : editing
                   ? (locale === 'en' ? 'Edit Citizen Information' : 'تعديل بيانات مواطن')
                   : (locale === 'en' ? 'Register New Citizen' : 'تسجيل مواطن جديد')}
             </h1>
-
+            <CensusOriginChip origin={censusOrigin} />
           </div>
         </div>
 
@@ -2189,7 +2202,7 @@ export function CitizenEditor({
                 value={duplicateClearedReason}
                 onChange={(event) => setDuplicateClearedReason(event.target.value)}
                 maxLength={300}
-                className="min-h-[56px] text-sm"
+                className="min-h-[56px] text-base sm:text-sm"
               />
             </div>
           ) : null}

@@ -28,7 +28,7 @@ import {
 import type { UnitStatus, UnitType } from '@mechanization/shared-schemas';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Field, useFieldFlags, useFieldFocus } from '@/components/ui/field';
+import { Field, useFieldFlags } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -435,7 +435,6 @@ export function UnitsEditor({
     a time would turn a building into a list of half-units nobody can bill.
   */
   const flagging = useFieldFlags();
-  const focus = useFieldFocus();
   const path = flagPath(index, 'units');
   const flaggable = Boolean(flagging && isFlaggablePath(path));
   const reason = flaggable ? flagging?.flags.get(path) : undefined;
@@ -505,13 +504,7 @@ export function UnitsEditor({
       The section carries `properties.N.units` so the review can jump to the
       reason input when the whole unit list is flagged.
     */
-    <section
-      data-field-path={path}
-      className={cn(
-        'space-y-4',
-        focus && !focus.paths.has(path) && 'hidden',
-      )}
-    >
+    <section data-field-path={path} className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <h3 className="text-lg font-semibold">
@@ -567,7 +560,7 @@ export function UnitsEditor({
                 ? 'e.g. Caretaker absent — return visit scheduled'
                 : 'مثال: الناطور غير موجود — زيارة لاحقة'
             }
-            className="h-9 w-full rounded-md border border-destructive/50 bg-background px-2.5 text-base outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 sm:text-xs coarse:min-h-touch"
+            className="h-9 w-full rounded-md border border-destructive/50 bg-background px-2.5 text-base sm:text-xs coarse:min-h-touch outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
           />
         </div>
       ) : null}

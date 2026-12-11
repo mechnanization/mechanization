@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useId } from 'react';
 import { useLocale } from 'next-intl';
-import { FileQuestion, PencilLine, ShieldQuestion, X } from 'lucide-react';
+import { FileQuestion, ShieldQuestion, X } from 'lucide-react';
 import { isFlaggablePath, isUnestablished, type FieldFlag } from '@mechanization/shared-schemas';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
@@ -61,49 +61,6 @@ export function FieldFlagProvider({
  */
 export function useFieldFlags(): FieldFlagApi | null {
   return useContext(FieldFlagContext);
-}
-
-/**
- * «خانات غير مؤكَّدة» — the citizen form's fourth step, which is not a second
- * copy of any field but the first three pages shown with everything else
- * folded away.
- *
- * Given a set of paths, every `Field` outside it renders `hidden` (and so
- * does every field with no path at all). The fields inside it are the real
- * ones — the same control, the same handlers, the same id — so correcting a
- * value there runs exactly what correcting it on its own page runs: الجنسية
- * clearing رقم السجل, the landlord lookup off the phone, the census checks.
- * A second copy would have needed all of that duplicated, and would have put
- * two elements with the same id on the page.
- *
- * What is not a field — headings, notices, pickers — is folded by the two
- * rules under `[data-review]` in `globals.css`, keyed on the markers
- * `review-body` and `review-group`.
- */
-export interface FieldFocus {
-  paths: ReadonlySet<string>;
-}
-
-const FieldFocusContext = createContext<FieldFocus | null>(null);
-
-/**
- * Retained for the FX-05 cleanup (D3-681) after FX-03 removes the wizard's caller.
- * Knip's `@public` tag exempts this export until the provider is deleted.
- * @public
- */
-export function FieldFocusProvider({
-  value,
-  children,
-}: {
-  value: FieldFocus | null;
-  children: React.ReactNode;
-}) {
-  return <FieldFocusContext.Provider value={value}>{children}</FieldFocusContext.Provider>;
-}
-
-/** Null outside the fourth step. For a control that is a field without being a `Field`. */
-export function useFieldFocus(): FieldFocus | null {
-  return useContext(FieldFocusContext);
 }
 
 /**
@@ -239,22 +196,13 @@ export function Field({
   // so an English screen says «(optional)» rather than falling back to Arabic (UX-15).
   const pageLocale = useLocale();
   const locale = flagging?.locale ?? pageLocale;
-  const focus = useContext(FieldFocusContext);
-  const outOfFocus = focus !== null && !(path && focus.paths.has(path));
 
   return (
     /*
       The unverified-fields review uses `data-field-path` to find and focus
       this field after revealing its step and property card.
     */
-    <div
-      className={cn(
-        'space-y-1.5',
-        className,
-        outOfFocus && 'hidden',
-      )}
-      data-field-path={path}
-    >
+    <div className={cn('space-y-1.5', className)} data-field-path={path}>
       <div className="flex items-baseline justify-between gap-2">
         <Label
           htmlFor={htmlFor}
@@ -298,7 +246,7 @@ export function Field({
             type="button"
             onClick={() => flagging?.set(path, '')}
             aria-pressed={false}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground/70 transition-colors select-none hover:bg-muted hover:text-foreground"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground/70 transition-colors select-none coarse:min-h-touch coarse:px-3 hover:bg-muted hover:text-foreground"
           >
             <FileQuestion className="size-3 shrink-0" aria-hidden />
             {locale === 'en' ? 'Unverified' : 'غير مؤكَّد'}
@@ -321,35 +269,17 @@ export function Field({
                   ? 'Why is this missing? (required)...'
                   : 'سبب عدم توفّر هذه المعلومة (إلزامي)...'
               }
-              className="flex h-10 w-full rounded-md border border-destructive/50 bg-background px-3 py-2 text-base text-foreground placeholder:text-destructive/60 outline-none ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-2 sm:text-xs coarse:min-h-touch"
+              className="flex h-10 w-full rounded-md border border-destructive/50 bg-background px-3 py-2 text-base sm:text-xs coarse:min-h-touch text-foreground placeholder:text-destructive/60 outline-none ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-2"
             />
           </div>
           <button
             type="button"
             onClick={() => flagging?.clear(path)}
             title={locale === 'en' ? 'Undo unverified status' : 'تراجع عن غير مؤكَّد'}
-            className={cn(
-              'inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none coarse:min-h-touch coarse:min-w-touch',
-              focus
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                : 'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20',
-            )}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none coarse:min-h-touch coarse:min-w-touch border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
           >
-            {focus ? (
-              <PencilLine className="size-3.5 shrink-0" aria-hidden />
-            ) : (
-              <X className="size-3.5 shrink-0" aria-hidden />
-            )}
-            {/* On the fourth step this is the way to answer the field, so it says so. */}
-            <span>
-              {focus
-                ? locale === 'en'
-                  ? 'Enter the value'
-                  : 'إدخال القيمة'
-                : locale === 'en'
-                  ? 'Undo'
-                  : 'تراجع'}
-            </span>
+            <X className="size-3.5 shrink-0" aria-hidden />
+            <span>{locale === 'en' ? 'Undo' : 'تراجع'}</span>
           </button>
         </div>
       ) : (

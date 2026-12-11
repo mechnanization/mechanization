@@ -23,7 +23,9 @@ import { municipalToday } from './cash-policy';
  * ## The rule
  *
  *  1. A standing «تأكيد الشغور» makes the flat «شاغرة». It is a finding with a
- *     basis, a date and somebody's name on it.
+ *     basis, a date and somebody's name on it. So does a standing report that
+ *     awaits the office's confirmation (D-5): the flat reads empty either way,
+ *     and `unprovenVacancy` holds a report's relief.
  *  2. Otherwise a registered مستأجر makes it «مؤجرة», and failing that a
  *     registered شاغل بتسامح makes it «مشغولة بتسامح». The person living there
  *     beats any statement that nobody does, or that the owner does — a running
@@ -83,6 +85,13 @@ export interface UnitStatusFacts {
    * (BF-2A). Absent or null with no confirmation standing.
    */
   vacancyObservedOn?: string | null;
+  /**
+   * Whether the standing vacancy is a report awaiting the office's confirmation
+   * (D-5): written by a role outside `VACANCY_CONFIRM_ROLES`. It settles the
+   * flat as «شاغرة» like a confirmation, and proves no relief in any year.
+   * Absent reads as false: a confirmation, as every row before D-5 was.
+   */
+  vacancyAwaitingConfirmation?: boolean;
   /** The role of every current spell on the unit — OWNER, TENANT, FREE_OCCUPANT. */
   liveRoles: readonly string[];
   /**
@@ -194,20 +203,30 @@ export function settleUnitStatus(facts: UnitStatusFacts): SettledUnitStatus {
  *
  * The state read is the settled one (`settleUnitStatus`), or, while the unit
  * has no answer, an owner's card: billing reads the card then.
+ *
+ * A standing report (`vacancyAwaitingConfirmation`, D-5) proves nothing in any
+ * year: it answers `awaitingConfirmation: true` and no `confirmedYear`, since
+ * nothing was confirmed, so a bill and the worklist can say «بانتظار التأكيد»
+ * rather than «انتهت صلاحيته».
  */
 export function unprovenVacancy(
-  facts: Pick<UnitStatusFacts, 'current' | 'standingVacancy' | 'vacancyObservedOn' | 'liveRoles' | 'ownerStatements'>,
+  facts: Pick<
+    UnitStatusFacts,
+    'current' | 'standingVacancy' | 'vacancyObservedOn' | 'vacancyAwaitingConfirmation' | 'liveRoles' | 'ownerStatements'
+  >,
   judgedOn: string,
-): { status: string; confirmedYear: number | null } | null {
+): { status: string; confirmedYear: number | null; awaitingConfirmation: boolean } | null {
   const settled = settleUnitStatus({ ...facts, vacancyObservedOn: facts.vacancyObservedOn ?? null });
   const status =
     settled.status !== null
       ? settled.status
       : (facts.ownerStatements.find((stated): stated is string => stated != null && EMPTY.has(stated)) ?? null);
   if (status === null || !EMPTY.has(status)) return null;
-  return vacancyProvenFor(facts.standingVacancy ? (facts.vacancyObservedOn ?? null) : null, judgedOn)
+  const awaitingConfirmation = facts.standingVacancy && facts.vacancyAwaitingConfirmation === true;
+  const confirmedOn = facts.standingVacancy && !awaitingConfirmation ? (facts.vacancyObservedOn ?? null) : null;
+  return vacancyProvenFor(confirmedOn, judgedOn)
     ? null
-    : { status, confirmedYear: facts.standingVacancy && facts.vacancyObservedOn ? yearOf(facts.vacancyObservedOn) : null };
+    : { status, confirmedYear: confirmedOn ? yearOf(confirmedOn) : null, awaitingConfirmation };
 }
 
 /**

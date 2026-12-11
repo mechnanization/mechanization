@@ -164,7 +164,10 @@ export function UnitRows({
           */}
           {unit.vacancy ? (
             <>
-              <SummaryRow label={t('unit.confirmedVacant')}>{formatDate(unit.vacancy.observedAt)}</SummaryRow>
+              {/* A field inspector's report is not a confirmation (D-5, D8c): never called «مؤكَّد». */}
+              <SummaryRow label={unit.vacancy.awaitingConfirmation ? t('unit.reportedVacant') : t('unit.confirmedVacant')}>
+                {formatDate(unit.vacancy.observedAt)}
+              </SummaryRow>
               <SummaryRow label={t('unit.basis')}>
                 {unit.vacancy.basis
                   ? labelOf(labels.vacancyBasis, unit.vacancy.basis)
