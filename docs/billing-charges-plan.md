@@ -409,7 +409,12 @@ kept, and 200 random households.
   - **A report proves nothing** (D-5, the user's decision of 2026-12-10; read in FX-23): a vacancy written by a role
     outside `VACANCY_CONFIRM_ROLES` stands with `awaitingConfirmation`. The flat reads «شاغرة», and its relief is held in
     any year, listed in «شغور بحاجة إلى تأكيد» with its reporter and date, until SUPER_ADMIN, ADMINISTRATIVE_OFFICER
-    or COLLECTOR confirms it. Who writes a report rather than a confirmation is FX-24.
+    or COLLECTOR confirms it.
+  - **Who writes a report** (D8c, FX-24): every vacancy write asks `confirmsVacancy(actor.role)`, so a field inspector
+    reports on every path (the visit, the matrix, a tenancy or ownership ending, an owner's statement, the sync) and a
+    confirming role confirms. A confirmer's «تأكيد الشغور» on a report confirms it in place (`UNIT_VACANCY_APPROVED`;
+    basis and notes may change, `observedAt` stays the reporter's) and only then closes the unit's «شاغرة قيد التحقق»
+    cases; an inspector's second report is refused `UNIT_VACANCY_ALREADY_REPORTED`.
   - **«قيد الإنجاز» needs the same proof** (the user's decision of 2026-12-03): an owner's own answer is the same
     loophole for both states.
   - **A holding no census unit backs** (a house, a shop known only from its card) that states «شاغرة» can carry no

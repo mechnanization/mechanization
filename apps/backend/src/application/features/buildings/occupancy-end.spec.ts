@@ -355,6 +355,148 @@ describe('confirmVacancy / updateUnit — calling a unit empty', () => {
   });
 
   /*
+    D-5 (the user's decision of 2026-12-10; FX-24): the rule follows the actor.
+    An actor in VACANCY_CONFIRM_ROLES confirms; anyone else — the inspector —
+    reports, and a confirming role's call on the report confirms it.
+  */
+  describe('a report or a confirmation: the actor decides (D-5)', () => {
+    const row = (over: Record<string, unknown> = {}) => ({
+      id: 'vac-1',
+      unitId: 'unit-1',
+      basis: 'FIELD_INSPECTION',
+      observedAt: new Date(),
+      notes: 'رأيتها فارغة',
+      confirmedById: 'inspector-1',
+      confirmedBy: null,
+      awaitingConfirmation: true,
+      approvedById: null,
+      approvedBy: null,
+      approvedAt: null,
+      previousUnitStatus: null,
+      previousSurveyStatus: 'COMPLETE',
+      endedAt: null,
+      endReason: null,
+      endNotes: null,
+      endedById: null,
+      endedBy: null,
+      createdAt: new Date(),
+      ...over,
+    });
+
+    function withSpies(db: Record<string, unknown>) {
+      const context = new TenantContextService();
+      const scope: TenantScope = {
+        tenantId: 'tenant-1',
+        tenantSlug: 'albazourieh',
+        schemaName: 'tenant_albazourieh',
+        prisma: db as unknown as TenantScope['prisma'],
+      };
+      const cases = {
+        resolveForUnit: jest.fn().mockResolvedValue(0),
+        resolveVacancyCasesForUnit: jest.fn().mockResolvedValue(1),
+      };
+      const events = { emit: jest.fn() };
+      const buildings = new BuildingsService(context, events as never);
+      const unitVisits = inTenantScope(new UnitVisitsService(context, cases as never, events as never, buildings), context, scope);
+      const actions = () =>
+        events.emit.mock.calls.map(([, payload]) => (payload as { action?: string } | undefined)?.action).filter(Boolean);
+      return { unitVisits, cases, actions };
+    }
+
+    it('writes a report when a field inspector calls the flat empty: no relief, no case closed', async () => {
+      const { db, createVacancy, update } = unitDb(0);
+      const { unitVisits, cases, actions } = withSpies(db);
+
+      const result = await unitVisits.confirmVacancy('unit-1', { basis: 'FIELD_INSPECTION' }, { id: 'inspector-1', role: 'FIELD_INSPECTOR' });
+
+      expect(createVacancy).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ awaitingConfirmation: true, confirmedById: 'inspector-1' }) }),
+      );
+      // The same writes on the unit: a report settles the flat «شاغرة».
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { unitStatus: 'VACANT', surveyStatus: 'VACANT_CONFIRMED' } }));
+      expect(cases.resolveVacancyCasesForUnit).not.toHaveBeenCalled();
+      expect(result.casesResolved).toBe(0);
+      expect(actions()).toEqual(['UNIT_VACANCY_REPORTED']);
+    });
+
+    it.each(['SUPER_ADMIN', 'ADMINISTRATIVE_OFFICER', 'COLLECTOR'] as const)(
+      'writes a confirmation when %s calls the flat empty, and closes the case it answers',
+      async (role) => {
+        const { db, createVacancy } = unitDb(0);
+        const { unitVisits, cases, actions } = withSpies(db);
+
+        await unitVisits.confirmVacancy('unit-1', { basis: 'FIELD_INSPECTION' }, { id: 'office-1', role });
+
+        expect(createVacancy).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ awaitingConfirmation: false }) }));
+        expect(cases.resolveVacancyCasesForUnit).toHaveBeenCalledWith('unit-1', { id: 'office-1', role });
+        expect(actions()).toEqual(['UNIT_VACANCY_CONFIRMED']);
+      },
+    );
+
+    it.each(['SUPER_ADMIN', 'ADMINISTRATIVE_OFFICER', 'COLLECTOR'] as const)(
+      'confirms a report standing from this year when %s calls it empty: approver recorded, basis replaced, the observed day kept',
+      async (role) => {
+        const standing = row();
+        const { db, createVacancy, update } = unitDb(0, { standing });
+        const approved = jest.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+          Promise.resolve(row({ ...data, confirmedById: 'inspector-1' })),
+        );
+        (db.unitVacancyConfirmation as Record<string, unknown>).update = approved;
+        (db.unit as Record<string, unknown>).findUniqueOrThrow = jest.fn().mockResolvedValue(await update());
+        update.mockClear();
+        const { unitVisits, cases, actions } = withSpies(db);
+
+        const result = await unitVisits.confirmVacancy('unit-1', { basis: 'DECLARATION_FILED' }, { id: 'office-1', role });
+
+        expect(createVacancy).not.toHaveBeenCalled();
+        expect(update).not.toHaveBeenCalled();
+        const data = approved.mock.calls[0]![0].data as Record<string, unknown>;
+        expect(data).toMatchObject({ awaitingConfirmation: false, approvedById: 'office-1', basis: 'DECLARATION_FILED', notes: 'رأيتها فارغة' });
+        expect(data.approvedAt).toBeInstanceOf(Date);
+        expect(data).not.toHaveProperty('observedAt');
+        expect(result.vacancy).toMatchObject({ awaitingConfirmation: false, approvedById: 'office-1', confirmedById: 'inspector-1' });
+        expect(cases.resolveVacancyCasesForUnit).toHaveBeenCalledTimes(1);
+        expect(actions()).toEqual(['UNIT_VACANCY_APPROVED']);
+      },
+    );
+
+    it('refuses an inspector’s second report on a flat already reported this year, with its own code', async () => {
+      const { db, createVacancy, update } = unitDb(0, { standing: row() });
+      const { unitVisits } = withSpies(db);
+
+      await expect(
+        unitVisits.confirmVacancy('unit-1', { basis: 'FIELD_INSPECTION' }, { id: 'inspector-2', role: 'FIELD_INSPECTOR' }),
+      ).rejects.toThrow(expect.objectContaining({ code: 'UNIT_VACANCY_ALREADY_REPORTED' }));
+      expect(createVacancy).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('still refuses a confirming role over a confirmation of this year', async () => {
+      const { db, createVacancy } = unitDb(0, { standing: row({ awaitingConfirmation: false }) });
+      const { unitVisits } = withSpies(db);
+
+      await expect(
+        unitVisits.confirmVacancy('unit-1', { basis: 'FIELD_INSPECTION' }, { id: 'office-1', role: 'COLLECTOR' }),
+      ).rejects.toThrow(expect.objectContaining({ code: 'UNIT_VACANCY_ALREADY_CONFIRMED' }));
+      expect(createVacancy).not.toHaveBeenCalled();
+    });
+
+    it('renews a lapsed confirmation as a report when an inspector finds the flat empty again', async () => {
+      const lastYear = new Date(Date.UTC(new Date().getUTCFullYear() - 1, 5, 1, 9));
+      const { db, createVacancy } = unitDb(0, { standing: row({ awaitingConfirmation: false, observedAt: lastYear }) });
+      const ended = jest.fn().mockResolvedValue({});
+      (db.unitVacancyConfirmation as Record<string, unknown>).update = ended;
+      const { unitVisits, actions } = withSpies(db);
+
+      await unitVisits.confirmVacancy('unit-1', { basis: 'FIELD_INSPECTION' }, { id: 'inspector-1', role: 'FIELD_INSPECTOR' });
+
+      expect(ended).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ endReason: 'RENEWED' }) }));
+      expect(createVacancy).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ awaitingConfirmation: true }) }));
+      expect(actions()).toEqual(['UNIT_VACANCY_REPORTED']);
+    });
+  });
+
+  /*
     The old door, now closed. A PATCH carrying the pair «شاغرة» + «مؤكَّدة
     الشغور» is the exact request the button used to send, and letting it through
     would keep a second way of confirming a vacancy that records no basis and

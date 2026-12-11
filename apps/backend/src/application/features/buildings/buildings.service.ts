@@ -288,6 +288,9 @@ export class BuildingsService {
         resident disputing a notice is entitled to see.
       */
       | 'UNIT_VACANCY_CONFIRMED'
+      /* D-5 (FX-24): an inspector's «شاغرة» awaiting the office, and the office confirming it. */
+      | 'UNIT_VACANCY_REPORTED'
+      | 'UNIT_VACANCY_APPROVED'
       | 'UNIT_VACANCY_ENDED'
       /*
         «هذا المنزل يصبح مبنى» (D28): the «منزل» cards on a structure that got
