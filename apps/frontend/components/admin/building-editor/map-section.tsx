@@ -140,7 +140,7 @@ export function MapSection({
                 value={noPinReason}
                 onChange={(event) => setNoPinReason(event.target.value)}
                 maxLength={300}
-                className="min-h-[56px] text-sm"
+                className="min-h-[56px] text-base sm:text-sm"
                 placeholder={
                   t('noPinPlaceholder')
                 }

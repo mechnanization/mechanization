@@ -13,6 +13,8 @@ export interface UnitBaseline {
   unitType: UnitType;
   /** «نوع الوحدة» (0109), as loaded: a change of type alone is a change even when the base stays. */
   unitTypeId?: string | null;
+  /** «عدد طوابق المسكن», as loaded: setting a duplex back to one level is a change (FX-17). */
+  levels: number;
 }
 
 /**

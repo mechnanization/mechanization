@@ -23,6 +23,7 @@ import {
 import { assertNoFeeExemptionHistory } from './fee-exemption';
 import { assertNoCharges, assertNoViolationFines } from '../fees/charged-units';
 import { loadUnitTypes } from './unit-types';
+import { assertLevelsFreeIn } from './unit-levels-free';
 import { Prisma } from '../../../generated/tenant-client';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { runInTenantTransaction } from '../../../infrastructure/context/tenant-transaction';
@@ -176,6 +177,7 @@ export class UnitsService {
               endCol: cell.endCol,
               unitType: cell.unitType,
               unitTypeId: cell.unitTypeId,
+              ...(cell.levels !== undefined ? { levels: cell.levels } : {}),
             },
             actor,
           );
@@ -419,7 +421,8 @@ export class UnitsService {
   /** One unit added by hand, at the next free position on its floor. */
   async addUnit(
     buildingId: string,
-    asked: UpsertUnitInput,
+    // `levels` (FX-10) rides on a matrix save's added cell; absent means one level.
+    asked: UpsertUnitInput & { levels?: number },
     actor: StaffActor,
   ): Promise<UnitRow> {
     const building = await this.db.building.findUnique({ where: { id: buildingId } });
@@ -435,7 +438,11 @@ export class UnitsService {
       Refused here, before anything is written, if the type is switched off.
     */
     const typed = (await loadUnitTypes(this.db)).resolve(asked, null)!;
-    const input: UpsertUnitInput = { ...asked, unitType: typed.unitType as UpsertUnitInput['unitType'] };
+    const input: UpsertUnitInput & { levels?: number } = {
+      ...asked,
+      unitType: typed.unitType as UpsertUnitInput['unitType'],
+    };
+    const levels = input.levels ?? 1;
 
     /*
       «هذا المنزل يصبح مبنى» (decision D28) — see `house-growth.ts`. Asked before
@@ -578,6 +585,17 @@ export class UnitsService {
       let sequence = input.sequence ?? 1;
       while (input.sequence === undefined && used.has(sequence)) sequence += 1;
 
+      // Before the insert, which the database would refuse too (units_levels_dwelling_only) without saying why.
+      if (levels > 1 && !canSpanLevels(input.unitType)) {
+        const unitCode = formatUnitCode(input.floor, sequence);
+        throw new ValidationError({
+          code: 'UNIT_LEVELS_NOT_DWELLING',
+          message: 'Only a flat or a house may span more than one level.',
+          params: { unitCode },
+          details: { unitCode, unitType: input.unitType, levels },
+        });
+      }
+
       const unit = await tx.unit.create({
         data: {
           buildingId,
@@ -588,6 +606,7 @@ export class UnitsService {
           unitCode: formatUnitCode(input.floor, sequence),
           unitType: input.unitType,
           unitTypeId: typed.unitTypeId,
+          levels,
           postedNumber: input.postedNumber?.trim() || null,
           side: input.side?.trim() || null,
           unitArea: input.unitArea ?? null,
@@ -596,6 +615,20 @@ export class UnitsService {
           notes: input.notes?.trim() || null,
         },
       });
+
+      /*
+        «عدد طوابق المسكن» (FX-10): the floors above free, as `updateUnit` asks, read after the
+        row exists so they name its code and see its neighbours. A refusal rolls
+        the whole transaction back — nothing is written, and a dry run reports it.
+      */
+      if (levels > 1) {
+        await this.assertLevelsFree(unit, {
+          floor: input.floor,
+          levels,
+          startCol: input.startCol ?? null,
+          endCol: input.endCol ?? null,
+        });
+      }
 
       /*
         A floor discovered one unit at a time raises عدد الطوابق to cover it.
@@ -611,10 +644,12 @@ export class UnitsService {
         Only ever upward — recording a ground-floor محل in a six-storey block is
         not evidence the block got shorter.
       */
-      if (input.floor + 1 > building.floorsCount) {
+      // A home's top level is a floor the building has too (0095).
+      const topFloor = input.floor + levels - 1;
+      if (topFloor + 1 > building.floorsCount) {
         await tx.building.update({
           where: { id: buildingId },
-          data: { floorsCount: input.floor + 1 },
+          data: { floorsCount: topFloor + 1 },
         });
       }
 
@@ -773,46 +808,7 @@ export class UnitsService {
     next: { floor: number; levels: number; startCol: number | null; endCol: number | null },
   ): Promise<void> {
     const units = await this.db.unit.findMany({ where: { buildingId: unit.buildingId } });
-    if (next.levels === 1 && !units.some((other) => other.levels > 1)) return;
-    const layouts = layoutBuildingFloors(units);
-    const self = units.find((other) => other.id === unit.id);
-    if (!self) return;
-
-    let span = next.startCol != null && next.endCol != null ? { startCol: next.startCol, endCol: next.endCol } : null;
-    if (!span) {
-      // Unpositioned and staying on its floor: where the drawing puts it now.
-      // Unpositioned and moved: it is appended after whatever is there.
-      if (next.floor !== unit.floor) return;
-      const block = layouts.get(self.floor)?.blocks.find((candidate) => candidate.unit === self && !candidate.continuation);
-      if (!block) return;
-      span = { startCol: block.startCol, endCol: block.endCol };
-    }
-
-    for (let level = 0; level < next.levels; level += 1) {
-      const floor = next.floor + level;
-      const clash = layouts.get(floor)?.blocks.find(
-        (block) =>
-          block.unit !== self &&
-          (level > 0 || block.continuation) &&
-          block.startCol <= span!.endCol &&
-          span!.startCol <= block.endCol,
-      );
-      if (!clash) continue;
-      if (level === 0) {
-        throw new ConflictError({
-          code: 'UNIT_ON_UPPER_LEVEL',
-          message: 'These columns are the upper level of a home on the floor below.',
-          params: { unitCode: clash.unit.unitCode, floor },
-          details: { unitCode: clash.unit.unitCode, floor },
-        });
-      }
-      throw new ConflictError({
-        code: 'UNIT_LEVELS_BLOCKED',
-        message: 'Another unit is drawn on the floor this home would rise into.',
-        params: { unitCode: unit.unitCode, blockedBy: clash.unit.unitCode, floor },
-        details: { unitCode: unit.unitCode, blockedBy: clash.unit.unitCode, floor },
-      });
-    }
+    assertLevelsFreeIn(units, unit, next);
   }
 
   async updateUnit(
