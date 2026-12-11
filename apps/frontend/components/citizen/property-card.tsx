@@ -518,7 +518,7 @@ export function PropertyCard({
   const nonResidentOccupant = nonResident && isNonOwner;
 
   return (
-    <Card className="review-group">
+    <Card>
       {/* Wraps on a phone, so «إنهاء الإيجار» and «حذف» drop under the title instead of crushing it. */}
       <CardHeader className="flex-row flex-wrap items-center justify-between space-y-0 gap-2 border-b">
         <button
@@ -598,7 +598,7 @@ export function PropertyCard({
         {endable ? (
           <Button
             variant="ghost"
-            className="review-hide shrink-0 gap-1.5 px-2.5 sm:px-3"
+            className="shrink-0 gap-1.5 px-2.5 sm:px-3"
             onClick={() => setEndOpen(true)}
           >
             <DoorOpen className="size-4" aria-hidden />
@@ -620,7 +620,7 @@ export function PropertyCard({
         {ownerEndable ? (
           <Button
             variant="ghost"
-            className="review-hide shrink-0 gap-1.5 px-2.5 sm:px-3"
+            className="shrink-0 gap-1.5 px-2.5 sm:px-3"
             onClick={() => setEndOwnershipOpen(true)}
           >
             <KeyRound className="size-4" aria-hidden />
@@ -631,7 +631,7 @@ export function PropertyCard({
         {canRemove ? (
           <Button
             variant="ghost"
-            className="review-hide shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={() => setConfirmingRemove(true)}
           >
             {locale === 'en' ? 'Delete' : 'حذف'}
@@ -698,7 +698,7 @@ export function PropertyCard({
         while they wait.
       */}
       <div className={cn(collapsed && 'hidden')}>
-        <CardContent className="review-body space-y-4 pt-4">
+        <CardContent className="space-y-4 pt-4">
           {/*
             What the register already knows, said once, as a statement.
 
@@ -869,10 +869,10 @@ export function PropertyCard({
             shown once one of this citizen's flats is tapped on the matrix.
             Hidden with CSS, not unmounted: what was typed stays.
           */}
-          <div className={cn('review-body space-y-4', hideRest && 'hidden')}>
+          <div className={cn('space-y-4', hideRest && 'hidden')}>
 
 
-            <div className="review-body space-y-4">
+            <div className="space-y-4">
               <Field
                 label={locale === 'en' ? 'Occupancy Type' : 'نوع الإشغال'}
                 htmlFor={`occ-${index}`}
@@ -962,7 +962,7 @@ export function PropertyCard({
               match or still waiting for a landlord the register does not hold.
             */}
             {isNonOwner ? (
-              <div className="review-body space-y-3">
+              <div className="space-y-3">
                 {/*
                   A standing owner link, stated above the two fields it locks.
 

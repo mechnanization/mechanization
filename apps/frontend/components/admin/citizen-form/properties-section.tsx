@@ -38,7 +38,7 @@ export function PropertiesSection({
 
       invalid={invalid}
     >
-      <div className="review-body space-y-4">
+      <div className="space-y-4">
         {count === 0 ? (
           <p className="text-sm text-muted-foreground">
             {locale === 'en'
