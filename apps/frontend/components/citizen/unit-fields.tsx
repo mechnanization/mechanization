@@ -565,7 +565,7 @@ export function UnitsEditor({
                 ? 'e.g. Caretaker absent — return visit scheduled'
                 : 'مثال: الناطور غير موجود — زيارة لاحقة'
             }
-            className="h-9 w-full rounded-md border border-destructive/50 bg-background px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
+            className="h-9 w-full rounded-md border border-destructive/50 bg-background px-2.5 text-base sm:text-xs coarse:min-h-touch outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
           />
         </div>
       ) : null}

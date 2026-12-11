@@ -294,7 +294,7 @@ export function Field({
             type="button"
             onClick={() => flagging?.set(path, '')}
             aria-pressed={false}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground/70 transition-colors select-none hover:bg-muted hover:text-foreground"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground/70 transition-colors select-none coarse:min-h-touch coarse:px-3 hover:bg-muted hover:text-foreground"
           >
             <FileQuestion className="size-3 shrink-0" aria-hidden />
             {locale === 'en' ? 'Unverified' : 'غير مؤكَّد'}
@@ -317,7 +317,7 @@ export function Field({
                   ? 'Why is this missing? (required)...'
                   : 'سبب عدم توفّر هذه المعلومة (إلزامي)...'
               }
-              className="flex h-10 w-full rounded-md border border-destructive/50 bg-background px-3 py-2 text-xs text-foreground placeholder:text-destructive/60 outline-none ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-2"
+              className="flex h-10 w-full rounded-md border border-destructive/50 bg-background px-3 py-2 text-base sm:text-xs coarse:min-h-touch text-foreground placeholder:text-destructive/60 outline-none ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-2"
             />
           </div>
           <button
@@ -325,7 +325,7 @@ export function Field({
             onClick={() => flagging?.clear(path)}
             title={locale === 'en' ? 'Undo unverified status' : 'تراجع عن غير مؤكَّد'}
             className={cn(
-              'inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none',
+              'inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none coarse:min-h-touch',
               focus
                 ? 'bg-primary text-primary-foreground hover:bg-primary/90'
                 : 'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20',
