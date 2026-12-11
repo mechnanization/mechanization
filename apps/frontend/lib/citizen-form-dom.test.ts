@@ -245,7 +245,7 @@ describe('the wizard', () => {
       await click(button);
       const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(dialog.textContent).toContain('Unverified Fields Manager');
-      expect(dialog.textContent).toContain('1 unverified');
+      expect(dialog.textContent).toContain('Flagged now (1)');
       await click(dialog.querySelector('button[aria-label="Close"]')!);
       expect(document.body.querySelector('[role="dialog"]')).toBeNull();
       expect(stepBar.querySelector('[aria-current="step"]')?.getAttribute('aria-label')).toBe('Personal Info');
@@ -266,6 +266,149 @@ describe('the wizard', () => {
     expect(input.value).toBe('Amal');
     expect(form.container.querySelector('#personal')!.closest('.hidden'), 'the first page is now hidden').not.toBeNull();
     expect(form.container.querySelector('#contact')!.closest('.hidden'), 'the second page is shown').toBeNull();
+  });
+});
+
+describe('reviewing unverified fields', () => {
+  async function openReview(form: Mounted) {
+    const trigger = desktopBar(form.container).querySelector<HTMLButtonElement>('[aria-label^="Unverified fields"]')
+      ?? [...desktopBar(form.container).querySelectorAll('button')].find((button) => button.textContent?.startsWith('Unverified fields'))!;
+    trigger.focus();
+    await click(trigger);
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog).toBeTruthy();
+    return { dialog, trigger };
+  }
+
+  const reviewRow = (dialog: HTMLElement, text: string) => {
+    const row = [...dialog.querySelectorAll('li')].find((element) => element.textContent?.includes(text));
+    expect(row, `a flagged row containing ${text}`).toBeTruthy();
+    return row!;
+  };
+
+  async function jump(form: Mounted, reason: string, path: string, step: string) {
+    const { dialog } = await openReview(form);
+    await click(buttonWithText(reviewRow(dialog, reason), 'Go to field'));
+    // Radix releases its focus scope in a timeout during unmount.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    const input = field(form.container, path);
+    expect(input).toBeTruthy();
+    expect(input.closest('.hidden')).toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect(form.container.querySelector('[aria-current="step"]')?.getAttribute('aria-label')).toBe(step);
+  }
+
+  it('shows the live flags, searches both sections and clears a flag without resetting picker edits', async () => {
+    const form = await mount(record({
+      flags: new Map([
+        ['personal.motherName', 'Waiting for a return visit'],
+        ['contact.phone', ''],
+      ]),
+    }));
+    const { dialog, trigger } = await openReview(form);
+    expect(dialog.textContent).toContain('Flagged now (2)');
+    expect(reviewRow(dialog, 'Waiting for a return visit').textContent).toContain('Personal Information');
+    expect(reviewRow(dialog, 'No reason yet').textContent).toContain('Contact & Household');
+
+    const search = dialog.querySelector<HTMLInputElement>('input[aria-label="Search unverified fields"]')!;
+    await typeInto(search, 'return visit');
+    expect(dialog.querySelectorAll('li')).toHaveLength(1);
+    expect(dialog.querySelectorAll('[role="checkbox"]')).toHaveLength(0);
+    await typeInto(search, 'contact');
+    expect(dialog.querySelectorAll('li')).toHaveLength(1);
+    expect(dialog.querySelectorAll('[role="checkbox"]').length).toBeGreaterThan(1);
+
+    const picker = dialog.querySelector<HTMLButtonElement>('[id="chk-contact.maritalStatus"]')!;
+    await click(picker);
+    expect(picker.getAttribute('aria-checked')).toBe('true');
+    expect(form.last().flags.size).toBe(2);
+    await click(buttonWithText(reviewRow(dialog, 'No reason yet'), 'Undo'));
+    expect(dialog.textContent).toContain('Flagged now (1)');
+    expect(trigger.textContent).toContain('1');
+    expect(form.last().flags.has('contact.phone')).toBe(false);
+    expect(picker.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(search);
+
+    await click(dialog.querySelector('button[aria-label="Close"]')!);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(document.activeElement).toBe(trigger);
+    expect(form.last().flags.has('contact.maritalStatus')).toBe(false);
+  });
+
+  it('switches to each field and opens a folded property and a folded unit', async () => {
+    const form = await mount(record({
+      properties: [card({ id: 'saved-card', propertyType: 'BUILDING', occupancyType: 'OWNER', units: [{ id: 'saved-flat' }] })],
+      flags: new Map([
+        ['personal.motherName', 'Personal reason'],
+        ['contact.phone', 'Contact reason'],
+        ['properties.0.propertyNumber', 'Parcel reason'],
+        ['properties.0.units.0.unitStatus', 'Unit reason'],
+      ]),
+    }));
+    await jump(form, 'Contact reason', 'contact.phone', 'Contact & Family');
+    await jump(form, 'Personal reason', 'personal.motherName', 'Personal Info');
+    const unitToggle = form.container.querySelector('#unit-row-0-0 button[aria-expanded]')!;
+    expect(unitToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(field(form.container, 'properties.0.propertyNumber').closest('.hidden')).not.toBeNull();
+    await jump(form, 'Unit reason', 'properties.0.units.0.unitStatus', 'Properties');
+    expect(unitToggle.getAttribute('aria-expanded')).toBe('true');
+    await jump(form, 'Parcel reason', 'properties.0.propertyNumber', 'Properties');
+  });
+
+  it('fits the dialog inside the visual viewport while the mobile keyboard is open', async () => {
+    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 });
+    vi.stubGlobal('visualViewport', viewport);
+    try {
+      const form = await mount(filledRecord());
+      const { dialog } = await openReview(form);
+      expect(dialog.style.maxHeight).toBe('');
+      expect(dialog.classList.contains('overflow-hidden')).toBe(true);
+
+      await act(async () => {
+        viewport.height = 440;
+        viewport.offsetTop = 40;
+        viewport.dispatchEvent(new Event('resize'));
+      });
+      expect(dialog.style.top).toBe('260px');
+      expect(dialog.style.maxHeight).toBe('416px');
+      expect(dialog.classList.contains('overflow-y-auto')).toBe(true);
+
+      await act(async () => {
+        viewport.height = window.innerHeight;
+        viewport.offsetTop = 0;
+        viewport.dispatchEvent(new Event('resize'));
+      });
+      expect(dialog.style.top).toBe('');
+      expect(dialog.style.maxHeight).toBe('');
+      expect(dialog.classList.contains('overflow-hidden')).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('submits the corrected values across two steps through the mocked save API', async () => {
+    const save = vi.fn();
+    const initial = filledRecord();
+    const form = await mount({ ...initial, flags: new Map([
+      ...initial.flags, ['contact.phone', 'Could not reach the household'],
+    ]) }, { onSubmit: (values: CitizenFormValues) => save(toSubmission(values)) });
+
+    for (const [reason, path, step, value] of [
+      ['The family does not know', 'personal.motherName', 'Personal Info', 'Salma Example'],
+      ['Could not reach the household', 'contact.phone', 'Contact & Family', '+96171000000'],
+    ]) {
+      await jump(form, reason, path, step);
+      await click(buttonWithText(field(form.container, path).closest('[data-field-path]')!, 'Undo'));
+      await typeInto(field(form.container, path), value);
+    }
+
+    await click(buttonWithText(desktopBar(form.container), 'Save & Create'));
+    expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      personal: expect.objectContaining({ motherName: 'Salma Example' }),
+      contact: expect.objectContaining({ phone: '+96171000000' }),
+    }));
+    expect(save.mock.calls[0][0].flags ?? []).toEqual([]);
   });
 });
 

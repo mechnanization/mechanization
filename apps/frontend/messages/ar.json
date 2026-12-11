@@ -5167,6 +5167,19 @@
     "saveNew": "حفظ كملف جديد"
   },
   "citizenForm": {
+    "unverifiedReview": {
+      "title": "خانات غير مؤكَّدة",
+      "description": "راجع الخانات غير المؤكَّدة أو حدِّد خانة تعذّر التحقّق منها.",
+      "searchLabel": "البحث في الخانات غير المؤكَّدة",
+      "searchPlaceholder": "ابحث في الخانات أو الأسباب…",
+      "flaggedCount": "الخانات المحدّدة الآن ({count})",
+      "noFlags": "لا توجد خانات غير مؤكَّدة.",
+      "noFlaggedMatches": "لا توجد خانات غير مؤكَّدة تطابق البحث.",
+      "noReason": "بلا سبب بعد",
+      "goToField": "انتقل إلى الخانة",
+      "undoFlag": "تراجع",
+      "flagAnother": "حدِّد خانة أخرى"
+    },
     "actions": {
       "unverifiedCount": "خانات غير مؤكَّدة · {count}"
     },

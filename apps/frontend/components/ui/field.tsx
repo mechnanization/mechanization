@@ -244,9 +244,8 @@ export function Field({
 
   return (
     /*
-      `data-field-path` is how «الخانات غير المؤكَّدة» finds a field to take
-      the officer to: the page it is on, then the field itself, scrolled into
-      view and focused. Markup only — nothing reads it but that jump.
+      The unverified-fields review uses `data-field-path` to find and focus
+      this field after revealing its step and property card.
     */
     <div
       className={cn(
@@ -322,7 +321,7 @@ export function Field({
                   ? 'Why is this missing? (required)...'
                   : 'سبب عدم توفّر هذه المعلومة (إلزامي)...'
               }
-              className="flex h-10 w-full rounded-md border border-destructive/50 bg-background px-3 py-2 text-xs text-foreground placeholder:text-destructive/60 outline-none ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-2"
+              className="flex h-10 w-full rounded-md border border-destructive/50 bg-background px-3 py-2 text-base text-foreground placeholder:text-destructive/60 outline-none ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-2 sm:text-xs coarse:min-h-touch"
             />
           </div>
           <button
@@ -330,7 +329,7 @@ export function Field({
             onClick={() => flagging?.clear(path)}
             title={locale === 'en' ? 'Undo unverified status' : 'تراجع عن غير مؤكَّد'}
             className={cn(
-              'inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none',
+              'inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none coarse:min-h-touch coarse:min-w-touch',
               focus
                 ? 'bg-primary text-primary-foreground hover:bg-primary/90'
                 : 'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20',

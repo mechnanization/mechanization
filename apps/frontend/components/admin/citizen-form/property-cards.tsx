@@ -25,6 +25,7 @@ export function PropertyCards({
   groups,
   allowedTypes,
   collapsed,
+  reviewTarget,
   shown,
   canAnswerLandlord,
   ownerRecord,
@@ -46,6 +47,7 @@ export function PropertyCards({
   allowedTypes: CardProps['allowedTypes'];
   /** Which cards are folded shut. */
   collapsed: ReadonlySet<number>;
+  reviewTarget: CardProps['reviewTarget'];
   /** The errors on screen, keyed `properties.<index>.<field>`. */
   shown: Record<string, string>;
   canAnswerLandlord: boolean;
@@ -74,6 +76,7 @@ export function PropertyCards({
               citizenId={citizenId}
               allowedTypes={allowedTypes}
               collapsed={collapsed.has(index)}
+              reviewTarget={reviewTarget?.path.startsWith(`properties.${index}.`) ? reviewTarget : undefined}
               onToggleCollapse={() => toggleCollapsed(index)}
               onChange={(update) => setProperty(index, update)}
               onAddOnSameParcel={() => addProperty(index)}
@@ -124,6 +127,7 @@ export function PropertyCards({
                   citizenId={citizenId}
                   allowedTypes={allowedTypes}
                   collapsed={collapsed.has(index)}
+                  reviewTarget={reviewTarget?.path.startsWith(`properties.${index}.`) ? reviewTarget : undefined}
                   onToggleCollapse={() => toggleCollapsed(index)}
                   onChange={(update) => setProperty(index, update)}
                   onViewParcel={token ? setRosterParcel : undefined}
