@@ -201,14 +201,14 @@ describe('every census form sends its key (the sources)', () => {
     expect((source.match(/clientRequestId(,| \})/g) ?? []).length).toBeGreaterThanOrEqual(writes);
   });
 
-  it('lets one write at a time through the full-page matrix’s run, the ref set before the busy state', () => {
-    const source = read('components/admin/building-unit-matrix-view.tsx');
+  it('lets one write at a time through the unit writes’ run (the full-page matrix’s, FX-31), the ref set before the busy state', () => {
+    const source = read('components/admin/units/use-unit-writes.ts');
     expect(source).toMatch(/if \(!token \|\| runRef\.current\) return;\s*\n\s*runRef\.current = true;\s*\n\s*setBusy\(true\);/);
     expect(source).toMatch(/setBusy\(false\);\s*\n\s*runRef\.current = false;/);
   });
 
   it('shows a replay as a warning in both matrices, never the fresh-success toast', () => {
-    for (const file of ['components/admin/building-unit-matrix-drawer.tsx', 'components/admin/building-unit-matrix-view.tsx']) {
+    for (const file of ['components/admin/building-unit-matrix-drawer.tsx', 'components/admin/units/use-unit-writes.ts']) {
       expect(read(file), file).toMatch(/if \(tone === 'warning'\) toast\.warning\(message\);\s*else toast\.success\(message\);/);
     }
     expect(read('components/admin/case-editor.tsx')).toMatch(/if \(opened\.replayed\) toast\.warning\(replayWords\(locale\)\('caseOpened'\)\);/);
