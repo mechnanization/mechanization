@@ -9,13 +9,11 @@ import { cn } from '@/lib/utils';
   sticky bar, the «قد يكون مسجَّلاً مسبقاً» alert.
 */
 
-/** One step as the bar draws it: the three pages, then the unverified list with its count. */
+/** One of the wizard's three pages. */
 export interface WizardStep {
   id: string;
   icon: React.ComponentType<{ className?: string }>;
   title: string;
-  /** The number beside the title, or 0 for none. */
-  count: number;
   /** A page holding an error says so on its circle. */
   invalid: boolean;
   go: () => void;
@@ -29,7 +27,7 @@ export function StepBar({
 }: {
   locale: string;
   steps: WizardStep[];
-  /** The open step: a page's position, or the last one while the unverified list is open. */
+  /** The zero-based position of the current page. */
   current: number;
   children?: ReactNode;
 }) {
@@ -54,7 +52,7 @@ export function StepBar({
                 aria-current={state === 'current' ? 'step' : undefined}
                 aria-label={item.title}
                 className={cn(
-                  'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border text-xs font-semibold transition-colors sm:size-9',
+                  'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border text-xs font-semibold transition-colors sm:size-9 coarse:min-h-touch coarse:min-w-touch',
                   state === 'done' && 'border-primary bg-primary text-primary-foreground',
                   state === 'current' && 'border-primary bg-primary/10 text-primary ring-2 ring-primary/30',
                   state === 'upcoming' && 'border-border bg-muted/40 text-muted-foreground hover:bg-muted',
@@ -75,14 +73,11 @@ export function StepBar({
                 onClick={item.go}
                 tabIndex={-1}
                 /*
-                  From `md`, and allowed to shrink: four labels beside four
-                  circles do not fit a phone, and on a laptop with the
-                  sidebar open the form is narrower than on a tablet — so a
-                  label gives way to «…» rather than pushing the bar off the
-                  edge. Below `md` the current step is named under the bar.
+                  Below `md` the current step is named under the bar. On
+                  wider screens, labels can shrink to fit beside the circles.
                 */
                 className={cn(
-                  'hidden min-w-0 items-center gap-1.5 text-xs font-medium md:inline-flex',
+                  'hidden min-w-0 items-center text-xs font-medium md:inline-flex coarse:min-h-touch coarse:min-w-touch',
                   item.invalid
                     ? 'text-destructive'
                     : state === 'upcoming'
@@ -91,11 +86,6 @@ export function StepBar({
                 )}
               >
                 <span className="truncate">{item.title}</span>
-                {item.count ? (
-                  <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-xs font-bold text-warning">
-                    {item.count}
-                  </span>
-                ) : null}
               </button>
               {!last ? (
                 <div className={cn('h-px min-w-3 flex-1', index < current ? 'bg-primary' : 'bg-border')} />
@@ -111,7 +101,6 @@ export function StepBar({
           {locale === 'en'
             ? `Step ${current + 1}: ${steps[current]?.title}`
             : `الخطوة ${current + 1}: ${steps[current]?.title}`}
-          {steps[current]?.count ? ` (${steps[current]?.count})` : ''}
         </span>
         <span className="font-mono" dir="ltr">
           {current + 1} / {steps.length}

@@ -25,7 +25,6 @@ export function PropertyCards({
   groups,
   allowedTypes,
   collapsed,
-  reviewing,
   shown,
   canAnswerLandlord,
   ownerRecord,
@@ -45,9 +44,8 @@ export function PropertyCards({
   properties: readonly PropertyDraft[];
   groups: readonly PropertyGroup[];
   allowedTypes: CardProps['allowedTypes'];
-  /** Which cards are folded shut (ignored while the unverified list is open). */
+  /** Which cards are folded shut. */
   collapsed: ReadonlySet<number>;
-  reviewing: boolean;
   /** The errors on screen, keyed `properties.<index>.<field>`. */
   shown: Record<string, string>;
   canAnswerLandlord: boolean;
@@ -75,7 +73,7 @@ export function PropertyCards({
               draft={property}
               citizenId={citizenId}
               allowedTypes={allowedTypes}
-              collapsed={!reviewing && collapsed.has(index)}
+              collapsed={collapsed.has(index)}
               onToggleCollapse={() => toggleCollapsed(index)}
               onChange={(update) => setProperty(index, update)}
               onAddOnSameParcel={() => addProperty(index)}
@@ -125,7 +123,7 @@ export function PropertyCards({
                   draft={property}
                   citizenId={citizenId}
                   allowedTypes={allowedTypes}
-                  collapsed={!reviewing && collapsed.has(index)}
+                  collapsed={collapsed.has(index)}
                   onToggleCollapse={() => toggleCollapsed(index)}
                   onChange={(update) => setProperty(index, update)}
                   onViewParcel={token ? setRosterParcel : undefined}

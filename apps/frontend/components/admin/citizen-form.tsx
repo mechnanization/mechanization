@@ -8,10 +8,7 @@ import {
   useState,
 } from 'react';
 import { useTranslations } from 'next-intl';
-import {
-  CheckCircle2,
-  TriangleAlert,
-} from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import {
   isNonPersonRecord,
   isOwnerRecord,
@@ -19,9 +16,8 @@ import {
   type PossibleDuplicateMatch,
 } from '@mechanization/shared-schemas';
 import type { PublicTenantConfig } from '@/lib/api-client';
-import { EmptyState } from '@/components/ui/states';
 import { DuplicateAlert, usePossibleDuplicates } from './possible-duplicates';
-import { FieldFlagProvider, FieldFocusProvider } from '@/components/ui/field';
+import { FieldFlagProvider } from '@/components/ui/field';
 import type { LockedCensusTarget } from './building-unit-picker';
 import { cn } from '@/lib/utils';
 
@@ -39,7 +35,7 @@ import { PropertiesSection } from './citizen-form/properties-section';
 import { NotesSection } from './citizen-form/notes-section';
 import { PropertyCards } from './citizen-form/property-cards';
 import { useCitizenFormRecord } from './citizen-form/use-citizen-form-record';
-import { useCitizenFormWizard, type SectionId } from './citizen-form/use-citizen-form-wizard';
+import { useCitizenFormWizard } from './citizen-form/use-citizen-form-wizard';
 import { useResidenceChange } from './citizen-form/use-residence-change';
 import { CitizenFormDialogs } from './citizen-form/citizen-form-dialogs';
 import { DesktopActionBar, MobileActionBar } from './citizen-form/action-bars';
@@ -54,15 +50,8 @@ export { submissionFieldErrors } from '@/lib/citizen-form-validation';
 export { phoneFromSearchTerm, withResidence, withSeededSearch } from '@/lib/citizen-seed';
 
 /**
- * Create or correct one citizen record — the citizen wizard's six steps as a
- * single page.
- *
- * The step-by-step shape existed for a citizen filling this in on a phone,
- * alone, once: it broke an intimidating form into answerable pieces and
- * refused to let them past a piece they had got wrong. A clerk at a counter is
- * the opposite case — they do this all day, they are working from papers laid
- * out in front of them, and the person is waiting. Sections they can jump
- * between and a single «حفظ» beat six «التالي» presses and a review screen.
+ * Create or correct one citizen record in three steps. The officer can jump
+ * directly between steps while transcribing a record at the counter.
  *
  * The section *contents* are the wizard's own components, not copies:
  * `PersonalStep`, `ContactStep` and `PropertyCard` render here exactly as they
@@ -338,15 +327,13 @@ export function CitizenForm({
     sections,
     step,
     setStep,
-    reviewing,
-    setReviewing,
     formRootRef,
-    focus,
     goToNextStep,
     goToPrevStep,
     wizardSteps,
     wizardIndex,
-  } = useCitizenFormWizard({ values, locale, nonPerson, isNonResident, tKind, sectionInvalid });
+    isLastStep,
+  } = useCitizenFormWizard({ locale, nonPerson, isNonResident, tKind, sectionInvalid });
 
   function handleSubmit(withBlanketReason?: string) {
     const candidate = withBlanketReason
@@ -373,9 +360,6 @@ export function CitizenForm({
         save is none — harmless while every section was on one page, but in a
         wizard it left the officer on a page with nothing wrong on it. «ملاحظات»
         is on the last page, so an error nowhere else lands there.
-
-        Saved from «خانات غير مؤكَّدة» with only its own fields to fix, it
-        stays there: those fields are on that step, errors and all.
       */
       const erroredKeys = Object.keys(errors);
       // Saved properties open folded, so a complaint inside one would land
@@ -392,12 +376,10 @@ export function CitizenForm({
           return next;
         });
       }
-      if (focus && erroredKeys.every((key) => focus.paths.has(key))) return;
       const firstInvalidSection =
         sections.find((s) => erroredKeys.some((key) => key.startsWith(`${s.id}.`))) ??
         sections[sections.length - 1];
-      setReviewing(false);
-      setStep(firstInvalidSection.id as SectionId);
+      setStep(firstInvalidSection.id);
       if (scrollToErrorTimer.current) clearTimeout(scrollToErrorTimer.current);
       scrollToErrorTimer.current = setTimeout(() => {
         scrollToErrorTimer.current = null;
@@ -434,15 +416,6 @@ export function CitizenForm({
       {/*
         ── One wizard, on every screen ─────────────────────────────────────
 
-        Four steps, drawn the way the building editor draws its own — a circle
-        per step, its label, a line to the next: البيانات الشخصية, التواصل
-        والأسرة, العقارات, and last «خانات غير مؤكَّدة», which lists only the
-        fields still marked unverified. One page at a time, with «السابق» and
-        «التالي» in the bar below and every step clickable here. A phone used
-        to get a stepper and a desktop the whole record on one scroll, which
-        meant two copies of every section in the page at once; every property
-        card, with its census picker and its fetches, was mounted twice.
-
         Every page stays mounted and the ones not shown are `hidden`. A step
         change must not unmount a property card: its census picker keeps
         «بدون ربط» and what it has fetched in its own state, and re-mounting it
@@ -453,37 +426,15 @@ export function CitizenForm({
         {duplicatesAlert}
       </StepBar>
 
-
-
-
-      {/*
-        Nothing flagged: the step says so, rather than showing an empty page
-        that reads as a form that failed to load.
-      */}
-      {reviewing && focus && focus.paths.size === 0 ? (
-        <EmptyState
-          className="rounded-xl border border-border/80 bg-card"
-          iconNode={<CheckCircle2 className="text-success" />}
-          title={locale === 'en' ? 'No unverified fields' : 'لا توجد خانات غير مؤكَّدة'}
-          description={
-            locale === 'en'
-              ? 'Every field in this record is answered — nothing is marked «unverified».'
-              : 'كل خانات هذا السجل مُجابة — لا توجد خانة معلَّمة «غير مؤكَّد».'
-          }
-        />
-      ) : null}
-
-      <FieldFocusProvider value={focus}>
       {/*
         A field scrolled into view stops below the sticky step bar and its
         duplicate alert rather than under them (WCAG 2.4.11).
       */}
       <div
-        data-review={reviewing ? '' : undefined}
         className="space-y-4 sm:space-y-5 [&_input]:scroll-mt-40 [&_select]:scroll-mt-40 [&_textarea]:scroll-mt-40"
       >
       {/* ── Page 1 — البيانات الشخصية ── */}
-      <div className={cn(!reviewing && step !== 'personal' && 'hidden')}>
+      <div className={cn(step !== 'personal' && 'hidden')}>
           <PersonalSection
             title={sections[0].title}
             invalid={sectionInvalid('personal')}
@@ -501,7 +452,7 @@ export function CitizenForm({
       </div>
 
       {/* ── Page 2 — التواصل والأسرة ── */}
-      <div className={cn(!reviewing && step !== 'contact' && 'hidden')}>
+      <div className={cn(step !== 'contact' && 'hidden')}>
           <ContactSection
             title={sections[1].title}
             invalid={sectionInvalid('contact')}
@@ -517,7 +468,7 @@ export function CitizenForm({
       </div>
 
       {/* ── Page 3 — العقارات, then ملاحظات ── */}
-      <div className={cn('space-y-4 sm:space-y-5', !reviewing && step !== 'properties' && 'hidden')}>
+      <div className={cn('space-y-4 sm:space-y-5', step !== 'properties' && 'hidden')}>
           <PropertiesSection
             count={values.properties.length}
             invalid={sectionInvalid('properties')}
@@ -533,7 +484,6 @@ export function CitizenForm({
               groups={propertyGroups}
               allowedTypes={allowedTypes}
               collapsed={collapsed}
-              reviewing={reviewing}
               shown={shown}
               canAnswerLandlord={canAnswerLandlord}
               ownerRecord={ownerRecord}
@@ -557,9 +507,8 @@ export function CitizenForm({
       </div>
 
       </div>
-      </FieldFocusProvider>
 
-      <div className={cn('sm:hidden', reviewing && 'hidden')}>
+      <div className="sm:hidden">
           {/*
             Outside the step switch on purpose — this is what puts «ملاحظات»
             under all three steps rather than only after the last one. One
@@ -576,12 +525,11 @@ export function CitizenForm({
       </div>
 
       <MobileActionBar
-        locale={locale}
         mode={mode}
         offline={offline}
         submitting={submitting}
         wizardIndex={wizardIndex}
-        reviewing={reviewing}
+        isLastStep={isLastStep}
         flagCount={values.flags.size}
         refusedAsDuplicate={refusedAsDuplicate}
         refusedReason={refusedReason}
@@ -594,26 +542,24 @@ export function CitizenForm({
       />
 
       {/*
-        Takes up whatever height the step leaves, so the bar below sits at the
-        bottom of the screen on a short step — an empty «خانات غير مؤكَّدة»
-        above all — rather than halfway up it. On a long step it is nothing,
-        and the bar sticks to the bottom as it scrolls, as it always did.
+        Fills the space above the sticky bar when the current step is short.
       */}
       <div aria-hidden className="flex-1" />
 
       <DesktopActionBar
-        locale={locale}
         mode={mode}
         offline={offline}
         submitting={submitting}
         error={error}
         wizardIndex={wizardIndex}
-        reviewing={reviewing}
+        isLastStep={isLastStep}
+        flagCount={values.flags.size}
         refusedAsDuplicate={refusedAsDuplicate}
         refusedReason={refusedReason}
         onBack={goToPrevStep}
         onNext={goToNextStep}
         onCancel={onCancel}
+        onOpenUnverified={() => setUnverifiedDialogOpen(true)}
         onQuickSave={() => setQuickSaveOpen(true)}
         onSave={() => handleSubmit()}
       />

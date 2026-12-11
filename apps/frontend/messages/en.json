@@ -5171,6 +5171,21 @@
     "saveNew": "Save as a new record"
   },
   "citizenForm": {
+    "actions": {
+      "unverifiedCount": "Unverified fields · {count}",
+      "back": "Back",
+      "next": "Next",
+      "cancel": "Cancel",
+      "quickSave": "Quick save",
+      "save": "Save",
+      "saveAndCreate": "Save & Create",
+      "saveChanges": "Save Changes",
+      "saveOnDevice": "Save on This Device",
+      "more": "{count, plural, =0 {More actions} one {More actions, {count} unverified field} other {More actions, {count} unverified fields}}",
+      "statusOffline": "Offline — this record will be stored on this device and synced automatically",
+      "statusEditing": "Editing citizen record",
+      "statusNew": "New citizen registration"
+    },
     "prefillFailed": {
       "case": "The case this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the case.",
       "building": "The building this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the building."

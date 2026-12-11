@@ -86,6 +86,11 @@ export interface FieldFocus {
 
 const FieldFocusContext = createContext<FieldFocus | null>(null);
 
+/**
+ * Retained for the FX-05 cleanup (D3-681) after FX-03 removes the wizard's caller.
+ * Knip's `@public` tag exempts this export until the provider is deleted.
+ * @public
+ */
 export function FieldFocusProvider({
   value,
   children,
