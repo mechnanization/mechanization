@@ -13,6 +13,7 @@ import {
   isStructuralUnitType,
   feeBearerClass,
   unitTopFloor,
+  canSpanLevels,
   SURVEYED_STATUS,
   type CreateBuildingInput,
   type StructureType,
@@ -35,6 +36,7 @@ import { runInTenantTransaction } from '../../../infrastructure/context/tenant-t
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { ConflictError, NotFoundError, ValidationError } from '../../common/exceptions';
+import { assertLevelsFreeIn } from './unit-levels-free';
 import type { BlockRefusal } from '@mechanization/shared-schemas';
 import { cardClaiming } from '../../../domain/entities/census-claim';
 import type {
@@ -1492,6 +1494,16 @@ export class BuildingsService {
             const next = unit.sequence ?? (usedByFloor.get(unit.floor) ?? 0) + 1;
             usedByFloor.set(unit.floor, Math.max(usedByFloor.get(unit.floor) ?? 0, next));
             const unitTyped = unitTypes!.resolve(unit, null)!;
+            // «عدد طوابق المسكن» (FX-10): a dwelling only, said before the insert the database would refuse too.
+            if ((unit.levels ?? 1) > 1 && !canSpanLevels(unitTyped.unitType)) {
+              const unitCode = formatUnitCode(unit.floor, next);
+              throw new ValidationError({
+                code: 'UNIT_LEVELS_NOT_DWELLING',
+                message: 'Only a flat or a house may span more than one level.',
+                params: { unitCode },
+                details: { unitCode, unitType: unitTyped.unitType, levels: unit.levels },
+              });
+            }
 
             return {
               ...(unit.id ? { id: unit.id } : {}),
@@ -1503,6 +1515,7 @@ export class BuildingsService {
               unitCode: formatUnitCode(unit.floor, next),
               unitType: unitTyped.unitType,
               unitTypeId: unitTyped.unitTypeId,
+              levels: unit.levels ?? 1,
               postedNumber: unit.postedNumber?.trim() || null,
               side: unit.side?.trim() || null,
               unitArea: unit.unitArea ?? null,
@@ -1514,6 +1527,16 @@ export class BuildingsService {
         });
 
         /*
+          «عدد طوابق المسكن» (FX-10): the floors above a home free of any other unit, the rule a
+          unit edit applies, read once the rows exist so a refusal names its unit and rolls the
+          whole create back.
+        */
+        if (input.units.some((unit) => (unit.levels ?? 1) > 1)) {
+          const rows = await tx.unit.findMany({ where: { buildingId: building.id } });
+          for (const row of rows.filter((candidate) => candidate.levels > 1)) assertLevelsFreeIn(rows, row, row);
+        }
+
+        /*
           `floorsCount` only ever rises, matching `generateUnits`. A caller that
           sent one floor and three units on floor 2 meant the building is at
           least three storeys, whatever the field said.
@@ -1522,7 +1545,7 @@ export class BuildingsService {
           a unit on floor −2 means the building has at least two levels below
           the pavement, whatever the depth field said.
         */
-        const highest = Math.max(...input.units.map((unit) => unit.floor));
+        const highest = Math.max(...input.units.map((unit) => unit.floor + (unit.levels ?? 1) - 1));
         const deepest = Math.min(...input.units.map((unit) => unit.floor));
         const raisedFloors = highest + 1 > building.floorsCount ? highest + 1 : null;
         const deepenedBasements =

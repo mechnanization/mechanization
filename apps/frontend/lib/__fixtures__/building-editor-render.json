@@ -17,10 +17,10 @@
   },
   "create-step2-ar": {
     "length": 31465,
-    "sha256": "30f32942d9674cdf1f0f58cc7505f2815fdb3b3a0a42fc67fe31897a4cede908"
+    "sha256": "510da723840d7698a2013d3f4af5a27d062525a5346a0f47a994467a444e6623"
   },
   "create-step2-en": {
     "length": 31661,
-    "sha256": "1db717d4759734acc45a13e8272633e8cbc252a05b3681d6366affe873b6ad9c"
+    "sha256": "57ba84b96e2b6ba4f0f5574d5de833ec6c7d6f2e07f987e8325d2a757a93b875"
   }
 }
