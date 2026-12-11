@@ -6568,7 +6568,9 @@
     },
     "sector": {
       "sector": "القطاع",
-      "selectSector": "اختر القطاع…"
+      "allTown": "كل البلدة",
+      "noteAll": "كل عقارات البلدة",
+      "noteZone": "القطاع {name} فقط"
     },
     "sharedParcels": {
       "removeThisParcel": "حذف هذا العقار",

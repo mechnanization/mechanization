@@ -238,7 +238,7 @@ export function BuildingEditor({
     setZoneIndex,
   });
 
-  const { zoneParcelFeatures, zoneFootprint, mapParcelLabels, selectedZone, parcelZone, zoneMismatch, cleanedPartitionNumbers, cleanedSharedParcels, codePreview, applyPin, pinVerdict } = useParcelLookup({
+  const { zoneParcelFeatures, dimmedParcelFeatures, zoneFootprint, mapParcelLabels, selectedZone, parcelZone, zoneMismatch, cleanedPartitionNumbers, cleanedSharedParcels, codePreview, applyPin, pinVerdict } = useParcelLookup({
     zoneId,
     zoneIndex,
     parcelOutlines,
@@ -563,6 +563,8 @@ export function BuildingEditor({
                 fallbackCentre={fallbackCentre}
                 zoneFootprint={zoneFootprint}
                 zoneParcelFeatures={zoneParcelFeatures}
+                dimmedParcelFeatures={dimmedParcelFeatures}
+                zoneId={zoneId}
                 selectedZone={selectedZone}
                 mapParcelLabels={mapParcelLabels}
                 resolvedParcel={resolvedParcel}

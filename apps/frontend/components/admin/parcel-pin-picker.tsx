@@ -26,6 +26,9 @@ export const MAP_LOAD_TIMEOUT_MS = 12_000;
  */
 const PARCEL_LABEL_MIN_ZOOM = 15;
 
+/** Under «كل البلدة» every number is noise until the camera is this close (FX-13). */
+const WHOLE_TOWN_LABEL_MIN_ZOOM = 17;
+
 /**
  * The map's two notes — compact, and never in the way of a tap. See where they
  * are rendered for why they sit top-right.
@@ -44,6 +47,7 @@ const MAP_NOTE_CLASS =
  * sector chosen after the parcel would draw its lines across the chosen outline.
  */
 const LAYER_ORDER = [
+  'town-parcels-line',
   'zone-outline-fill',
   'zone-parcels-line',
   'parcel-outline-fill',
@@ -248,6 +252,8 @@ export function ParcelPinPicker({
   fallbackCentre,
   zoneOutline = null,
   zoneParcels = null,
+  dimmedParcels = null,
+  wholeTown = false,
   zoneColor,
   parcelLabels = null,
   parcelNumber = null,
@@ -283,6 +289,10 @@ export function ParcelPinPicker({
    * parcel's own outline, so the chosen one still reads as chosen.
    */
   zoneParcels?: FeatureCollection | null;
+  /** The rest of the town, drawn faint behind a chosen sector. */
+  dimmedParcels?: FeatureCollection | null;
+  /** No sector chosen: `zoneParcels` is every parcel, and its numbers wait for a closer zoom. */
+  wholeTown?: boolean;
   /** The sector's own colour, so the map and the zone legend agree. */
   zoneColor?: string;
   /**
@@ -463,10 +473,10 @@ export function ParcelPinPicker({
     if (!handle || !ready) return;
     const { map } = handle;
 
-    for (const id of ['zone-parcels-line', 'zone-outline-fill']) {
+    for (const id of ['town-parcels-line', 'zone-parcels-line', 'zone-outline-fill']) {
       if (map.getLayer(id)) map.removeLayer(id);
     }
-    for (const id of ['zone-parcels', 'zone-outline']) {
+    for (const id of ['town-parcels', 'zone-parcels', 'zone-outline']) {
       if (map.getSource(id)) map.removeSource(id);
     }
 
@@ -493,6 +503,16 @@ export function ParcelPinPicker({
       });
     }
 
+    if (dimmedParcels) {
+      map.addSource('town-parcels', { type: 'geojson', data: dimmedParcels });
+      addLayerInOrder(map, {
+        id: 'town-parcels-line',
+        type: 'line',
+        source: 'town-parcels',
+        paint: { 'line-color': HUE.white, 'line-width': 0.5, 'line-opacity': 0.22 },
+      });
+    }
+
     if (zoneParcels) {
       map.addSource('zone-parcels', { type: 'geojson', data: zoneParcels });
       addLayerInOrder(map, {
@@ -502,7 +522,7 @@ export function ParcelPinPicker({
         paint: { 'line-color': colour, 'line-width': 0.8, 'line-opacity': 0.7 },
       });
     }
-  }, [zoneOutline, zoneParcels, zoneColor, ready]);
+  }, [zoneOutline, zoneParcels, dimmedParcels, zoneColor, ready]);
 
   // Paint the parcel outline
   useEffect(() => {
@@ -557,8 +577,22 @@ export function ParcelPinPicker({
     if (zoneBounds && handle.zoneFramed !== zoneKey) {
       handle.zoneFramed = zoneKey;
       map.fitBounds(zoneBounds, { padding: 24, duration: 500, maxZoom: 17 });
+    } else if (!zoneBounds && handle.zoneFramed) {
+      // «كل البلدة» again: back out to the municipality (FX-11's frame).
+      handle.zoneFramed = null;
+      void municipalityFrame(tenantRef.current.tenant, tenantRef.current.sessionToken).then((frame) => {
+        if (frame.bounds) map.fitBounds(frame.bounds, { padding: 24, duration: 500 });
+        else map.easeTo({ center: frame.centre, duration: 500 });
+      });
     }
   }, [outline, ready, fallbackCentre, zoneOutline, zoneKey]);
+
+  // The numbers wait for a closer zoom while the whole town is drawn.
+  useEffect(() => {
+    const handle = mapRef.current;
+    if (!handle || !ready || !handle.map.getLayer('parcel-labels')) return;
+    handle.map.setLayerZoomRange('parcel-labels', wholeTown ? WHOLE_TOWN_LABEL_MIN_ZOOM : PARCEL_LABEL_MIN_ZOOM, 24);
+  }, [wholeTown, ready, parcelLabels]);
 
   /*
     The parcel numbers — every numbered parcel's, and the resolved one's above

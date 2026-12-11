@@ -6568,7 +6568,9 @@
     },
     "sector": {
       "sector": "Sector (القطاع)",
-      "selectSector": "Select a sector…"
+      "allTown": "All of town",
+      "noteAll": "All parcels of the municipality",
+      "noteZone": "Sector {name} only"
     },
     "sharedParcels": {
       "removeThisParcel": "Remove this parcel",
