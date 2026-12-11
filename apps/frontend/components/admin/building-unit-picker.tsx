@@ -1850,7 +1850,7 @@ function NewStructureBranch({
         </div>
 
         <Select value={pending.structureType} onValueChange={(v) => onStructureType(v as StructureType)}>
-          <SelectTrigger className="h-8 text-xs" aria-label={en ? 'Structure type' : 'نوع المنشأة'}>
+          <SelectTrigger className="h-8 text-xs coarse:min-h-touch" aria-label={en ? 'Structure type' : 'نوع المنشأة'}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -2050,7 +2050,7 @@ function AddUnitInline({
             dir="ltr"
             value={state.floor}
             onChange={(event) => onChange({ ...state, floor: event.target.value })}
-            className="h-8 w-20 rounded-md border bg-background px-2 text-start text-xs"
+            className="h-8 w-20 rounded-md border bg-background px-2 text-start text-base sm:text-xs coarse:min-h-touch"
           />
           {/* The one place the signed floor is typed rather than clicked, so
               the mapping between it and the B-prefixed label is stated. */}
@@ -2065,7 +2065,7 @@ function AddUnitInline({
             value={state.unitType}
             onValueChange={(unitType) => onChange({ ...state, unitType })}
           >
-            <SelectTrigger className="h-8 text-xs">
+            <SelectTrigger className="h-8 text-xs coarse:min-h-touch">
               <SelectValue placeholder={t('choose')} />
             </SelectTrigger>
             <SelectContent>
@@ -2087,7 +2087,7 @@ function AddUnitInline({
           type="button"
           disabled={busy || duplicates !== null}
           onClick={onSubmit}
-          className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="inline-flex h-8 coarse:min-h-touch items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
           {t('submit')}
@@ -2097,7 +2097,7 @@ function AddUnitInline({
           type="button"
           disabled={busy}
           onClick={onCancel}
-          className="h-8 px-1.5 text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
+          className="h-8 coarse:min-h-touch px-1.5 text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
         >
           {t('cancel')}
         </button>
@@ -2185,7 +2185,7 @@ function AddUnitInline({
               type="button"
               disabled={busy}
               onClick={onConfirmDuplicates}
-              className="inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="inline-flex h-7 coarse:min-h-touch items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
               {en ? 'Yes, it is a different unit' : 'نعم، هذه وحدة مختلفة'}
@@ -2194,7 +2194,7 @@ function AddUnitInline({
               type="button"
               disabled={busy}
               onClick={onDeclineDuplicates}
-              className="h-7 px-1.5 text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
+              className="h-7 coarse:min-h-touch px-1.5 text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
             >
               {en ? 'No — it is one of these' : 'لا، إنها إحدى هذه الوحدات'}
             </button>

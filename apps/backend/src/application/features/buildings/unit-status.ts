@@ -108,6 +108,7 @@ export async function loadUnitStatusFacts(
       current: unit.unitStatus ?? null,
       standingVacancy: false,
       vacancyObservedOn: null,
+      vacancyAwaitingConfirmation: false,
       liveRoles: [],
       ownerStatements: [],
       soleUnitOfBuilding: false,
@@ -117,7 +118,7 @@ export async function loadUnitStatusFacts(
   const [vacancies, spells, lines] = await Promise.all([
     db.unitVacancyConfirmation.findMany({
       where: { unitId: { in: ids }, endedAt: null },
-      select: { unitId: true, observedAt: true },
+      select: { unitId: true, observedAt: true, awaitingConfirmation: true },
     }),
     db.unitOccupancy.findMany({
       where: { unitId: { in: ids }, toDate: null },
@@ -143,6 +144,8 @@ export async function loadUnitStatusFacts(
     fact.standingVacancy = true;
     // The year it counts for is Beirut's (BF-2A): a confirmation at 01:00 on 1 January is that year's.
     fact.vacancyObservedOn = municipalToday(row.observedAt);
+    // A report awaiting the office's confirmation (D-5) settles the flat «شاغرة» and proves no relief.
+    fact.vacancyAwaitingConfirmation = row.awaitingConfirmation;
   }
   for (const row of spells) {
     const fact = facts.get(row.unitId);
@@ -215,7 +218,8 @@ export async function loadUnitStatusFacts(
  *
  * With `judgedOn` (a municipal day), also the flats whose vacancy relief nobody
  * has proven for that day's year (`unprovenVacancy`, BF-2A), with
- * `unprovenVacancy` set. Billing passes its billing day; the review action and
+ * `unprovenVacancy` set. A standing report awaiting the office's confirmation
+ * (D-5) proves nothing in any year, so its flat is always here. Billing passes its billing day; the review action and
  * the quality scan's conflict list pass none, so the «تعارض» cases never open
  * for it.
  *

@@ -9,10 +9,10 @@ import { Button } from '@/components/ui/button';
 import type { CadastreAssetName } from '@/lib/api-client';
 import { fetchCadastreAsset } from '@/lib/cadastre-assets';
 import { geometryBounds, pointInGeometry } from '@/lib/map-geometry';
+import { FALLBACK_CENTRE, municipalityFrame } from '@/lib/municipality-frame';
 import { MAPBOX_ACCESS_TOKEN } from '@/lib/public-config';
 import { HUE } from '@/components/admin/map/map-palette';
 
-export const FALLBACK_CENTER: [number, number] = [35.2654, 33.2539];
 export const SATELLITE_STYLE = 'mapbox://styles/mapbox/satellite-v9';
 export const PIN_COLOR = HUE.amber500;
 export const MAP_LOAD_TIMEOUT_MS = 12_000;
@@ -25,6 +25,14 @@ export const MAP_LOAD_TIMEOUT_MS = 12_000;
  * framed below 16, and the staff map's threshold would open it unnumbered.
  */
 const PARCEL_LABEL_MIN_ZOOM = 15;
+
+/** Whether the primary pointer is a finger. jsdom has no `matchMedia`; there it is a cursor. */
+function isCoarsePointer(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+}
+
+/** Under «كل البلدة» every number is noise until the camera is this close (FX-13). */
+const WHOLE_TOWN_LABEL_MIN_ZOOM = 17;
 
 /**
  * The map's two notes — compact, and never in the way of a tap. See where they
@@ -44,6 +52,7 @@ const MAP_NOTE_CLASS =
  * sector chosen after the parcel would draw its lines across the chosen outline.
  */
 const LAYER_ORDER = [
+  'town-parcels-line',
   'zone-outline-fill',
   'zone-parcels-line',
   'parcel-outline-fill',
@@ -241,19 +250,29 @@ export function floorLabel(floor: number, en: boolean): string {
  * the camera follows the parcel.
  */
 export function ParcelPinPicker({
+  tenant,
+  sessionToken = null,
   outline,
   outlineChecked,
   fallbackCentre,
   zoneOutline = null,
   zoneParcels = null,
+  dimmedParcels = null,
+  wholeTown = false,
   zoneColor,
   parcelLabels = null,
   parcelNumber = null,
   pin,
   onPick,
+  cooperative = true,
+  tapToPin = 'always',
+  frameSignal = 0,
   locale,
   className,
 }: {
+  /** Whose town the map opens on while nothing else says where to look (`municipalityFrame`). */
+  tenant: string;
+  sessionToken?: string | null;
   outline: Geometry | null;
   /** False until the outline lookup has run — distinguishes "none" from "not yet". */
   outlineChecked: boolean;
@@ -278,6 +297,10 @@ export function ParcelPinPicker({
    * parcel's own outline, so the chosen one still reads as chosen.
    */
   zoneParcels?: FeatureCollection | null;
+  /** The rest of the town, drawn faint behind a chosen sector. */
+  dimmedParcels?: FeatureCollection | null;
+  /** No sector chosen: `zoneParcels` is every parcel, and its numbers wait for a closer zoom. */
+  wholeTown?: boolean;
   /** The sector's own colour, so the map and the zone legend agree. */
   zoneColor?: string;
   /**
@@ -293,6 +316,25 @@ export function ParcelPinPicker({
   parcelNumber?: string | null;
   pin: [number, number] | null;
   onPick: (point: [number, number]) => boolean;
+  /**
+   * Whether a finger needs a partner to move the map (Mapbox's `cooperativeGestures`).
+   *
+   * True inline, so one finger scrolls the page past the map and two move it.
+   * False in the full-screen overlay (FX-14), where the map is the whole screen
+   * and one finger pans. Read once, when the map is built.
+   */
+  cooperative?: boolean;
+  /**
+   * Which pointers may drop the pin by tapping the map.
+   *
+   * `'fine'` is the inline map: a cursor clicks to pin, a finger does not,
+   * because a tap there is usually the end of a scroll and lands the pin where
+   * the thumb happened to stop (FX-14, Q9 on D3-672). The marker can still be
+   * dragged, and the overlay pins by tap.
+   */
+  tapToPin?: 'always' | 'fine';
+  /** Bump to re-frame the parcel (or its stand-in) — «اعرضه» asking again about a number already shown. */
+  frameSignal?: number;
   locale: string;
   className?: string;
 }) {
@@ -315,6 +357,13 @@ export function ParcelPinPicker({
   } | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  const tapToPinRef = useRef(tapToPin);
+  tapToPinRef.current = tapToPin;
+  const tenantRef = useRef({ tenant, sessionToken });
+  tenantRef.current = { tenant, sessionToken };
+  /** Whether something other than the town already says where to look: a parcel, a sector or a pin. */
+  const hasTargetRef = useRef(false);
+  hasTargetRef.current = Boolean(geometryBounds(outline) || geometryBounds(zoneOutline) || fallbackCentre || pin);
 
   /**
    * Identifies the sector currently painted, for the "frame it once" guard.
@@ -354,10 +403,15 @@ export function ParcelPinPicker({
       const map = new mapboxgl.Map({
         container: containerRef.current,
         style: SATELLITE_STYLE,
-        center: FALLBACK_CENTER,
+        center: FALLBACK_CENTRE,
         zoom: 15,
         attributionControl: false,
-        cooperativeGestures: true,
+        /*
+          One finger scrolls the page, two move the map — kept on the inline map
+          so a phone is never trapped inside it (FX-14, Q9 on D3-672). The
+          overlay passes false: there the map is the screen and one finger pans.
+        */
+        cooperativeGestures: cooperative,
         locale: en
           ? undefined
           : {
@@ -373,7 +427,20 @@ export function ParcelPinPicker({
 
       const marker = new mapboxgl.Marker({ color: PIN_COLOR, draggable: true });
 
+      // A move with an `originalEvent` is the officer's hand; the camera's own moves have none.
+      let moved = false;
+      map.on('movestart', (event) => {
+        if ((event as { originalEvent?: unknown }).originalEvent) moved = true;
+      });
+      void municipalityFrame(tenantRef.current.tenant, tenantRef.current.sessionToken).then((frame) => {
+        if (cancelled || moved || hasTargetRef.current) return;
+        if (frame.bounds) map.fitBounds(frame.bounds, { padding: 24, duration: 0 });
+        else map.jumpTo({ center: frame.centre });
+      });
+
       map.on('click', (event) => {
+        // Inline on a phone the pin is set in the overlay, not by a tap that may have been a scroll.
+        if (tapToPinRef.current === 'fine' && isCoarsePointer()) return;
         const point: [number, number] = [event.lngLat.lng, event.lngLat.lat];
         onPickRef.current(point);
       });
@@ -422,7 +489,7 @@ export function ParcelPinPicker({
       cancelled = true;
       cleanup?.();
     };
-  }, [token, en, attempt]);
+  }, [token, en, attempt, cooperative]);
 
   /*
     The sector: its dissolved outline, and the parcels inside it.
@@ -442,10 +509,10 @@ export function ParcelPinPicker({
     if (!handle || !ready) return;
     const { map } = handle;
 
-    for (const id of ['zone-parcels-line', 'zone-outline-fill']) {
+    for (const id of ['town-parcels-line', 'zone-parcels-line', 'zone-outline-fill']) {
       if (map.getLayer(id)) map.removeLayer(id);
     }
-    for (const id of ['zone-parcels', 'zone-outline']) {
+    for (const id of ['town-parcels', 'zone-parcels', 'zone-outline']) {
       if (map.getSource(id)) map.removeSource(id);
     }
 
@@ -472,6 +539,16 @@ export function ParcelPinPicker({
       });
     }
 
+    if (dimmedParcels) {
+      map.addSource('town-parcels', { type: 'geojson', data: dimmedParcels });
+      addLayerInOrder(map, {
+        id: 'town-parcels-line',
+        type: 'line',
+        source: 'town-parcels',
+        paint: { 'line-color': HUE.white, 'line-width': 0.5, 'line-opacity': 0.22 },
+      });
+    }
+
     if (zoneParcels) {
       map.addSource('zone-parcels', { type: 'geojson', data: zoneParcels });
       addLayerInOrder(map, {
@@ -481,7 +558,7 @@ export function ParcelPinPicker({
         paint: { 'line-color': colour, 'line-width': 0.8, 'line-opacity': 0.7 },
       });
     }
-  }, [zoneOutline, zoneParcels, zoneColor, ready]);
+  }, [zoneOutline, zoneParcels, dimmedParcels, zoneColor, ready]);
 
   // Paint the parcel outline
   useEffect(() => {
@@ -536,8 +613,22 @@ export function ParcelPinPicker({
     if (zoneBounds && handle.zoneFramed !== zoneKey) {
       handle.zoneFramed = zoneKey;
       map.fitBounds(zoneBounds, { padding: 24, duration: 500, maxZoom: 17 });
+    } else if (!zoneBounds && handle.zoneFramed) {
+      // «كل البلدة» again: back out to the municipality (FX-11's frame).
+      handle.zoneFramed = null;
+      void municipalityFrame(tenantRef.current.tenant, tenantRef.current.sessionToken).then((frame) => {
+        if (frame.bounds) map.fitBounds(frame.bounds, { padding: 24, duration: 500 });
+        else map.easeTo({ center: frame.centre, duration: 500 });
+      });
     }
   }, [outline, ready, fallbackCentre, zoneOutline, zoneKey]);
+
+  // The numbers wait for a closer zoom while the whole town is drawn.
+  useEffect(() => {
+    const handle = mapRef.current;
+    if (!handle || !ready || !handle.map.getLayer('parcel-labels')) return;
+    handle.map.setLayerZoomRange('parcel-labels', wholeTown ? WHOLE_TOWN_LABEL_MIN_ZOOM : PARCEL_LABEL_MIN_ZOOM, 24);
+  }, [wholeTown, ready, parcelLabels]);
 
   /*
     The parcel numbers — every numbered parcel's, and the resolved one's above
@@ -638,9 +729,19 @@ export function ParcelPinPicker({
     // the only thing on screen at that point and the thing an officer who has
     // panned away is looking for.
     const zoneBounds = geometryBounds(zoneOutline);
-    if (zoneBounds)
+    if (zoneBounds) {
       mapRef.current?.map.fitBounds(zoneBounds, { padding: 24, duration: 400, maxZoom: 17 });
-  }, [outline, zoneOutline]);
+      return;
+    }
+    if (fallbackCentre) mapRef.current?.map.easeTo({ center: fallbackCentre, zoom: 18, duration: 400 });
+  }, [outline, zoneOutline, fallbackCentre]);
+
+  // «اعرضه» again: the same framing as the button, for a number the map already shows.
+  const recentreRef = useRef(recentre);
+  recentreRef.current = recentre;
+  useEffect(() => {
+    if (frameSignal > 0 && ready) recentreRef.current();
+  }, [frameSignal, ready]);
 
   return (
     <div
@@ -726,7 +827,7 @@ export function ParcelPinPicker({
         <button
           type="button"
           onClick={recentre}
-          className="absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md bg-background/90 px-2 py-1.5 text-xs font-medium text-foreground shadow-sm ring-1 ring-border backdrop-blur-sm transition-colors hover:bg-background"
+          className="absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md bg-background/90 px-2 py-1.5 text-xs font-medium coarse:min-h-touch coarse:px-3 text-foreground shadow-sm ring-1 ring-border backdrop-blur-sm transition-colors hover:bg-background"
         >
           <Crosshair className="size-3.5" aria-hidden />
           {outline

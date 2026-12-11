@@ -1,7 +1,7 @@
 # قواعد احتساب الرسوم البلدية وجبايتها، كما يطبّقها النظام
 ## Municipal fee rules, as the system applies them
 
-Last verified against the code: working tree on `develop@d89f02a2`, 2026-12-10 (§9 accounts for an empty first assessment and prorates a known mid-period start on the first run); `feat/penalty-choice` (on `develop@f61903fe`): §10.1, the penalty chosen per billing at the municipality's rate, each bill keeping its own, and a credit counted from the day it was used (BF-89), 2026-12-09; `chore/merge-train-2026-12-08`: §10.1's exemption of old debts and request fees from art. 109 as decided (BF-85), §12.4's credits carried by «دمج ملفين» (BF-83), 2026-12-08; `fix/billing-penalty-missed-nights` (on `fix/billing-newest-filing-tie-break`): §10.1, a fee paid during missed nights still draws its penalty, a removed holiday reaches a settled bill (BF-87), 2026-12-08; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`), with the rules of
+Last verified against the code: `feat/fx-24-vacancy-writers` (D3-701 FX-24): rule 3, the inspector reports a vacancy and the office confirms it (D8c), 2026-12-11; working tree on `develop@d89f02a2`, 2026-12-10 (§9 accounts for an empty first assessment and prorates a known mid-period start on the first run); `feat/penalty-choice` (on `develop@f61903fe`): §10.1, the penalty chosen per billing at the municipality's rate, each bill keeping its own, and a credit counted from the day it was used (BF-89), 2026-12-09; `chore/merge-train-2026-12-08`: §10.1's exemption of old debts and request fees from art. 109 as decided (BF-85), §12.4's credits carried by «دمج ملفين» (BF-83), 2026-12-08; `fix/billing-penalty-missed-nights` (on `fix/billing-newest-filing-tie-break`): §10.1, a fee paid during missed nights still draws its penalty, a removed holiday reaches a settled bill (BF-87), 2026-12-08; `docs/billing-rules-rewrite` (on `feat/billing-public-holidays`), with the rules of
 #366, #373 and #374 (BF-14's rest and BF-74) read on `feat/billing-credits-screens`, 2026-12-07 (BF-63, audit finding
 21), BF-85's decision added. Nothing here is on `main` yet: this is the billing sprint's stack before its release (BF-72).
 
@@ -149,10 +149,12 @@ Last verified against the code: working tree on `develop@d89f02a2`, 2026-12-10 (
    استخدام مقيّد، غير آمن يستوجب الإخلاء، انهيار كلي، غير مصنّف. يُحكم على الصلاحية **ليلة التكليف**، لا في أول الفترة.
    وحدة كانت غير صالحة في أول الفترة ثم قُرئت صالحة في منتصفها تُكلَّف **الأشهر الباقية** من زيارة الكشف التي قرأتها
    صالحة، وكسر الشهر شهر كامل، ببند إضافي (القاعدة 9)؛ لا الفترة كلها ولا لا شيء. القرار: المالك، 2026-12-07 (BF-84).
-3. **الشغور وقيد الإنجاز:** الإعفاء من رسم الشاغل **يحتاج «تأكيد الشغور»** يجريه مراقب في السنة نفسها، ويسقط في 31 كانون
-   الأول. بلا تأكيد السنة، تُحجز الوحدة للمراجعة ولا تُعفى. «قيد الإنجاز» يحتاج التأكيد نفسه. وحدة معروفة من بطاقتها فقط
+3. **الشغور وقيد الإنجاز:** الإعفاء من رسم الشاغل **يحتاج «تأكيد الشغور»** في السنة نفسها، ويسقط في 31 كانون
+   الأول. **المراقب يبلّغ، والبلدية تؤكّد:** شغور يسجّله المراقب بلاغٌ «بانتظار التأكيد» لا يُعفي في أي سنة، ولا يصير
+   تأكيداً حتى يؤكّده مدير النظام أو الموظف الإداري أو الجابي، ولهم تصحيح أساسه وملاحظاته دون تاريخ المعاينة. بلا تأكيد السنة، تُحجز الوحدة للمراجعة ولا تُعفى. «قيد الإنجاز» يحتاج التأكيد نفسه. وحدة معروفة من بطاقتها فقط
    وتقول «شاغرة» محجوزة دائماً حتى يمسحها الإحصاء ويؤكّدها مراقب. رسم المالك لا يحجز شيئاً. القرار: D8، D8a، D8b
-   (2026-12-01 و2026-12-03)، المادة 11. في الشيفرة: `unprovenVacancy`، `vacancyProvenFor`؛ قائمة «شغور بحاجة إلى تأكيد».
+   (2026-12-01 و2026-12-03)، D8c (2026-12-10)، المادة 11. في الشيفرة: `unprovenVacancy`، `vacancyProvenFor`،
+   `confirmsVacancy`؛ قائمة «شغور بحاجة إلى تأكيد».
 4. **المحجوز للمراجعة:** وحدة في حالتها تعارض تُحجز وتُعدّ، ولا تُكلَّف حتى يُحسم.
 5. **أرض أو خيمة** لا تُكلَّف إلا بإشعار اختار الأراضي أو الخيم. **مبنى لم تُعدّ وحداته** «تعذّر احتساب رسمه» ولا يُخمَّن.
    القرار: S6؛ D3.

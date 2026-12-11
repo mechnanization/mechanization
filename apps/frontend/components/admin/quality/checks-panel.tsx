@@ -521,7 +521,7 @@ export function AnswerForm({
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
             maxLength={1000}
-            className="min-h-[72px] text-sm"
+            className="min-h-[72px] text-base sm:text-sm"
             placeholder={t('notes')}
           />
         </>

@@ -45,9 +45,11 @@ describe('the record hook keeps the four effects in the order they ran in', () =
     expect(record).toMatch(/useEffect\(\(\) => \{\n {4}notifyChange\.current\?\.\(values\);\n {2}\}, \[values\]\);/);
   });
 
-  it('a saved card opens folded and a new one expanded, and a record that loads late replaces what is shown', () => {
+  it('a record that loads late replaces what is shown, and its cards fold by `collapsedOnLoad` (FX-07)', () => {
     expect(record).toMatch(/setValues\(initial\);/);
-    expect(record).toMatch(/initial\.properties\.flatMap\(\(property, index\) => \(property\.id \? \[index\] : \[\]\)\)/);
+    // The census target is read through a ref, so the seed still runs on `initial` alone.
+    expect(record).toMatch(/const loadTarget = useRef\(openTarget\);\n {2}loadTarget\.current = openTarget;/);
+    expect(record).toMatch(/setCollapsed\(collapsedOnLoad\(initial\.properties, loadTarget\.current\)\);\n {2}\}, \[initial\]\);/);
   });
 
   it('adding a card folds the others from inside the same update, as it did', () => {
@@ -67,8 +69,8 @@ describe('the form calls its hooks in the order the code ran them', () => {
   });
 
   it('the wizard is told the errors’ verdict (sectionInvalid) from the form, and the form still decides where an error lands', () => {
-    expect(form).toMatch(/useCitizenFormWizard\(\{ values, locale, nonPerson, isNonResident, tKind, sectionInvalid \}\)/);
-    expect(form).toMatch(/setReviewing\(false\);\n {6}setStep\(firstInvalidSection\.id as SectionId\);/);
+    expect(form).toMatch(/useCitizenFormWizard\(\{ locale, nonPerson, isNonResident, tKind, sectionInvalid \}\)/);
+    expect(form).toMatch(/setStep\(firstInvalidSection\.id\);/);
   });
 });
 
@@ -111,19 +113,14 @@ describe('the dialogs keep their order and their handlers', () => {
 
 describe('the wizard hook keeps what makes a step change safe', () => {
   it('every page stays mounted: the form hides, never unmounts, a page that is not shown', () => {
-    expect(form).toMatch(/cn\(!reviewing && step !== 'personal' && 'hidden'\)/);
-    expect(form).toMatch(/cn\(!reviewing && step !== 'contact' && 'hidden'\)/);
-    expect(form).toMatch(/!reviewing && step !== 'properties' && 'hidden'/);
+    expect(form).toMatch(/cn\(step !== 'personal' && 'hidden'\)/);
+    expect(form).toMatch(/cn\(step !== 'contact' && 'hidden'\)/);
+    expect(form).toMatch(/step !== 'properties' && 'hidden'/);
   });
 
   it('a step change scrolls the form’s own root back to the top, not the window', () => {
     expect(wizard).toMatch(/scrollElementToTop\(formRootRef\.current\)/);
     // (the hook's comment still names `window.scrollTo`, which once did nothing here; a call is what must not return)
     expect(wizard).not.toMatch(/window\.scrollTo\(/);
-  });
-
-  it('the fourth step opens on the paths flagged at that moment, and later ones join them', () => {
-    expect(wizard).toMatch(/setReviewPaths\(new Set\(values\.flags\.keys\(\)\)\)/);
-    expect(wizard).toMatch(/paths: new Set\(\[\.\.\.reviewPaths, \.\.\.values\.flags\.keys\(\)\]\)/);
   });
 });

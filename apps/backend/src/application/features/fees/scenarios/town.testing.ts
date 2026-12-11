@@ -60,6 +60,12 @@ interface TownUnit {
    * one at the edge of a year, BF-2A).
    */
   vacancyConfirmed?: boolean | string;
+  /**
+   * A vacancy report awaiting the office's confirmation (D-5): an inspector's
+   * «شاغرة», dated like `vacancyConfirmed`. It settles the flat empty and proves
+   * no relief in any year. Not with `vacancyConfirmed`: one row stands per unit.
+   */
+  vacancyReported?: boolean | string;
   /** «معفاة من الرسوم». */
   exempt?: 'PLACE_OF_WORSHIP' | 'PUBLIC_FACILITY';
   /** A current damage reading saying «غير صالحة للسكن». */
@@ -607,12 +613,15 @@ async function writeBuilding(ctx: TownContext, town: Town, building: TownBuildin
       });
     }
 
-    if (unit.vacancyConfirmed) {
+    const vacancy = unit.vacancyConfirmed || unit.vacancyReported;
+    if (unit.vacancyConfirmed && unit.vacancyReported) throw new Error(`${unit.key}: a vacancy is confirmed or reported, not both`);
+    if (vacancy) {
       await db.unitVacancyConfirmation.create({
         data: {
           unitId: created.id,
-          observedAt: typeof unit.vacancyConfirmed === 'string' ? new Date(unit.vacancyConfirmed) : VACANCY_OBSERVED,
+          observedAt: typeof vacancy === 'string' ? new Date(vacancy) : VACANCY_OBSERVED,
           confirmedById: ctx.clerkId,
+          awaitingConfirmation: Boolean(unit.vacancyReported),
           previousUnitStatus: 'VACANT',
         },
       });

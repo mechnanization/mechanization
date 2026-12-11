@@ -294,7 +294,7 @@ export function UnverifiedFieldsDialog({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder={locale === 'en' ? 'Search fields…' : 'ابحث في الحقول…'}
-                className="ps-9 h-9 text-xs"
+                className="ps-9 h-9 coarse:h-12 text-base sm:text-xs"
               />
             </div>
 
@@ -388,7 +388,7 @@ export function UnverifiedFieldsDialog({
                                   ? 'e.g. Title deed with relative in another town'
                                   : 'مثال: سند الملكية غير متوفر حالياً'
                               }
-                              className="h-8 text-xs border-warning/40 focus-visible:ring-warning/40 bg-background"
+                              className="h-8 coarse:h-12 text-base sm:text-xs border-warning/40 focus-visible:ring-warning/40 bg-background"
                             />
                           </div>
                         ) : null}

@@ -85,6 +85,13 @@ export const UNIT_ACTIONS = [
   'OCCUPANCY_RECORDED',
   'OCCUPANCY_ENDED',
   'UNIT_VACANCY_CONFIRMED',
+  /*
+    D-5 (FX-24): a report holds the flat's occupancy fee where it was billed, and
+    the office's confirmation of it lets the flat off — each moves a bill the way a
+    confirmation does, so each is listed as one (an EDIT).
+  */
+  'UNIT_VACANCY_REPORTED',
+  'UNIT_VACANCY_APPROVED',
   'UNIT_VACANCY_ENDED',
   'UNIT_STATUS_AFTER_TENANCY',
   'UNIT_CORRECTION_DELETED',

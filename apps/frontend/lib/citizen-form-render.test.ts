@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NextIntlClientProvider } from 'next-intl';
 import { CitizenForm } from '@/components/admin/citizen-form';
+import { Field, FieldFlagProvider } from '@/components/ui/field';
 import { emptyCitizen, type CitizenFormValues, type PropertyDraft } from '@/lib/citizen-form-values';
 
 /*
@@ -177,6 +178,56 @@ function render(scenario: Scenario): string {
 const fingerprint = (html: string) => ({ length: html.length, sha256: createHash('sha256').update(html).digest('hex') });
 
 const observed: Record<string, { length: number; sha256: string }> = {};
+
+it('renders the flagged Field with its reason and Undo control', () => {
+  const path = 'personal.motherName';
+  const html = renderToStaticMarkup(
+    createElement(NextIntlClientProvider, {
+      locale: 'en',
+      messages: messages.en,
+      children: createElement(FieldFlagProvider, {
+        value: {
+          locale: 'en',
+          flags: new Map([[path, 'The family does not know']]),
+          unverified: new Map(),
+          set() {},
+          clear() {},
+        },
+        children: createElement(Field, {
+          label: 'Mother’s name',
+          htmlFor: 'mother-name',
+          path,
+          children: createElement('input', { id: 'mother-name' }),
+        }),
+      }),
+    }),
+  );
+
+  expect(normalise(html).replace(/></g, '>\n<')).toMatchInlineSnapshot(`
+    "<div class="space-y-1.5" data-field-path="personal.motherName">
+    <div class="flex items-baseline justify-between gap-2">
+    <label class="sm:text-sm peer-disabled:cursor-not-allowed peer-disabled:opacity-70 flex items-baseline gap-1.5 text-xs font-medium text-foreground/90" for="mother-name">
+    <span>Mother’s name</span>
+    <span class="text-xs font-normal text-muted-foreground">(optional)</span>
+    </label>
+    </div>
+    <div class="flex items-center gap-2">
+    <div class="flex-1 min-w-0">
+    <input id=":id0:" placeholder="Why is this missing? (required)..." class="flex h-10 w-full rounded-md border border-destructive/50 bg-background px-3 py-2 text-base sm:text-xs coarse:min-h-touch text-foreground placeholder:text-destructive/60 outline-none ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-2" value="The family does not know"/>
+    </div>
+    <button type="button" title="Undo unverified status" class="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none coarse:min-h-touch border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20">
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x size-3.5 shrink-0" aria-hidden="true">
+    <path d="M18 6 6 18">
+    </path>
+    <path d="m6 6 12 12">
+    </path>
+    </svg>
+    <span>Undo</span>
+    </button>
+    </div>
+    </div>"
+  `);
+});
 
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ['Date'] });

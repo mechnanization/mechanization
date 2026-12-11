@@ -90,7 +90,7 @@ export function PersonalStep({
     without pulling its neighbours' inputs out of line.
   */
   return (
-    <div className="review-body space-y-4 sm:space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* Row 1 — the name */}
       <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
         <Field
@@ -448,7 +448,7 @@ export function ContactStep({
       them — directly under the numbers, which is what most of its matches
       are made on (see `afterPhone`).
     */
-    <div className="review-body space-y-4 sm:space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/*
         «لا يملك رقم هاتف» — the switch, above the fields it governs.
 
@@ -458,7 +458,7 @@ export function ContactStep({
         habit this exists to break — asked for a number the person does not
         have, an officer fills in whoever drove them to the hall.
       */}
-      <div className="review-group rounded-lg border border-border/80 bg-muted/20 p-3">
+      <div className="rounded-lg border border-border/80 bg-muted/20 p-3">
         <label
           htmlFor="hasNoPhone"
           className="flex cursor-pointer select-none items-start gap-2.5 text-sm"
@@ -496,7 +496,7 @@ export function ContactStep({
       </div>
 
       {/* Row 1 — the numbers */}
-      <div className="review-body grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
         <Field
           label={t('primaryPhone')}
           htmlFor="phone"
@@ -732,7 +732,7 @@ export function OwnerPersonalStep({
   const set = (patch: Values) => onChange({ ...value, ...patch });
 
   return (
-    <div className="review-body space-y-4 sm:space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* The name on one line, as on a household file. */}
       <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
         <Field
@@ -821,10 +821,10 @@ export function OwnerContactStep({
   const sameAsPhone = value.whatsappSameAsPhone !== false;
 
   return (
-    <div className="review-body space-y-4 sm:space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* Row 1 — their own numbers */}
-      <div className="review-body grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
-        <div className="review-body space-y-2">
+      <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
+        <div className="space-y-2">
           <Field
             label={en ? 'Phone' : 'رقم الهاتف'}
             htmlFor="owner-phone"
@@ -883,7 +883,7 @@ export function OwnerContactStep({
       {afterPhone}
 
       {/* Row 2 — somebody local */}
-      <div className="review-body grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
         <Field
           label={en ? 'Local contact (relative, caretaker or staff)' : 'جهة اتصال محلية (قريب أو ناطور أو موظف)'}
           htmlFor="owner-localContactName"
@@ -947,7 +947,7 @@ export function NonPersonPersonalStep({
 
   if (kind === 'INSTITUTION') {
     return (
-      <div className="review-body space-y-4 sm:space-y-5">
+      <div className="space-y-4 sm:space-y-5">
         <Field
           label={t('institutionName')}
           htmlFor="body-name"
@@ -979,7 +979,7 @@ export function NonPersonPersonalStep({
   );
 
   return (
-    <div className="review-body space-y-4 sm:space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
         <Field
           label={t('estateFirstName')}
@@ -1059,9 +1059,9 @@ export function NonPersonContactStep({
   const estate = kind === 'ESTATE';
 
   return (
-    <div className="review-body space-y-4 sm:space-y-5">
-      <div className="review-body grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
-        <div className="review-body space-y-1">
+    <div className="space-y-4 sm:space-y-5">
+      <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
+        <div className="space-y-1">
           <Field
             label={estate ? t('estateRepresentative') : t('institutionRepresentative')}
             htmlFor="body-representative"
@@ -1095,8 +1095,8 @@ export function NonPersonContactStep({
         </Field>
       </div>
 
-      <div className="review-body grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
-        <div className="review-body space-y-2">
+      <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
+        <div className="space-y-2">
           <Field
             label={estate ? t('estatePhone') : t('institutionPhone')}
             htmlFor="body-phone"

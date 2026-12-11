@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 import {
@@ -115,6 +115,24 @@ export function useParcelLookup({
 }) {
   // D3-201: the outlines and the sector index are Cadastre's API; without it a parcel is looked up by its number alone.
   const cadastreShown = useFeatureShown('cadastre');
+
+  /*
+    «اعرضه» (FX-14): the lookup below, asked for now instead of after the typing pause.
+
+    Not a second path to the cadastre. It re-runs the same effect, which is why
+    a nonce and a ref rather than a function that fetches: the explicit ask is
+    read once when the effect starts, so it skips the debounce and nothing else.
+    When the answer lands, frameTick tells the map to frame it even if the same
+    parcel was already showing.
+  */
+  const [lookupNonce, setLookupNonce] = useState(0);
+  const [frameTick, setFrameTick] = useState(0);
+  const explicitRef = useRef(false);
+  const showParcel = useCallback(() => {
+    if (!trimmedParcel) return;
+    explicitRef.current = true;
+    setLookupNonce((count) => count + 1);
+  }, [trimmedParcel]);
   /**
    * The parcels the chosen sector owns — the map's «where to look» layer.
    *
@@ -135,9 +153,20 @@ export function useParcelLookup({
       .map(([parcel]) => parcel);
   }, [zoneIndex, zoneId]);
 
+  /**
+   * What is lit: the chosen sector's parcels, or — under «كل البلدة» — every
+   * outline the editor already holds (FX-13). No extra fetch: the outlines come
+   * from the same file as the pin picker's.
+   */
   const zoneParcelFeatures = useMemo(
-    () => parcelsOf(parcelOutlines, zoneParcelNumbers),
-    [parcelOutlines, zoneParcelNumbers],
+    () => (zoneId ? parcelsOf(parcelOutlines, zoneParcelNumbers) : parcelOutlines),
+    [parcelOutlines, zoneParcelNumbers, zoneId],
+  );
+
+  /** The rest of the town, dimmed behind a chosen sector; null when nothing is chosen. */
+  const dimmedParcelFeatures = useMemo(
+    () => (zoneId ? parcelOutlines : null),
+    [parcelOutlines, zoneId],
   );
 
   const zoneFootprint = useMemo(() => footprintOf(zoneParcelFeatures), [zoneParcelFeatures]);
@@ -154,11 +183,13 @@ export function useParcelLookup({
    */
   const mapParcelLabels = useMemo(
     () =>
-      parcelsOf(
-        parcelLabelPoints,
-        resolvedParcel ? [...zoneParcelNumbers, resolvedParcel] : zoneParcelNumbers,
-      ),
-    [parcelLabelPoints, zoneParcelNumbers, resolvedParcel],
+      zoneId
+        ? parcelsOf(
+            parcelLabelPoints,
+            resolvedParcel ? [...zoneParcelNumbers, resolvedParcel] : zoneParcelNumbers,
+          )
+        : parcelLabelPoints,
+    [parcelLabelPoints, zoneParcelNumbers, resolvedParcel, zoneId],
   );
 
   const selectedZone = useMemo(
@@ -248,6 +279,8 @@ export function useParcelLookup({
 
     let cancelled = false;
     setResolving(true);
+    const explicit = explicitRef.current;
+    explicitRef.current = false;
 
     const timer = setTimeout(() => {
       void Promise.all([
@@ -345,17 +378,18 @@ export function useParcelLookup({
               : [check.location.longitude, check.location.latitude],
           );
           setPinError(null);
+          if (explicit) setFrameTick((count) => count + 1);
         })
         .finally(() => {
           if (!cancelled) setResolving(false);
         });
-    }, LOOKUP_DEBOUNCE_MS);
+    }, explicit ? 0 : LOOKUP_DEBOUNCE_MS);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [cadastreShown, trimmedParcel, tenant, token, editing, tEditor, setResolving, setOutline, setResolvedParcel, setFallbackCentre, setOutlineChecked, setZoneCode, setZoneName, setCadastreHint, setDuplicates, setAcknowledgedDuplicates, setParcelFromMap, setSuffix, setPin, setPinError, pinParcelRef]);
+  }, [lookupNonce, cadastreShown, trimmedParcel, tenant, token, editing, tEditor, setResolving, setOutline, setResolvedParcel, setFallbackCentre, setOutlineChecked, setZoneCode, setZoneName, setCadastreHint, setDuplicates, setAcknowledgedDuplicates, setParcelFromMap, setSuffix, setPin, setPinError, pinParcelRef]);
 
   // Code preview derivation
   const codePreview = useMemo(
@@ -421,6 +455,7 @@ export function useParcelLookup({
 
   return {
     zoneParcelFeatures,
+    dimmedParcelFeatures,
     zoneFootprint,
     mapParcelLabels,
     selectedZone,
@@ -431,5 +466,7 @@ export function useParcelLookup({
     codePreview,
     applyPin,
     pinVerdict,
+    showParcel,
+    frameTick,
   };
 }

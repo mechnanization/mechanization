@@ -36,6 +36,11 @@ const URL_STATE = { [VACANCIES_OWNER_KEY]: WORKLIST_OWNER_PARAM };
  * the same. A row opens the building's units on the flat, where «تأكيد الشغور»
  * (or «تجديد تأكيد الشغور») is recorded; the flat leaves the list with it.
  *
+ * A field inspector's report (D-5, D8c) is listed too, whatever its year: it
+ * is not a confirmation, so it waits here for SUPER_ADMIN, ADMINISTRATIVE_OFFICER
+ * or COLLECTOR. Its row says so, with the day it was reported and by whom, so
+ * the office can see what is waiting for it; the inspector sees their own.
+ *
  * The third tab of «قوائم العمل الميداني» (`?tab=vacancies`).
  */
 export function VacanciesWorklist({
@@ -88,6 +93,7 @@ export function VacanciesWorklist({
   const items = query.data?.items ?? [];
   const total = query.data?.total ?? 0;
   const lapsed = query.data?.lapsed ?? 0;
+  const awaiting = query.data?.awaiting ?? 0;
   const ownerName = owner ? (items.find((row) => row.officerId === owner)?.officerName ?? null) : null;
 
   const tableLabels = useTableLabels({
@@ -125,7 +131,15 @@ export function VacanciesWorklist({
         id: 'lapsed',
         header: t('columns.lapsed'),
         cell: ({ row }) =>
-          row.original.lapsedOn ? (
+          row.original.awaitingConfirmation && row.original.reportedOn ? (
+            <div className="min-w-0 space-y-0.5">
+              <CellTag tone="primary" className="whitespace-normal">{t('reportedOn', { date: formatDate(row.original.reportedOn) })}</CellTag>
+              {/* The reporter, here even where the «Staff member» column is not: it is who to ask. */}
+              {row.original.officerName ? (
+                <p className="truncate text-xs text-muted-foreground">{t('reportedBy', { name: row.original.officerName })}</p>
+              ) : null}
+            </div>
+          ) : row.original.lapsedOn ? (
             <CellTag tone="warning">{t('lapsedOn', { date: formatDate(row.original.lapsedOn) })}</CellTag>
           ) : (
             <CellTag tone="muted">{t('never')}</CellTag>
@@ -190,6 +204,7 @@ export function VacanciesWorklist({
             <DoorClosed className="size-5 text-warning" aria-hidden />
             {t('waiting')}
             {query.data ? <span className="text-sm font-normal tabular-nums text-muted-foreground">({total})</span> : null}
+            {awaiting > 0 ? <CellTag tone="primary">{t('awaitingCount', { count: awaiting })}</CellTag> : null}
             {lapsed > 0 ? <CellTag tone="warning">{t('lapsedCount', { count: lapsed })}</CellTag> : null}
           </CardTitle>
         </CardHeader>

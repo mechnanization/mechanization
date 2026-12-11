@@ -126,7 +126,7 @@ export function FilterInput({
         aria-label={label}
         placeholder={placeholder}
         className={cn(
-          'h-9 w-full rounded-md border bg-background px-3 text-start text-xs ring-offset-background transition-colors placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring',
+          'h-9 coarse:h-12 w-full rounded-md border bg-background px-3 text-start text-base sm:text-xs ring-offset-background transition-colors placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring',
           value
             ? cn('border-primary/60 bg-primary/5 font-medium text-primary', auto ? 'px-7' : 'pe-7')
             : 'border-input hover:bg-accent/50',

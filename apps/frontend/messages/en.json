@@ -76,6 +76,7 @@
       "area": "Area",
       "notRecorded": "Not recorded",
       "confirmedVacant": "Confirmed vacant",
+      "reportedVacant": "Reported vacant (awaiting confirmation)",
       "basis": "Basis",
       "coOwners": "Co-owners",
       "owner": "Owner",
@@ -1590,7 +1591,7 @@
     "LANDLORD_LINK_NOT_OPEN": "This owner-link claim is no longer open: it was linked or dismissed, the tenancy ended, or the number no longer matches a registered citizen.",
     "LANDLORD_LINK_NOT_ON_SURVEY": "The tenant’s card is not linked to a building in the building register. Open the tenant’s file and link the card to the building and its unit first.",
     "LANDLORD_LINK_NO_UNITS": "The tenant’s card does not say which unit they live in. Open the tenant’s file and choose their unit in the building first.",
-    "LANDLORD_LINK_UNIT_VACANT": "Unit{hasUnit, select, yes { {unitCode}} other {}} is confirmed vacant, and the tenant’s card says they live in it. Check the unit in the building’s matrix first.",
+    "LANDLORD_LINK_UNIT_VACANT": "Unit{hasUnit, select, yes { {unitCode}} other {}} is recorded as vacant, and the tenant’s card says they live in it. Check the unit in the building’s matrix first.",
     "LANDLORD_LINK_OWNER_NO_FILE": "This citizen has no file the property can be added to.",
     "LANDLORD_LINK_OWNER_CARD_UNLINKED": "This owner recorded the same property on their file without linking it to the building register. Link their card to the building first, so the property is not counted twice.",
     "LANDLORD_LINK_OWNER_OCCUPIES_UNIT": "This citizen is recorded as a tenant or occupant of unit{hasUnit, select, yes { {unitCode}} other {}} itself, so they cannot be recorded as its owner.",
@@ -1963,12 +1964,13 @@
     "STRUCTURAL_UNIT_NO_VACANCY": "Unit {unitCode} is {unitType, select, PILOTIS {a pilotis (columns) floor} EMPTY_FLOOR {an empty floor} other {a structural level}}: it takes no vacancy confirmation, since it is neither a home nor premises anyone occupies.",
     "STRUCTURAL_UNIT_NO_STATUS": "{unitType, select, PILOTIS {A pilotis (columns) floor} EMPTY_FLOOR {An empty floor} other {A structural level}} is neither a home nor premises: it takes no occupancy status.",
     "UNIT_STRUCTURAL_CONVERSION_BLOCKED": "Unit {unitCode} cannot become {unitType, select, PILOTIS {a pilotis (columns) floor} EMPTY_FLOOR {an empty floor} other {a structural level}}: {occupancies, plural, =0 {} other {{occupancies} current occupants are recorded on it}}{hasBoth, select, yes {, and } other {}}{cardLinks, plural, =0 {} other {{cardLinks} property cards are linked to it}}. {occupancies, plural, =0 {Remove the links} other {End the occupancy}} first.",
-    "UNIT_VACANCY_STANDING": "Unit {unitCode} has been confirmed vacant since {since}. Recording who occupies it ends the vacancy confirmation.",
+    "UNIT_VACANCY_STANDING": "Unit {unitCode} has been recorded as vacant since {since}. Recording who occupies it ends the recorded vacancy.",
     "UNIT_VACANCY_ALREADY_CONFIRMED": "Unit {unitCode} has already been confirmed vacant since {since}.",
+    "UNIT_VACANCY_ALREADY_REPORTED": "Unit {unitCode} was reported vacant on {since}; it is awaiting the municipality’s confirmation.",
     "UNIT_NO_STANDING_VACANCY": "Unit {unitCode} has no standing vacancy confirmation.",
     "VACANCY_END_BEFORE_CONFIRMATION": "The date is before the vacancy was confirmed ({since}).",
     "UNIT_VACANCY_USE_CONFIRMATION": "To confirm unit {unitCode} vacant, use «Confirm vacancy»: its basis is recorded and it can be undone later.",
-    "UNIT_VACANCY_CONFIRMED_EDIT": "Unit {unitCode} is confirmed vacant. Undo the vacancy confirmation first, then change its status.",
+    "UNIT_VACANCY_CONFIRMED_EDIT": "Unit {unitCode} is recorded as vacant. Lift the recorded vacancy first, then change its status.",
     "VISIT_REPEATED": "You recorded a visit with the same outcome to this unit {minutes, plural, one {a minute} other {{minutes} minutes}} ago. If this is a new attempt, confirm it before recording.",
     "MATRIX_UNIT_LEFT_BUILDING": "One of the units is no longer in this building. Open it again to see the current matrix.",
     "UNIT_GENERATION_TOO_MANY": "The number of units to generate ({requested}) is more than the limit of {max}.",
@@ -4691,6 +4693,8 @@
     "UNIT_DELETED": "Unit deleted",
     "UNIT_VISIT_LOGGED": "Unit visit logged",
     "UNIT_VACANCY_CONFIRMED": "Vacancy confirmed",
+    "UNIT_VACANCY_REPORTED": "Vacancy reported, awaiting confirmation",
+    "UNIT_VACANCY_APPROVED": "Reported vacancy confirmed",
     "UNIT_VACANCY_ENDED": "Vacancy lifted",
     "HOUSE_CARDS_PROMOTED": "House card made a building card as a unit was added",
     "CASE_CREATED": "Case opened",
@@ -5167,9 +5171,28 @@
     "saveNew": "Save as a new record"
   },
   "citizenForm": {
+    "actions": {
+      "unverifiedCount": "Unverified fields · {count}",
+      "back": "Back",
+      "next": "Next",
+      "cancel": "Cancel",
+      "quickSave": "Quick save",
+      "save": "Save",
+      "saveAndCreate": "Save & Create",
+      "saveChanges": "Save Changes",
+      "saveOnDevice": "Save on This Device",
+      "more": "{count, plural, =0 {More actions} one {More actions, {count} unverified field} other {More actions, {count} unverified fields}}",
+      "statusOffline": "Offline — this record will be stored on this device and synced automatically",
+      "statusEditing": "Editing citizen record",
+      "statusNew": "New citizen registration"
+    },
     "prefillFailed": {
       "case": "The case this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the case.",
       "building": "The building this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the building."
+    },
+    "censusOrigin": {
+      "building": "Building",
+      "unit": "Unit"
     },
     "noPhone": {
       "label": "Does not have a phone number (elderly / special cases)",
@@ -5194,7 +5217,8 @@
       "maritalStatus": "Marital status",
       "householdMembers": "Family members living in the house (without married children)",
       "householdMembersPlaceholder": "e.g. 4"
-    }
+    },
+    "pickUnitPrompt": "Pick the unit on the plan above to see the rest of this property’s questions."
   },
   "illustrations": {
     "tents": "{count, plural, one {{count} tent} other {{count} tents}}"
@@ -6293,7 +6317,21 @@
     "failed": "Could not save the unit area.",
     "invalid": "The area is not valid"
   },
+  "unitTypePicker": {
+    "label": "Unit type",
+    "more": "Other types…",
+    "search": "Search unit types",
+    "back": "Back",
+    "noMatch": "No unit type matches.",
+    "structural": "Floors without homes"
+  },
   "unitLevels": {
+    "picker": {
+      "label": "Levels of this home",
+      "one": "One level",
+      "blocked": "The floor above ({floor}) already has a unit drawn there. Free those cells or choose fewer levels.",
+      "help": "A home on more than one level is one unit, drawn across the floors above it."
+    },
     "continuation": "↑ {unitCode}",
     "continuationAria": "Upper level of home {unitCode}",
     "field": {
@@ -6525,7 +6563,13 @@
       "title": "Building location on the map",
       "noPin": "No entrance pinned yet. Saving without a pin is permitted (residents will be represented at the parcel level).",
       "noPinLabel": "The entrance could not be pinned now",
-      "noPinPlaceholder": "e.g. no GPS signal; map does not load here"
+      "noPinPlaceholder": "e.g. no GPS signal; map does not load here",
+      "pinEntrance": "Pin the entrance",
+      "editPin": "Edit the entrance",
+      "overlayHint": "Drag with one finger · tap where the entrance is",
+      "done": "Done",
+      "doneWithPin": "Done — entrance pinned",
+      "closeMap": "Close the map"
     },
     "matrix": {
       "unitMatrix": "Unit Matrix",
@@ -6541,7 +6585,8 @@
       "allocated": "Allocated",
       "provisional": "Provisional",
       "zoneMismatch": "Parcel {parcel} is in sector {code} — {name}, not the one selected above. The code will carry {code}.",
-      "previousCodes": "Previously: <codes></codes> — still found by search."
+      "previousCodes": "Previously: <codes></codes> — still found by search.",
+      "showOnMap": "Show it"
     },
     "partition": {
       "partitioned": "Partitioned (مفروزة)",
@@ -6554,7 +6599,9 @@
     },
     "sector": {
       "sector": "Sector (القطاع)",
-      "selectSector": "Select a sector…"
+      "allTown": "All of town",
+      "noteAll": "All parcels of the municipality",
+      "noteZone": "Sector {name} only"
     },
     "sharedParcels": {
       "removeThisParcel": "Remove this parcel",
@@ -9097,25 +9144,47 @@
     "standing": "Its owner is not billed the occupancy fee for it in the year the vacancy was confirmed.",
     "lapsed": "This confirmation lapsed on 31 December {year}: the unit’s occupancy fee is held for review until it is confirmed again by a visit this year."
   },
+  "vacancyReport": {
+    "report": "Report vacant",
+    "reportLead": "This is recorded as a report: the unit reads «Vacant», but it is neither billed nor let off the occupancy fee until the municipality confirms it.",
+    "submitReport": "Send the report",
+    "overwriting": "The register currently says «{status}». The report replaces that.",
+    "approveLead": "Reported by {name} on {date}. Confirming lets the owner off the occupancy fee for this year; the day it was seen empty stays the reporter’s.",
+    "seenEmptyOn": "Seen empty on",
+    "someone": "a staff member",
+    "pendingTitle": "Vacant — awaiting the municipality’s confirmation",
+    "pendingLine": "No bill and no relief until it is confirmed.",
+    "reportedBy": "Reported by {name} on {date}",
+    "approvedBy": "Reported by {reporter}, confirmed by {approver} on {date}",
+    "withdraw": "Withdraw the report…",
+    "reported": "Unit {unitCode} reported vacant — awaiting the municipality’s confirmation",
+    "reportFailed": "Could not send the report.",
+    "afterTenancy": "Recorded as a report awaiting the municipality’s confirmation: no bill and no relief until it is confirmed. Say what it rests on.",
+    "standing": "This unit was reported vacant on {date} and is awaiting confirmation",
+    "recordingEnds": "Recording an occupant withdraws that report."
+  },
   "vacanciesToConfirm": {
     "loadError": "Could not load the vacancies to confirm.",
     "searchPlaceholder": "Search by unit or building code, or plot number",
     "empty": "No vacancies to confirm this year.",
     "emptyHintAll": "Every «Vacant» or «Under construction» unit is confirmed for this year.",
     "emptyHintMine": "None of your units needs a vacancy confirmed this year.",
-    "feeNotice": "An owner is let off the occupancy fee on a vacant or unfinished unit only with a vacancy confirmed in the same year, and a confirmation lapses on 31 December. The occupancy fee on every unit here is held until its vacancy is confirmed from the unit matrix.",
+    "feeNotice": "An owner is let off the occupancy fee on a vacant or unfinished unit only with a vacancy confirmed in the same year, and a confirmation lapses on 31 December. A field inspector’s report is not a confirmation: it waits here for the office. The occupancy fee on every unit here is held until its vacancy is confirmed from the unit matrix.",
     "waiting": "Waiting for a confirmation",
     "lapsedCount": "{count, plural, one {{count} lapsed} other {{count} lapsed}}",
+    "awaitingCount": "{count, plural, one {{count} awaiting confirmation} other {{count} awaiting confirmation}}",
     "columns": {
       "unit": "Unit",
       "state": "State",
-      "lapsed": "Last confirmed",
+      "lapsed": "Confirmation",
       "officer": "Staff member",
       "actions": "Actions"
     },
     "parcel": "Plot {number}",
     "never": "Never confirmed",
     "lapsedOn": "{date} — lapsed",
+    "reportedOn": "Reported {date} — awaiting confirmation",
+    "reportedBy": "By {name}",
     "narrowTo": "Show only {name}’s units",
     "openMatrix": "Open the units to confirm",
     "openMatrixFor": "Open the building’s units to confirm {name}"
