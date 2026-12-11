@@ -8,6 +8,8 @@ export interface SegmentedOption<T extends string = string> {
   label: string;
   icon?: React.ComponentType<{ className?: string }>;
   description?: string;
+  /** A colour dot before the label (a sector's colour); decoration only. */
+  swatch?: string;
 }
 
 export interface SegmentedControlProps {
@@ -153,6 +155,13 @@ export function ChipGroup({
                   isSelected ? 'text-primary-foreground' : 'text-muted-foreground',
                 )}
                 aria-hidden
+              />
+            ) : null}
+            {option.swatch ? (
+              <span
+                aria-hidden
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: option.swatch }}
               />
             ) : null}
             <span>{option.label}</span>

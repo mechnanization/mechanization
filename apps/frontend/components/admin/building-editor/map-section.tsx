@@ -1,20 +1,24 @@
 'use client';
 
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { FeatureCollection, GeoJsonProperties, Geometry } from 'geojson';
 import {
   CheckCircle2,
   Info,
+  MapPin,
 } from 'lucide-react';
 import {
   type ZoneSummary,
 } from '@/lib/api-client';
 import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import {
   ParcelPinPicker,
 } from '../parcel-pin-picker';
+import { PinOverlay } from './pin-overlay';
 import { StepField } from './step-field';
 
 /**
@@ -24,6 +28,8 @@ import { StepField } from './step-field';
  * read from the editor's scope is a prop under the same name.
  */
 export function MapSection({
+  tenant,
+  sessionToken,
   editing,
   zones,
   outline,
@@ -31,6 +37,8 @@ export function MapSection({
   fallbackCentre,
   zoneFootprint,
   zoneParcelFeatures,
+  dimmedParcelFeatures,
+  zoneId,
   selectedZone,
   mapParcelLabels,
   resolvedParcel,
@@ -40,7 +48,10 @@ export function MapSection({
   pinError,
   noPinReason,
   setNoPinReason,
+  frameTick,
 }: {
+  tenant: string;
+  sessionToken: string | null;
   editing: boolean;
   zones: ZoneSummary[];
   outline: Geometry | null;
@@ -48,6 +59,8 @@ export function MapSection({
   fallbackCentre: [number, number] | null;
   zoneFootprint: Geometry | null;
   zoneParcelFeatures: FeatureCollection<Geometry, GeoJsonProperties> | null;
+  dimmedParcelFeatures: FeatureCollection<Geometry, GeoJsonProperties> | null;
+  zoneId: string;
   selectedZone: ZoneSummary | null;
   mapParcelLabels: FeatureCollection<Geometry, GeoJsonProperties> | null;
   resolvedParcel: string | null;
@@ -57,8 +70,32 @@ export function MapSection({
   pinError: string | null;
   noPinReason: string | null;
   setNoPinReason: React.Dispatch<React.SetStateAction<string | null>>;
+  /** Bumped by «اعرضه»: frame the parcel again. */
+  frameTick: number;
 }): React.JSX.Element {
   const t = useTranslations('buildingEditor.map');
+  const tSector = useTranslations('buildingEditor.sector');
+  const [pinning, setPinning] = useState(false);
+  const pinButtonRef = useRef<HTMLButtonElement>(null);
+
+  // One set of props for the inline map and the overlay's: they are the same picker.
+  const pickerProps = {
+    tenant,
+    sessionToken,
+    outline,
+    outlineChecked,
+    fallbackCentre,
+    zoneOutline: zoneFootprint,
+    zoneParcels: zoneParcelFeatures,
+    dimmedParcels: dimmedParcelFeatures,
+    wholeTown: !zoneId,
+    zoneColor: selectedZone?.color,
+    parcelLabels: mapParcelLabels,
+    parcelNumber: resolvedParcel,
+    pin,
+    onPick: applyPin,
+    locale,
+  };
   return (
     <>
       {/*
@@ -80,19 +117,50 @@ export function MapSection({
 
       >
         <ParcelPinPicker
-          outline={outline}
-          outlineChecked={outlineChecked}
-          fallbackCentre={fallbackCentre}
-          zoneOutline={zoneFootprint}
-          zoneParcels={zoneParcelFeatures}
-          zoneColor={selectedZone?.color}
-          parcelLabels={mapParcelLabels}
-          parcelNumber={resolvedParcel}
-          pin={pin}
-          onPick={applyPin}
-          locale={locale}
+          {...pickerProps}
+          tapToPin="fine"
+          frameSignal={frameTick}
           className="relative h-64 sm:h-72 lg:h-80 overflow-hidden rounded-xl border border-border"
         />
+
+        {/*
+          The one-hand path. On a phone a tap on the map above no longer pins
+          (see tapToPin), so this is how the entrance is set: the same picker,
+          full screen, where one finger pans. On a laptop it is a second way to
+          the same thing.
+        */}
+        <Button
+          ref={pinButtonRef}
+          type="button"
+          variant="outline"
+          className="mt-2 h-12 w-full gap-2 sm:w-auto"
+          onClick={() => setPinning(true)}
+        >
+          <MapPin className="size-4" aria-hidden />
+          {pin ? t('editPin') : t('pinEntrance')}
+        </Button>
+
+        <PinOverlay
+          open={pinning}
+          onOpenChange={setPinning}
+          returnFocusRef={pinButtonRef}
+          pinned={pin !== null}
+          pinError={pinError}
+        >
+          <ParcelPinPicker
+            {...pickerProps}
+            cooperative={false}
+            className="relative h-full w-full overflow-hidden"
+          />
+        </PinOverlay>
+
+        {!editing && zones.length > 0 ? (
+          <p className="mt-1.5 text-xs text-muted-foreground" data-testid="map-note">
+            {selectedZone
+              ? tSector('noteZone', { name: selectedZone.name })
+              : tSector('noteAll')}
+          </p>
+        ) : null}
 
         {pinError ? (
           <Alert variant="destructive" live="alert" className="mt-2">
@@ -134,7 +202,7 @@ export function MapSection({
                 value={noPinReason}
                 onChange={(event) => setNoPinReason(event.target.value)}
                 maxLength={300}
-                className="min-h-[56px] text-sm"
+                className="min-h-[56px] text-base sm:text-sm"
                 placeholder={
                   t('noPinPlaceholder')
                 }

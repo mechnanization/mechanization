@@ -29,12 +29,22 @@ interface DialogContentProps
   extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   /** Accessible label for the built-in close button; Arabic by default, like the kit's other labels (KIT-6) — pass the page's own. */
   closeLabel?: string;
+  /**
+   * Fills the screen, edge to edge: the pin map on a phone (FX-14).
+   *
+   * A form-sized panel is the wrong shape for something that is used with a
+   * thumb and wants every pixel it can get. The content becomes a flex column
+   * with no padding of its own, so the caller lays out a header, a body that
+   * takes the rest, and a bar in the thumb zone. `dvh`, not `vh`, for the
+   * collapsing address bar.
+   */
+  fullScreen?: boolean;
 }
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, closeLabel = 'إغلاق', ...props }, ref) => (
+>(({ className, children, closeLabel = 'إغلاق', fullScreen = false, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -57,6 +67,8 @@ const DialogContent = React.forwardRef<
          * until the first scroll.
          */
         'max-h-[calc(100dvh-2rem)] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto rounded-xl p-4 sm:w-full sm:p-6',
+        fullScreen &&
+          'left-0 top-0 flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:w-screen sm:p-0',
         className,
       )}
       {...props}
