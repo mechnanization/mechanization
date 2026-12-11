@@ -2,7 +2,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Landmark, Loader2, MapPin, Ruler, Search, UserRound, UsersRound } from 'lucide-react';
-import { contradictsVacancy, getLabels, NON_PERSON_RESIDENCE, OCCUPANCY_ROLE, UNIT_STATUS, type CitizenResidence, type OccupancyRole, type UnitStatus, isDwellingUnitType } from '@mechanization/shared-schemas';
+import { contradictsVacancy, getLabels, NON_PERSON_RESIDENCE, OCCUPANCY_ROLE, UNIT_STATUS, type CitizenResidence, type OccupancyRole, type UnitStatus } from '@mechanization/shared-schemas';
 import { type CitizenListItem, type UnitOccupant, type UnitVacancyConfirmation } from '@/lib/api-client';
 import { formatDate } from '@/lib/dates';
 import { stashLinkSeed } from '@/lib/tab-search';
@@ -26,21 +26,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
  * by definition not a شاغل (D2), and the second also created owner records,
  * which have no household — and nothing made the officer look before creating.
  *
- * So there is one entry and it searches, and the new-file choices appear only
- * once the search has answered the name typed *now*: nobody matched, or the
- * register could not be reached. A list of matches offers them behind «ليس
- * بينهم؟» instead, so the person on file is the first thing the officer sees.
- *
- * This gate was tried once before and removed, and the two ways it failed are
- * why it is shaped as it is:
- *
- *  - A failed lookup cleared the term it was waiting on, so an officer with no
- *    signal could not reach «ملف جديد» at all. This form is used in the field,
- *    offline, in settlements nobody is going back to; a dead end there is a
- *    household that goes unregistered. An unreachable register therefore
- *    counts as answered — said as such, never as «لا نتيجة».
- *  - Two «محمد خليل»s on one parcel are a real afternoon, and a gate that only
- *    opens on zero matches never opens for the second one. Hence «ليس بينهم؟».
+ * Once the search for the current term settles, the new-file choices appear
+ * directly below the results. They also appear if there are no matches or the
+ * register is unreachable, so officers can still open a file in the field.
  *
  * It still gates on a search having *run*, not on the right one — «asdfgh»
  * opens it. The duplicate check that «asdfgh» cannot pass stays where it was:
@@ -53,13 +41,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
  * file — its phone when the term is a number, its name otherwise
  * (`withSeededSearch`) — so a search that found nobody is not retyped.
  *
- * Both new-file choices carry the unit and preset نوع الملف, named with the
- * same labels the form's own chooser uses. Neither answers «ومن يشغلها؟» — an
+ * The new-file choices carry the unit and preset نوع الملف, named with the
+ * same labels the form's own chooser uses. They leave «ومن يشغلها؟» open — an
  * owner living elsewhere may have let the flat, lent it, left it empty or come
  * back for the summer, and the card still asks. What a non-resident may be on
  * a dwelling is the server's to refuse (`assertNonResidentOccupancy`).
  *
- * ## Why the capacity is the whole form
+ * ## Why the link asks about capacity
  *
  * Linking an existing citizen to a flat used to be one decision — which
  * person — and the register then had to guess what that meant. It guessed
@@ -68,7 +56,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
  * unanswered unit as one to charge them the occupancy fee for, and the tenant
  * downstairs was charged it too on their own card.
  *
- * So the form asks two things, and only ever two. **Capacity** settles it
+ * **Capacity** settles it
  * outright for a مستأجر and a شاغل بتسامح: they are the شاغل of what is being
  * recorded, the unit is «مؤجرة» or «مشغولة بتسامح», and there is nothing
  * further to ask — which is why the second field is hidden for them rather
@@ -83,7 +71,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
  * used to open on «مالك», and a pre-filled select is indistinguishable from an
  * answered one.
  *
- * ## The third question, and why it is conditional
+ * ## When to ask for the area
  *
  * «مساحة الوحدة» is asked only when the census has no answer, and that is the
  * whole point of it. The matrix is painted from the street — `generateUnits`
@@ -103,7 +91,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
  * invite two officers to record two different sizes for one room, and the
  * server refuses the overwrite anyway.
  */
-export interface AddPersonValues {
+interface AddPersonValues {
   citizen: CitizenListItem;
   role: OccupancyRole;
   shares?: number;
@@ -128,23 +116,10 @@ const AREA_FLAG_PATH = 'properties.0.unitArea';
 const STATUS_FLAG_PATH = 'properties.0.unitStatus';
 const NO_UNVERIFIED: ReadonlyMap<string, string> = new Map();
 
-export function AddPersonForm({
-  tenant,
-  token,
-  busy,
-  locale,
-  newFileHref,
-  vacancy,
-  owners = [],
-  unitArea: recordedArea,
-  unitType,
-  onSubmit,
-}: {
+type AddPersonFormProps = {
   tenant: string;
   token: string;
   busy: boolean;
-  /** The unit's type: a body («جهة أو وقف») is offered as a tenant only of what nobody lives in. */
-  unitType?: string | null;
   locale: string;
   /**
    * The registration form, pointed at this unit, with نوع الملف preset. The
@@ -180,10 +155,210 @@ export function AddPersonForm({
    */
   unitArea: number | null | undefined;
   onSubmit: (values: AddPersonValues) => void;
-}) {
+};
+
+export function AddPersonForm({
+  tenant,
+  token,
+  locale,
+  newFileHref,
+  ...linkProps
+}: AddPersonFormProps) {
   const en = locale === 'en';
   const labels = getLabels(locale);
   const tPicker = useTranslations('citizenPicker');
+  const [term, setTerm] = useState('');
+  const [chosen, setChosen] = useState<CitizenListItem | null>(null);
+  /*
+    The register's citizen search, the one every picker uses (`useCitizenSearch`).
+    An archived file is offered: a person come back is restored, not filed twice.
+
+    `failed` is kept apart from «no results», which it is not: the officer is
+    told the register is unreachable rather than that nobody matched, because
+    those two lead to different decisions about whether to open a new file. A
+    failed search still answers its term (`searched`), so an officer with no
+    signal can reach «ملف جديد» — an unregistered household is worse than a
+    duplicate, and a duplicate here is still detectable by name.
+  */
+  const { results, searching, failed, searched } = useCitizenSearch(tenant, token, term, true, {
+    includeArchived: true,
+  });
+  /** The shown results answer what is typed now, not a term since changed. */
+  const settled = !searching && searched !== '' && searched === term.trim();
+
+  if (chosen) {
+    return (
+      <LinkExistingPersonForm {...linkProps} locale={locale} chosen={chosen} onChangeCitizen={() => setChosen(null)} />
+    );
+  }
+
+  return (
+    <div className="space-y-3 rounded-md border bg-background p-3">
+      <Field label={en ? 'Find the citizen' : 'ابحث عن المواطن'} htmlFor="occupant-search" required>
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute inset-y-0 start-2.5 my-auto size-4 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            id="occupant-search"
+            // The form opens from «إضافة شخص إلى الوحدة», and searching is
+            // the first thing it asks for.
+            autoFocus
+            value={term}
+            onChange={(event) => setTerm(event.target.value)}
+            className="ps-9"
+            placeholder={en ? 'Name, phone or reference…' : 'الاسم أو الهاتف أو رقم القيد…'}
+          />
+        </div>
+      </Field>
+
+      {!term.trim() ? null : searching ? (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          {en ? 'Searching…' : 'جاري البحث…'}
+        </p>
+      ) : results.length > 0 ? (
+        <ul className="max-h-48 space-y-1 overflow-y-auto">
+          {results.map((citizen) => (
+            <li key={citizen.id}>
+              {/*
+                An archived file is shown, so the person is not filed twice,
+                and not taken: nobody is put in a flat on one until it is
+                restored (`CITIZEN_FILE_ARCHIVED`). `aria-disabled` keeps it
+                reachable, so its hint is read.
+              */}
+              <button
+                type="button"
+                aria-disabled={citizen.isActive ? undefined : true}
+                onClick={() => {
+                  if (citizen.isActive) setChosen(citizen);
+                }}
+                className={cn(
+                  'flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md px-2.5 py-1.5 text-start text-sm transition-colors',
+                  citizen.isActive ? 'hover:bg-accent' : 'cursor-not-allowed',
+                )}
+              >
+                <span className="font-medium">{citizen.fullName}</span>
+                {!citizen.isActive ? (
+                  <Badge variant="soft-muted">{tPicker('archived')}</Badge>
+                ) : null}
+                {citizen.phone ? (
+                  <span dir="ltr" className="text-xs text-muted-foreground">
+                    {citizen.phone}
+                  </span>
+                ) : null}
+                {/*
+                  The line that makes this list decidable.
+
+                  Two «محمد خليل»s on one parcel are a real afternoon, and
+                  until migration 0044 nothing on a result told them apart:
+                  no identity document is asked any more, and a household
+                  shares its phone. Shown only where the register holds it —
+                  a row reading «والدته: —» beside one that names a mother
+                  invites the reader to treat an unasked question as a
+                  difference between two people.
+                */}
+                {citizen.motherName ? (
+                  <span className="basis-full text-xs text-muted-foreground">
+                    {en ? `Mother: ${citizen.motherName}` : `والدته: ${citizen.motherName}`}
+                  </span>
+                ) : null}
+                {!citizen.isActive ? (
+                  <span className="basis-full text-xs text-muted-foreground">{tPicker('archivedHint')}</span>
+                ) : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {/*
+        «The register could not be reached» is said plainly, and never as
+        «لا نتيجة». The two lead to different decisions, and an officer who
+        reads an unreachable register as an empty one files the duplicate
+        they had every means to avoid.
+      */}
+      {failed ? (
+        <p className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs leading-relaxed">
+          {en
+            ? 'The register could not be reached, so this is not a “no match”. If you open a new file, check the name against the register once you are back online.'
+            : 'تعذّر الوصول إلى السجل، وهذا ليس «لا نتيجة». إن فتحت ملفاً جديداً فراجع الاسم في السجل عند عودة الاتصال.'}
+        </p>
+      ) : settled && results.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {en ? 'No match in the register.' : 'لا نتيجة في السجل.'}
+        </p>
+      ) : null}
+
+      {!settled ? null : newFileHref ? (
+        <div className="space-y-2 rounded-md border border-dashed p-2.5">
+          <p className="text-xs text-muted-foreground">
+            {results.length > 0
+              ? en
+                ? 'Not one of these? Open a new file for this unit:'
+                : 'ليس بينهم؟ افتح ملفاً جديداً لهذه الوحدة:'
+              : en
+                ? 'Not on file yet? Open a new file for this unit:'
+                : 'ليس مسجَّلاً بعد؟ افتح ملفاً جديداً لهذه الوحدة:'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={newFileHref('RESIDENT')}
+              onClick={() => stashLinkSeed(tenant, newFileHref('RESIDENT'), term)}
+              className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
+            >
+              <UsersRound className="size-4" aria-hidden />
+              {labels.citizenResidence.RESIDENT}
+            </Link>
+            <Link
+              href={newFileHref('NON_RESIDENT_OWNER')}
+              onClick={() => stashLinkSeed(tenant, newFileHref('NON_RESIDENT_OWNER'), term)}
+              className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
+            >
+              <MapPin className="size-4" aria-hidden />
+              {labels.citizenResidence.NON_RESIDENT_OWNER}
+            </Link>
+            {/* The citizen form handles the occupancy restrictions for estates and institutions. */}
+            {NON_PERSON_RESIDENCE.map((kind) => (
+              <Link
+                key={kind}
+                href={newFileHref(kind)}
+                onClick={() => stashLinkSeed(tenant, newFileHref(kind), term)}
+                className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
+              >
+                <Landmark className="size-4" aria-hidden />
+                {labels.citizenResidence[kind]}
+              </Link>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {en
+            ? 'Not on file? Register the citizen first, then come back to this unit.'
+            : 'ليس مسجَّلاً؟ سجّل المواطن أولاً ثم عد إلى هذه الوحدة.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function LinkExistingPersonForm({
+  chosen,
+  onChangeCitizen,
+  busy,
+  locale,
+  vacancy,
+  owners = [],
+  unitArea: recordedArea,
+  onSubmit,
+}: Pick<AddPersonFormProps, 'busy' | 'locale' | 'vacancy' | 'owners' | 'unitArea' | 'onSubmit'> & {
+  chosen: CitizenListItem;
+  onChangeCitizen: () => void;
+}) {
+  const en = locale === 'en';
+  const labels = getLabels(locale);
   const tReport = useTranslations('vacancyReport');
   const [acknowledgedVacancy, setAcknowledgedVacancy] = useState(false);
   /**
@@ -212,27 +387,6 @@ export function AddPersonForm({
     });
   }, [ownerIds]);
 
-  const [term, setTerm] = useState('');
-  const [chosen, setChosen] = useState<CitizenListItem | null>(null);
-  /*
-    The register's citizen search, the one every picker uses (`useCitizenSearch`).
-    An archived file is offered: a person come back is restored, not filed twice.
-
-    `failed` is kept apart from «no results», which it is not: the officer is
-    told the register is unreachable rather than that nobody matched, because
-    those two lead to different decisions about whether to open a new file. A
-    failed search still answers its term (`searched`), so an officer with no
-    signal can reach «ملف جديد» — an unregistered household is worse than a
-    duplicate, and a duplicate here is still detectable by name.
-  */
-  const { results, searching, failed, searched } = useCitizenSearch(tenant, token, term, true, {
-    includeArchived: true,
-  });
-  /** The term whose matches the officer has said «ليس بينهم؟» to. */
-  const [notAmong, setNotAmong] = useState('');
-  /** The shown results answer what is typed now, not a term since changed. */
-  const settled = !searching && searched !== '' && searched === term.trim();
-  const offerNewFile = settled && (failed || results.length === 0 || notAmong === searched);
   const [role, setRole] = useState<OccupancyRole | ''>('');
   const [shares, setShares] = useState('');
   /**
@@ -308,210 +462,30 @@ export function AddPersonForm({
     vacancy && role && contradictsVacancy(role, answeredStatus),
   );
 
-
   return (
     <div className="space-y-3 rounded-md border bg-background p-3">
-      {chosen ? (
-        <div className="flex items-center gap-2 rounded-md bg-accent/40 px-2.5 py-2 text-sm">
-          <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="font-medium">{chosen.fullName}</span>
-          {chosen.phone ? (
-            <span dir="ltr" className="text-xs text-muted-foreground">
-              {chosen.phone}
-            </span>
-          ) : null}
-          <button
-            type="button"
-            className="ms-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
-            onClick={() => setChosen(null)}
-          >
-            {en ? 'Change' : 'تغيير'}
-          </button>
-        </div>
-      ) : (
-        <>
-          <Field label={en ? 'Find the citizen' : 'ابحث عن المواطن'} htmlFor="occupant-search" required>
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute inset-y-0 start-2.5 my-auto size-4 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                id="occupant-search"
-                // The form opens from «إضافة شخص إلى الوحدة», and searching is
-                // the first thing it asks for.
-                autoFocus
-                value={term}
-                onChange={(event) => setTerm(event.target.value)}
-                className="ps-9"
-                placeholder={en ? 'Name, phone or reference…' : 'الاسم أو الهاتف أو رقم القيد…'}
-              />
-            </div>
-          </Field>
-
-          {!term.trim() ? (
-            <p className="text-xs text-muted-foreground">
-              
-            </p>
-          ) : searching ? (
-            <p className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
-              {en ? 'Searching…' : 'جاري البحث…'}
-            </p>
-          ) : results.length > 0 ? (
-            <ul className="max-h-48 space-y-1 overflow-y-auto">
-              {results.map((citizen) => (
-                <li key={citizen.id}>
-                  {/*
-                    An archived file is shown, so the person is not filed twice,
-                    and not taken: nobody is put in a flat on one until it is
-                    restored (`CITIZEN_FILE_ARCHIVED`). `aria-disabled` keeps it
-                    reachable, so its hint is read.
-                  */}
-                  <button
-                    type="button"
-                    aria-disabled={citizen.isActive ? undefined : true}
-                    onClick={() => {
-                      if (citizen.isActive) setChosen(citizen);
-                    }}
-                    className={cn(
-                      'flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md px-2.5 py-1.5 text-start text-sm transition-colors',
-                      citizen.isActive ? 'hover:bg-accent' : 'cursor-not-allowed',
-                    )}
-                  >
-                    <span className="font-medium">{citizen.fullName}</span>
-                    {!citizen.isActive ? (
-                      <Badge variant="soft-muted">{tPicker('archived')}</Badge>
-                    ) : null}
-                    {citizen.phone ? (
-                      <span dir="ltr" className="text-xs text-muted-foreground">
-                        {citizen.phone}
-                      </span>
-                    ) : null}
-                    {/*
-                      The line that makes this list decidable.
-
-                      Two «محمد خليل»s on one parcel are a real afternoon, and
-                      until migration 0044 nothing on a result told them apart:
-                      no identity document is asked any more, and a household
-                      shares its phone. Shown only where the register holds it —
-                      a row reading «والدته: —» beside one that names a mother
-                      invites the reader to treat an unasked question as a
-                      difference between two people.
-                    */}
-                    {citizen.motherName ? (
-                      <span className="basis-full text-xs text-muted-foreground">
-                        {en ? `Mother: ${citizen.motherName}` : `والدته: ${citizen.motherName}`}
-                      </span>
-                    ) : null}
-                    {!citizen.isActive ? (
-                      <span className="basis-full text-xs text-muted-foreground">{tPicker('archivedHint')}</span>
-                    ) : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-
-          {/*
-            «The register could not be reached» is said plainly, and never as
-            «لا نتيجة». The two lead to different decisions, and an officer who
-            reads an unreachable register as an empty one files the duplicate
-            they had every means to avoid.
-          */}
-          {failed ? (
-            <p className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs leading-relaxed">
-              {en
-                ? 'The register could not be reached, so this is not a “no match”. If you open a new file, check the name against the register once you are back online.'
-                : 'تعذّر الوصول إلى السجل، وهذا ليس «لا نتيجة». إن فتحت ملفاً جديداً فراجع الاسم في السجل عند عودة الاتصال.'}
-            </p>
-          ) : settled && results.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              {en ? 'No match in the register.' : 'لا نتيجة في السجل.'}
-            </p>
-          ) : null}
-
-          {/*
-            Held back until the search has answered — see the docblock for why
-            an unreachable register and «ليس بينهم؟» both open it. Without
-            either, an officer offline or facing a same-name match could not
-            register the household at all.
-          */}
-          {settled && results.length > 0 && !offerNewFile ? (
-            <button
-              type="button"
-              className="py-1.5 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-              onClick={() => setNotAmong(searched)}
-            >
-              {en ? 'Not one of these? Open a new file' : 'ليس بينهم؟ افتح ملفاً جديداً'}
-            </button>
-          ) : null}
-
-          {!offerNewFile ? null : newFileHref ? (
-            <div className="space-y-2 rounded-md border border-dashed p-2.5">
-              <p className="text-xs text-muted-foreground">
-                {results.length > 0
-                  ? en
-                    ? 'Not one of these? Open a new file for this unit:'
-                    : 'ليس بينهم؟ افتح ملفاً جديداً لهذه الوحدة:'
-                  : en
-                    ? 'Not on file yet? Open a new file for this unit:'
-                    : 'ليس مسجَّلاً بعد؟ افتح ملفاً جديداً لهذه الوحدة:'}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Link
-                  href={newFileHref('RESIDENT')}
-                  onClick={() => stashLinkSeed(tenant, newFileHref('RESIDENT'), term)}
-                  className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
-                >
-                  <UsersRound className="size-4" aria-hidden />
-                  {labels.citizenResidence.RESIDENT}
-                </Link>
-                <Link
-                  href={newFileHref('NON_RESIDENT_OWNER')}
-                  onClick={() => stashLinkSeed(tenant, newFileHref('NON_RESIDENT_OWNER'), term)}
-                  className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
-                >
-                  <MapPin className="size-4" aria-hidden />
-                  {labels.citizenResidence.NON_RESIDENT_OWNER}
-                </Link>
-                {/*
-                  Not a living person (0076): an estate owns and nothing else,
-                  so it is offered for an owner only; a waqf or a public body
-                  may also rent what nobody lives in.
-                */}
-                {(role === 'OWNER'
-                  ? NON_PERSON_RESIDENCE
-                  : isDwellingUnitType(unitType ?? '')
-                    ? ([] as const)
-                    : (['INSTITUTION'] as const)
-                ).map((kind) => (
-                  <Link
-                    key={kind}
-                    href={newFileHref(kind)}
-                    onClick={() => stashLinkSeed(tenant, newFileHref(kind), term)}
-                    className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
-                  >
-                    <Landmark className="size-4" aria-hidden />
-                    {labels.citizenResidence[kind]}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {en
-                ? 'Not on file? Register the citizen first, then come back to this unit.'
-                : 'ليس مسجَّلاً؟ سجّل المواطن أولاً ثم عد إلى هذه الوحدة.'}
-            </p>
-          )}
-        </>
-      )}
+      <div className="flex items-center gap-2 rounded-md bg-accent/40 px-2.5 py-2 text-sm">
+        <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="font-medium">{chosen.fullName}</span>
+        {chosen.phone ? (
+          <span dir="ltr" className="text-xs text-muted-foreground">
+            {chosen.phone}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className="ms-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
+          disabled={busy}
+          onClick={onChangeCitizen}
+        >
+          {en ? 'Change' : 'تغيير'}
+        </button>
+      </div>
 
       <div className="grid gap-3">
         <Field label={en ? 'Their relation to the unit' : 'صفته في الوحدة'} htmlFor="occupant-role" required>
           <Select value={role} onValueChange={(value) => setRole(value as OccupancyRole)}>
-            <SelectTrigger id="occupant-role">
+            <SelectTrigger id="occupant-role" autoFocus>
               <SelectValue placeholder={en ? 'Choose…' : 'اختر…'} />
             </SelectTrigger>
             <SelectContent>
@@ -763,7 +737,6 @@ export function AddPersonForm({
         size="sm"
         disabled={
           busy ||
-          !chosen ||
           !role ||
           (endsStandingVacancy && !acknowledgedVacancy) ||
           // A non-owner on a flat with recorded owners says which one, or that it is none of them.
@@ -772,7 +745,7 @@ export function AddPersonForm({
           !statusAnswered
         }
         onClick={() => {
-          if (!chosen || !role || !areaAnswered || !statusAnswered) return;
+          if (!role || !areaAnswered || !statusAnswered) return;
           const parsed = Number(shares);
           const nonOwner = role !== 'OWNER';
           const recordedOwner =

@@ -115,6 +115,10 @@ vi.mock('@/lib/api-client', async (original) => ({
   ...(await original<typeof import('@/lib/api-client')>()),
   getBuilding: vi.fn(async () => building),
   getBuildingDamage: vi.fn(async () => ({ current: null, history: [] })),
+  listCitizens: vi.fn(async (_tenant, _token, filter) => {
+    const items = filter.search === 'Test Citizen' ? [{ id: 'c-3', fullName: 'Test Citizen', isActive: true }] : [];
+    return { items, total: items.length };
+  }),
 }));
 
 const ACTIONS = [
@@ -177,6 +181,36 @@ describe('the selected unit’s panel on the matrix', () => {
         if (action[locale]) fireEvent.click(await screen.findByRole('button', { name: action[locale] }));
         expect(markupOf(panelOf())).toMatchSnapshot(action.key);
       }
+
+      const areaEditor = document.getElementById('unit-area-unit-1');
+      expect(areaEditor?.closest('[hidden]')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? ACTIONS[1].en : ACTIONS[1].ar }));
+      const search = screen.getByRole('textbox', { name: locale === 'en' ? /Find the citizen/ : /ابحث عن المواطن/ });
+      expect(areaEditor?.closest('[hidden]')).not.toBeNull();
+      expect(document.getElementById('occupant-role')).toBeNull();
+      expect(document.getElementById('occupant-unit-area')).toBeNull();
+
+      fireEvent.change(search, { target: { value: 'Missing Citizen' } });
+      await screen.findByText(locale === 'en' ? 'No match in the register.' : 'لا نتيجة في السجل.');
+      expect(document.querySelector('a[href*="unitId=unit-1"][href*="residence=ESTATE"]')).not.toBeNull();
+      expect(document.getElementById('occupant-role')).toBeNull();
+      expect(document.getElementById('occupant-unit-area')).toBeNull();
+
+      fireEvent.change(search, { target: { value: 'Test Citizen' } });
+      const match = await screen.findByRole('button', { name: 'Test Citizen' });
+      expect(screen.getByText(locale === 'en'
+        ? 'Not one of these? Open a new file for this unit:'
+        : 'ليس بينهم؟ افتح ملفاً جديداً لهذه الوحدة:')).toBeTruthy();
+      expect(document.querySelector('a[href*="unitId=unit-1"][href*="residence=RESIDENT"]')).not.toBeNull();
+      fireEvent.click(match);
+      expect(document.getElementById('occupant-role')).toBe(document.activeElement);
+      expect(document.getElementById('occupant-unit-area')).toBeNull();
+      expect(screen.getByText(locale === 'en' ? /Recorded area: 120/ : /المساحة المسجَّلة: 120/)).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Change' : 'تغيير' }));
+      expect(document.getElementById('occupant-role')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? ACTIONS[1].en : ACTIONS[1].ar }));
+      expect(areaEditor?.closest('[hidden]')).toBeNull();
     });
   }
 });

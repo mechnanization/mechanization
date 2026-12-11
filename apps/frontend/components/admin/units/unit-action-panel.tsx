@@ -451,6 +451,7 @@ export function UnitActionPanel({
 
       {action === 'occupant' && token ? (
         <AddPersonForm
+          key={selectedUnit.id}
           tenant={tenant}
           token={token}
           busy={busy}
@@ -464,7 +465,6 @@ export function UnitActionPanel({
           // painted from the street records that a flat exists, not
           // that anyone has measured it.
           unitArea={selectedUnit.unitArea}
-          unitType={selectedUnit.unitType}
           onSubmit={({ citizen, role: occRole, endsVacancy, ...rest }) =>
             void run(
               async () => {
@@ -633,11 +633,12 @@ export function UnitActionPanel({
         onEnd={(values) => liftVacancy(selectedUnit, values)}
       />
 
-      {/* «مساحة الوحدة» — corrected here, never on a card (a linked card shows it locked). */}
+      {/* Keep the standalone area draft while the add-person flow owns the visible fields. */}
       <UnitAreaPanel
         unit={selectedUnit}
         busy={busy}
         canEdit={canWrite}
+        hidden={action === 'occupant' && Boolean(token)}
         onSave={(unitArea) => void saveArea(selectedUnit, unitArea)}
       />
 

@@ -38,7 +38,7 @@ vi.mock('next/navigation', () => ({
 const BUILDING_ID = 'b0000000-0000-4000-8000-000000000001';
 const U1 = 'u0000000-0000-4000-8000-000000000001';
 const U2 = 'u0000000-0000-4000-8000-000000000002';
-const unitRow = (id: string, unitCode: string, sequence: number) => ({
+const unitRow = (id: string, unitCode: string, sequence: number, unitArea: number | null = 100) => ({
   id,
   buildingId: BUILDING_ID,
   unitCode,
@@ -47,7 +47,7 @@ const unitRow = (id: string, unitCode: string, sequence: number) => ({
   floor: 1,
   sequence,
   side: null,
-  unitArea: 100,
+  unitArea,
   postedNumber: null,
   unitStatus: null,
   surveyStatus: 'SURVEYED',
@@ -64,7 +64,7 @@ const DETAIL = {
   basementsCount: 0,
   zoneCode: null,
   zoneName: null,
-  units: [unitRow(U1, '0101', 1), unitRow(U2, '0102', 2)],
+  units: [unitRow(U1, '0101', 1), unitRow(U2, '0102', 2, null)],
 };
 
 // The building is served from the client's cache, so the picker fetches nothing.
@@ -224,21 +224,34 @@ describe('(a) a linked card before and after a flat is tapped', () => {
 });
 
 describe('(b) which cards are open when the form opens', () => {
-  it('new, from ?buildingId=&unitId=: the seeded card is open and its questions shown, with no prompt', async () => {
+  it.each([
+    ['en', U1, '0101', true],
+    ['ar', U2, '0102', false],
+  ] as const)('opens the property and selected unit from the matrix (%s)', async (locale, unitId, code, measured) => {
     const seeded = card({
       propertyType: 'BUILDING',
       propertyNumber: '100',
       buildingId: BUILDING_ID,
-      units: [{ unitId: U1, unitType: 'APARTMENT', floor: '1' }],
+      units: [{ unitId, unitType: 'APARTMENT', floor: '1' }],
     });
     const container = await mount(record([seeded]), {
       mode: 'create',
-      lockedCensusTarget: { buildingId: BUILDING_ID, unitId: U1 },
-    });
+      lockedCensusTarget: { buildingId: BUILDING_ID, unitId },
+    }, locale);
     expect(expanded(container)).toEqual([true]);
     // The tapped flat was named by the link, so the matrix does not wait for a tap.
     expect(prompts(container)).toHaveLength(0);
     expect(occupancyShown(container, 0)).toBe(true);
+    const unitToggle = container.querySelector<HTMLButtonElement>('#unit-row-0-0 button[aria-expanded]')!;
+    expect(unitToggle.textContent).toContain(code);
+    expect(unitToggle.getAttribute('aria-expanded')).toBe('true');
+    const area = container.querySelector<HTMLInputElement>('#ua-0-0')!;
+    expect(area.value).toBe(measured ? '100' : '');
+    expect(area.readOnly).toBe(measured);
+
+    await tap(unitToggle);
+    expect(unitToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('#ua-0-0')).toBeNull();
   });
 
   it('edit with one saved property: it is open', async () => {
