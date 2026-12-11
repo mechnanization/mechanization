@@ -1403,6 +1403,7 @@ export function PropertyCard({
                   onChange((current) => ({ ...current, units: update(current.units ?? []) }))
                 }
                 hideLinked={matrixEditsUnits}
+                initiallyExpandedUnitId={lockedUnitId}
                 revealUnit={revealUnit}
                 locale={locale}
               />

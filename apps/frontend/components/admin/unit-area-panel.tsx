@@ -18,11 +18,13 @@ export function UnitAreaPanel({
   unit,
   busy,
   canEdit,
+  hidden,
   onSave,
 }: {
   unit: { id: string; unitType: string; unitArea: number | null };
   busy: boolean;
   canEdit: boolean;
+  hidden: boolean;
   onSave: (unitArea: number) => void;
 }) {
   const t = useTranslations('unitArea');
@@ -49,7 +51,7 @@ export function UnitAreaPanel({
 
   const id = `unit-area-${unit.id}`;
   return (
-    <div className="space-y-2 rounded-lg border p-3">
+    <div hidden={hidden} className="space-y-2 rounded-lg border p-3">
       <Field label={t('label')} htmlFor={id} error={error ?? undefined}>
         <Input
           id={id}

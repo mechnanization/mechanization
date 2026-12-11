@@ -12,7 +12,7 @@
 > have **not** been run; see §11.3 before trusting it in the field.
 > The handful of things deliberately not covered are listed under "What is not
 > covered" in §6 and §10 — none of them block field use.
-> **Last verified against the code:** `feat/fx-15-units-touch` (on `feat/fx-16-unit-type-chips`): §15, touch on the units step (FX-15), 2026-12-10; `feat/fx-16-unit-type-chips` (on `feat/fx-17-editor-levels`): §15, the unit type as chips in the units step (FX-16), 2026-12-10; `feat/fx-17-editor-levels` (on `feat/fx-10-unit-levels-api`): §15, the editor's levels segment and house mode (FX-17), 2026-12-10; `feat/fx-10-unit-levels-api` (on `develop@d89f02a2`): §15, `levels` on a matrix save and on create (FX-10), 2026-12-10; `refactor/fx-31-drawer-unit-panel` (D3-708 FX-31): the cases page's drawer draws the selected unit with the matrix's `UnitActionPanel` and its writes with `useUnitWrites`, the file table below, 2026-12-11; `feat/fx-25-vacancy-report-screens` (D3-702 FX-25): §18, a report and its confirmation on screen, 2026-12-11; `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
+> **Last verified against the code:** search-first Add Person, the standalone unit area editor and the preselected unit opened in the citizen form, 2026-12-11; `feat/fx-15-units-touch` (on `feat/fx-16-unit-type-chips`): §15, touch on the units step (FX-15), 2026-12-10; `feat/fx-16-unit-type-chips` (on `feat/fx-17-editor-levels`): §15, the unit type as chips in the units step (FX-16), 2026-12-10; `feat/fx-17-editor-levels` (on `feat/fx-10-unit-levels-api`): §15, the editor's levels segment and house mode (FX-17), 2026-12-10; `feat/fx-10-unit-levels-api` (on `develop@d89f02a2`): §15, `levels` on a matrix save and on create (FX-10), 2026-12-10; `refactor/fx-31-drawer-unit-panel` (D3-708 FX-31): the cases page's drawer draws the selected unit with the matrix's `UnitActionPanel` and its writes with `useUnitWrites`, the file table below, 2026-12-11; `feat/fx-25-vacancy-report-screens` (D3-702 FX-25): §18, a report and its confirmation on screen, 2026-12-11; `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
 > (on `develop@e9e79ff`, uncommitted): §16, «أنواع المباني» and «قائمة الإعفاء من الرسوم» on the unit
 > drawer, 2026-11-16.
 > **Created:** 2026-09-09 · **Branch to use:** `feat/building-census` (off `develop`)
@@ -1545,6 +1545,15 @@ learns the name, and locking an empty field would make it unrecordable.
 property type via `STRUCTURE_TYPE_MAP`, and the tapped unit's type/floor/side/
 area). `occupancyType` is deliberately left blank: whether they own or rent is
 what the officer is at the door to find out.
+
+**Add a person from a unit.** Search the register first. Selecting an active file
+reveals «صفته في الوحدة». If the unit has no area, the same link can record a
+measurement or an unverified reason. If the area is on file, the link displays
+that value. Once the search settles, the new-file choices appear below the
+results and open the citizen form with the unit selected.
+The selected unit's details open by default on the properties step.
+Outside the add-person flow, the standalone «مساحة الوحدة» editor records or
+corrects the area independently of any person.
 
 ### 10.2 P5-T2 — `BuildingLifecycle`
 

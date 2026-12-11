@@ -325,6 +325,7 @@ export function UnitsEditor({
   errors,
   onChange,
   hideLinked = false,
+  initiallyExpandedUnitId,
   revealUnit,
   locale = 'ar',
 }: {
@@ -390,6 +391,8 @@ export function UnitsEditor({
    * keeps what the matrix cannot show — flats typed by hand — and «إضافة».
    */
   hideLinked?: boolean;
+  /** The unit already selected when opening the form from the building matrix. */
+  initiallyExpandedUnitId?: string;
   revealUnit?: { index: number };
   locale?: string;
 }) {
@@ -397,11 +400,17 @@ export function UnitsEditor({
   /*
     A row already on the record opens folded — this is the correction form, and
     a building's flats are read by their headings first («0101 · شقة · الأول»)
-    and opened one at a time. A row not saved yet (a new card's first flat, one
-    just added) opens, because filling it in is the reason it is there.
+    and opened one at a time. New rows and the unit selected on the matrix
+    open immediately so the officer can fill in their details.
   */
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(
-    () => new Set(units.flatMap((unit, unitIndex) => (unit.id || unit.unitId ? [unitIndex] : []))),
+    () =>
+      new Set(
+        units.flatMap((unit, unitIndex) => {
+          const selectedOnMatrix = initiallyExpandedUnitId && unit.unitId === initiallyExpandedUnitId;
+          return (unit.id || unit.unitId) && !selectedOnMatrix ? [unitIndex] : [];
+        }),
+      ),
   );
 
   /*
