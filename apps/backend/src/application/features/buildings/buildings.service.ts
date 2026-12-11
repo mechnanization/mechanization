@@ -935,6 +935,7 @@ export class BuildingsService {
                 take: MAX_VACANCIES_RETURNED,
                 include: {
                   confirmedBy: { select: { firstName: true, lastName: true } },
+                  approvedBy: { select: { firstName: true, lastName: true } },
                   endedBy: { select: { firstName: true, lastName: true } },
                 },
               },

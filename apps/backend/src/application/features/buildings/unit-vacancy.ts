@@ -209,6 +209,10 @@ export function toVacancyRow(row: {
   notes: string | null;
   confirmedById: string | null;
   confirmedBy?: { firstName: string | null; lastName: string | null } | null;
+  awaitingConfirmation: boolean;
+  approvedById: string | null;
+  approvedBy?: { firstName: string | null; lastName: string | null } | null;
+  approvedAt: Date | null;
   previousUnitStatus: UnitStatus | null;
   previousSurveyStatus: SurveyStatus | null;
   endedAt: Date | null;
@@ -229,6 +233,10 @@ export function toVacancyRow(row: {
     notes: row.notes,
     confirmedById: row.confirmedById,
     confirmedByName: name(row.confirmedBy),
+    awaitingConfirmation: row.awaitingConfirmation,
+    approvedById: row.approvedById,
+    approvedByName: name(row.approvedBy),
+    approvedAt: row.approvedAt,
     previousUnitStatus: row.previousUnitStatus,
     previousSurveyStatus: row.previousSurveyStatus,
     endedAt: row.endedAt,

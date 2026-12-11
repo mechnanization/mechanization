@@ -264,6 +264,7 @@ export class UnitVisitsService {
         },
         include: {
           confirmedBy: { select: { firstName: true, lastName: true } },
+          approvedBy: { select: { firstName: true, lastName: true } },
           endedBy: { select: { firstName: true, lastName: true } },
         },
       });
@@ -402,6 +403,7 @@ export class UnitVisitsService {
         where: { id: closed.confirmation!.id },
         include: {
           confirmedBy: { select: { firstName: true, lastName: true } },
+          approvedBy: { select: { firstName: true, lastName: true } },
           endedBy: { select: { firstName: true, lastName: true } },
         },
       });

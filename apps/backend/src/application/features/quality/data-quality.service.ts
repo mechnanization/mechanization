@@ -1167,34 +1167,52 @@ export class DataQualityService {
     const year = Number(municipalToday().slice(0, 4));
     const scope = unconfirmedVacancyScope(this.S, year);
     const rows = await this.db.$queryRaw<
-      Array<{ buildingId: string; code: string; name: string | null; parcelNumber: string | null; createdById: string | null; units: number; lapsed: number }>
+      Array<{
+        buildingId: string;
+        code: string;
+        name: string | null;
+        parcelNumber: string | null;
+        createdById: string | null;
+        units: number;
+        lapsed: number;
+        awaiting: number;
+      }>
     >`
       SELECT b.id AS "buildingId", b.code, b.name, b."parcelNumber", b."createdById",
-             count(*)::int AS units, count(standing."observedAt")::int AS lapsed
+             count(*)::int AS units,
+             count(*) FILTER (WHERE standing."observedAt" IS NOT NULL AND NOT standing."awaitingConfirmation")::int AS lapsed,
+             count(*) FILTER (WHERE standing."awaitingConfirmation")::int AS awaiting
       ${scope.from}
       ${scope.where}
       GROUP BY b.id, b.code, b.name, b."parcelNumber", b."createdById"
       ORDER BY b.code
     `;
-    return rows.map((row) => ({
-      kind: 'VACANCIES_TO_CONFIRM' as const,
-      subjectKey: `${row.buildingId}:${year}`,
-      severity: 'MEDIUM' as const,
-      detail: `${row.units} وحدة في المبنى «شاغرة» أو «قيد الإنجاز» بلا «تأكيد شغور» لسنة ${year}${
-        row.lapsed > 0 ? ` (منها ${row.lapsed} انتهى تأكيدها في 31 كانون الأول)` : ''
-      } — رسوم الإشغال عنها معلَّقة حتى تُؤكَّد. القائمة في «قوائم العمل الميداني» › «شغور بحاجة إلى تأكيد»`,
-      subjects: [
-        {
-          kind: 'building' as const,
-          id: row.buildingId,
-          label: row.name ? `${row.code} — ${row.name}` : row.code,
-          secondary: row.parcelNumber ? `عقار ${row.parcelNumber}` : null,
-        },
-      ],
-      officerIds: row.createdById ? [row.createdById] : [],
-      at: new Date().toISOString(),
-      dismissable: false,
-    }));
+    return rows.map((row) => {
+      // A report awaiting the office's confirmation (D-5) is not a lapsed confirmation: say each apart.
+      const parts = [
+        row.lapsed > 0 ? `${row.lapsed} انتهى تأكيدها في 31 كانون الأول` : null,
+        row.awaiting > 0 ? `${row.awaiting} أبلغ مراقب عن شغورها بانتظار تأكيد البلدية` : null,
+      ].filter(Boolean);
+      return {
+        kind: 'VACANCIES_TO_CONFIRM' as const,
+        subjectKey: `${row.buildingId}:${year}`,
+        severity: 'MEDIUM' as const,
+        detail: `${row.units} وحدة في المبنى «شاغرة» أو «قيد الإنجاز» بلا «تأكيد شغور» لسنة ${year}${
+          parts.length > 0 ? ` (منها ${parts.join('، و')})` : ''
+        } — رسوم الإشغال عنها معلَّقة حتى تُؤكَّد. القائمة في «قوائم العمل الميداني» › «شغور بحاجة إلى تأكيد»`,
+        subjects: [
+          {
+            kind: 'building' as const,
+            id: row.buildingId,
+            label: row.name ? `${row.code} — ${row.name}` : row.code,
+            secondary: row.parcelNumber ? `عقار ${row.parcelNumber}` : null,
+          },
+        ],
+        officerIds: row.createdById ? [row.createdById] : [],
+        at: new Date().toISOString(),
+        dismissable: false,
+      };
+    });
   }
 
   private async houseCardsOnMultiUnitBuildings(): Promise<RawFinding[]> {

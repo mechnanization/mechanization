@@ -283,8 +283,15 @@ export interface VacancyRow {
   basis: string | null;
   observedAt: Date;
   notes: string | null;
+  /** Who wrote the row: the officer of a confirmation, the reporter of a report. */
   confirmedById: string | null;
   confirmedByName: string | null;
+  /** A report awaiting the office's confirmation (D-5): it settles the flat «شاغرة» and proves no relief. */
+  awaitingConfirmation: boolean;
+  /** Who confirmed a report, and when (D-5). Null on a row that was a confirmation from the start. */
+  approvedById: string | null;
+  approvedByName: string | null;
+  approvedAt: Date | null;
   previousUnitStatus: string | null;
   previousSurveyStatus: string | null;
   endedAt: Date | null;

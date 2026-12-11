@@ -274,6 +274,8 @@ interface VacancyToConfirmSqlRow {
   buildingName: string | null;
   parcelNumber: string | null;
   lapsedOn: string | null;
+  awaitingConfirmation: boolean;
+  reportedOn: string | null;
   officerId: string | null;
   officerName: string | null;
 }
@@ -289,16 +291,19 @@ interface VacancyToConfirmSqlRow {
  *   occupant settles the flat «مؤجرة», whatever it said);
  * - it claims the relief: a confirmation stands on it, or it reads «شاغرة» or
  *   «قيد الإنجاز» (the user's decision of 2026-12-03 asks the same proof of both);
- * - and no confirmation observed in this calendar year stands — none at all, or
- *   one from an earlier year, which lapsed on 31 December. The year is Beirut's:
- *   `observedAt` is a bare UTC timestamp, read through both `AT TIME ZONE`s.
+ * - and no confirmation observed in this calendar year stands — none at all, a
+ *   report awaiting the office's confirmation (D-5, whatever its year), or a
+ *   confirmation from an earlier year, which lapsed on 31 December. The year is
+ *   Beirut's: `observedAt` is a bare UTC timestamp, read through both `AT TIME ZONE`s.
  *
  * It reads the unit's own answer. A flat with none whose owner's card says
  * «شاغرة» is held by billing too (`unprovenVacancy` reads the card then) and
  * joins this list once «مراجعة حالة الوحدات» writes the card's answer onto it.
  *
- * Whose: the officer of the lapsed confirmation, else whoever put the building
- * on the census. Lapsed ones first, then by building and floor, as a round walks.
+ * Whose: whoever wrote the standing row (a report's reporter, a lapsed
+ * confirmation's officer), else whoever put the building on the census. Lapsed
+ * confirmations first, then reports, then flats with nothing on record; within
+ * each, by building and floor, as a round walks.
  */
 export async function vacanciesToConfirm(
   db: Db,
@@ -328,7 +333,7 @@ export function unconfirmedVacancyScope(S: Prisma.Sql, year: number): { from: Pr
     FROM ${S}units u
     JOIN ${S}buildings b ON b.id = u."buildingId"
     LEFT JOIN LATERAL (
-      SELECT c."observedAt", c."confirmedById" FROM ${S}unit_vacancy_confirmations c
+      SELECT c."observedAt", c."confirmedById", c."awaitingConfirmation" FROM ${S}unit_vacancy_confirmations c
        WHERE c."unitId" = u.id AND c."endedAt" IS NULL
        ORDER BY c."observedAt" DESC LIMIT 1
     ) standing ON true`;
@@ -340,7 +345,9 @@ export function unconfirmedVacancyScope(S: Prisma.Sql, year: number): { from: Pr
          WHERE o."unitId" = u.id AND o."toDate" IS NULL AND o.role::text IN ('TENANT', 'FREE_OCCUPANT')
       )
       AND (standing."observedAt" IS NOT NULL OR u."unitStatus"::text IN ('VACANT', 'UNDER_CONSTRUCTION'))
-      AND (standing."observedAt" IS NULL OR ${beirutYear(Prisma.sql`standing."observedAt"`)} < ${year})`;
+      AND (standing."observedAt" IS NULL
+           OR standing."awaitingConfirmation"
+           OR ${beirutYear(Prisma.sql`standing."observedAt"`)} < ${year})`;
   return { from, where };
 }
 
@@ -351,12 +358,15 @@ async function pageOfVacancies(
   where: Prisma.Sql,
   query: WorklistQuery,
 ): Promise<Omit<VacanciesToConfirmPage, 'seesAll'>> {
+  const observedOn = Prisma.sql`to_char((standing."observedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Beirut', 'YYYY-MM-DD')`;
   const [rows, [aggregate]] = await Promise.all([
     db.$queryRaw<VacancyToConfirmSqlRow[]>`
       SELECT u.id AS "unitId", u."unitCode", u.floor,
              (CASE WHEN standing."observedAt" IS NOT NULL THEN 'VACANT' ELSE u."unitStatus"::text END) AS "unitStatus",
              b.id AS "buildingId", b.code AS "buildingCode", b.name AS "buildingName", b."parcelNumber",
-             to_char((standing."observedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Beirut', 'YYYY-MM-DD') AS "lapsedOn",
+             (CASE WHEN standing."awaitingConfirmation" IS NOT TRUE THEN ${observedOn} END) AS "lapsedOn",
+             COALESCE(standing."awaitingConfirmation", false) AS "awaitingConfirmation",
+             (CASE WHEN standing."awaitingConfirmation" THEN ${observedOn} END) AS "reportedOn",
              COALESCE(standing."confirmedById", b."createdById") AS "officerId",
              NULLIF(TRIM(CONCAT(officer."firstName", ' ', officer."lastName")), '') AS "officerName"
       ${from}
@@ -365,15 +375,23 @@ async function pageOfVacancies(
          WHERE s.id = COALESCE(standing."confirmedById", b."createdById") AND s.kind = 'STAFF'
       ) officer ON true
       ${where}
-      ORDER BY (standing."observedAt" IS NULL) ASC, b.code ASC, u.floor DESC, u.sequence ASC
+      ORDER BY (CASE WHEN standing."observedAt" IS NULL THEN 2 WHEN standing."awaitingConfirmation" THEN 1 ELSE 0 END) ASC,
+               b.code ASC, u.floor DESC, u.sequence ASC
       LIMIT ${query.limit} OFFSET ${query.offset}
     `,
-    db.$queryRaw<Array<{ total: number; lapsed: number }>>`
-      SELECT count(*)::int AS total, count(standing."observedAt")::int AS lapsed
+    db.$queryRaw<Array<{ total: number; lapsed: number; awaiting: number }>>`
+      SELECT count(*)::int AS total,
+             count(*) FILTER (WHERE standing."observedAt" IS NOT NULL AND NOT standing."awaitingConfirmation")::int AS lapsed,
+             count(*) FILTER (WHERE standing."awaitingConfirmation")::int AS awaiting
       ${from}
       ${where}
     `,
   ]);
 
-  return { items: rows.map((row): VacancyToConfirmRow => ({ ...row })), total: aggregate?.total ?? 0, lapsed: aggregate?.lapsed ?? 0 };
+  return {
+    items: rows.map((row): VacancyToConfirmRow => ({ ...row })),
+    total: aggregate?.total ?? 0,
+    lapsed: aggregate?.lapsed ?? 0,
+    awaiting: aggregate?.awaiting ?? 0,
+  };
 }
