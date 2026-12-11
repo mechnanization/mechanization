@@ -194,6 +194,7 @@ export function PropertyCard({
   const labels = getLabels(locale);
   const tKind = useTranslations('citizenKind');
   const tUnitTypes = useTranslations('unitTypes');
+  const tForm = useTranslations('citizenForm');
   const ownerOnly = recordKind === 'ESTATE';
 
   /*
@@ -863,6 +864,17 @@ export function PropertyCard({
                 );
               })()
             : null}
+
+          {/*
+            Until a flat is tapped, a sentence says why the questions are not
+            there and where to go (FX-07, D3-683, as the ticket asks): an
+            empty card under the plan read as a form with nothing left to ask.
+          */}
+          {hideRest ? (
+            <Alert variant="info" data-unit-prompt="">
+              {tForm('pickUnitPrompt')}
+            </Alert>
+          ) : null}
 
           {/*
             Everything else — the occupancy, the landlord, flats typed by hand —

@@ -5197,7 +5197,8 @@
       "maritalStatus": "الحالة الاجتماعية",
       "householdMembers": "عدد أفراد الأسرة المقيمين في المنزل (دون المتزوجين)",
       "householdMembersPlaceholder": "مثال: 4"
-    }
+    },
+    "pickUnitPrompt": "اختر الوحدة من المخطّط أعلاه لتظهر بقية أسئلة هذا العقار."
   },
   "illustrations": {
     "tents": "{count, plural, one {خيمة واحدة} two {خيمتان} few {{count} خيم} many {{count} خيمة} other {{count} خيمة}}"
