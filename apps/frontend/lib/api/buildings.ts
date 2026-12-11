@@ -952,8 +952,25 @@ export async function correctBuildingParcel(
 export interface BuildingMatrixSave {
   building: Omit<UpdateBuildingInput, 'expectedUpdatedAt'>;
   remove: string[];
-  update: Array<{ id: string; floor: number; startCol?: number; endCol?: number; unitType: string }>;
-  add: Array<{ floor: number; startCol?: number; endCol?: number; unitType: string }>;
+  update: Array<{
+    id: string;
+    floor: number;
+    startCol?: number;
+    endCol?: number;
+    unitType: string;
+    unitTypeId?: string;
+    /** «عدد طوابق المسكن»; absent leaves it as it is. */
+    levels?: number;
+  }>;
+  add: Array<{
+    floor: number;
+    startCol?: number;
+    endCol?: number;
+    unitType: string;
+    unitTypeId?: string;
+    /** Absent means one level. */
+    levels?: number;
+  }>;
   /** See `UpsertUnitInput.houseGrowth`; forwarded to every unit the save adds. */
   houseGrowth?: HouseGrowth;
   expectedUpdatedAt?: string;

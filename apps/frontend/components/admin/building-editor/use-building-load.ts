@@ -294,6 +294,7 @@ export function useBuildingLoad({
               endCol: draft.endCol,
               unitType: draft.unitType,
               unitTypeId: draft.unitTypeId,
+              levels: draft.levels ?? 1,
             },
           ]),
       );

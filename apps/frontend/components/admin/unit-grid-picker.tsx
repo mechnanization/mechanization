@@ -16,6 +16,8 @@ import { chosenType, optionValueOf, unitTypeLabel, unitTypeOptions } from '@/lib
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { canSpanLevels, unitLevelsLabel } from '@mechanization/shared-schemas';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -98,7 +100,7 @@ const PALETTE = [
  */
 export function flattenGridUnits(
   units: GridUnitDraft[],
-): Array<{ id: string; floor: number; unitType: UnitType; unitTypeId?: string; startCol: number; endCol: number }> {
+): Array<{ id: string; floor: number; unitType: UnitType; unitTypeId?: string; startCol: number; endCol: number; levels?: number }> {
   const byFloor = new Map<number, GridUnitDraft[]>();
   for (const unit of units) {
     const list = byFloor.get(unit.floor);
@@ -113,6 +115,7 @@ export function flattenGridUnits(
     unitTypeId?: string;
     startCol: number;
     endCol: number;
+    levels?: number;
   }> = [];
   for (const [floor, floorUnits] of byFloor) {
     for (const unit of [...floorUnits].sort((a, b) => a.startCol - b.startCol)) {
@@ -123,6 +126,8 @@ export function flattenGridUnits(
         ...(unit.unitTypeId ? { unitTypeId: unit.unitTypeId } : {}),
         startCol: unit.startCol,
         endCol: unit.endCol,
+        // One level is the default and is not sent, so an offline body from before this stays the same shape (FX-17).
+        ...((unit.levels ?? 1) > 1 ? { levels: unit.levels } : {}),
       });
     }
   }
@@ -164,6 +169,8 @@ interface Panel {
   endCol: number;
   unitType: UnitType;
   unitTypeId?: string;
+  /** «عدد طوابق المسكن»: 1 for anything but a dwelling (FX-17). */
+  levels: number;
   /** Only set in edit mode. */
   clientId?: string;
 }
@@ -237,6 +244,7 @@ export function UnitGridPicker({
   const labels = getLabels(locale);
   const toast = useToast();
   const tFloors = useTranslations('floorCount');
+  const tLevels = useTranslations('unitLevels.picker');
 
   const colsCount = Math.max(MIN_HORIZONTAL_BLOCKS, gridSize || DEFAULT_HORIZONTAL_BLOCKS);
   const safeFloorsCount = Math.max(MIN_VERTICAL_BLOCKS, floorsCount || DEFAULT_VERTICAL_BLOCKS);
@@ -351,6 +359,7 @@ export function UnitGridPicker({
           startCol: current.startCol,
           endCol: current.endCol,
           unitType: firstUnitTypeFor(current.floor),
+          levels: 1,
         });
       }
     };
@@ -384,6 +393,7 @@ export function UnitGridPicker({
       endCol: unit.endCol,
       unitType: unit.unitType,
       unitTypeId: unit.unitTypeId,
+      levels: unit.levels ?? 1,
       clientId: unit.clientId,
     });
   };
@@ -422,7 +432,9 @@ export function UnitGridPicker({
   };
 
   const confirmPanel = () => {
-    if (!panel) return;
+    if (!panel || levelsBlockedAt !== null) return;
+    // Only a dwelling spans levels; anything else is one, whatever the segment last said.
+    const levels = canSpanLevels(panel.unitType) ? panel.levels : 1;
     if (panel.mode === 'create') {
       const draft: GridUnitDraft = {
         clientId: crypto.randomUUID(),
@@ -431,6 +443,7 @@ export function UnitGridPicker({
         endCol: panel.endCol,
         unitType: panel.unitType,
         ...(panel.unitTypeId ? { unitTypeId: panel.unitTypeId } : {}),
+        ...(levels > 1 ? { levels } : {}),
         colorIndex: nextColor.current++ % PALETTE.length,
       };
       const next = [...units, draft];
@@ -445,17 +458,46 @@ export function UnitGridPicker({
               unitTypeId: panel.unitTypeId,
               startCol: panel.startCol,
               endCol: panel.endCol,
+              levels,
             }
           : unit,
       );
       onUnitsChange(next);
       reconcileStructureType(next);
     }
+    // The floor count follows the home's top level: it grows to hold it, and on a house it is the house's levels.
+    const topCount = panel.floor + levels;
+    if (panel.floor >= 0 && (houseMode ? topCount !== safeFloorsCount : topCount > safeFloorsCount)) {
+      onFloorsCountChange?.(Math.min(MAX_VERTICAL_BLOCKS, Math.max(MIN_VERTICAL_BLOCKS, topCount)));
+    }
     setPanel(null);
   };
 
   /** The lone block a house is drawn as, or nothing once there are two. */
   const soleUnit = units.length === 1 ? units[0] : null;
+  /** A house is one unit on as many levels as it has: its floors and columns are not the officer's to set (FX-17). */
+  const houseMode = structureType === 'INDEPENDENT_HOUSE';
+
+  /**
+   * The first floor above the panel's home where another unit is drawn on its columns, or null.
+   * A home's upper levels are cells of their own on the floors above (0095): applying levels takes them, so they
+   * must be free — here, before anything is sent, with the reason under the control.
+   */
+  const levelsBlockedAt = (() => {
+    if (!panel || !canSpanLevels(panel.unitType) || panel.levels <= 1) return null;
+    for (let level = 1; level < panel.levels; level += 1) {
+      const floor = panel.floor + level;
+      const clash = units.some(
+        (other) =>
+          other.clientId !== panel.clientId &&
+          onFloor(other, floor) &&
+          other.startCol <= panel.endCol &&
+          panel.startCol <= other.endCol,
+      );
+      if (clash) return floor;
+    }
+    return null;
+  })();
 
   /**
    * Whether the unit the panel is on would be the matrix's only one.
@@ -549,6 +591,7 @@ export function UnitGridPicker({
       startCol: target,
       endCol: target,
       unitType: 'GARAGE',
+      levels: 1,
     });
   };
 
@@ -831,6 +874,8 @@ export function UnitGridPicker({
           the aiming. 24px is below every touch-target guideline there is, and
           these are the controls an officer uses while standing up.
         */}
+        {/* A house is one unit: its floors follow its levels and it has one column to be drawn in (FX-17). */}
+        {houseMode ? null : (
         <div className="grid w-full grid-cols-1 gap-2 lg:w-80 lg:shrink-0">
           {/* Vertical / Floors */}
           <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border bg-background/80 px-2.5 py-1.5 shadow-2xs">
@@ -972,6 +1017,7 @@ export function UnitGridPicker({
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {sizeError ? (
@@ -1007,9 +1053,21 @@ export function UnitGridPicker({
               ? 'Need a garage or an annexe beside it?'
               : 'هل يوجد كراج أو ملحق بجانبها؟'}
           </span>
-          <Button type="button" variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={addAdjacentUnit}>
-            <Plus className="size-3" />
-            {en ? 'Add adjacent unit' : 'إضافة وحدة ملاصقة'}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={houseMode ? 'h-12 gap-1.5 text-sm' : 'h-7 gap-1.5 text-xs'}
+            onClick={addAdjacentUnit}
+          >
+            <Plus className={houseMode ? 'size-4' : 'size-3'} />
+            {houseMode
+              ? en
+                ? 'Add another unit (shop, warehouse…)'
+                : 'إضافة وحدة أخرى (محل، مستودع…)'
+              : en
+                ? 'Add adjacent unit'
+                : 'إضافة وحدة ملاصقة'}
           </Button>
         </div>
       ) : null}
@@ -1427,7 +1485,15 @@ export function UnitGridPicker({
                   const chosen = chosenType(value, panelUnitTypes);
                   if (!chosen) return;
                   setPanel((current) =>
-                    current ? { ...current, unitType: chosen.unitType, unitTypeId: chosen.unitTypeId } : current,
+                    current
+                      ? {
+                          ...current,
+                          unitType: chosen.unitType,
+                          unitTypeId: chosen.unitTypeId,
+                          // A shop on two levels is refused: retyping to one that cannot span puts it back to one.
+                          levels: canSpanLevels(chosen.unitType) ? current.levels : 1,
+                        }
+                      : current,
                   );
                 }}
               >
@@ -1443,6 +1509,26 @@ export function UnitGridPicker({
                 </SelectContent>
               </Select>
             </Field>
+
+            {canSpanLevels(panel.unitType) ? (
+              <Field label={tLevels('label')} htmlFor="grid-unit-levels" required error={levelsBlockedAt !== null ? tLevels('blocked', { floor: floorLabel(levelsBlockedAt, en) }) : undefined}>
+                <SegmentedControl
+                  aria-label={tLevels('label')}
+                  size="field"
+                  value={String(panel.levels)}
+                  invalid={levelsBlockedAt !== null}
+                  options={[
+                    { value: '1', label: tLevels('one') },
+                    { value: '2', label: unitLevelsLabel(2, locale) ?? '' },
+                    { value: '3', label: unitLevelsLabel(3, locale) ?? '' },
+                    // A home loaded with more keeps what it has; the segment only offers up to a triplex.
+                    ...(panel.levels > 3 ? [{ value: String(panel.levels), label: unitLevelsLabel(panel.levels, locale) ?? '' }] : []),
+                  ]}
+                  onChange={(value) => setPanel((current) => (current ? { ...current, levels: Number(value) } : current))}
+                />
+                <p className="text-xs leading-relaxed text-muted-foreground">{tLevels('help')}</p>
+              </Field>
+            ) : null}
 
             <Field label={en ? 'Width (columns)' : 'العرض (خانات)'} htmlFor="grid-unit-width">
               <div className="flex items-center gap-2">
@@ -1483,7 +1569,7 @@ export function UnitGridPicker({
             </Field>
 
             <div className="flex items-center gap-2 pt-2">
-              <Button type="button" onClick={confirmPanel} className="flex-1 h-9">
+              <Button type="button" onClick={confirmPanel} disabled={levelsBlockedAt !== null} className="flex-1 h-9">
                 {panel.mode === 'edit' ? (en ? 'Save changes' : 'حفظ التعديل') : en ? 'Add unit' : 'إضافة الوحدة'}
               </Button>
               {panel.mode === 'edit' ? (
