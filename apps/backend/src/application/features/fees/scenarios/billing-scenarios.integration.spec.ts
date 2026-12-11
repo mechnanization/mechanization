@@ -270,19 +270,19 @@ describeIfDb('billing scenarios on the test town', () => {
 
   it('holds a flat an inspector reported empty until the office confirms it, whatever its year; a confirmed one is let off (D-5, FX-23)', async () => {
     await extendTown(harness.town, {
-      households: [{ key: 'G5-OWNER', firstName: 'رامي', lastName: 'حداد' }],
+      households: [{ key: 'G8-OWNER', firstName: 'رامي', lastName: 'حداد' }],
       buildings: [
         {
-          key: 'G5',
-          parcel: '906',
+          key: 'G8',
+          parcel: '940',
           zone: 'Z2',
           structureType: 'RESIDENTIAL_BUILDING',
           units: [
             // An inspector's report this year: «شاغرة», and its relief waits for the office.
-            { key: 'g5-a', unitType: 'APARTMENT', area: 80, status: 'VACANT', owners: [{ household: 'G5-OWNER' }], vacancyReported: true },
+            { key: 'g8-a', unitType: 'APARTMENT', area: 80, status: 'VACANT', owners: [{ household: 'G8-OWNER' }], vacancyReported: true },
             // Confirmed this year: let off.
-            { key: 'g5-b', unitType: 'APARTMENT', area: 80, status: 'VACANT', owners: [{ household: 'G5-OWNER' }], vacancyConfirmed: true },
-            { key: 'g5-c', unitType: 'APARTMENT', area: 80, status: 'OWNER_OCCUPIED', owners: [{ household: 'G5-OWNER' }] },
+            { key: 'g8-b', unitType: 'APARTMENT', area: 80, status: 'VACANT', owners: [{ household: 'G8-OWNER' }], vacancyConfirmed: true },
+            { key: 'g8-c', unitType: 'APARTMENT', area: 80, status: 'OWNER_OCCUPIED', owners: [{ household: 'G8-OWNER' }] },
           ],
         },
       ],
@@ -294,7 +294,7 @@ describeIfDb('billing scenarios on the test town', () => {
       bearer: 'OCCUPANT',
       frequency: 'ANNUALLY',
       targetType: 'INDIVIDUAL_CITIZEN',
-      targetCitizenId: harness.town.citizen('G5-OWNER'),
+      targetCitizenId: harness.town.citizen('G8-OWNER'),
       dueDate: '2026-03-31',
     } as unknown as Parameters<typeof harness.feeNotices.previewNotice>[0];
 
@@ -305,7 +305,7 @@ describeIfDb('billing scenarios on the test town', () => {
 
     // Once the office confirms the report, it is relief like any confirmation.
     await harness.db.unitVacancyConfirmation.updateMany({
-      where: { unitId: harness.town.unit('g5-a'), endedAt: null },
+      where: { unitId: harness.town.unit('g8-a'), endedAt: null },
       data: { awaitingConfirmation: false, approvedById: harness.town.clerkId, approvedAt: new Date('2026-02-01T08:00:00.000Z') },
     });
     const confirmed = await harness.feeNotices.previewNotice(notice);
