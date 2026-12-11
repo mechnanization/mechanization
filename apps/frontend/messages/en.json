@@ -5167,6 +5167,9 @@
     "saveNew": "Save as a new record"
   },
   "citizenForm": {
+    "actions": {
+      "unverifiedCount": "Unverified fields · {count}"
+    },
     "prefillFailed": {
       "case": "The case this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the case.",
       "building": "The building this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the building."

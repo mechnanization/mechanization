@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, CloudOff, FileQuestion, Loader2, Save, ShieldAlert, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CloudOff, Loader2, Save, ShieldAlert, Zap } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -19,8 +20,7 @@ export interface ActionBarProps {
   error: string | null;
   /** The open step's position, 0 for the first. */
   wizardIndex: number;
-  /** Whether the unverified list is open, which has nowhere further to go. */
-  reviewing: boolean;
+  isLastStep: boolean;
   /** How many fields are flagged «غير مؤكَّد». */
   flagCount: number;
   /** A new file for somebody the register is certain about: saving is closed, with the reason beside it. */
@@ -40,7 +40,7 @@ export function MobileActionBar({
   offline,
   submitting,
   wizardIndex,
-  reviewing,
+  isLastStep,
   flagCount,
   refusedAsDuplicate,
   refusedReason,
@@ -51,6 +51,8 @@ export function MobileActionBar({
   onQuickSave,
   onSave,
 }: Omit<ActionBarProps, 'error'>) {
+  const t = useTranslations('citizenForm.actions');
+
   /* ── Mobile Sticky Bottom Action Bar ── */
   /* Padded past the home indicator: without it the save row is the strip
       of screen iOS reserves for its own gesture, and every tap there is a
@@ -97,18 +99,16 @@ export function MobileActionBar({
           variant="outline"
           size="sm"
           onClick={onOpenUnverified}
+          aria-label={t('unverifiedCount', { count: flagCount })}
           className={cn(
-            'h-10 w-full min-w-0 gap-1 px-1.5 text-xs font-medium',
+            'h-10 w-full min-w-0 flex-wrap content-center gap-x-1 gap-y-0 px-1 text-xs font-medium',
             flagCount > 0 && 'border-warning/50 bg-warning/10 text-warning',
           )}
         >
-          <FileQuestion className="size-3.5 shrink-0" />
-          <span className="truncate">{locale === 'en' ? 'Unverified' : 'غير مؤكَّد'}</span>
-          {flagCount > 0 ? (
-            <span className="rounded-full bg-warning/20 px-1.5 py-0.2 text-xs font-bold text-warning">
-              {flagCount}
-            </span>
-          ) : null}
+          <span>{locale === 'en' ? 'Unverified' : 'غير مؤكَّد'}</span>
+          <span className={cn('shrink-0 rounded-full px-1 tabular-nums', flagCount > 0 && 'bg-warning/20')}>
+            {flagCount}
+          </span>
         </Button>
 
         {/*
@@ -136,10 +136,10 @@ export function MobileActionBar({
           className="h-10 w-full min-w-0 gap-1 px-1.5 text-xs font-medium"
         >
           <Zap className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{locale === 'en' ? 'Quick save' : 'حفظ سريع'}</span>
+          <span className="whitespace-normal leading-tight">{locale === 'en' ? 'Quick save' : 'حفظ سريع'}</span>
         </Button>
 
-        {!reviewing ? (
+        {!isLastStep ? (
           <Button
             type="button"
             size="sm"
@@ -167,7 +167,7 @@ export function MobileActionBar({
             )}
             {/* «حفظ» on a correction: «حفظ وإنشاء» on a record that already
                 exists promised a second file. */}
-            <span className="truncate">
+            <span className="whitespace-normal leading-tight">
               {offline || mode === 'edit'
                 ? locale === 'en'
                   ? 'Save'
@@ -190,15 +190,19 @@ export function DesktopActionBar({
   submitting,
   error,
   wizardIndex,
-  reviewing,
+  isLastStep,
+  flagCount,
   refusedAsDuplicate,
   refusedReason,
   onBack,
   onNext,
   onCancel,
+  onOpenUnverified,
   onQuickSave,
   onSave,
-}: Omit<ActionBarProps, 'flagCount' | 'onOpenUnverified'>) {
+}: ActionBarProps) {
+  const t = useTranslations('citizenForm.actions');
+
   /* ── Desktop Fixed Bottom Actions Bar ── */
   return (
     <div className="sticky bottom-0 z-30 hidden sm:block -mx-4 -mb-6 mt-8 border-t border-border/80 bg-background/95 px-4 py-3 shadow-md backdrop-blur supports-[backdrop-filter]:bg-background/85 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
@@ -209,33 +213,40 @@ export function DesktopActionBar({
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/*
-          The wizard's own controls, at the start of the row: «السابق» and
-          «التالي» across all four steps. Equal widths, like the three on the
-          other side.
-        */}
-        <div className="inline-grid grid-flow-col auto-cols-fr gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-grid grid-flow-col auto-cols-fr gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onBack}
+              disabled={wizardIndex === 0}
+              className="h-8 w-full gap-1.5 rounded-lg px-4 text-xs font-medium"
+            >
+              <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden />
+              {locale === 'en' ? 'Back' : 'السابق'}
+            </Button>
+            {!isLastStep ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onNext}
+                className="h-8 w-full gap-1.5 rounded-lg px-4 text-xs font-medium"
+              >
+                {locale === 'en' ? 'Next' : 'التالي'}
+                <ArrowLeft className="size-3.5 rtl:rotate-180" aria-hidden />
+              </Button>
+            ) : null}
+          </div>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
-            onClick={onBack}
-            disabled={wizardIndex === 0}
-            className="h-8 w-full gap-1.5 rounded-lg px-4 text-xs font-medium"
+            onClick={onOpenUnverified}
+            className={cn('h-8 text-xs tabular-nums', flagCount > 0 && 'text-warning')}
           >
-            <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden />
-            {locale === 'en' ? 'Back' : 'السابق'}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onNext}
-            disabled={reviewing}
-            className="h-8 w-full gap-1.5 rounded-lg px-4 text-xs font-medium"
-          >
-            {locale === 'en' ? 'Next' : 'التالي'}
-            <ArrowLeft className="size-3.5 rtl:rotate-180" aria-hidden />
+            {t('unverifiedCount', { count: flagCount })}
           </Button>
         </div>
 
