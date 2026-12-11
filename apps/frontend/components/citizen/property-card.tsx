@@ -49,7 +49,7 @@ import { Button } from '@/components/ui/button';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field, useFieldFocus } from '@/components/ui/field';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -249,16 +249,11 @@ export function PropertyCard({
     active: false,
     unitId: null,
   });
-  const focus = useFieldFocus();
   const hasErrors = Object.keys(errors).length > 0;
-  /*
-    Held back only while nothing of theirs is chosen — and never on
-    «خانات غير مؤكَّدة», whose fields are among these, nor while a save has
-    something to say about one of them.
-  */
-  const hideRest = matrix.active && !matrix.unitId && !focus && !hasErrors;
-  /** The linked flats leave the list below while the matrix edits them — same exceptions. */
-  const matrixEditsUnits = matrix.active && !focus && !hasErrors;
+  /** Wait for a unit selection while the matrix is active, unless a field has an error. */
+  const hideRest = matrix.active && !matrix.unitId && !hasErrors;
+  /** Keep linked units in the list when a save needs to show their errors. */
+  const matrixEditsUnits = matrix.active && !hasErrors;
 
   /**
    * The censused structure this card is linked to, reported up by the picker.
@@ -821,7 +816,7 @@ export function PropertyCard({
             the list steps it out while the matrix is in charge, so it is
             edited in one place.
           */}
-          {matrix.active && matrix.unitId && !focus
+          {matrix.active && matrix.unitId
             ? (() => {
                 const position = units.findIndex((unit) => unit.unitId === matrix.unitId);
                 if (position < 0) return null;
