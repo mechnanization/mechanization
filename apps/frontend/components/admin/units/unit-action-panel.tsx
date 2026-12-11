@@ -89,6 +89,7 @@ export function UnitActionPanel({
   role,
   viewerId,
   canWrite,
+  inSheet,
   casesShown,
   feesShown,
   building,
@@ -129,6 +130,8 @@ export function UnitActionPanel({
   /** The signed-in officer — lets the visit form recognise their own visit from earlier today. */
   viewerId: string | null;
   canWrite: boolean;
+  /** In the phone's sheet, whose title already names the unit: an open form replaces the actions, with a way back (FX-20). */
+  inSheet: boolean;
   casesShown: boolean;
   feesShown: boolean;
   building: BuildingDetail;
@@ -187,14 +190,32 @@ export function UnitActionPanel({
     directly under that button rather than under a list of occupants.
   */
   return (
-    <div className="space-y-4 rounded-lg border border-primary/40 bg-primary/[0.03] p-4">
-      <p className="text-base font-bold">
-        <span dir="ltr" className="font-mono">
-          {building.code}-{selectedUnit.unitCode}
-        </span>
-      </p>
+    <div className={inSheet ? 'space-y-4' : 'space-y-4 rounded-lg border border-primary/40 bg-primary/[0.03] p-4'}>
+      {inSheet ? null : (
+        <p className="text-base font-bold">
+          <span dir="ltr" className="font-mono">
+            {building.code}-{selectedUnit.unitCode}
+          </span>
+        </p>
+      )}
 
-      {canWrite ? (
+      {inSheet && action ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={busy}
+          onClick={() => {
+            setActionError(null);
+            setAction(null);
+          }}
+        >
+          <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden />
+          {en ? 'Back to actions' : 'رجوع إلى الإجراءات'}
+        </Button>
+      ) : null}
+
+      {canWrite && !(inSheet && action) ? (
         <div className="space-y-3">
           {/*
             «إضافة شخص إلى الوحدة» is what a visit to a unit is almost always

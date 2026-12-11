@@ -70,6 +70,8 @@ import {
 import { BuildingCensusSummary } from '@/components/admin/building-census-summary';
 import { useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
+import { Sheet } from '@/components/ui/sheet';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { MATRIX_UNIT_TYPES } from '@/components/citizen/unit-fields';
 import { chosenType, figuresByType, unitTypeLabel, unitTypeOptions, useUnitTypes } from '@/lib/unit-types';
 import { endTenancyMessage } from '@/components/admin/after-tenancy-question';
@@ -162,6 +164,8 @@ export function BuildingUnitMatrixView({
   const tOwnerBilling = useTranslations('ownerBilling');
   const tFeeExemption = useTranslations('feeExemption');
   const labels = getLabels(locale);
+  /** From `lg` the unit's panel sits beside the matrix; below it, it is a sheet (FX-20). jsdom has no `matchMedia`, so it gets the side panel. */
+  const isDesktop = useMediaQuery('(min-width: 1024px)', true);
   const base = `/${tenant}/${locale}/${adminPath}`;
 
   const { token, user: staffUser } = useStaffSession(tenant, base);
@@ -725,6 +729,51 @@ export function BuildingUnitMatrixView({
 
   const cancelHref = `${base}/buildings`;
 
+  /** The selected unit's panel: beside the matrix from `lg`, in a sheet below it (FX-20). */
+  const unitPanel = (inSheet: boolean): React.JSX.Element | null =>
+    building && selectedUnit ? (
+      <UnitActionPanel
+                tenant={tenant}
+                locale={locale}
+                base={base}
+                token={token}
+                role={role}
+                viewerId={viewerId}
+                canWrite={canWrite}
+                casesShown={casesShown}
+                feesShown={feesShown}
+                building={building}
+                selectedUnit={selectedUnit}
+                selectedSpan={selectedSpan}
+                activeDraft={activeDraft}
+                buildingCols={buildingWidth(floors)}
+                damage={damage}
+                action={action}
+                setAction={setAction}
+                actionError={actionError}
+                setActionError={setActionError}
+                busy={busy}
+                run={run}
+                load={load}
+                vacancyBlocked={vacancyBlocked}
+                typeName={typeName}
+                setSelectedUnitId={setSelectedUnitId}
+                setSpanDraft={setSpanDraft}
+                setPendingResize={setPendingResize}
+                removeUnit={removeUnit}
+                saveVacancy={saveVacancy}
+                liftVacancy={liftVacancy}
+                closeSpell={closeSpell}
+                linkOwner={linkOwner}
+                saveSeasonal={saveSeasonal}
+                saveLevels={saveLevels}
+                saveArea={saveArea}
+                saveFeeExemption={saveFeeExemption}
+                saveOwnerBilling={saveOwnerBilling}
+          inSheet={inSheet}
+      />
+    ) : null;
+
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       {/*
@@ -847,6 +896,8 @@ export function BuildingUnitMatrixView({
             />
           </div>
 
+          <div className={cn('space-y-6', selectedUnit && isDesktop && 'lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-6')}>
+          <div className="min-w-0 space-y-6">
           {/* ── The matrix, painted the way it was drawn ─────────────── */}
           {/* Keyed on the units rather than on `floors`, which now also carries
               a row for each declared-but-empty basement — a building with no
@@ -1400,48 +1451,33 @@ export function BuildingUnitMatrixView({
             </div>
           ) : null}
 
+          </div>
           {/* ── The selected unit, and what can be done with it ─ */}
-          {selectedUnit ? (
-            <UnitActionPanel
-              tenant={tenant}
-              locale={locale}
-              base={base}
-              token={token}
-              role={role}
-              viewerId={viewerId}
-              canWrite={canWrite}
-              casesShown={casesShown}
-              feesShown={feesShown}
-              building={building}
-              selectedUnit={selectedUnit}
-              selectedSpan={selectedSpan}
-              activeDraft={activeDraft}
-              buildingCols={buildingWidth(floors)}
-              damage={damage}
-              action={action}
-              setAction={setAction}
-              actionError={actionError}
-              setActionError={setActionError}
-              busy={busy}
-              run={run}
-              load={load}
-              vacancyBlocked={vacancyBlocked}
-              typeName={typeName}
-              setSelectedUnitId={setSelectedUnitId}
-              setSpanDraft={setSpanDraft}
-              setPendingResize={setPendingResize}
-              removeUnit={removeUnit}
-              saveVacancy={saveVacancy}
-              liftVacancy={liftVacancy}
-              closeSpell={closeSpell}
-              linkOwner={linkOwner}
-              saveSeasonal={saveSeasonal}
-              saveLevels={saveLevels}
-              saveArea={saveArea}
-              saveFeeExemption={saveFeeExemption}
-              saveOwnerBilling={saveOwnerBilling}
-            />
+          {selectedUnit && isDesktop ? (
+            <aside className="min-w-0 lg:sticky lg:top-4" aria-label={en ? 'Selected unit' : 'الوحدة المحددة'}>
+              {unitPanel(false)}
+            </aside>
           ) : null}
+          {selectedUnit && !isDesktop ? (
+            <Sheet
+              open
+              onClose={() => {
+                setSelectedUnitId(null);
+                setActionError(null);
+                setAction(null);
+              }}
+              title={
+                <span dir="ltr" className="font-mono">
+                  {building.code}-{selectedUnit.unitCode}
+                </span>
+              }
+              description={[typeName(selectedUnit), floorLabel(selectedUnit.floor, en), labels.surveyStatus[selectedUnit.surveyStatus]].join(' · ')}
+              closeLabel={en ? 'Close' : 'إغلاق'}
+            >
+              <div className="p-4">{unitPanel(true)}</div>
+            </Sheet>
+          ) : null}
+          </div>
 
           {!selectedUnit && action === 'damage' && canWrite ? (
             <div className="space-y-3 rounded-lg border border-primary/40 bg-primary/[0.03] p-4">
