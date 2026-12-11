@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertTriangle, Minus, Plus, Trash2 } from 'lucide-react';
 import {
@@ -154,7 +154,15 @@ interface PendingSelection {
   anchorCol: number;
   startCol: number;
   endCol: number;
+  /**
+   * Where the pointer went down, and whether it was a mouse. Only a mouse drags (FX-15, D-4): a finger or a pen taps
+   * one cell, and a finger that has travelled past `TAP_SLOP_PX` is scrolling the page, not selecting.
+   */
+  origin: { x: number; y: number; mouse: boolean };
 }
+
+/** How far a finger may drift between pointerdown and pointerup and still count as a tap. */
+const TAP_SLOP_PX = 8;
 
 interface Panel {
   mode: 'create' | 'edit';
@@ -312,6 +320,12 @@ export function UnitGridPicker({
     if (!pending) return;
 
     const onPointerMove = (event: PointerEvent) => {
+      const origin = pendingRef.current?.origin;
+      if (origin && !origin.mouse) {
+        // No drag on touch or pen: a move past the slop is a scroll, and a scroll opens nothing.
+        if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > TAP_SLOP_PX) setPending(null);
+        return;
+      }
       const target = document.elementFromPoint(event.clientX, event.clientY);
       const cell = target?.closest<HTMLElement>('[data-cell]');
       if (!cell) return;
@@ -339,7 +353,7 @@ export function UnitGridPicker({
             break;
           }
         }
-        return { floor, anchorCol: anchor, startCol: start, endCol: Math.max(start, end) };
+        return { ...current, floor, anchorCol: anchor, startCol: start, endCol: Math.max(start, end) };
       });
     };
 
@@ -374,9 +388,15 @@ export function UnitGridPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [Boolean(pending), structureType, unitAt]);
 
-  const startSelection = (floor: number, col: number) => {
+  const startSelection = (floor: number, col: number, event: ReactPointerEvent) => {
     if (unitAt(floor, col)) return; // handled by onClick → edit, not a new selection
-    setPending({ floor, anchorCol: col, startCol: col, endCol: col });
+    setPending({
+      floor,
+      anchorCol: col,
+      startCol: col,
+      endCol: col,
+      origin: { x: event.clientX, y: event.clientY, mouse: event.pointerType === 'mouse' },
+    });
   };
 
   const openEdit = (unit: GridUnitDraft) => {
@@ -1134,7 +1154,7 @@ export function UnitGridPicker({
                     data-col={thisCol}
                     onPointerDown={(event) => {
                       event.preventDefault();
-                      startSelection(floor, thisCol);
+                      startSelection(floor, thisCol, event);
                     }}
                     aria-label={
                       en
@@ -1144,10 +1164,10 @@ export function UnitGridPicker({
                     className={cn(
                       // A fixed height, not `aspect-square`: `1fr` columns on a
                       // wide screen made square cells hundreds of pixels tall, so
-                      // three floors overflowed their box. 44px is the tablet
-                      // touch-target floor, and the same strip the ledger's
-                      // read-only matrix draws (`MATRIX_ROW_HEIGHT`).
-                      'group relative flex h-11 sm:h-12 touch-none select-none items-center justify-center rounded-[4px] border text-xs font-semibold leading-none transition-colors',
+                      // three floors overflowed their box. 48px is the
+                      // touch-target floor (LAY-7); `touch-manipulation`, not
+                      // `touch-none`, so a finger on the grid still scrolls the page.
+                      'group relative flex h-12 touch-manipulation select-none items-center justify-center rounded-[4px] border text-xs font-semibold leading-none transition-colors',
                       /*
                         Air, not a missing flat. A solid box here made a
                         setback floor read as six storeys with a hole in each,
@@ -1235,11 +1255,11 @@ export function UnitGridPicker({
                   }
                   onPointerDown={(event) => {
                     event.preventDefault();
-                    startSelection(floor, start);
+                    startSelection(floor, start, event);
                   }}
                   onClick={() => openEdit(unit)}
                   className={cn(
-                    'relative h-11 sm:h-12 touch-none select-none cursor-pointer rounded-[4px] border border-transparent ring-1 px-1 transition-colors',
+                    'relative h-12 touch-manipulation select-none cursor-pointer rounded-[4px] border border-transparent ring-1 px-1 transition-colors',
                     structural
                       ? 'bg-muted/40 text-muted-foreground ring-border'
                       : [palette?.bg, palette?.text, palette?.ring],
@@ -1564,7 +1584,7 @@ export function UnitGridPicker({
                   onClick={deletePanelUnit}
                   disabled={Boolean(panelUnit?.undeletableReason)}
                   title={panelUnit?.undeletableReason}
-                  className="h-9 px-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  className="h-9 px-3 coarse:min-w-12 text-destructive hover:bg-destructive/10 hover:text-destructive"
                   aria-label={en ? 'Delete unit' : 'حذف الوحدة'}
                 >
                   <Trash2 className="size-4" />
