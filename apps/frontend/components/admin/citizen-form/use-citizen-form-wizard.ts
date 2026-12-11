@@ -71,6 +71,7 @@ export function useCitizenFormWizard({
   );
 
   const [step, setStep] = useState<SectionId>('personal');
+  const [reviewTarget, setReviewTarget] = useState<{ path: string }>();
 
   /** The form's outermost element — what a step change scrolls back to.
    *  `window.scrollTo` was used here and did nothing: inside the admin
@@ -83,9 +84,43 @@ export function useCitizenFormWizard({
   );
 
   const goToStep = useCallback((id: SectionId) => {
+    setReviewTarget(undefined);
     setStep(id);
     scrollElementToTop(formRootRef.current);
   }, []);
+
+  function goToField(path: string) {
+    const section = sections.find(({ id }) => path.startsWith(`${id}.`));
+    if (!section) return;
+    setStep(section.id);
+    setReviewTarget({ path });
+  }
+
+  // Run after the dialog releases its focus trap and the destination is visible.
+  function focusField(path: string): boolean {
+    const root = formRootRef.current;
+    if (!root) return false;
+    // The household-size input writes both counts. Older flags can still name the derived count.
+    const targetPath = path === 'contact.totalRegisteredMembers' ? 'contact.actualHouseholdMembers' : path;
+    const field = Array.from(root.querySelectorAll<HTMLElement>('[data-field-path]')).find(
+      (element) => element.dataset.fieldPath === targetPath && !element.closest('.hidden, [hidden]'),
+    );
+
+    const control = field?.querySelector<HTMLElement>(
+      'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), select:not(:disabled)',
+    ) ?? field?.querySelector<HTMLElement>(
+      '[role="combobox"]:not(:disabled), [role="radio"]:not(:disabled), button:not(:disabled)',
+    );
+    if (!control) {
+      // A stored flag can outlive its input, for example a property's old neighborhood field.
+      const stepButton = root.querySelector<HTMLElement>('[aria-current="step"]');
+      stepButton?.focus({ preventScroll: true });
+      return document.activeElement === stepButton;
+    }
+    control.focus({ preventScroll: true });
+    control.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+    return document.activeElement === control;
+  }
 
   const goToNextStep = useCallback(() => {
     const next = sections[stepIndex + 1];
@@ -113,6 +148,9 @@ export function useCitizenFormWizard({
     step,
     setStep,
     formRootRef,
+    reviewTarget,
+    goToField,
+    focusField,
     goToNextStep,
     goToPrevStep,
     wizardSteps,

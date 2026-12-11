@@ -92,6 +92,18 @@ describe('flags: raising one empties the field it covers (withFlag)', () => {
     expect(after.properties[0]).toEqual({ propertyNumber: '1' });
     expect(after.flags.size).toBe(3);
   });
+
+  it('clears a flagged unit field and keeps the unit and its siblings', () => {
+    const before = record({ properties: [card({ units: [
+      { id: 'first', unitStatus: 'VACANT' },
+      { id: 'second', unitStatus: 'OWNER_OCCUPIED' },
+    ] })] });
+    const path = 'properties.0.units.0.unitStatus';
+    const reason = 'Awaiting verification';
+    const expected = [{ id: 'first' }, { id: 'second', unitStatus: 'OWNER_OCCUPIED' }];
+    expect(withFlag(before, path, reason).properties[0].units).toEqual(expected);
+    expect(withFlagsApplied(before, flags([[path, reason]])).properties[0].units).toEqual(expected);
+  });
 });
 
 describe('a card is updated from whatever it holds when the update runs (withProperty)', () => {

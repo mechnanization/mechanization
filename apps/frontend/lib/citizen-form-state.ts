@@ -33,29 +33,36 @@ import type { CardRemovalAnswer, CitizenFormValues, PropertyDraft } from '@/lib/
 export function withFlag(current: CitizenFormValues, path: string, reason: string): CitizenFormValues {
   const flags = new Map(current.flags);
   flags.set(path, reason);
+  return { ...clearFlaggedValue(current, path), flags };
+}
 
+function clearFlaggedValue(current: CitizenFormValues, path: string): CitizenFormValues {
   const [section, ...rest] = path.split('.');
 
   if (section === 'personal' || section === 'contact') {
     const field = rest[0];
     const next = { ...current[section] };
     delete next[field];
-    return { ...current, [section]: next, flags };
+    return { ...current, [section]: next };
   }
 
-  // properties.<index>.<field>
-  const index = Number(rest[0]);
-  const field = rest[1];
-  return {
-    ...current,
-    properties: current.properties.map((property, i) => {
-      if (i !== index) return property;
+  const [cardIndex, field, unitIndex, unitField] = rest;
+  return withProperty(current, Number(cardIndex), (property) => {
+    if (field !== 'units' || unitIndex === undefined) {
       const next = { ...property } as Record<string, unknown>;
       delete next[field];
       return next as PropertyDraft;
-    }),
-    flags,
-  };
+    }
+    return {
+      ...property,
+      units: property.units?.map((unit, position) => {
+        if (position !== Number(unitIndex)) return unit;
+        const next = { ...unit };
+        delete next[unitField as keyof typeof next];
+        return next;
+      }),
+    };
+  });
 }
 
 /** Withdraws a flag. The field comes back empty, which is where it was. */
@@ -71,30 +78,11 @@ export function withoutFlag(current: CitizenFormValues, path: string): CitizenFo
  * one.
  */
 export function withFlagsApplied(current: CitizenFormValues, newFlags: Map<string, string>): CitizenFormValues {
-  let updated = { ...current, flags: newFlags };
-  // If a field is newly flagged, clear its value in current state
+  let updated = current;
   for (const path of newFlags.keys()) {
-    const [section, ...rest] = path.split('.');
-    if (section === 'personal' || section === 'contact') {
-      const field = rest[0];
-      const nextSec = { ...updated[section] };
-      delete nextSec[field];
-      updated = { ...updated, [section]: nextSec };
-    } else if (section === 'properties') {
-      const idx = Number(rest[0]);
-      const field = rest[1];
-      updated = {
-        ...updated,
-        properties: updated.properties.map((p, i) => {
-          if (i !== idx) return p;
-          const nextP = { ...p } as Record<string, unknown>;
-          delete nextP[field];
-          return nextP as PropertyDraft;
-        }),
-      };
-    }
+    if (!current.flags.has(path)) updated = clearFlaggedValue(updated, path);
   }
-  return updated;
+  return { ...updated, flags: newFlags };
 }
 
 /**

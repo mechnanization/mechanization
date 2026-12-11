@@ -5171,6 +5171,19 @@
     "saveNew": "Save as a new record"
   },
   "citizenForm": {
+    "unverifiedReview": {
+      "title": "Unverified Fields Manager",
+      "description": "Review flagged fields or flag information you could not verify.",
+      "searchLabel": "Search unverified fields",
+      "searchPlaceholder": "Search fields or reasons…",
+      "flaggedCount": "Flagged now ({count})",
+      "noFlags": "No fields are flagged.",
+      "noFlaggedMatches": "No flagged fields match your search.",
+      "noReason": "No reason yet",
+      "goToField": "Go to field",
+      "undoFlag": "Undo",
+      "flagAnother": "Flag another field"
+    },
     "actions": {
       "unverifiedCount": "Unverified fields · {count}",
       "back": "Back",

@@ -329,12 +329,29 @@ export function CitizenForm({
     step,
     setStep,
     formRootRef,
+    reviewTarget,
+    goToField,
+    focusField,
     goToNextStep,
     goToPrevStep,
     wizardSteps,
     wizardIndex,
     isLastStep,
   } = useCitizenFormWizard({ locale, nonPerson, isNonResident, tKind, sectionInvalid });
+
+  function goToUnverifiedField(path: string) {
+    const [, cardIndex] = /^properties\.(\d+)\./.exec(path) ?? [];
+    if (cardIndex !== undefined) {
+      setCollapsed((current) => {
+        const index = Number(cardIndex);
+        if (!current.has(index)) return current;
+        const next = new Set(current);
+        next.delete(index);
+        return next;
+      });
+    }
+    goToField(path);
+  }
 
   function handleSubmit(withBlanketReason?: string) {
     const candidate = withBlanketReason
@@ -474,6 +491,7 @@ export function CitizenForm({
               groups={propertyGroups}
               allowedTypes={allowedTypes}
               collapsed={collapsed}
+              reviewTarget={reviewTarget}
               shown={shown}
               canAnswerLandlord={canAnswerLandlord}
               ownerRecord={ownerRecord}
@@ -572,6 +590,8 @@ export function CitizenForm({
       setRosterParcel={setRosterParcel}
       unverifiedDialogOpen={unverifiedDialogOpen}
       setUnverifiedDialogOpen={setUnverifiedDialogOpen}
+      onGoToField={goToUnverifiedField}
+      onFocusField={focusField}
       mergeWith={mergeWith}
       setMergeWith={setMergeWith}
       onMerged={onMerged}

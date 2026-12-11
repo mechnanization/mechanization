@@ -199,9 +199,8 @@ export function Field({
 
   return (
     /*
-      `data-field-path` is how «الخانات غير المؤكَّدة» finds a field to take
-      the officer to: the page it is on, then the field itself, scrolled into
-      view and focused. Markup only — nothing reads it but that jump.
+      The unverified-fields review uses `data-field-path` to find and focus
+      this field after revealing its step and property card.
     */
     <div className={cn('space-y-1.5', className)} data-field-path={path}>
       <div className="flex items-baseline justify-between gap-2">
@@ -277,7 +276,7 @@ export function Field({
             type="button"
             onClick={() => flagging?.clear(path)}
             title={locale === 'en' ? 'Undo unverified status' : 'تراجع عن غير مؤكَّد'}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none coarse:min-h-touch border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none coarse:min-h-touch coarse:min-w-touch border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
           >
             <X className="size-3.5 shrink-0" aria-hidden />
             <span>{locale === 'en' ? 'Undo' : 'تراجع'}</span>

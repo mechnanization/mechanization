@@ -94,6 +94,7 @@ export function PropertyCard({
   draft,
   allowedTypes,
   collapsed,
+  reviewTarget,
   onToggleCollapse,
   onChange,
   onViewParcel,
@@ -126,6 +127,7 @@ export function PropertyCard({
   citizenId?: string;
   allowedTypes: readonly PropertyType[];
   collapsed: boolean;
+  reviewTarget?: { path: string };
   onToggleCollapse: () => void;
   /**
    * An updater, deliberately — never a finished draft.
@@ -251,10 +253,20 @@ export function PropertyCard({
     unitId: null,
   });
   const hasErrors = Object.keys(errors).length > 0;
-  /** Wait for a unit selection while the matrix is active, unless a field has an error. */
-  const hideRest = matrix.active && !matrix.unitId && !hasErrors;
-  /** Keep linked units in the list when a save needs to show their errors. */
+  /*
+    Held back only while nothing of theirs is chosen, nor while a save has
+    something to say about one of them, nor while the review is on one of them.
+  */
+  const hideRest = matrix.active && !matrix.unitId && !hasErrors && !reviewTarget;
+  /** The linked flats leave the list below while the matrix edits them — same exceptions. */
   const matrixEditsUnits = matrix.active && !hasErrors;
+  const revealUnit = useMemo(() => {
+    const match = /^properties\.\d+\.units\.(\d+)\./.exec(reviewTarget?.path ?? '');
+    if (!match) return undefined;
+    const position = Number(match[1]);
+    // The selected flat already displays its fields above the list.
+    return matrix.unitId && draft.units?.[position]?.unitId === matrix.unitId ? undefined : { index: position };
+  }, [reviewTarget, matrix.unitId, draft.units]);
 
   /**
    * The censused structure this card is linked to, reported up by the picker.
@@ -754,7 +766,7 @@ export function PropertyCard({
               it, so there is exactly one place a parcel can be read from at any
               moment.
             */}
-            {parcelFromCensus && !showCensusDetails ? null : (
+            {parcelFromCensus && !showCensusDetails && reviewTarget?.path !== flagPath(index, 'propertyNumber') ? null : (
               <PropertyNumberField
                 tenant={tenant}
                 index={index}
@@ -1391,6 +1403,7 @@ export function PropertyCard({
                   onChange((current) => ({ ...current, units: update(current.units ?? []) }))
                 }
                 hideLinked={matrixEditsUnits}
+                revealUnit={revealUnit}
                 locale={locale}
               />
             ) : null}

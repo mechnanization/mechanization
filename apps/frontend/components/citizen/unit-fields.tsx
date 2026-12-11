@@ -325,6 +325,7 @@ export function UnitsEditor({
   errors,
   onChange,
   hideLinked = false,
+  revealUnit,
   locale = 'ar',
 }: {
   index: number;
@@ -389,6 +390,7 @@ export function UnitsEditor({
    * keeps what the matrix cannot show — flats typed by hand — and «إضافة».
    */
   hideLinked?: boolean;
+  revealUnit?: { index: number };
   locale?: string;
 }) {
   const labels = getLabels(locale);
@@ -412,15 +414,16 @@ export function UnitsEditor({
   const erroredKey = [...new Set(erroredRows)].sort((a, b) => a - b).join(',');
 
   useEffect(() => {
-    if (!erroredKey) return;
-    const open = erroredKey.split(',').map(Number);
+    const open = erroredKey ? erroredKey.split(',').map(Number) : [];
+    if (revealUnit) open.push(revealUnit.index);
+    if (open.length === 0) return;
     setCollapsed((current) => {
       if (!open.some((position) => current.has(position))) return current;
       const next = new Set(current);
       for (const position of open) next.delete(position);
       return next;
     });
-  }, [erroredKey]);
+  }, [erroredKey, revealUnit]);
 
   /*
     The whole unit list is flaggable; the fields inside one are not.
@@ -497,6 +500,10 @@ export function UnitsEditor({
   };
 
   return (
+    /*
+      The section carries `properties.N.units` so the review can jump to the
+      reason input when the whole unit list is flagged.
+    */
     <section data-field-path={path} className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
@@ -512,7 +519,7 @@ export function UnitsEditor({
             onClick={() => (flagged ? flagging?.clear(path) : flagging?.set(path, ''))}
             aria-pressed={flagged}
             className={cn(
-              'inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors',
+              'inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors coarse:min-h-touch coarse:min-w-touch',
               flagged
                 ? 'bg-destructive/10 text-destructive ring-1 ring-destructive/40'
                 : 'text-muted-foreground/70 hover:bg-muted hover:text-foreground',
@@ -626,7 +633,7 @@ export function UnitsEditor({
             id={`unit-row-${index}-${unitIndex}`}
             className={cn(
               'scroll-mt-24 space-y-5 rounded-lg border border-border/70 bg-muted/20 p-4',
-              hideLinked && unit.unitId && 'hidden',
+              hideLinked && unit.unitId && revealUnit?.index !== unitIndex && 'hidden',
             )}
           >
               <div className="flex items-center justify-between gap-2">
