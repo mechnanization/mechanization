@@ -213,9 +213,9 @@ it('renders the flagged Field with its reason and Undo control', () => {
     </div>
     <div class="flex items-center gap-2">
     <div class="flex-1 min-w-0">
-    <input id=":id0:" placeholder="Why is this missing? (required)..." class="flex h-10 w-full rounded-md border border-destructive/50 bg-background px-3 py-2 text-xs text-foreground placeholder:text-destructive/60 outline-none ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-2" value="The family does not know"/>
+    <input id=":id0:" placeholder="Why is this missing? (required)..." class="flex h-10 w-full rounded-md border border-destructive/50 bg-background px-3 py-2 text-base sm:text-xs coarse:min-h-touch text-foreground placeholder:text-destructive/60 outline-none ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-2" value="The family does not know"/>
     </div>
-    <button type="button" title="Undo unverified status" class="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20">
+    <button type="button" title="Undo unverified status" class="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors select-none coarse:min-h-touch border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20">
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x size-3.5 shrink-0" aria-hidden="true">
     <path d="M18 6 6 18">
     </path>
