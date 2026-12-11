@@ -24,6 +24,10 @@ import { Textarea } from '@/components/ui/textarea';
  *
  * Shared by the unit matrix's «إنهاء الإشغال» and the file's «إنهاء الإيجار»,
  * so the question reads the same through either door.
+ *
+ * «شاغرة» chosen by a field inspector is a report, not a confirmation (D-5,
+ * D8c): the server decides it from the token, and `reportsVacancy` makes the
+ * line under the choice say so rather than promise an exemption.
  */
 export function AfterTenancyQuestion({
   value,
@@ -31,6 +35,7 @@ export function AfterTenancyQuestion({
   ownerNonResident = false,
   ownerOption,
   legend,
+  reportsVacancy = false,
   locale,
 }: {
   value: AfterTenancyAnswer;
@@ -45,11 +50,14 @@ export function AfterTenancyQuestion({
   ownerOption?: { title: string; effect: string; disabled?: string };
   /** The question, when it is not «ما حال الوحدة الآن؟». */
   legend?: string;
+  /** The viewer is outside `VACANCY_CONFIRMER_ROLES`, so «شاغرة» is recorded as a report (D8c). */
+  reportsVacancy?: boolean;
   locale: string;
 }) {
   const en = locale === 'en';
   const labels = getLabels(locale);
   const tKind = useTranslations('citizenKind');
+  const tReport = useTranslations('vacancyReport');
   const group = useId();
   const basisGroup = useId();
   const notesId = useId();
@@ -66,9 +74,11 @@ export function AfterTenancyQuestion({
     {
       status: 'VACANT',
       title: en ? 'Empty' : 'شاغرة',
-      effect: en
-        ? 'Recorded as a confirmed vacancy, which exempts the owner. Say what it rests on.'
-        : 'تُسجَّل «تأكيد شغور» فيُعفى المالك — حدّد على ماذا يستند.',
+      effect: reportsVacancy
+        ? tReport('afterTenancy')
+        : en
+          ? 'Recorded as a confirmed vacancy, which exempts the owner. Say what it rests on.'
+          : 'تُسجَّل «تأكيد شغور» فيُعفى المالك — حدّد على ماذا يستند.',
     },
     {
       status: 'RENTED_TO_OTHER',

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BuildingUnitMatrixView } from '@/components/admin/building-unit-matrix-view';
 import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { CENSUS_WRITE_ROLES, hasRole } from '@/lib/staff-roles';
+import { CENSUS_WRITE_ROLES, hasRole, VACANCY_CONFIRMER_ROLES } from '@/lib/staff-roles';
 import { TenantFeaturesProvider } from '@/lib/tenant-features';
 import en from '../messages/en.json';
 
@@ -109,6 +109,8 @@ const L = {
   add: 'Add a person to this unit',
   visit: 'Log a visit',
   vacancy: 'Confirm vacant',
+  /** A census writer outside `VACANCY_CONFIRMER_ROLES` reports instead (D-5, D8c, FX-25). */
+  report: 'Report vacant',
   damage: 'Assess this unit',
   cases: 'Open a follow-up case',
   width: 'Adjust width',
@@ -155,7 +157,10 @@ describe('the unit’s actions on the matrix, by role', () => {
     it(`${role} sees what the census write roles see`, async () => {
       await mount(role);
       const writes = hasRole(CENSUS_WRITE_ROLES, role);
-      for (const name of [L.add, L.visit, L.vacancy, L.damage, L.cases, L.width]) expect(has(name), name).toBe(writes);
+      const confirms = hasRole(VACANCY_CONFIRMER_ROLES, role);
+      for (const name of [L.add, L.visit, L.damage, L.cases, L.width]) expect(has(name), name).toBe(writes);
+      expect(has(L.vacancy), L.vacancy).toBe(writes && confirms);
+      expect(has(L.report), L.report).toBe(writes && !confirms);
       // The one-tap delete needs an empty unit, and the correction delete is SUPER_ADMIN's alone.
       expect(has(L.correction)).toBe(writes && role === 'SUPER_ADMIN');
       expect(has(L.remove)).toBe(false);
@@ -175,7 +180,7 @@ describe('the unit’s actions on the matrix, by role', () => {
 
   it('has no reason and an enabled button for an empty unit, which can also be deleted', async () => {
     await mount('FIELD_INSPECTOR', { tenant: false });
-    const button = screen.getByRole('button', { name: L.vacancy });
+    const button = screen.getByRole('button', { name: L.report });
     expect((button as HTMLButtonElement).disabled).toBe(false);
     expect(button.hasAttribute('aria-describedby')).toBe(false);
     expect(has(L.remove)).toBe(true);

@@ -85,12 +85,13 @@ import {
   ownerLinkMessage,
   spanLimitsAcross,
   UnitStateLegend,
+  surveyStatusLabel,
   vacancyBlocker,
 } from './building-unit-forms';
 import { type EndOccupancyAnswer } from './units/occupants/end-occupancy-dialog';
 import { UnitActionPanel, type ActionKind } from './units/unit-action-panel';
 import { HouseGrowthPrompt, UnitContinuationTile } from './unit-levels';
-import { CENSUS_WRITE_ROLES, hasRole } from '@/lib/staff-roles';
+import { CENSUS_WRITE_ROLES, hasRole, VACANCY_CONFIRMER_ROLES } from '@/lib/staff-roles';
 import { useFeatureShown } from '@/lib/tenant-features';
 import { DamageForm } from './damage/damage-form';
 import { DamageHistory } from './damage/damage-history';
@@ -163,6 +164,7 @@ export function BuildingUnitMatrixView({
   const feesShown = useFeatureShown('fees');
   const tOwnerBilling = useTranslations('ownerBilling');
   const tFeeExemption = useTranslations('feeExemption');
+  const tReport = useTranslations('vacancyReport');
   const labels = getLabels(locale);
   /** From `lg` the unit's panel sits beside the matrix; below it, it is a sheet (FX-20). jsdom has no `matchMedia`, so it gets the side panel. */
   const isDesktop = useMediaQuery('(min-width: 1024px)', true);
@@ -175,6 +177,8 @@ export function BuildingUnitMatrixView({
 
   // An allow-list (`CENSUS_WRITE_ROLES`), never a list of who may not: a role added later starts read-only.
   const canWrite = hasRole(CENSUS_WRITE_ROLES, role);
+  // D-5 (D8c): a census writer outside these roles reports a vacancy; these confirm one.
+  const confirmsVacancy = hasRole(VACANCY_CONFIRMER_ROLES, role);
 
   const [building, setBuilding] = useState<BuildingDetail | null>(null);
   const [damage, setDamage] = useState<{
@@ -405,8 +409,8 @@ export function BuildingUnitMatrixView({
     server applies the same rules.
   */
   const vacancyBlocked = useMemo(
-    () => (selectedUnit ? vacancyBlocker(selectedUnit, en) : null),
-    [selectedUnit, en],
+    () => (selectedUnit ? vacancyBlocker(selectedUnit, en, confirmsVacancy) : null),
+    [selectedUnit, en, confirmsVacancy],
   );
 
   const [addingFloor, setAddingFloor] = useState<number | null>(null);
@@ -566,6 +570,8 @@ export function BuildingUnitMatrixView({
           ...(input.observedAt ? { observedAt: input.observedAt } : {}),
           ...(input.notes ? { notes: input.notes } : {}),
         });
+        // The server decides report or confirmation from the token (D8c); say what it wrote.
+        if (result.vacancy.awaitingConfirmation) return tReport('reported', { unitCode: unit.unitCode });
         return [
           en ? `Unit ${unit.unitCode} confirmed vacant` : `تم تأكيد شغور الوحدة ${unit.unitCode}`,
           result.casesResolved > 0
@@ -577,7 +583,7 @@ export function BuildingUnitMatrixView({
           .filter(Boolean)
           .join('، ');
       },
-      en ? 'Could not confirm the vacancy.' : 'تعذّر تأكيد الشغور.',
+      confirmsVacancy ? (en ? 'Could not confirm the vacancy.' : 'تعذّر تأكيد الشغور.') : tReport('reportFailed'),
     );
 
   /*
@@ -1471,7 +1477,7 @@ export function BuildingUnitMatrixView({
                   {building.code}-{selectedUnit.unitCode}
                 </span>
               }
-              description={[typeName(selectedUnit), floorLabel(selectedUnit.floor, en), labels.surveyStatus[selectedUnit.surveyStatus]].join(' · ')}
+              description={[typeName(selectedUnit), floorLabel(selectedUnit.floor, en), surveyStatusLabel(selectedUnit, labels, en)].join(' · ')}
               closeLabel={en ? 'Close' : 'إغلاق'}
             >
               <div className="p-4">{unitPanel(true)}</div>

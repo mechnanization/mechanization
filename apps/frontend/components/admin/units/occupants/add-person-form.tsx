@@ -184,6 +184,7 @@ export function AddPersonForm({
   const en = locale === 'en';
   const labels = getLabels(locale);
   const tPicker = useTranslations('citizenPicker');
+  const tReport = useTranslations('vacancyReport');
   const [acknowledgedVacancy, setAcknowledgedVacancy] = useState(false);
   /**
    * «المالك»: a recorded owner's citizen id, `OTHER` for an owner not recorded
@@ -741,14 +742,19 @@ export function AddPersonForm({
             onCheckedChange={(checked) => setAcknowledgedVacancy(checked === true)}
           />
           <span>
-            {en
-              ? `This unit has been confirmed vacant since ${formatDate(vacancy!.observedAt)}`
-              : `الوحدة مؤكَّد شغورها منذ ${formatDate(vacancy!.observedAt)}`}
+            {/* A report is never called «مؤكَّد» (D-5, D8c). */}
+            {vacancy!.awaitingConfirmation
+              ? tReport('standing', { date: formatDate(vacancy!.observedAt) })
+              : en
+                ? `This unit has been confirmed vacant since ${formatDate(vacancy!.observedAt)}`
+                : `الوحدة مؤكَّد شغورها منذ ${formatDate(vacancy!.observedAt)}`}
             {vacancy!.basis ? ` (${labels.vacancyBasis[vacancy!.basis]})` : ''}
             {'. '}
-            {en
-              ? 'Recording an occupant lifts that confirmation.'
-              : 'تسجيل من يشغلها يُنهي تأكيد الشغور.'}
+            {vacancy!.awaitingConfirmation
+              ? tReport('recordingEnds')
+              : en
+                ? 'Recording an occupant lifts that confirmation.'
+                : 'تسجيل من يشغلها يُنهي تأكيد الشغور.'}
           </span>
         </label>
       ) : null}

@@ -4,6 +4,8 @@ import { type ColumnDef } from '@tanstack/react-table';
 import { AlertTriangle, Building2, EllipsisVertical, UserRound } from 'lucide-react';
 import { getLabels } from '@mechanization/shared-schemas';
 import { type UnitOccupant, type UnitWithOccupants } from '@/lib/api-client';
+import { hasRole, VACANCY_CONFIRMER_ROLES } from '@/lib/staff-roles';
+import { useStaffRole } from '@/lib/use-staff-session';
 import { ACTION_TINT } from '@/lib/action-tint';
 import { formatDate } from '@/lib/dates';
 import { formatPhone } from '@/lib/phone';
@@ -70,6 +72,8 @@ export function OccupantList({
   const en = locale === 'en';
   const labels = getLabels(locale);
   const [ending, setEnding] = useState<UnitOccupant | null>(null);
+  // «شاغرة» after a tenant leaves is a report unless the viewer confirms vacancies (D-5, D8c).
+  const reportsVacancy = !hasRole(VACANCY_CONFIRMER_ROLES, useStaffRole(session?.tenant ?? ''));
   const [linking, setLinking] = useState<UnitOccupant | null>(null);
   const owners = unitOwners(unit);
   /** The flat's owners a tenant may be linked to — anyone but themselves. */
@@ -388,6 +392,7 @@ export function OccupantList({
               other.citizenId !== ending!.citizenId && other.toDate === null && other.role !== 'OWNER',
           )
         }
+        reportsVacancy={reportsVacancy}
         locale={locale}
         onOpenChange={(open) => {
           if (!open) setEnding(null);

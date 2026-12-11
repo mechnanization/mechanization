@@ -34,6 +34,7 @@ import {
   AUDIT_READ_ROLES as SHARED_AUDIT_READ_ROLES,
   FEE_READ_ROLES as SHARED_FEE_READ_ROLES,
   FEE_ADMIN_ROLES as SHARED_FEE_ADMIN_ROLES,
+  VACANCY_CONFIRM_ROLES as SHARED_VACANCY_CONFIRM_ROLES,
 } from '@mechanization/shared-schemas';
 
 /**
@@ -83,6 +84,13 @@ export const CITIZEN_EDITOR_ROLES = [
 
 /** Write the census — buildings, units, occupancies, damage, visits. `REGISTER_WRITE_ROLES`. */
 export const CENSUS_WRITE_ROLES: readonly string[] = REGISTER_WRITE_ROLES;
+
+/**
+ * «تأكيد الشغور» proper (D-5, D8c): SUPER_ADMIN, ADMINISTRATIVE_OFFICER and COLLECTOR. Anyone else who
+ * writes the census (the field inspector) writes the same row as a report awaiting the office's
+ * confirmation — the server decides it from the token (`confirmsVacancy`); this only words the screen.
+ */
+export const VACANCY_CONFIRMER_ROLES: readonly string[] = SHARED_VACANCY_CONFIRM_ROLES;
 
 /** Open or update a case. `REGISTER_WRITE_ROLES`, as `CasesController` writes. */
 export const CASE_WRITE_ROLES: readonly string[] = REGISTER_WRITE_ROLES;

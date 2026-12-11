@@ -35,6 +35,8 @@ import { CitizenPicker, type PickedCitizen } from '@/components/admin/citizen-pi
 import { useToast } from '@/components/ui/toast';
 import { formatDate, formatDay } from '@/lib/dates';
 import { cn } from '@/lib/utils';
+import { hasRole, VACANCY_CONFIRMER_ROLES } from '@/lib/staff-roles';
+import { useStaffRole } from '@/lib/use-staff-session';
 import {
   AfterTenancyQuestion,
   afterTenancyComplete,
@@ -111,6 +113,8 @@ export function EndOwnershipDialog({
   const labels = getLabels(locale);
   const toast = useToast();
   const dateId = useId();
+  // «شاغرة» for who lives there now is a report unless the viewer confirms vacancies (D-5, D8c).
+  const reportsVacancy = !hasRole(VACANCY_CONFIRMER_ROLES, useStaffRole(tenant));
   const params = useParams<{ tenant?: string; locale?: string; adminPath?: string }>();
   const base =
     params?.tenant && params?.locale && params?.adminPath
@@ -604,6 +608,7 @@ export function EndOwnershipDialog({
                     <AfterTenancyQuestion
                       value={after}
                       onChange={setAfter}
+                      reportsVacancy={reportsVacancy}
                       legend={en ? 'Who lives there now?' : 'من يسكن الوحدة الآن؟'}
                       ownerOption={{
                         title: en ? 'The new owner lives there' : 'يسكنها المالك الجديد',

@@ -80,6 +80,8 @@ import { DuplexMergeButton } from '@/components/admin/duplex-merge-dialog';
 import {
   activeVacancy,
   lapsedVacancy,
+  surveyStatusLabel,
+  vacancyReport,
   BuildingSummaryBadges,
   CaseForm,
   cellBadge,
@@ -109,7 +111,7 @@ import { DamageHistory } from './damage/damage-history';
 import { DamageReadFailed } from './damage/damage-read-failed';
 import { ReinspectNotice } from './damage/reinspect-notice';
 import { damageInput, isUninhabitableNow } from '@/lib/damage-reading';
-import { FEE_EXEMPTION_GRANT_ROLES, hasRole } from '@/lib/staff-roles';
+import { FEE_EXEMPTION_GRANT_ROLES, hasRole, VACANCY_CONFIRMER_ROLES } from '@/lib/staff-roles';
 import { useFeatureShown } from '@/lib/tenant-features';
 
 /**
@@ -201,6 +203,7 @@ export function BuildingUnitMatrixDrawer({
   const { adminPath = '' } = useParams<{ adminPath?: string }>();
   const base = `/${tenant}/${locale}/${adminPath}`;
   const tVacancy = useTranslations('vacancyRenewal');
+  const tReport = useTranslations('vacancyReport');
   const tOwnerBilling = useTranslations('ownerBilling');
   const tFeeExemption = useTranslations('feeExemption');
   const labels = getLabels(locale);
@@ -224,6 +227,8 @@ export function BuildingUnitMatrixDrawer({
   const [actionError, setActionError] = useState<string | null>(null);
   /** SUPER_ADMIN deletes through «حذف تصحيحي…», which previews and audits. */
   const role = useStaffRole(tenant);
+  // D-5 (D8c): a census writer outside these roles reports a vacancy; these confirm one. Same rule as the matrix.
+  const confirmsVacancy = hasRole(VACANCY_CONFIRMER_ROLES, role);
 
   const load = useCallback(async () => {
     if (!buildingId) return;
@@ -343,8 +348,8 @@ export function BuildingUnitMatrixDrawer({
    * `vacancyBlocker`.
    */
   const vacancyBlocked = useMemo(
-    () => (selectedUnit ? vacancyBlocker(selectedUnit, en) : null),
-    [selectedUnit, en],
+    () => (selectedUnit ? vacancyBlocker(selectedUnit, en, confirmsVacancy) : null),
+    [selectedUnit, en, confirmsVacancy],
   );
 
   /** Which floor's «إضافة وحدة» row is open, and the type chosen in it. */
@@ -570,6 +575,8 @@ export function BuildingUnitMatrixDrawer({
           ...(input.observedAt ? { observedAt: input.observedAt } : {}),
           ...(input.notes ? { notes: input.notes } : {}),
         });
+        // The server decides report or confirmation from the token (D8c); say what it wrote.
+        if (result.vacancy.awaitingConfirmation) return tReport('reported', { unitCode: unit.unitCode });
         return [
           en ? `Unit ${unit.unitCode} confirmed vacant` : `تم تأكيد شغور الوحدة ${unit.unitCode}`,
           result.casesResolved > 0
@@ -581,7 +588,7 @@ export function BuildingUnitMatrixDrawer({
           .filter(Boolean)
           .join('، ');
       },
-      en ? 'Could not confirm the vacancy.' : 'تعذّر تأكيد الشغور.',
+      confirmsVacancy ? (en ? 'Could not confirm the vacancy.' : 'تعذّر تأكيد الشغور.') : tReport('reportFailed'),
     );
 
   /*
@@ -1174,7 +1181,7 @@ export function BuildingUnitMatrixDrawer({
                   </h3>
                   <p className="text-xs text-muted-foreground">
                     {floorLabel(selectedUnit.floor, en)} · {typeName(selectedUnit)} ·{' '}
-                    {labels.surveyStatus[selectedUnit.surveyStatus]}
+                    {surveyStatusLabel(selectedUnit, labels, en)}
                   </p>
                   <Badge variant={cellBadge(selectedUnit, labels, en).variant} className="max-w-full truncate">
                     {cellBadge(selectedUnit, labels, en).short}
@@ -1310,12 +1317,16 @@ export function BuildingUnitMatrixDrawer({
                         seasonal home as well; the button says why rather than
                         letting an officer discover it from an error.
 
-                        Hidden entirely once a confirmation is standing: the panel
-                        above carries the vacancy and the control that lifts it, and
-                        a greyed-out «تأكيد الشغور» beside it would read as the
-                        action being unavailable rather than already done.
+                        Hidden entirely once a vacancy of this year is standing: the
+                        panel above carries it and the control that lifts it, and a
+                        greyed-out «تأكيد الشغور» beside it would read as the action
+                        being unavailable rather than already done. Except a report
+                        before a role that confirms it (D8c): confirming it is what
+                        is left to do.
                       */}
-                      {activeVacancy(selectedUnit) && !lapsedVacancy(selectedUnit) ? null : (
+                      {activeVacancy(selectedUnit) &&
+                      !lapsedVacancy(selectedUnit) &&
+                      !(confirmsVacancy && vacancyReport(selectedUnit)) ? null : (
                         <Button
                           size="sm"
                           variant={action === 'vacancy' ? 'default' : 'outline'}
@@ -1327,7 +1338,13 @@ export function BuildingUnitMatrixDrawer({
                           }}
                         >
                           <DoorClosed className="size-4" aria-hidden />
-                          {lapsedVacancy(selectedUnit) ? tVacancy('renew') : en ? 'Confirm vacant' : 'تأكيد الشغور'}
+                          {!confirmsVacancy
+                            ? tReport('report')
+                            : lapsedVacancy(selectedUnit)
+                              ? tVacancy('renew')
+                              : en
+                                ? 'Confirm vacant'
+                                : 'تأكيد الشغور'}
                         </Button>
                       )}
                       <Button
@@ -1526,6 +1543,14 @@ export function BuildingUnitMatrixDrawer({
                   unit={selectedUnit}
                   locale={locale}
                   busy={busy}
+                  mode={
+                    !confirmsVacancy
+                      ? 'report'
+                      : vacancyReport(selectedUnit) && !lapsedVacancy(selectedUnit)
+                        ? 'approve'
+                        : 'confirm'
+                  }
+                  report={confirmsVacancy && !lapsedVacancy(selectedUnit) ? vacancyReport(selectedUnit) : null}
                   onSubmit={(values) => void saveVacancy(selectedUnit, values)}
                 />
               ) : null}

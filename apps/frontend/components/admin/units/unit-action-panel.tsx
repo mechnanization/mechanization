@@ -44,6 +44,8 @@ import { DuplexMergeButton } from '@/components/admin/duplex-merge-dialog';
 import {
   activeVacancy,
   lapsedVacancy,
+  surveyStatusLabel,
+  vacancyReport,
   CaseForm,
   effectiveUnitStatus,
   floorLabel,
@@ -63,7 +65,7 @@ import { OwnerBillingPanel } from '../owner-billing-panel';
 import { UnitAreaPanel } from '../unit-area-panel';
 import { FeeExemptionPanel } from '../fee-exemption-panel';
 import { showsOwnerBilling } from '@/lib/owner-billing';
-import { FEE_EXEMPTION_GRANT_ROLES, FEE_EXEMPTION_READ_ROLES, hasRole } from '@/lib/staff-roles';
+import { FEE_EXEMPTION_GRANT_ROLES, FEE_EXEMPTION_READ_ROLES, hasRole, VACANCY_CONFIRMER_ROLES } from '@/lib/staff-roles';
 import { ReinspectNotice } from '../damage/reinspect-notice';
 import { DamageForm } from '../damage/damage-form';
 import { damageInput, isUninhabitableNow } from '@/lib/damage-reading';
@@ -180,9 +182,26 @@ export function UnitActionPanel({
   const en = locale === 'en';
   const labels = getLabels(locale);
   const tVacancy = useTranslations('vacancyRenewal');
+  const tReport = useTranslations('vacancyReport');
   const vacancyReasonId = useId();
-  // Who sees «تأكيد الشغور» is exactly who may write today. D-5 (D3-673) is the open question of who SHOULD confirm; this is its one seam. Do not change a role here.
-  const canConfirmVacancy = canWrite;
+  /*
+    D-5 (D8c, FX-25): every census writer may record a vacancy, but only SUPER_ADMIN, ADMINISTRATIVE_OFFICER
+    and COLLECTOR confirm one. Anyone else — the field inspector — writes a report the office confirms. The
+    server decides it from the token; this only words the action to match.
+  */
+  const canRecordVacancy = canWrite;
+  const confirmsVacancy = hasRole(VACANCY_CONFIRMER_ROLES, role);
+  const standingVacancy = activeVacancy(selectedUnit);
+  const lapsed = lapsedVacancy(selectedUnit);
+  const report = vacancyReport(selectedUnit);
+  // A report of this year is confirmed in place; one from an earlier year is renewed like a lapsed confirmation.
+  const approvesReport = confirmsVacancy && report !== null && lapsed === null;
+  const vacancyMode: 'report' | 'confirm' | 'approve' = !confirmsVacancy ? 'report' : approvesReport ? 'approve' : 'confirm';
+  /*
+    Hidden once a vacancy of this year stands — the panel below carries it and the control that lifts it —
+    unless it is a report and this viewer confirms: then confirming it is exactly what is left to do.
+  */
+  const vacancyActionShown = canRecordVacancy && (!standingVacancy || lapsed !== null || approvesReport);
 
   /*
     Laid out the way the building above it is: the code, then what can
@@ -258,12 +277,10 @@ export function UnitActionPanel({
                   {en ? 'Log a visit' : 'تسجيل زيارة'}
                 </Button>
                 {/*
-                  Hidden once a confirmation is standing: the panel above
-                  carries it and the control that lifts it, and a greyed-out
-                  «تأكيد الشغور» beside it would read as unavailable rather
-                  than already done.
+                  Hidden once a vacancy stands (see `vacancyActionShown`): a greyed-out «تأكيد الشغور» beside
+                  the panel that carries it would read as unavailable rather than already done.
                 */}
-                {canConfirmVacancy && !(activeVacancy(selectedUnit) && !lapsedVacancy(selectedUnit)) ? (
+                {vacancyActionShown ? (
                   <Button
                     size="sm"
                     className={TILE}
@@ -276,7 +293,13 @@ export function UnitActionPanel({
                     }}
                   >
                     <DoorClosed className="size-4 shrink-0" aria-hidden />
-                    {lapsedVacancy(selectedUnit) ? tVacancy('renew') : en ? 'Confirm vacant' : 'تأكيد الشغور'}
+                    {vacancyMode === 'report'
+                      ? tReport('report')
+                      : lapsed
+                        ? tVacancy('renew')
+                        : en
+                          ? 'Confirm vacant'
+                          : 'تأكيد الشغور'}
                   </Button>
                 ) : null}
                 <Button
@@ -349,7 +372,7 @@ export function UnitActionPanel({
             ) : null}
           </div>
           {/* A disabled action says why in text, not only in a tooltip a thumb cannot reach (CTL-8). */}
-          {vacancyBlocked && canConfirmVacancy && !isStructuralUnitType(selectedUnit.unitType) ? (
+          {vacancyBlocked && vacancyActionShown && !isStructuralUnitType(selectedUnit.unitType) ? (
             <p id={vacancyReasonId} className="text-sm text-muted-foreground">
               {vacancyBlocked}
             </p>
@@ -521,6 +544,8 @@ export function UnitActionPanel({
           unit={selectedUnit}
           locale={locale}
           busy={busy}
+          mode={vacancyMode}
+          report={approvesReport ? report : null}
           onSubmit={(values) => void saveVacancy(selectedUnit, values)}
         />
       ) : null}
@@ -568,7 +593,7 @@ export function UnitActionPanel({
               : undefined
           }
         >
-          {labels.surveyStatus[selectedUnit.surveyStatus]}
+          {surveyStatusLabel(selectedUnit, labels, en)}
         </SummaryRow>
       </SummaryList>
 
