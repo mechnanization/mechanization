@@ -20,11 +20,12 @@ import { StaffActor } from '../../common/actor';
  * A request still AWAITING_PAYMENT is cancelled. One IN_REVIEW is too: a bill
  * with money on it is never cancelled, so its payment was reversed and the
  * reversal's reconcile was lost (it runs after the commit, and a failure there
- * is only logged). The guard has no IN_REVIEW → CANCELLED step, so it takes the
- * step that reconcile missed first — back to AWAITING_PAYMENT, `paidAt` cleared,
- * with the row that reconcile would have written — and then cancels. Before
- * this, the next read moved such a request to AWAITING_PAYMENT on the cancelled
- * bill, where nothing could reach it (review of PR #122).
+ * is only logged). The guard takes IN_REVIEW → CANCELLED only from a request with
+ * no bill (0137), so this takes the step that reconcile missed first — back to
+ * AWAITING_PAYMENT, `paidAt` cleared, with the row that reconcile would have
+ * written — and then cancels. Before this, the next read moved such a request
+ * to AWAITING_PAYMENT on the cancelled bill, where nothing could reach it
+ * (review of PR #122).
  *
  * Returns the request it cancelled, or null when the bill was no open request's
  * fee.
