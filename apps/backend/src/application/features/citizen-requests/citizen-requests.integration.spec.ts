@@ -734,6 +734,79 @@ describeIfDb('CitizenRequestsService', () => {
       const row = await db.citizenRequest.findUniqueOrThrow({ where: { id: filed.id } });
       expect(row).toMatchObject({ status: 'CANCELLED', cancelledById: null });
     });
+
+    /** What the database says to a cancellation, whatever the service would allow (0137). */
+    const cancelRow = (id: string) =>
+      raw(`UPDATE %s.citizen_requests SET "status"='CANCELLED',"cancelledAt"=now() WHERE "id"=$1`, [id]);
+
+    it('lets the database cancel a free request in review, and frees its place', async () => {
+      const citizen = await citizenWithCard();
+      const free = () => fileOnline(citizen, { requestType: 'OTHER', propertyEntryId: undefined });
+      const filed = await free();
+      expect(filed.status).toBe('IN_REVIEW');
+      await expect(free()).rejects.toMatchObject({ code: 'REQUEST_ALREADY_OPEN' });
+
+      await cancelRow(filed.id);
+      expect(await db.citizenRequest.findUniqueOrThrow({ where: { id: filed.id } })).toMatchObject({
+        status: 'CANCELLED',
+        citizenPaymentId: null,
+      });
+      expect(await free()).toMatchObject({ status: 'IN_REVIEW', replayed: false });
+    });
+
+    it('refuses to cancel a request in review that has a bill, whatever became of the bill', async () => {
+      const refused = /IN_REVIEW cannot become CANCELLED/;
+      const { filed } = await paidRequest('RESIDENCY');
+      const { citizenPaymentId } = await db.citizenRequest.findUniqueOrThrow({ where: { id: filed.id } });
+      await expect(cancelRow(filed.id)).rejects.toThrow(refused);
+
+      // The payment reversed and the bill withdrawn, with the request left behind: it goes by AWAITING_PAYMENT.
+      await db.citizenPayment.update({
+        where: { id: citizenPaymentId! },
+        data: { paidAmount: 0, paymentStatus: 'UNPAID', paidAt: null },
+      });
+      await cancelBillAlone(citizenPaymentId!);
+      await expect(cancelRow(filed.id)).rejects.toThrow(refused);
+      expect((await db.citizenRequest.findUniqueOrThrow({ where: { id: filed.id } })).status).toBe('IN_REVIEW');
+    });
+
+    it('refuses to cancel a request in review whose fee was written off', async () => {
+      const citizen = await citizenWithCard();
+      const filed = await within(() =>
+        submitTyped(
+          { citizenId: citizen.id, requestType: 'RESIDENCY', applicantCapacity: 'OWNER', clientRequestId: randomUUID() },
+          staffActor,
+        ),
+      );
+      const bill = await within(() => service.raiseBill(filed.id, staffActor));
+      await db.citizenPayment.update({
+        where: { id: bill.citizenPaymentId },
+        data: {
+          paymentStatus: 'WRITTEN_OFF',
+          writtenOffAt: new Date(),
+          writtenOffById: clerk.id,
+          writeOffAmount: bill.amount,
+          writeOffReason: 'إعفاء بقرار المجلس',
+          writeOffDecisionRef: 'ق-1',
+          writeOffDecisionDate: new Date('2030-01-01'),
+        },
+      });
+      await within(() => service.reconcile({ requestIds: [filed.id] }));
+      expect((await db.citizenRequest.findUniqueOrThrow({ where: { id: filed.id } })).status).toBe('IN_REVIEW');
+      await expect(cancelRow(filed.id)).rejects.toThrow(/IN_REVIEW cannot become CANCELLED/);
+    });
+
+    it('refuses to cancel a free request once the office has decided it', async () => {
+      const filed = await fileOnline(await citizenWithCard(), { requestType: 'OTHER', propertyEntryId: undefined });
+      await within(() => service.approve(filed.id, 'يقيم في نطاق البلدية.', clerk));
+      await expect(cancelRow(filed.id)).rejects.toThrow(/READY_FOR_PICKUP cannot become CANCELLED/);
+      await within(() => service.complete(filed.id, clerk));
+      await expect(cancelRow(filed.id)).rejects.toThrow(/a COMPLETED request changes no more/);
+
+      const rejected = await fileOnline(await citizenWithCard(), { requestType: 'OTHER', propertyEntryId: undefined });
+      await within(() => service.reject(rejected.id, 'المستندات غير مكتملة', clerk));
+      await expect(cancelRow(rejected.id)).rejects.toThrow(/a REJECTED request changes no more/);
+    });
   });
 
   describe('the papers', () => {
