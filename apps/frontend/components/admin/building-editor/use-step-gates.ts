@@ -110,25 +110,27 @@ export function useStepGates({
     nothing on this step can set them any more, so they can only fail if some
     other path has put nonsense in the state.
   */
+  /*
+    What the officer is asked about, measured from the pin as it stands now (see
+    below). A structure farther than the limit is not in it.
+  */
+  const rankedDuplicates = useMemo(() => rankDuplicates(duplicates, pin), [duplicates, pin]);
+
   const duplicateAnswered =
     acknowledgedDuplicates && duplicateReason.trim().length >= MIN_DUPLICATE_REASON;
   const step2Valid =
-    !(duplicates?.length && !duplicateAnswered) &&
+    !(rankedDuplicates.length > 0 && !duplicateAnswered) &&
     Number(floorsCount) >= 1 &&
     Number(basementsCount) >= 0;
 
-  /**
-   * The structures already on this parcel, nearest first, measured from the pin
-   * as it stands now.
-   *
-   * The server measures too, but only on a refused save; the list shown while
+  /*
+   * `rankedDuplicates`, above: the server measures too, but only on a refused save; the list shown while
    * the officer is still on the step comes from the parcel lookup, before any
    * pin existed, and carried `distanceMetres: null`. So the distance is worked
    * out here from the two pins and follows the officer's own pin as they move
    * it. Parcel 56's second and third records were made 3.6 m and 4.1 m from
    * the first by officers shown a list with no distance on it.
    */
-  const rankedDuplicates = useMemo(() => rankDuplicates(duplicates, pin), [duplicates, pin]);
 
   /**
    * Moving between steps puts the top of the new step back on screen.

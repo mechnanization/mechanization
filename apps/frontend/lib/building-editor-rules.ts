@@ -1,8 +1,7 @@
-import type { BuildingLifecycle } from '@mechanization/shared-schemas';
+import { mayBeSameBuilding, metresBetween, type BuildingLifecycle } from '@mechanization/shared-schemas';
 import type { DuplicateBuildingCandidate, UnitWithOccupants } from '@/lib/api-client';
 import type { GridUnitDraft } from '@/lib/building-draft';
 import { emptyTopFloors } from '@/lib/floor-count';
-import { haversineDistance } from '@/lib/map-geometry';
 
 /*
   The building editor's rules that need no component (GOD-21, phase 1, 2026-11-24).
@@ -95,7 +94,8 @@ export function pinIsAnswered(editing: boolean, pin: readonly [number, number] |
 }
 
 /**
- * The structures already on the parcel, nearest first.
+ * The structures on the parcel that may be the one being recorded, nearest first.
+ * One measured farther than `SAME_BUILDING_METRES` is left out.
  *
  * Measured from the officer's own pin when there is one and the row has a
  * position, else the distance the server worked out. A row that cannot be
@@ -109,11 +109,13 @@ export function rankDuplicates(
   const measured = duplicates.map((row, index) => {
     const distance =
       pin && row.latitude != null && row.longitude != null
-        ? Math.round(haversineDistance(pin as [number, number], [row.longitude, row.latitude]))
+        ? Math.round(
+            metresBetween({ latitude: pin[1], longitude: pin[0] }, { latitude: row.latitude, longitude: row.longitude }),
+          )
         : row.distanceMetres;
     return { row, distance, index };
   });
-  return measured.sort((a, b) => {
+  return measured.filter(({ distance }) => mayBeSameBuilding(distance)).sort((a, b) => {
     if (a.distance != null && b.distance != null) return a.distance - b.distance || a.index - b.index;
     if (a.distance != null) return -1;
     if (b.distance != null) return 1;

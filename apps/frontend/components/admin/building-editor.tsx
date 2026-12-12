@@ -668,7 +668,6 @@ export function BuildingEditor({
                 hasRecordedUnits={hasRecordedUnits}
               />
               <DuplicatesPrompt
-                duplicates={duplicates}
                 trimmedParcel={trimmedParcel}
                 rankedDuplicates={rankedDuplicates}
                 pin={pin}

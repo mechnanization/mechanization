@@ -1629,7 +1629,7 @@
     "HOUSE_GROWTH_UNANSWERED": "المسكن {unitCode} مسجَّل على ملف. حدِّد: هل الطابق الجديد طابق إضافي من المسكن نفسه، أم وحدة مستقلة؟",
     "HOUSE_GROWTH_NOT_ABOVE": "يُضاف الطابق الإضافي من المسكن {unitCode} فوقه مباشرة، على الطابق {floor}، من مصفوفة المبنى",
     "HOUSE_CARD_ON_MULTI_UNIT_BUILDING": "المبنى {buildingCode} فيه أكثر من وحدة، فلا يُسجَّل عليه «منزل». اختر «مبنى» وحدِّد الوحدة",
-    "PARCEL_HAS_OTHER_BUILDINGS": "يوجد {count, plural, =1 {مبنى مسجَّل} other {{count, number} مبانٍ مسجَّلة}} على العقار {parcel}. تأكَّد أن هذا المبنى ليس أحدها قبل التصحيح.",
+    "PARCEL_HAS_OTHER_BUILDINGS": "يوجد {count, plural, =1 {مبنى مسجَّل} other {{count, number} مبانٍ مسجَّلة}} على العقار {parcel} وقد يكون هو نفسه. تأكَّد أن هذا المبنى ليس أحدها قبل التصحيح.",
     "PARCEL_CHANGED_CONCURRENTLY": "تغيّر رقم عقار هذا المبنى للتو — أعد فتحه",
     "BUILDING_CODE_TAKEN": "الرمز {code} مستخدم لمبنى آخر — أعد المحاولة",
     "BUILDING_NOT_FOUND": "المبنى غير موجود",
@@ -1946,7 +1946,7 @@
     "INSPECTOR_PAYOUT_OVER_OWED": "المبلغ أكبر من الرصيد المستحق.",
     "PAYOUT_DATE_INVALID": "تاريخ الدفع غير صالح.",
     "BUILDING_ID_ON_OTHER_PARCEL": "المعرّف المرسل يخص مبنى على العقار {existingParcel}، لا العقار {parcel}.",
-    "BUILDING_DUPLICATE_ON_PARCEL": "يوجد {count, plural, =1 {مبنى مسجَّل} other {{count} مبانٍ مسجَّلة}} على العقار {parcel}. تأكَّد أن هذه منشأة مختلفة قبل المتابعة.",
+    "BUILDING_DUPLICATE_ON_PARCEL": "يوجد {count, plural, =1 {مبنى مسجَّل} other {{count} مبانٍ مسجَّلة}} على العقار {parcel} وقد تكون هي نفسها. تأكَّد أن هذه منشأة مختلفة قبل المتابعة.",
     "BUILDING_FLOORS_EXCLUDE_UNITS": "لا يمكن إنقاص طوابق المبنى {buildingCode}: {count, plural, =1 {الوحدة} other {الوحدات}} {unitCodes}{more, plural, =0 {} other { و{more} غيرها}} خارج الطوابق الجديدة. احذفها من مصفوفة الوحدات أو انقلها إلى طابق قائم أولاً",
     "BUILDING_EDITED_SINCE_OPENED": "{hasEditor, select, yes {عدّل {editor} هذا المبنى بعد أن فتحتَه. أعد فتح المبنى لترى تعديلاته قبل الحفظ.} other {عُدِّل هذا المبنى بعد أن فتحتَه. أعد فتح المبنى لترى التعديلات قبل الحفظ.}}",
     "BUILDING_DELETE_HAS_OCCUPANCIES": "لا يمكن حذف المبنى: {count} إشغال قائم على وحداته. أنهِ الإشغالات أولاً",
@@ -6531,8 +6531,8 @@
       "verifiedSeparate": "تحقَّقت ميدانياً: هذه منشأة منفصلة ومختلفة عن المنشآت المذكورة أعلاه.",
       "reasonLabel": "ما الذي يجعلها منشأة منفصلة؟",
       "reasonPlaceholder": "مثال: بيت مستقل خلف المبنى بمدخل منفصل",
-      "titleOne": "توجد منشأة مسجَّلة مسبقاً على العقار {parcel}.",
-      "titleMany": "توجد {count} منشآت مسجَّلة مسبقاً على العقار {parcel}.",
+      "titleOne": "توجد منشأة مسجَّلة مسبقاً على العقار {parcel} قد تكون هي نفسها.",
+      "titleMany": "توجد {count} منشآت مسجَّلة مسبقاً على العقار {parcel} قد تكون إحداها هي نفسها.",
       "sharesParcel": "يمتد على هذا العقار — عقاره الأساسي {parcel}",
       "units": "{count} وحدة"
     },
@@ -6708,8 +6708,8 @@
       "none": "بلا قطاع",
       "pinOutside": "دبوس المدخل خارج حدود العقار {parcel}. يبقى كما هو — تحقّق منه على الخريطة بعد التصحيح.",
       "wasShared": "العقار {parcel} مسجَّل عقاراً مشتركاً لهذا المبنى، ويصبح عقاره الأساسي.",
-      "neighboursOne": "على العقار {parcel} مبنى مسجَّل مسبقاً",
-      "neighboursMany": "على العقار {parcel} {count} مبانٍ مسجَّلة مسبقاً",
+      "neighboursOne": "على العقار {parcel} مبنى مسجَّل مسبقاً قد يكون هو نفسه",
+      "neighboursMany": "على العقار {parcel} {count} مبانٍ مسجَّلة مسبقاً قد يكون أحدها هو نفسه",
       "neighbourUnits": "{count} وحدة",
       "neighbourDistance": " · على بُعد {metres} م",
       "open": "فتح",
@@ -6746,7 +6746,6 @@
     "distance": {
       "unknown": "المسافة غير معروفة — لا مدخل مثبت لها",
       "dropPin": "ثبِّت دبوس المدخل لمعرفة المسافة",
-      "away": "على بُعد {metres} م",
       "awayNear": "على بُعد {metres} م — قريبة جداً"
     },
     "grid": {

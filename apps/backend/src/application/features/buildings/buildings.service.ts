@@ -11,6 +11,8 @@ import {
   STRUCTURE_TYPE_MAP,
   isDwellingUnitType,
   isStructuralUnitType,
+  mayBeSameBuilding,
+  metresBetween,
   feeBearerClass,
   unitTopFloor,
   canSpanLevels,
@@ -1617,7 +1619,8 @@ export class BuildingsService {
   }
 
   /**
-   * Every structure standing on this عقار, nearest first where both pins exist.
+   * The structures on this عقار that may be the one being recorded, nearest first
+   * where both pins exist: within `SAME_BUILDING_METRES`, or not measurable.
    *
    * Including one filed under a neighbouring parcel that also covers this one —
    * see `standsOnParcels`. That second kind is the likelier duplicate of the
@@ -1681,7 +1684,7 @@ export class BuildingsService {
           : null,
     }));
 
-    return sortByDistance(rows);
+    return sortByDistance(rows.filter((row) => mayBeSameBuilding(row.distanceMetres)));
   }
 
   async update(
@@ -2279,7 +2282,7 @@ export class BuildingsService {
     return this.zoneOfParcel(parcelNumber, tx);
   }
 
-  /** Every structure standing on a parcel, nearest first — see `parcelNeighbours`. */
+  /** The structures on a parcel close enough to be asked about — see `parcelNeighbours`. */
   neighboursOn(parcelNumber: string, pin: { latitude?: number | null; longitude?: number | null }) {
     return this.parcelNeighbours(parcelNumber, pin);
   }
@@ -2609,24 +2612,6 @@ export function sortByDistance<T extends { distanceMetres: number | null }>(
       return a.index - b.index;
     })
     .map(({ row }) => row);
-}
-
-export function metresBetween(
-  a: { latitude: number; longitude: number },
-  b: { latitude: number; longitude: number },
-): number {
-  const EARTH_RADIUS_M = 6_371_000;
-  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-
-  const deltaLat = toRadians(b.latitude - a.latitude);
-  const deltaLng = toRadians(b.longitude - a.longitude);
-  const latA = toRadians(a.latitude);
-  const latB = toRadians(b.latitude);
-
-  const h =
-    Math.sin(deltaLat / 2) ** 2 + Math.cos(latA) * Math.cos(latB) * Math.sin(deltaLng / 2) ** 2;
-
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
 // ──────────────────────────────  Mappers  ──────────────────────────────
