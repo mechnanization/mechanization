@@ -2308,8 +2308,8 @@ describeIfDb('BuildingsService', () => {
           structureType: 'RESIDENTIAL_BUILDING',
           lifecycleStatus: 'IN_USE',
           floorsCount: 1,
-          latitude: 33.2601,
-          longitude: 35.2601,
+          latitude: 33.26002,
+          longitude: 35.26,
         },
         actor(),
       ),
@@ -2338,9 +2338,8 @@ describeIfDb('BuildingsService', () => {
           structureType: 'RESIDENTIAL_BUILDING',
           lifecycleStatus: 'IN_USE',
           floorsCount: 1,
-          // Roughly 15 m away — close enough that "is this the same block?" is
-          // a real question rather than a formality.
-          latitude: 33.26013,
+          // Roughly 4 m away: inside the 5 m that asks «is this the same one?».
+          latitude: 33.26004,
           longitude: 35.26,
         },
         actor(),
@@ -2358,10 +2357,31 @@ describeIfDb('BuildingsService', () => {
     /*
       The distance is the whole point of sending the candidates rather than a
       count. "There is another building here" is a shrug; "there is another
-      building fifteen metres away called بناية الزهراء" is a decision.
+      building four metres away called بناية الزهراء" is a decision.
     */
-    expect(details.candidates[0]?.distanceMetres).toBeGreaterThan(5);
-    expect(details.candidates[0]?.distanceMetres).toBeLessThan(40);
+    expect(details.candidates[0]?.distanceMetres).toBe(4);
+  });
+
+  it('records a structure farther than the limit without asking', async () => {
+    await createBuilding(
+      { parcelNumber: 'DUP-FAR', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1, latitude: 33.26, longitude: 35.26 },
+      actor(),
+    );
+
+    // Roughly 7 m away. Past the harness, which would acknowledge for the caller.
+    const second = await buildings.create(
+      {
+        parcelNumber: 'DUP-FAR',
+        structureType: 'RESIDENTIAL_BUILDING',
+        lifecycleStatus: 'IN_USE',
+        floorsCount: 1,
+        latitude: 33.26006,
+        longitude: 35.26,
+      },
+      actor(),
+    );
+
+    expect(second.building.codeSuffix).toBe('B');
   });
 
   it('reports no distance when either building has no pin', async () => {
@@ -2555,13 +2575,17 @@ describeIfDb('BuildingsService', () => {
 
   describe('what the field errors of 2026-09-12 → 16 taught', () => {
     it('lists the structures already on a parcel nearest first', async () => {
-      // Parcel 56: the duplicates stood 3.6 m and 4.1 m from the original.
+      // Both within the limit; the third pin is past it and is not listed.
       await createBuilding(
-        { parcelNumber: 'DQ-NEAR', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1, name: 'بعيد', latitude: 33.2003, longitude: 35.26 },
+        { parcelNumber: 'DQ-NEAR', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1, name: 'بعيد', latitude: 33.20004, longitude: 35.26 },
         actor(),
       );
       await createBuilding(
-        { parcelNumber: 'DQ-NEAR', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1, name: 'قريب', latitude: 33.20004, longitude: 35.26 },
+        { parcelNumber: 'DQ-NEAR', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1, name: 'خارج الحد', latitude: 33.2003, longitude: 35.26 },
+        actor(),
+      );
+      await createBuilding(
+        { parcelNumber: 'DQ-NEAR', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1, name: 'قريب', latitude: 33.20001, longitude: 35.26 },
         actor(),
       );
 
@@ -2581,7 +2605,7 @@ describeIfDb('BuildingsService', () => {
       const candidates = (refusal.details as { candidates: Array<{ name: string; distanceMetres: number }> })
         .candidates;
       expect(candidates.map((row) => row.name)).toEqual(['قريب', 'بعيد']);
-      expect(candidates[0]!.distanceMetres).toBeLessThan(10);
+      expect(candidates.map((row) => row.distanceMetres)).toEqual([1, 4]);
     });
 
     it('asks before logging the same finding twice at one door, and lets a new finding through', async () => {

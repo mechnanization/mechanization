@@ -1,6 +1,7 @@
 export * from './enums';
 export * from './role-sets';
 export * from './damage-rule';
+export * from './building-proximity';
 export * from './staff-presence';
 export * from './labels';
 export * from './primitives';

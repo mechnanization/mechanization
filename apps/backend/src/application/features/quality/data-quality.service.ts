@@ -11,6 +11,8 @@ import {
   duplicateMatchedOnLabels,
   type FieldFlag,
   formatFullUnitReference,
+  mayBeSameBuilding,
+  metresBetween,
   municipalToday,
   NON_PERSON_RESIDENCE,
   POSSIBLE_DUPLICATE_FLAG_PATH,
@@ -24,7 +26,6 @@ import { RedisCacheService } from '../../../infrastructure/cache/redis-cache.ser
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { ConflictError, NotFoundError } from '../../common/exceptions';
-import { metresBetween } from '../buildings/buildings.service';
 import { unitsUnderReview } from '../buildings/unit-status';
 import { currentReadingForUnit, uninhabitableSql } from '../buildings/habitability';
 import { feeExemptSql } from '../buildings/fee-exemption';
@@ -47,14 +48,6 @@ import { LandlordLinkQueueService } from '../citizens/landlord-link-queue.servic
 import { StaffActor } from '../../common/actor';
 import { EVENTS, OnAppEvent, publish } from '../../common/events';
 import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
-
-/**
- * Two buildings on one parcel closer than this are shown as a possible single
- * structure. Parcel 56's duplicates stood 3.6–5.9 m apart; genuine neighbours
- * here stand 2–7 m apart too (parcel 45), which is why this is a finding to look
- * at and dismiss with a reason, never a rule.
- */
-const NEAR_BUILDING_METRES = 10;
 
 /** A name block larger than this is compared only on its phones — see `duplicateCitizens`. */
 const MAX_BLOCK = 2000;
@@ -722,7 +715,7 @@ export class DataQualityService {
             { latitude: a.latitude!, longitude: a.longitude! },
             { latitude: b.latitude!, longitude: b.longitude! },
           );
-          if (metres >= NEAR_BUILDING_METRES) continue;
+          if (!mayBeSameBuilding(metres)) continue;
           findings.push({
             kind: 'NEAR_DUPLICATE_BUILDINGS',
             subjectKey: [a.id, b.id].sort().join(','),

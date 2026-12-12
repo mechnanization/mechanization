@@ -96,21 +96,27 @@ describe('the structures already on the parcel, nearest first (rankDuplicates)',
 
   it('orders by the server’s distance when there is no pin, the unmeasurable last, ties in the server’s order', () => {
     const ranked = rankDuplicates(
-      [row('far', { distanceMetres: 40 }), row('unknown'), row('near', { distanceMetres: 4 }), row('tie', { distanceMetres: 40 })],
+      [row('far', { distanceMetres: 5 }), row('unknown'), row('near', { distanceMetres: 2 }), row('tie', { distanceMetres: 5 })],
       null,
     );
     expect(ranked.map((r) => r.row.code)).toEqual(['near', 'far', 'tie', 'unknown']);
-    expect(ranked.map((r) => r.distance)).toEqual([4, 40, 40, null]);
+    expect(ranked.map((r) => r.distance)).toEqual([2, 5, 5, null]);
+  });
+
+  it('leaves out a structure farther than the limit, by the officer’s pin over the server’s figure', () => {
+    expect(rankDuplicates([row('server', { distanceMetres: 6 })], null)).toEqual([]);
+    // about 111 m from the pin, whatever the server once measured
+    expect(rankDuplicates([row('moved', { latitude: 33.801, longitude: 35.5, distanceMetres: 1 })], [35.5, 33.8])).toEqual([]);
   });
 
   it('measures from the officer’s own pin when there is one and the row has a position', () => {
     const pin: [number, number] = [35.5, 33.8];
     const ranked = rankDuplicates(
       [
-        // about 111 m north of the pin
-        row('north', { latitude: 33.801, longitude: 35.5, distanceMetres: 5 }),
+        // about 4 m north of the pin
+        row('north', { latitude: 33.80004, longitude: 35.5, distanceMetres: 1 }),
         // the server's figure only: no position to measure from the pin
-        row('server', { distanceMetres: 30 }),
+        row('server', { distanceMetres: 3 }),
         // on the pin
         row('here', { latitude: 33.8, longitude: 35.5, distanceMetres: 999 }),
       ],
@@ -118,7 +124,6 @@ describe('the structures already on the parcel, nearest first (rankDuplicates)',
     );
     expect(ranked.map((r) => r.row.code)).toEqual(['here', 'server', 'north']);
     expect(ranked[0].distance).toBe(0);
-    expect(ranked[2].distance).toBeGreaterThan(100);
-    expect(ranked[2].distance).toBeLessThan(120);
+    expect(ranked[2].distance).toBe(4);
   });
 });

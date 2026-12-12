@@ -17,13 +17,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { DistanceBadge } from './distance-badge';
 
 /**
- * «قد يكون مسجَّلاً مسبقاً»: the structures already on the parcel, nearest first, and the reason to go on.
+ * «قد يكون مسجَّلاً مسبقاً»: the structures on the parcel close enough to be this one, nearest first, and the reason to go on.
  *
  * Moved out of `BuildingEditor` (GOD-21, phase 2) with its JSX unchanged: what it
  * read from the editor's scope is a prop under the same name.
  */
 export function DuplicatesPrompt({
-  duplicates,
   trimmedParcel,
   rankedDuplicates,
   pin,
@@ -35,7 +34,6 @@ export function DuplicatesPrompt({
   duplicateReason,
   setDuplicateReason,
 }: {
-  duplicates: DuplicateBuildingCandidate[] | null;
   trimmedParcel: string;
   rankedDuplicates: { row: DuplicateBuildingCandidate; distance: number | null; index: number; }[];
   pin: [number, number] | null;
@@ -50,13 +48,13 @@ export function DuplicatesPrompt({
   const t = useTranslations('buildingEditor.duplicates');
   return (
     <>
-      {duplicates && duplicates.length > 0 ? (
+      {rankedDuplicates.length > 0 ? (
         <Alert
           variant="warning"
           title={
-            duplicates.length === 1
+            rankedDuplicates.length === 1
               ? t('titleOne', { parcel: trimmedParcel })
-              : t('titleMany', { parcel: trimmedParcel, count: duplicates.length })
+              : t('titleMany', { parcel: trimmedParcel, count: rankedDuplicates.length })
           }
         >
           <div className="space-y-3">
