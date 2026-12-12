@@ -25,17 +25,6 @@ export const PROMOTED_STRUCTURE_TYPE = 'RESIDENTIAL_BUILDING' as const;
  *  real user-facing limit, since the grid itself can never produce more. */
 export const MAX_GRID_UNITS = 400;
 
-/**
- * Metres under which an existing structure is shown as «قريبة جداً».
- *
- * Neighbouring buildings in this town genuinely stand 2–7 m apart (parcel 45
- * has four real structures that close), so this is not a line past which a
- * second record is refused — it is where the distance stops being a detail and
- * becomes the first thing on the row. Parcel 56's duplicates were 3.6 m and
- * 4.1 m from the original.
- */
-export const NEAR_DUPLICATE_METRES = 15;
-
 /** The same four-character floor every other reason in the app has. */
 export { MIN_DUPLICATE_REASON } from '@/lib/building-editor-rules';
 

@@ -12,7 +12,7 @@
 > have **not** been run; see §11.3 before trusting it in the field.
 > The handful of things deliberately not covered are listed under "What is not
 > covered" in §6 and §10 — none of them block field use.
-> **Last verified against the code:** search-first Add Person, the standalone unit area editor and the preselected unit opened in the citizen form, 2026-12-11; `feat/fx-15-units-touch` (on `feat/fx-16-unit-type-chips`): §15, touch on the units step (FX-15), 2026-12-10; `feat/fx-16-unit-type-chips` (on `feat/fx-17-editor-levels`): §15, the unit type as chips in the units step (FX-16), 2026-12-10; `feat/fx-17-editor-levels` (on `feat/fx-10-unit-levels-api`): §15, the editor's levels segment and house mode (FX-17), 2026-12-10; `feat/fx-10-unit-levels-api` (on `develop@d89f02a2`): §15, `levels` on a matrix save and on create (FX-10), 2026-12-10; `refactor/fx-31-drawer-unit-panel` (D3-708 FX-31): the cases page's drawer draws the selected unit with the matrix's `UnitActionPanel` and its writes with `useUnitWrites`, the file table below, 2026-12-11; `feat/fx-25-vacancy-report-screens` (D3-702 FX-25): §18, a report and its confirmation on screen, 2026-12-11; `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
+> **Last verified against the code:** `fix/duplicate-building-distance`: §10.3, the duplicate guard asks only about a structure within 5 m or one that cannot be measured, 2026-12-12; search-first Add Person, the standalone unit area editor and the preselected unit opened in the citizen form, 2026-12-11; `feat/fx-15-units-touch` (on `feat/fx-16-unit-type-chips`): §15, touch on the units step (FX-15), 2026-12-10; `feat/fx-16-unit-type-chips` (on `feat/fx-17-editor-levels`): §15, the unit type as chips in the units step (FX-16), 2026-12-10; `feat/fx-17-editor-levels` (on `feat/fx-10-unit-levels-api`): §15, the editor's levels segment and house mode (FX-17), 2026-12-10; `feat/fx-10-unit-levels-api` (on `develop@d89f02a2`): §15, `levels` on a matrix save and on create (FX-10), 2026-12-10; `refactor/fx-31-drawer-unit-panel` (D3-708 FX-31): the cases page's drawer draws the selected unit with the matrix's `UnitActionPanel` and its writes with `useUnitWrites`, the file table below, 2026-12-11; `feat/fx-25-vacancy-report-screens` (D3-702 FX-25): §18, a report and its confirmation on screen, 2026-12-11; `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
 > (on `develop@e9e79ff`, uncommitted): §16, «أنواع المباني» and «قائمة الإعفاء من الرسوم» on the unit
 > drawer, 2026-11-16.
 > **Created:** 2026-09-09 · **Branch to use:** `feat/building-census` (off `develop`)
@@ -1587,11 +1587,18 @@ quietly, with nothing to notice. The census then holds one structure twice and n
 constraint can catch it. Q5's clockwise sweep is a convention in a handbook.
 
 `createBuildingSchema.acknowledgedDuplicates` is the moment of noticing. On a
-parcel that already carries a structure the server refuses without it, and
-answers the refusal with the candidates — code, name, posted number, unit count
+parcel that already carries a structure which may be the same one the server
+refuses without it, and answers the refusal with the candidates — code, name, posted number, unit count
 and **distance from the proposed pin** — so the dialog can show them without a
 second request, which matters most on the offline phone least able to make one.
 
+- **Which structures may be the same one** (decided 2026-12-12): those within
+  5 m of the proposed pin, in whole metres, and those the distance cannot be
+  measured to. One rule, `mayBeSameBuilding` in the shared
+  `building-proximity.ts`, read by this guard, «تصحيح رقم العقار», the editor's
+  prompt and «ملاحظات الجودة». Before it, any structure on the parcel was asked
+  about. The cost: two records of one building entered more than 5 m apart are
+  not asked about, and the pairs found on parcel 56 stood 3.6 to 5.9 m apart.
 - `distanceMetres` is **null**, never 0, when either side has no pin. "We cannot
   tell" and "they are in the same place" are opposite findings, and the second
   would talk an officer out of recording a building that really exists.

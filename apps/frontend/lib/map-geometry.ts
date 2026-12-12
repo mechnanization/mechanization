@@ -13,7 +13,7 @@ function toRad(degrees: number): number {
 /**
  * Calculates distance between two [lng, lat] coordinates in meters.
  */
-export function haversineDistance(
+function haversineDistance(
   coord1: [number, number],
   coord2: [number, number],
 ): number {

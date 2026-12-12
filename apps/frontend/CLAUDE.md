@@ -1009,7 +1009,7 @@ The second component mounted is the building editor
 building, and the creation key `building:<parcel>` goes out as the `clientSubmissionId`, is kept across a refusal and across a
 lost answer (marked in doubt), survives a remount (the draft puts the officer back on the last step), is spent once the building
 is on file, and is the id the offline queue gets. It also drives the sector list and the debounced parcel lookup, the gate a
-structure already on the parcel puts on the facility step (acknowledge it and say why; the next letter predicted), a correction
+structure already on the parcel that may be the same one (within 5 m, or unmeasured) puts on the facility step (acknowledge it and say why; the next letter predicted), a correction
 (the building loaded into the form, the save rehearsed with `dryRun` and the version it was made against, nothing written until
 «Confirm and save»), what was typed in a correction surviving a remount, and the stale-draft question when a colleague has saved
 since. The editor's state and effects are in seven hooks under `components/admin/building-editor/`

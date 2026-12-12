@@ -1629,7 +1629,7 @@
     "HOUSE_GROWTH_UNANSWERED": "Home {unitCode} is on a citizen's file. Is the new floor another level of the same home, or a separate unit?",
     "HOUSE_GROWTH_NOT_ABOVE": "A level of home {unitCode} is added directly above it, on floor {floor}, from the building's matrix.",
     "HOUSE_CARD_ON_MULTI_UNIT_BUILDING": "Building {buildingCode} has more than one unit, so it cannot be filed as a house. Choose “Building” and pick the unit.",
-    "PARCEL_HAS_OTHER_BUILDINGS": "{count, plural, =1 {A building is} other {{count, number} buildings are}} already recorded on parcel {parcel}. Make sure this building is not one of them before correcting.",
+    "PARCEL_HAS_OTHER_BUILDINGS": "{count, plural, =1 {A building is} other {{count, number} buildings are}} already recorded on parcel {parcel} and may be this one. Make sure this building is not one of them before correcting.",
     "PARCEL_CHANGED_CONCURRENTLY": "This building’s parcel number just changed. Reopen it.",
     "BUILDING_CODE_TAKEN": "Code {code} is used by another building. Try again.",
     "BUILDING_NOT_FOUND": "This building could not be found.",
@@ -1946,7 +1946,7 @@
     "INSPECTOR_PAYOUT_OVER_OWED": "The amount is more than the balance owed.",
     "PAYOUT_DATE_INVALID": "The payment date is not valid.",
     "BUILDING_ID_ON_OTHER_PARCEL": "The id sent belongs to a building on parcel {existingParcel}, not parcel {parcel}.",
-    "BUILDING_DUPLICATE_ON_PARCEL": "{count, plural, =1 {A building is} other {{count} buildings are}} already recorded on parcel {parcel}. Make sure this is a different structure before going on.",
+    "BUILDING_DUPLICATE_ON_PARCEL": "{count, plural, =1 {A building is} other {{count} buildings are}} already recorded on parcel {parcel} and may be this one. Make sure this is a different structure before going on.",
     "BUILDING_FLOORS_EXCLUDE_UNITS": "Building {buildingCode} cannot lose those floors: {count, plural, =1 {unit} other {units}} {unitCodes}{more, plural, =0 {} other { and {more} more}} would be outside them. Delete them from the unit matrix or move them to a remaining floor first.",
     "BUILDING_EDITED_SINCE_OPENED": "{hasEditor, select, yes {{editor} edited this building after you opened it. Open it again to see their changes before saving.} other {This building was edited after you opened it. Open it again to see the changes before saving.}}",
     "BUILDING_DELETE_HAS_OCCUPANCIES": "This building cannot be deleted: {count} current occupancies stand on its units. End them first.",
@@ -6531,8 +6531,8 @@
       "verifiedSeparate": "I have verified in the field: this is a different structure from the existing ones above.",
       "reasonLabel": "What makes it a separate structure?",
       "reasonPlaceholder": "e.g. a separate house behind the building, with its own entrance",
-      "titleOne": "A structure is already recorded on parcel {parcel}.",
-      "titleMany": "{count} structures are already recorded on parcel {parcel}.",
+      "titleOne": "A structure is already recorded on parcel {parcel} and may be this one.",
+      "titleMany": "{count} structures are already recorded on parcel {parcel} and may include this one.",
       "sharesParcel": "Also stands on this parcel — filed under {parcel}",
       "units": "{count} units"
     },
@@ -6708,8 +6708,8 @@
       "none": "none",
       "pinOutside": "The entrance pin is outside parcel {parcel}'s outline. It is kept — check it on the map after correcting.",
       "wasShared": "Parcel {parcel} is listed as one of this building's shared parcels; it becomes its own parcel.",
-      "neighboursOne": "Parcel {parcel} already has a building",
-      "neighboursMany": "Parcel {parcel} already has {count} buildings",
+      "neighboursOne": "Parcel {parcel} already has a building that may be this one",
+      "neighboursMany": "Parcel {parcel} already has {count} buildings that may include this one",
       "neighbourUnits": "{count} units",
       "neighbourDistance": " · {metres} m away",
       "open": "Open",
@@ -6746,7 +6746,6 @@
     "distance": {
       "unknown": "distance unknown — it has no pin",
       "dropPin": "drop the entrance pin to see the distance",
-      "away": "{metres} m away",
       "awayNear": "{metres} m away — very close"
     },
     "grid": {
