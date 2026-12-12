@@ -1580,7 +1580,7 @@ export function FullscreenMap({
         when it is asked for — collapsing to the single centred row from `sm`
         up via `sm:contents`.
       */}
-      <div className="absolute inset-x-2 top-2 z-20 flex flex-col gap-2 sm:inset-x-auto sm:left-1/2 sm:top-3 sm:w-auto sm:max-w-[calc(100%-1.5rem)] sm:-translate-x-1/2 sm:flex-row sm:flex-nowrap sm:items-center sm:justify-center sm:gap-2">
+      <div className="absolute inset-x-2 top-2 z-20 flex flex-col gap-2 sm:inset-x-auto sm:left-1/2 sm:top-3 sm:w-max sm:max-w-[calc(100%-1.5rem)] sm:-translate-x-1/2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-2">
         <div className="flex items-center gap-2 sm:contents">
           {/* Search by رقم العقار */}
           <div className="relative min-w-0 flex-1 shrink sm:w-[15rem] sm:flex-none md:w-[17rem]">
@@ -1709,8 +1709,8 @@ export function FullscreenMap({
         */}
         <div
           className={cn(
-            'relative overflow-x-auto max-w-full items-center gap-1.5 rounded-xl border border-border/80 bg-card/95 p-1.5 shadow-lg backdrop-blur-md no-scrollbar animate-in fade-in-0 slide-in-from-top-1 duration-200',
-            'sm:flex sm:flex-nowrap sm:shrink-0 sm:rounded-xl sm:p-1 sm:shadow-md sm:animate-none',
+            'relative max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border border-border/80 bg-card/95 p-1.5 shadow-lg backdrop-blur-md animate-in fade-in-0 slide-in-from-top-1 duration-200',
+            'sm:flex sm:rounded-xl sm:p-1 sm:shadow-md sm:animate-none',
             toolsOpen ? 'flex' : 'hidden',
           )}
         >
@@ -1820,7 +1820,7 @@ export function FullscreenMap({
             </Button>
 
             {financeMenuOpen ? (
-              <div className="absolute inset-x-0 top-full mt-1.5 z-50 w-auto rounded-xl sm:inset-x-auto sm:end-0 sm:w-60 border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl backdrop-blur-md outline-none animate-in fade-in-0 zoom-in-95">
+              <div className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-[60dvh] w-auto overflow-y-auto rounded-xl sm:inset-x-auto sm:end-0 sm:w-60 border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl backdrop-blur-md outline-none animate-in fade-in-0 zoom-in-95">
                 <div className="px-2 py-1 text-xs font-bold text-muted-foreground border-b border-border/40 mb-1">
                   {locale === 'en' ? 'Point Color Mode' : 'وضع تلوين وتصنيف النقاط'}
                 </div>
@@ -1834,7 +1834,7 @@ export function FullscreenMap({
                     setFinanceMenuOpen(false);
                   }}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start cursor-pointer transition-colors',
+                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
                     colorMode === 'default' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
                   )}
                 >
@@ -1852,7 +1852,7 @@ export function FullscreenMap({
                     setFinanceMenuOpen(false);
                   }}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start cursor-pointer transition-colors',
+                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
                     colorMode === 'paymentStatus' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
                   )}
                 >
@@ -1870,7 +1870,7 @@ export function FullscreenMap({
                     setFinanceMenuOpen(false);
                   }}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start cursor-pointer transition-colors',
+                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
                     colorMode === 'propertyType' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
                   )}
                 >
@@ -1902,7 +1902,7 @@ export function FullscreenMap({
                           setFinanceMenuOpen(false);
                         }}
                         className={cn(
-                          'flex w-full items-center justify-between rounded-md px-2 py-1 text-xs text-start cursor-pointer transition-colors',
+                          'flex w-full items-center justify-between rounded-md px-2 py-1 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
                           statusFilter === f.id ? 'bg-accent font-bold text-foreground' : 'text-muted-foreground hover:bg-accent/50',
                         )}
                       >
@@ -1933,7 +1933,7 @@ export function FullscreenMap({
                           setFinanceMenuOpen(false);
                         }}
                         className={cn(
-                          'flex w-full items-center justify-between rounded-md px-2 py-1 text-xs text-start cursor-pointer transition-colors',
+                          'flex w-full items-center justify-between rounded-md px-2 py-1 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
                           propertyTypeFilter === f.id ? 'bg-accent font-bold text-foreground' : 'text-muted-foreground hover:bg-accent/50',
                         )}
                       >
@@ -1966,7 +1966,7 @@ export function FullscreenMap({
               )}
             >
               <Ruler className="size-3.5" />
-              <span className="hidden sm:inline">
+              <span>
                 {measureMode === 'distance'
                   ? (locale === 'en' ? 'Distance' : 'مسافة')
                   : measureMode === 'area'
@@ -1977,7 +1977,7 @@ export function FullscreenMap({
             </Button>
 
             {measureMenuOpen ? (
-              <div className="absolute inset-x-0 top-full mt-1.5 z-50 w-auto rounded-xl sm:inset-x-auto sm:end-0 sm:w-52 border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl backdrop-blur-md outline-none animate-in fade-in-0 zoom-in-95">
+              <div className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-[60dvh] w-auto overflow-y-auto rounded-xl sm:inset-x-auto sm:end-0 sm:w-52 border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl backdrop-blur-md outline-none animate-in fade-in-0 zoom-in-95">
                 <div className="px-2 py-1 text-xs font-bold text-muted-foreground border-b border-border/40 mb-1">
                   {locale === 'en' ? 'Measurement Mode' : 'نوع القياس'}
                 </div>
@@ -1990,7 +1990,7 @@ export function FullscreenMap({
                     setMeasureMenuOpen(false);
                   }}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start cursor-pointer transition-colors',
+                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
                     measureMode === 'distance' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
                   )}
                 >
@@ -2009,7 +2009,7 @@ export function FullscreenMap({
                     setMeasureMenuOpen(false);
                   }}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start cursor-pointer transition-colors',
+                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
                     measureMode === 'area' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
                   )}
                 >
@@ -2028,7 +2028,7 @@ export function FullscreenMap({
                       setMeasurePoints([]);
                       setMeasureMenuOpen(false);
                     }}
-                    className="mt-1 w-full rounded-lg px-2 py-1 text-xs text-start text-destructive hover:bg-destructive/10 cursor-pointer transition-colors"
+                    className="mt-1 w-full rounded-lg px-2 py-1 text-xs text-start coarse:min-h-touch text-destructive hover:bg-destructive/10 cursor-pointer transition-colors"
                   >
                     {locale === 'en' ? 'Stop Measuring' : 'إيقاف القياس'}
                   </button>
@@ -2047,7 +2047,7 @@ export function FullscreenMap({
             className="h-9 gap-1.5 px-2 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer rounded-lg transition-colors sm:h-8"
           >
             <Printer className="size-3.5" />
-            <span className="hidden lg:inline">{locale === 'en' ? 'Export' : 'طباعة'}</span>
+            <span className="sm:hidden lg:inline">{locale === 'en' ? 'Export' : 'طباعة'}</span>
           </Button>
 
           {/* Reset Municipality View Button */}
