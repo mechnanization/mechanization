@@ -53,10 +53,15 @@ const SECURITY_HEADERS = [
     value: 'strict-origin-when-cross-origin',
   },
   {
-    // Nothing here uses any of them. Geolocation is the notable one: the map
-    // takes coordinates from the cadastre, never from the clerk's device.
+    // Nothing here uses any of them but one. Geolocation is for our own pages
+    // and no embedded third party: the staff map's «موقعي» shows the reader
+    // where they are standing, on a tap, and neither keeps nor sends it
+    // (`lib/live-location.ts`). The register's coordinates still come from the
+    // cadastre, never from anyone's device. It is granted to the whole site
+    // because a policy belongs to the document first loaded: a map-only rule
+    // would leave it off for everyone who reaches the map by a link.
     key: 'Permissions-Policy',
-    value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+    value: 'camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()',
   },
   { key: 'X-DNS-Prefetch-Control', value: 'off' },
 ];

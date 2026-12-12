@@ -6,6 +6,7 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import type { FeatureCollection } from 'geojson';
 import {
+  ArrowLeft,
   Check,
   ChevronDown,
   Coins,
@@ -14,6 +15,7 @@ import {
   Eye,
   EyeOff,
   Info,
+  Layers,
   Loader2,
   Maximize2,
   Printer,
@@ -66,6 +68,8 @@ import {
 } from '@/lib/map-geometry';
 import { MapLayerControl } from './map-layer-control';
 import { MapLoadingCover } from './map/map-loading';
+import { LocateButton } from './map/locate-button';
+import { KEEPS_FOLLOWING, useLiveLocation } from './map/use-live-location';
 import { CitizenDetailDrawer } from './citizen-detail-drawer';
 import { ZoneLegend } from './zone-legend';
 import { MapExportDialog } from './map-export-dialog';
@@ -85,6 +89,19 @@ import { LAYER, SOURCE, DOT_LIFT, ZONE_FILL_OPACITY, ZONE_LINE_OPACITY, applyZon
 // NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN in `.env`/`.env.local` (both gitignored), read in
 // `lib/public-config.ts`.
 mapboxgl.accessToken = MAPBOX_ACCESS_TOKEN;
+
+/**
+ * One map tool: on a phone a tile of the four-column grid, the icon over its name; from `sm` the button of the
+ * row beside the search.
+ */
+const TOOL =
+  'relative h-14 w-full flex-col gap-1 rounded-lg px-1 text-xs font-semibold cursor-pointer transition-colors coarse:h-14 sm:h-8 sm:w-auto sm:flex-row sm:gap-1.5 sm:px-2.5 sm:coarse:h-12 sm:coarse:min-w-touch';
+const TOOL_ICON = 'size-5 sm:size-3.5';
+const TOOL_ON = 'bg-primary/10 text-primary hover:bg-primary/20';
+const TOOL_OFF = 'text-muted-foreground hover:bg-accent hover:text-foreground';
+/** A tool's menu: in place of the tiles on a phone, so it never adds its height to theirs; dropped under its button from `sm`. */
+const TOOL_MENU =
+  'absolute inset-x-0 top-0 z-50 max-h-[50dvh] min-h-full w-auto overflow-y-auto rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl outline-none animate-in fade-in-0 zoom-in-95 sm:inset-x-auto sm:end-0 sm:top-full sm:mt-1.5 sm:max-h-[60dvh] sm:min-h-0';
 
 /** Parcel numbers only become legible — and useful — this far in. */
 const PARCEL_LABEL_MIN_ZOOM = 16;
@@ -389,6 +406,8 @@ export function FullscreenMap({
    * shrinking to nothing. Ignored from `sm` up, where the row always shows.
    */
   const [toolsOpen, setToolsOpen] = useState(false);
+  /** Phone only too: the sectors panel is opened from the tools. From `sm` up it is always in its corner. */
+  const [sectorsOpen, setSectorsOpen] = useState(false);
 
   // GIS Measurement Tools
   const [measureMode, setMeasureMode] = useState<'none' | 'distance' | 'area'>('none');
@@ -467,8 +486,10 @@ export function FullscreenMap({
           source: SOURCE.cadastre,
           paint: {
             'line-color': boundaryLine(dark),
-            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.4, 18, 1.6],
-            'line-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0.35, 16, 0.85],
+            // Clear enough to read a plot's edge over imagery at street level, thin enough not to fill in the
+            // town when it is all on screen; always under the sector outline (3px at zoom 17).
+            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 16, 1.8, 18, 2.8],
+            'line-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0.4, 16, 0.95],
           },
         });
       }
@@ -613,6 +634,7 @@ export function FullscreenMap({
   */
   const tTypes = useTranslations('buildingTypes');
   const tCommon = useTranslations('common');
+  const tTools = useTranslations('mapScreen.tools');
   const typesQuery = useBuildingTypes(tenant, base, token ?? null, { includeInactive: true, errorMessage: tTypes('loadError') });
   const [typeFilter, setTypeFilter] = useState('');
   const typeOfPin = useCallback(
@@ -879,6 +901,18 @@ export function FullscreenMap({
     };
   }, [buildingsVisible, router]);
 
+  // ── «موقعي» ────────────────────────────────────────────────────────
+  // Above the effect that builds the map, so its clean-up runs first (`useLiveLocation`).
+  const liveLocation = useLiveLocation(() => mapRef.current && { map: mapRef.current, Marker: mapboxgl.Marker }, () => {
+    // Being centred on the reader *is* the fit: parcels that load later must not pull the map off them.
+    fittedRef.current = true;
+  });
+  const { activeRef: locationActiveRef, release: releaseLocation } = liveLocation;
+  useEffect(() => {
+    // A measurement needs the map to hold still under the finger.
+    if (measureMode !== 'none') releaseLocation();
+  }, [measureMode, releaseLocation]);
+
   // ── Map lifecycle ──────────────────────────────────────────────────
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -947,7 +981,10 @@ export function FullscreenMap({
       attachCadastreSafely(map);
       attachMeasureLayers(map);
     });
-    const onMoveEnd = () => rememberViewport(map, tenant);
+    const onMoveEnd = () => {
+      // While «موقعي» is on, the middle of the map is where the reader is standing: never written down.
+      if (!locationActiveRef.current) rememberViewport(map, tenant);
+    };
     map.on('moveend', onMoveEnd);
     mapRef.current = map;
 
@@ -964,7 +1001,7 @@ export function FullscreenMap({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const observer = new ResizeObserver(() => mapRef.current?.resize());
+    const observer = new ResizeObserver(() => mapRef.current?.resize(KEEPS_FOLLOWING));
     observer.observe(container);
     return () => observer.disconnect();
   }, []);
@@ -1529,6 +1566,13 @@ export function FullscreenMap({
     searchMarkerRef.current = null;
   }, []);
 
+  /** A tool was used: on a phone its panel folds, so the map shows the result. Nothing to see from `sm` up but the menu closing. */
+  const closeTools = () => {
+    setToolsOpen(false);
+    setFinanceMenuOpen(false);
+    setMeasureMenuOpen(false);
+  };
+
   // ── Map Export Trigger ──────────────────────────────────────────────
   const handleExportMap = () => {
     const map = mapRef.current;
@@ -1564,6 +1608,7 @@ export function FullscreenMap({
     <div
       className="group/map relative h-full w-full"
       data-sheet-open={selected ? "true" : undefined}
+      data-measuring={measureMode !== 'none' ? 'true' : undefined}
     >
       <div ref={containerRef} className="h-full w-full" aria-label={tCommon('parcelsMap')} />
 
@@ -1580,504 +1625,667 @@ export function FullscreenMap({
         when it is asked for — collapsing to the single centred row from `sm`
         up via `sm:contents`.
       */}
-      <div className="absolute inset-x-2 top-2 z-20 flex flex-col gap-2 sm:inset-x-auto sm:left-1/2 sm:top-3 sm:w-max sm:max-w-[calc(100%-1.5rem)] sm:-translate-x-1/2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-2">
-        <div className="flex items-center gap-2 sm:contents">
-          {/* Search by رقم العقار */}
-          <div className="relative min-w-0 flex-1 shrink sm:w-[15rem] sm:flex-none md:w-[17rem]">
-            <div className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-card/95 p-1 shadow-lg backdrop-blur-md transition-shadow focus-within:ring-2 focus-within:ring-primary/20">
-              <Search className="ms-2.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <Input
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setMatchesOpen(true);
-                  if (searchStatus === 'not-found') setSearchStatus('idle');
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void runSearch();
-                  if (e.key === 'Escape') clearSearch();
-                }}
-                placeholder={locale === 'en' ? 'Search parcel number…' : 'ابحث برقم العقار…'}
-                aria-label={locale === 'en' ? 'Search parcel number' : 'ابحث برقم العقار'}
-                className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1 text-base shadow-none sm:text-sm focus-visible:ring-0 focus-visible:ring-offset-0 sm:h-8"
-              />
-              {query ? (
+      <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-col gap-2 sm:inset-x-3 sm:top-3">
+        {/* Above the panels under it, for its menus. The side padding keeps a full row off Mapbox's zoom buttons. */}
+        <div className="relative z-10 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:px-12">
+          <div className="flex items-center gap-2 sm:contents">
+            {/* Search by رقم العقار */}
+            <div className="pointer-events-auto relative min-w-0 flex-1 shrink sm:w-[15rem] sm:flex-none md:w-[17rem]">
+              <div className="flex items-center gap-1.5 rounded-xl border border-border/80 bg-card/95 p-1 shadow-lg backdrop-blur-md transition-shadow focus-within:ring-2 focus-within:ring-primary/20">
+                <Search className="ms-2.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <Input
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setMatchesOpen(true);
+                    if (searchStatus === 'not-found') setSearchStatus('idle');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void runSearch();
+                    if (e.key === 'Escape') clearSearch();
+                  }}
+                  placeholder={locale === 'en' ? 'Search parcel number…' : 'ابحث برقم العقار…'}
+                  aria-label={locale === 'en' ? 'Search parcel number' : 'ابحث برقم العقار'}
+                  className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1 text-base shadow-none sm:text-sm focus-visible:ring-0 focus-visible:ring-offset-0 sm:h-8"
+                />
+                {query ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={clearSearch}
+                    aria-label={locale === 'en' ? 'Clear search' : 'مسح البحث'}
+                    className="size-8 shrink-0 cursor-pointer text-muted-foreground hover:text-foreground sm:size-7"
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </Button>
+                ) : null}
                 <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={clearSearch}
-                  aria-label={locale === 'en' ? 'Clear search' : 'مسح البحث'}
-                  className="size-8 shrink-0 cursor-pointer text-muted-foreground hover:text-foreground sm:size-7"
+                  size="sm"
+                  onClick={() => void runSearch()}
+                  disabled={searchStatus === 'searching' || !query.trim()}
+                  className="h-8 shrink-0 px-3 text-xs font-semibold rounded-xl bg-primary text-primary-foreground shadow-xs cursor-pointer hover:bg-primary/90 transition-colors sm:h-7"
                 >
-                  <X className="size-3.5" aria-hidden />
+                  {searchStatus === 'searching' ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    locale === 'en' ? 'Search' : 'بحث'
+                  )}
                 </Button>
+              </div>
+
+              {/* Typeahead match list */}
+              {matchesOpen && localMatches.length > 0 ? (
+                <ul className="absolute left-0 right-0 top-full mt-1.5 overflow-hidden rounded-xl border bg-card/95 shadow-xl backdrop-blur-md z-50">
+                  {localMatches.map((parcel) => (
+                    <li key={parcel.propertyNumber}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuery(parcel.propertyNumber);
+                          setMatchesOpen(false);
+                          setSearchStatus('idle');
+                          openParcel(parcel);
+                        }}
+                        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-start text-sm transition-colors hover:bg-accent cursor-pointer"
+                      >
+                        <span className="font-medium">
+                          {locale === 'en' ? `Parcel #${parcel.propertyNumber}` : `العقار رقم ${parcel.propertyNumber}`}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {locale === 'en'
+                            ? `${parcel.registrants.length} registered`
+                            : `${parcel.registrants.length} مسجّل`}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               ) : null}
-              <Button
-                size="sm"
-                onClick={() => void runSearch()}
-                disabled={searchStatus === 'searching' || !query.trim()}
-                className="h-8 shrink-0 px-3 text-xs font-semibold rounded-xl bg-primary text-primary-foreground shadow-xs cursor-pointer hover:bg-primary/90 transition-colors sm:h-7"
-              >
-                {searchStatus === 'searching' ? (
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                ) : (
-                  locale === 'en' ? 'Search' : 'بحث'
-                )}
-              </Button>
+
+              {searchStatus === 'not-found' ? (
+                <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border bg-card/95 px-3.5 py-2.5 shadow-xl backdrop-blur-md z-50">
+                  <p className="text-xs font-medium text-destructive">
+                    {locale === 'en' ? 'No parcel found with this number' : 'لا يوجد عقار بهذا الرقم'}
+                  </p>
+                  {suggestions.length > 0 ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs text-muted-foreground">
+                        {locale === 'en' ? 'Did you mean:' : 'هل تقصد'}
+                      </span>
+                      {suggestions.map((suggestion) => (
+                        <Button
+                          key={suggestion}
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void runSearch(suggestion)}
+                          className="h-6 px-2 text-xs rounded-lg cursor-pointer"
+                        >
+                          {suggestion}
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
 
-            {/* Typeahead match list */}
-            {matchesOpen && localMatches.length > 0 ? (
-              <ul className="absolute left-0 right-0 top-full mt-1.5 overflow-hidden rounded-xl border bg-card/95 shadow-xl backdrop-blur-md z-50">
-                {localMatches.map((parcel) => (
-                  <li key={parcel.propertyNumber}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuery(parcel.propertyNumber);
-                        setMatchesOpen(false);
-                        setSearchStatus('idle');
-                        openParcel(parcel);
-                      }}
-                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-start text-sm transition-colors hover:bg-accent cursor-pointer"
-                    >
-                      <span className="font-medium">
-                        {locale === 'en' ? `Parcel #${parcel.propertyNumber}` : `العقار رقم ${parcel.propertyNumber}`}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {locale === 'en'
-                          ? `${parcel.registrants.length} registered`
-                          : `${parcel.registrants.length} مسجّل`}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            {searchStatus === 'not-found' ? (
-              <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border bg-card/95 px-3.5 py-2.5 shadow-xl backdrop-blur-md z-50">
-                <p className="text-xs font-medium text-destructive">
-                  {locale === 'en' ? 'No parcel found with this number' : 'لا يوجد عقار بهذا الرقم'}
-                </p>
-                {suggestions.length > 0 ? (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      {locale === 'en' ? 'Did you mean:' : 'هل تقصد'}
-                    </span>
-                    {suggestions.map((suggestion) => (
-                      <Button
-                        key={suggestion}
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void runSearch(suggestion)}
-                        className="h-6 px-2 text-xs rounded-lg cursor-pointer"
-                      >
-                        {suggestion}
-                      </Button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                const open = !toolsOpen;
+                closeTools();
+                setToolsOpen(open);
+                setSectorsOpen(false);
+              }}
+              aria-expanded={toolsOpen}
+              aria-label={toolsOpen ? tTools('close') : tTools('open')}
+              className={cn(
+                'pointer-events-auto size-11 shrink-0 rounded-xl border border-border/80 bg-card/95 shadow-lg backdrop-blur-md sm:hidden transition flex items-center justify-center',
+                toolsOpen || colorMode !== 'default' || measureMode !== 'none' || !registeredVisible
+                  ? 'border-primary text-primary ring-2 ring-primary/30'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-accent',
+              )}
+            >
+              {toolsOpen ? <X className="size-5" aria-hidden /> : <SlidersHorizontal className="size-5" aria-hidden />}
+            </Button>
           </div>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => {
-              setToolsOpen((open) => !open);
-              setFinanceMenuOpen(false);
-              setMeasureMenuOpen(false);
-            }}
-            aria-expanded={toolsOpen}
-            aria-label={locale === 'en' ? 'Map tools' : 'أدوات الخريطة'}
+          {/*
+            Toolbar Controls.
+          */}
+          <div
             className={cn(
-              'size-11 shrink-0 rounded-xl border border-border/80 bg-card/95 shadow-lg backdrop-blur-md sm:hidden transition flex items-center justify-center',
-              toolsOpen || colorMode !== 'default' || measureMode !== 'none' || !registeredVisible
-                ? 'border-primary/60 bg-primary/10 text-primary ring-2 ring-primary/20'
-                : 'text-muted-foreground hover:text-foreground hover:bg-accent',
+              'pointer-events-auto relative max-w-full grid-cols-4 gap-1 rounded-xl border border-border/80 bg-card/95 p-1.5 shadow-lg backdrop-blur-md animate-in fade-in-0 slide-in-from-top-1 duration-200',
+              'sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:p-1 sm:shadow-md sm:animate-none',
+              toolsOpen ? 'grid' : 'hidden',
             )}
           >
-            <SlidersHorizontal className="size-4.5" aria-hidden />
-          </Button>
-        </div>
-
-        {/*
-          Toolbar Controls.
-        */}
-        <div
-          className={cn(
-            'relative max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl border border-border/80 bg-card/95 p-1.5 shadow-lg backdrop-blur-md animate-in fade-in-0 slide-in-from-top-1 duration-200',
-            'sm:flex sm:rounded-xl sm:p-1 sm:shadow-md sm:animate-none',
-            toolsOpen ? 'flex' : 'hidden',
-          )}
-        >
-          {/* Toggle Points Button */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setRegisteredVisible((v) => !v)}
-            title={
-              registeredVisible
-                ? (locale === 'en' ? 'Hide Registered Points' : 'إخفاء نقاط العقارات')
-                : (locale === 'en' ? 'Show Registered Points' : 'إظهار نقاط العقارات')
-            }
-            className={cn(
-              'h-9 shrink-0 gap-1.5 px-2.5 text-xs font-semibold cursor-pointer rounded-xl transition-colors sm:h-8 sm:rounded-lg',
-              registeredVisible
-                ? 'bg-primary/10 text-primary hover:bg-primary/20'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-            )}
-          >
-            {registeredVisible ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5 text-muted-foreground" />}
-            <span>
-              {registeredVisible
-                ? (locale === 'en' ? 'Points' : 'النقاط')
-                : (locale === 'en' ? 'Hidden' : 'مخفية')}
-            </span>
-          </Button>
-
-          {/* Toggle the census layer (P3-T5) */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setBuildingsVisible((v) => !v);
-              setBuildingLegendOpen((open) => (buildingsVisible ? false : open));
-            }}
-            title={
-              buildingsVisible
-                ? locale === 'en'
-                  ? 'Hide the building census'
-                  : 'إخفاء سجل المباني'
-                : locale === 'en'
-                  ? 'Show the building census'
-                  : 'إظهار سجل المباني'
-            }
-            className={cn(
-              'h-9 shrink-0 gap-1.5 px-2.5 text-xs font-semibold cursor-pointer rounded-xl transition-colors sm:h-8 sm:rounded-lg',
-              buildingsVisible
-                ? 'bg-primary/10 text-primary hover:bg-primary/20'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-            )}
-          >
-            <Building2 className="size-3.5" aria-hidden />
-            <span>{locale === 'en' ? 'Buildings' : 'المباني'}</span>
-          </Button>
-
-          {/* The three channels need explaining, so the legend rides with them. */}
-          {buildingsVisible ? (
+            {/* Toggle Points Button */}
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setBuildingLegendOpen((open) => !open)}
+              onClick={() => setRegisteredVisible((v) => !v)}
+              aria-pressed={registeredVisible}
+              title={
+                registeredVisible
+                  ? (locale === 'en' ? 'Hide Registered Points' : 'إخفاء نقاط العقارات')
+                  : (locale === 'en' ? 'Show Registered Points' : 'إظهار نقاط العقارات')
+              }
+              className={cn(TOOL, registeredVisible ? TOOL_ON : TOOL_OFF)}
+            >
+              {registeredVisible ? <Eye className={TOOL_ICON} aria-hidden /> : <EyeOff className={TOOL_ICON} aria-hidden />}
+              <span>{tTools('points')}</span>
+            </Button>
+
+            {/* Toggle the census layer (P3-T5) */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setBuildingsVisible((v) => !v);
+                setBuildingLegendOpen((open) => (buildingsVisible ? false : open));
+              }}
+              aria-pressed={buildingsVisible}
+              title={
+                buildingsVisible
+                  ? locale === 'en'
+                    ? 'Hide the building census'
+                    : 'إخفاء سجل المباني'
+                  : locale === 'en'
+                    ? 'Show the building census'
+                    : 'إظهار سجل المباني'
+              }
+              className={cn(TOOL, buildingsVisible ? TOOL_ON : TOOL_OFF)}
+            >
+              <Building2 className={TOOL_ICON} aria-hidden />
+              <span>{locale === 'en' ? 'Buildings' : 'المباني'}</span>
+            </Button>
+
+            {/*
+              The three channels need explaining, so the legend rides with them. On a phone its tile waits
+              disabled instead, so the grid keeps its eight places.
+            */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!buildingsVisible}
+              onClick={() => {
+                setBuildingLegendOpen((open) => !open);
+                closeTools();
+              }}
               aria-expanded={buildingLegendOpen}
               title={locale === 'en' ? 'Census legend' : 'مفتاح سجل المباني'}
-              className={cn(
-                'h-9 shrink-0 gap-1.5 px-2.5 text-xs font-semibold cursor-pointer rounded-xl transition-colors sm:h-8 sm:rounded-lg',
-                buildingLegendOpen
-                  ? 'bg-primary/10 text-primary hover:bg-primary/20'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-              )}
+              className={cn(TOOL, buildingLegendOpen ? TOOL_ON : TOOL_OFF, !buildingsVisible && 'sm:hidden')}
             >
-              <Info className="size-3.5" aria-hidden />
+              <Info className={TOOL_ICON} aria-hidden />
               <span>{locale === 'en' ? 'Legend' : 'المفتاح'}</span>
             </Button>
-          ) : null}
 
-          {/* Color & Filter Dropdown Menu */}
-          <div className="static sm:relative">
+            {/* The sectors panel, which a phone shows only when it is asked for. */}
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={() => {
-                setFinanceMenuOpen((o) => !o);
-                setMeasureMenuOpen(false);
+                setSectorsOpen(true);
+                closeTools();
               }}
-              title={locale === 'en' ? 'Point Color & Filter Mode' : 'وضع تلوين وتصفية النقاط'}
-              className={cn(
-                'h-9 shrink-0 gap-1.5 px-2.5 text-xs font-semibold cursor-pointer rounded-xl transition-colors sm:h-8 sm:rounded-lg',
-                colorMode !== 'default'
-                  ? 'bg-warning/15 text-foreground hover:bg-warning/25 border border-warning/30'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-              )}
+              className={cn(TOOL, 'sm:hidden', activeZoneId ? TOOL_ON : TOOL_OFF)}
             >
-              <Coins className="size-3.5" />
-              <span>{locale === 'en' ? 'Color' : 'تلوين'}</span>
-              {colorMode !== 'default' ? (
-                <span
-                  className="size-2 rounded-full inline-block shrink-0"
-                  style={{ backgroundColor: MODE_DOT[colorMode] }}
-                />
-              ) : null}
-              <ChevronDown className="size-3 opacity-60" />
+              <Layers className={TOOL_ICON} aria-hidden />
+              <span>{tTools('sectors')}</span>
             </Button>
 
-            {financeMenuOpen ? (
-              <div className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-[60dvh] w-auto overflow-y-auto rounded-xl sm:inset-x-auto sm:end-0 sm:w-60 border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl backdrop-blur-md outline-none animate-in fade-in-0 zoom-in-95">
-                <div className="px-2 py-1 text-xs font-bold text-muted-foreground border-b border-border/40 mb-1">
-                  {locale === 'en' ? 'Point Color Mode' : 'وضع تلوين وتصنيف النقاط'}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setColorMode('default');
-                    setStatusFilter('ALL');
-                    setPropertyTypeFilter('ALL');
-                    setFinanceMenuOpen(false);
-                  }}
-                  className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
-                    colorMode === 'default' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
-                  )}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="size-2.5 rounded-full inline-block" style={{ backgroundColor: MODE_DOT.default }} />
-                    {locale === 'en' ? 'Default (Blue)' : 'الافتراضي (أزرق)'}
-                  </span>
-                  {colorMode === 'default' ? <Check className="size-3.5" /> : null}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setColorMode('paymentStatus');
-                    setFinanceMenuOpen(false);
-                  }}
-                  className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
-                    colorMode === 'paymentStatus' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
-                  )}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="size-2.5 rounded-full inline-block" style={{ backgroundColor: MODE_DOT.paymentStatus }} />
-                    {locale === 'en' ? 'By Payment Status' : 'حسب تسديد الرسوم'}
-                  </span>
-                  {colorMode === 'paymentStatus' ? <Check className="size-3.5" /> : null}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setColorMode('propertyType');
-                    setFinanceMenuOpen(false);
-                  }}
-                  className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
-                    colorMode === 'propertyType' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
-                  )}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="size-2.5 rounded-full inline-block" style={{ backgroundColor: MODE_DOT.propertyType }} />
-                    {locale === 'en' ? 'By Property Usage' : 'حسب نوع الإشغال'}
-                  </span>
-                  {colorMode === 'propertyType' ? <Check className="size-3.5" /> : null}
-                </button>
-
-                {colorMode === 'paymentStatus' ? (
-                  <div className="mt-2 pt-2 border-t border-border/40 space-y-1">
-                    <div className="px-2 text-xs font-bold text-muted-foreground">
-                      {locale === 'en' ? 'Filter on map:' : 'تصفية العرض:'}
-                    </div>
-
-                    {[
-                      { id: 'ALL' as const, labelAr: 'عرض جميع العقارات', labelEn: 'Show All' },
-                      { id: 'UNPAID' as const, labelAr: '🔴 غير مسدد فقط (ذمم)', labelEn: '🔴 Unpaid Debt Only' },
-                      { id: 'PARTIALLY_PAID' as const, labelAr: '🟡 مسدد جزئياً فقط', labelEn: '🟡 Partially Paid Only' },
-                      { id: 'PAID' as const, labelAr: '🟢 مسدد بالكامل فقط', labelEn: '🟢 Fully Paid Only' },
-                      { id: 'NO_BILLS' as const, labelAr: '⚪ لا توجد رسوم', labelEn: '⚪ No Active Bills' },
-                    ].map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => {
-                          setStatusFilter(f.id);
-                          setFinanceMenuOpen(false);
-                        }}
-                        className={cn(
-                          'flex w-full items-center justify-between rounded-md px-2 py-1 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
-                          statusFilter === f.id ? 'bg-accent font-bold text-foreground' : 'text-muted-foreground hover:bg-accent/50',
-                        )}
-                      >
-                        <span>{locale === 'en' ? f.labelEn : f.labelAr}</span>
-                        {statusFilter === f.id ? <Check className="size-3" /> : null}
-                      </button>
-                    ))}
-                  </div>
+            {/* Color & Filter Dropdown Menu */}
+            <div className="static sm:relative">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setFinanceMenuOpen((o) => !o);
+                  setMeasureMenuOpen(false);
+                }}
+                title={locale === 'en' ? 'Point Color & Filter Mode' : 'وضع تلوين وتصفية النقاط'}
+                aria-expanded={financeMenuOpen}
+                className={cn(
+                  TOOL,
+                  colorMode !== 'default' ? 'bg-warning/15 text-foreground hover:bg-warning/25 border border-warning/30' : TOOL_OFF,
+                )}
+              >
+                <Coins className={TOOL_ICON} aria-hidden />
+                <span>{locale === 'en' ? 'Color' : 'تلوين'}</span>
+                {colorMode !== 'default' ? (
+                  <span
+                    className="absolute end-2 top-2 size-2 shrink-0 rounded-full sm:static"
+                    style={{ backgroundColor: MODE_DOT[colorMode] }}
+                  />
                 ) : null}
+                <ChevronDown className="hidden size-3 opacity-60 sm:block" aria-hidden />
+              </Button>
 
-                {colorMode === 'propertyType' ? (
-                  <div className="mt-2 pt-2 border-t border-border/40 space-y-1">
-                    <div className="px-2 text-xs font-bold text-muted-foreground">
-                      {locale === 'en' ? 'Filter usage:' : 'تصفية الإشغال:'}
-                    </div>
-
-                    {[
-                      { id: 'ALL' as const, labelAr: 'عرض الكل', labelEn: 'Show All' },
-                      { id: 'RESIDENTIAL' as const, labelAr: '🔵 سكني فقط', labelEn: '🔵 Residential Only' },
-                      { id: 'COMMERCIAL' as const, labelAr: '🟣 تجاري ومحلات فقط', labelEn: '🟣 Commercial Only' },
-                      { id: 'INDUSTRIAL' as const, labelAr: '🟠 صناعي / أخرى', labelEn: '🟠 Industrial / Other' },
-                    ].map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => {
-                          setPropertyTypeFilter(f.id);
-                          setFinanceMenuOpen(false);
-                        }}
-                        className={cn(
-                          'flex w-full items-center justify-between rounded-md px-2 py-1 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
-                          propertyTypeFilter === f.id ? 'bg-accent font-bold text-foreground' : 'text-muted-foreground hover:bg-accent/50',
-                        )}
-                      >
-                        <span>{locale === 'en' ? f.labelEn : f.labelAr}</span>
-                        {propertyTypeFilter === f.id ? <Check className="size-3" /> : null}
-                      </button>
-                    ))}
+              {financeMenuOpen ? (
+                <div className={cn(TOOL_MENU, 'sm:w-60')}>
+                  <div className="mb-1 flex items-center gap-1 border-b border-border/40 text-xs font-bold text-muted-foreground">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => setFinanceMenuOpen(false)}
+                      aria-label={tTools('back')}
+                      className="sm:hidden"
+                    >
+                      <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
+                    </Button>
+                    <span className="px-2 py-1 max-sm:px-0">{locale === 'en' ? 'Point Color Mode' : 'وضع تلوين وتصنيف النقاط'}</span>
                   </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
 
-          {/* GIS Measurement Tools */}
-          <div className="static sm:relative">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setMeasureMenuOpen((o) => !o);
-                setFinanceMenuOpen(false);
-              }}
-              title={locale === 'en' ? 'GIS Measurement Tools (Distance & Area)' : 'أدوات القياس (مسافات ومساحات)'}
-              className={cn(
-                'h-9 gap-1.5 px-2 text-xs font-semibold cursor-pointer rounded-lg transition-colors sm:h-8',
-                measureMode !== 'none'
-                  ? 'bg-primary/20 text-primary font-bold border border-primary/30'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-              )}
-            >
-              <Ruler className="size-3.5" />
-              <span>
-                {measureMode === 'distance'
-                  ? (locale === 'en' ? 'Distance' : 'مسافة')
-                  : measureMode === 'area'
-                    ? (locale === 'en' ? 'Area' : 'مساحة')
-                    : (locale === 'en' ? 'Measure' : 'قياس')}
-              </span>
-              <ChevronDown className="size-3 opacity-60" />
-            </Button>
-
-            {measureMenuOpen ? (
-              <div className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-[60dvh] w-auto overflow-y-auto rounded-xl sm:inset-x-auto sm:end-0 sm:w-52 border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl backdrop-blur-md outline-none animate-in fade-in-0 zoom-in-95">
-                <div className="px-2 py-1 text-xs font-bold text-muted-foreground border-b border-border/40 mb-1">
-                  {locale === 'en' ? 'Measurement Mode' : 'نوع القياس'}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMeasureMode('distance');
-                    setMeasurePoints([]);
-                    setMeasureMenuOpen(false);
-                  }}
-                  className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
-                    measureMode === 'distance' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
-                  )}
-                >
-                  <span className="flex items-center gap-2">
-                    <Ruler className="size-3.5" />
-                    {locale === 'en' ? 'Distance (Meters / KM)' : 'قياس المسافة (متر / كم)'}
-                  </span>
-                  {measureMode === 'distance' ? <Check className="size-3.5" /> : null}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMeasureMode('area');
-                    setMeasurePoints([]);
-                    setMeasureMenuOpen(false);
-                  }}
-                  className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
-                    measureMode === 'area' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
-                  )}
-                >
-                  <span className="flex items-center gap-2">
-                    <Maximize2 className="size-3.5" />
-                    {locale === 'en' ? 'Area (m² / Dunams)' : 'قياس المساحة (م² / دونم)'}
-                  </span>
-                  {measureMode === 'area' ? <Check className="size-3.5" /> : null}
-                </button>
-
-                {measureMode !== 'none' ? (
                   <button
                     type="button"
                     onClick={() => {
-                      setMeasureMode('none');
-                      setMeasurePoints([]);
-                      setMeasureMenuOpen(false);
+                      setColorMode('default');
+                      setStatusFilter('ALL');
+                      setPropertyTypeFilter('ALL');
+                      closeTools();
                     }}
-                    className="mt-1 w-full rounded-lg px-2 py-1 text-xs text-start coarse:min-h-touch text-destructive hover:bg-destructive/10 cursor-pointer transition-colors"
+                    className={cn(
+                      'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
+                      colorMode === 'default' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
+                    )}
                   >
-                    {locale === 'en' ? 'Stop Measuring' : 'إيقاف القياس'}
+                    <span className="flex items-center gap-2">
+                      <span className="size-2.5 rounded-full inline-block" style={{ backgroundColor: MODE_DOT.default }} />
+                      {locale === 'en' ? 'Default (Blue)' : 'الافتراضي (أزرق)'}
+                    </span>
+                    {colorMode === 'default' ? <Check className="size-3.5" /> : null}
                   </button>
-                ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setColorMode('paymentStatus');
+                      closeTools();
+                    }}
+                    className={cn(
+                      'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
+                      colorMode === 'paymentStatus' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="size-2.5 rounded-full inline-block" style={{ backgroundColor: MODE_DOT.paymentStatus }} />
+                      {locale === 'en' ? 'By Payment Status' : 'حسب تسديد الرسوم'}
+                    </span>
+                    {colorMode === 'paymentStatus' ? <Check className="size-3.5" /> : null}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setColorMode('propertyType');
+                      closeTools();
+                    }}
+                    className={cn(
+                      'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
+                      colorMode === 'propertyType' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="size-2.5 rounded-full inline-block" style={{ backgroundColor: MODE_DOT.propertyType }} />
+                      {locale === 'en' ? 'By Property Usage' : 'حسب نوع الإشغال'}
+                    </span>
+                    {colorMode === 'propertyType' ? <Check className="size-3.5" /> : null}
+                  </button>
+
+                  {colorMode === 'paymentStatus' ? (
+                    <div className="mt-2 pt-2 border-t border-border/40 space-y-1">
+                      <div className="px-2 text-xs font-bold text-muted-foreground">
+                        {locale === 'en' ? 'Filter on map:' : 'تصفية العرض:'}
+                      </div>
+
+                      {[
+                        { id: 'ALL' as const, labelAr: 'عرض جميع العقارات', labelEn: 'Show All' },
+                        { id: 'UNPAID' as const, labelAr: '🔴 غير مسدد فقط (ذمم)', labelEn: '🔴 Unpaid Debt Only' },
+                        { id: 'PARTIALLY_PAID' as const, labelAr: '🟡 مسدد جزئياً فقط', labelEn: '🟡 Partially Paid Only' },
+                        { id: 'PAID' as const, labelAr: '🟢 مسدد بالكامل فقط', labelEn: '🟢 Fully Paid Only' },
+                        { id: 'NO_BILLS' as const, labelAr: '⚪ لا توجد رسوم', labelEn: '⚪ No Active Bills' },
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => {
+                            setStatusFilter(f.id);
+                            closeTools();
+                          }}
+                          className={cn(
+                            'flex w-full items-center justify-between rounded-md px-2 py-1 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
+                            statusFilter === f.id ? 'bg-accent font-bold text-foreground' : 'text-muted-foreground hover:bg-accent/50',
+                          )}
+                        >
+                          <span>{locale === 'en' ? f.labelEn : f.labelAr}</span>
+                          {statusFilter === f.id ? <Check className="size-3" /> : null}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {colorMode === 'propertyType' ? (
+                    <div className="mt-2 pt-2 border-t border-border/40 space-y-1">
+                      <div className="px-2 text-xs font-bold text-muted-foreground">
+                        {locale === 'en' ? 'Filter usage:' : 'تصفية الإشغال:'}
+                      </div>
+
+                      {[
+                        { id: 'ALL' as const, labelAr: 'عرض الكل', labelEn: 'Show All' },
+                        { id: 'RESIDENTIAL' as const, labelAr: '🔵 سكني فقط', labelEn: '🔵 Residential Only' },
+                        { id: 'COMMERCIAL' as const, labelAr: '🟣 تجاري ومحلات فقط', labelEn: '🟣 Commercial Only' },
+                        { id: 'INDUSTRIAL' as const, labelAr: '🟠 صناعي / أخرى', labelEn: '🟠 Industrial / Other' },
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => {
+                            setPropertyTypeFilter(f.id);
+                            closeTools();
+                          }}
+                          className={cn(
+                            'flex w-full items-center justify-between rounded-md px-2 py-1 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
+                            propertyTypeFilter === f.id ? 'bg-accent font-bold text-foreground' : 'text-muted-foreground hover:bg-accent/50',
+                          )}
+                        >
+                          <span>{locale === 'en' ? f.labelEn : f.labelAr}</span>
+                          {propertyTypeFilter === f.id ? <Check className="size-3" /> : null}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            {/* GIS Measurement Tools */}
+            <div className="static sm:relative">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setMeasureMenuOpen((o) => !o);
+                  setFinanceMenuOpen(false);
+                }}
+                title={locale === 'en' ? 'GIS Measurement Tools (Distance & Area)' : 'أدوات القياس (مسافات ومساحات)'}
+                aria-expanded={measureMenuOpen}
+                className={cn(
+                  TOOL,
+                  measureMode !== 'none' ? 'bg-primary/20 text-primary font-bold border border-primary/30' : TOOL_OFF,
+                )}
+              >
+                <Ruler className={TOOL_ICON} aria-hidden />
+                <span>
+                  {measureMode === 'distance'
+                    ? (locale === 'en' ? 'Distance' : 'مسافة')
+                    : measureMode === 'area'
+                      ? (locale === 'en' ? 'Area' : 'مساحة')
+                      : (locale === 'en' ? 'Measure' : 'قياس')}
+                </span>
+                <ChevronDown className="hidden size-3 opacity-60 sm:block" aria-hidden />
+              </Button>
+
+              {measureMenuOpen ? (
+                <div className={cn(TOOL_MENU, 'sm:w-52')}>
+                  <div className="mb-1 flex items-center gap-1 border-b border-border/40 text-xs font-bold text-muted-foreground">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => setMeasureMenuOpen(false)}
+                      aria-label={tTools('back')}
+                      className="sm:hidden"
+                    >
+                      <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
+                    </Button>
+                    <span className="px-2 py-1 max-sm:px-0">{locale === 'en' ? 'Measurement Mode' : 'نوع القياس'}</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMeasureMode('distance');
+                      setMeasurePoints([]);
+                      closeTools();
+                    }}
+                    className={cn(
+                      'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
+                      measureMode === 'distance' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Ruler className="size-3.5" />
+                      {locale === 'en' ? 'Distance (Meters / KM)' : 'قياس المسافة (متر / كم)'}
+                    </span>
+                    {measureMode === 'distance' ? <Check className="size-3.5" /> : null}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMeasureMode('area');
+                      setMeasurePoints([]);
+                      closeTools();
+                    }}
+                    className={cn(
+                      'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start coarse:min-h-touch cursor-pointer transition-colors',
+                      measureMode === 'area' ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-accent',
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Maximize2 className="size-3.5" />
+                      {locale === 'en' ? 'Area (m² / Dunams)' : 'قياس المساحة (م² / دونم)'}
+                    </span>
+                    {measureMode === 'area' ? <Check className="size-3.5" /> : null}
+                  </button>
+
+                  {measureMode !== 'none' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMeasureMode('none');
+                        setMeasurePoints([]);
+                        closeTools();
+                      }}
+                      className="mt-1 w-full rounded-lg px-2 py-1 text-xs text-start coarse:min-h-touch text-destructive hover:bg-destructive/10 cursor-pointer transition-colors"
+                    >
+                      {locale === 'en' ? 'Stop Measuring' : 'إيقاف القياس'}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            {/* Export & Print Button */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                handleExportMap();
+                closeTools();
+              }}
+              title={locale === 'en' ? 'Export & Print Map View' : 'طباعة وتصدير المخطط'}
+              className={cn(TOOL, TOOL_OFF)}
+            >
+              <Printer className={TOOL_ICON} aria-hidden />
+              <span className="sm:hidden lg:inline">{locale === 'en' ? 'Export' : 'طباعة'}</span>
+            </Button>
+
+            {/* Reset Municipality View Button */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                handleResetView();
+                closeTools();
+              }}
+              title={locale === 'en' ? 'Reset to full municipality view' : 'إعادة التمركز للبلدية'}
+              className={cn(TOOL, TOOL_OFF)}
+            >
+              <Crosshair className={TOOL_ICON} aria-hidden />
+              <span className="sm:sr-only">{tTools('fullView')}</span>
+            </Button>
+          </div>
+        </div>
+
+        {/*
+          The sectors, the count and the colour legends: in the same column as the search and the tools, so a bar
+          that wraps onto a second row pushes them down and never lies over them. The right edge in both
+          languages, as Mapbox keeps its zoom buttons on the left in both.
+        */}
+        <div
+          className={cn(
+            'flex-col items-end gap-1.5 rtl:items-start sm:flex [&>*]:pointer-events-auto',
+            // On a phone the open tools stand alone over the map.
+            toolsOpen ? 'hidden' : 'flex',
+          )}
+        >
+          <div className={cn('w-64 max-w-full sm:block sm:w-60', sectorsOpen ? 'block' : 'hidden')}>
+            <ZoneLegend
+              zones={zones}
+              visible={zonesVisible}
+              onVisibleChange={setZonesVisible}
+              labelsVisible={zoneLabelsVisible}
+              onLabelsVisibleChange={setZoneLabelsVisible}
+              activeZoneId={activeZoneId}
+              onSelectZone={setActiveZoneId}
+              onOpenZoneInfo={(zone) => {
+                setSelectedZoneInfo(zone);
+                setZoneInfoOpen(true);
+              }}
+              onClose={() => setSectorsOpen(false)}
+            />
+          </div>
+
+          {/* Parcel count badge: Compact chip on mobile, full card on desktop */}
+          <div className="rounded-xl border border-border/80 bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-md sm:w-60 sm:shadow-md">
+            <p className="text-xs font-bold text-foreground pointer-events-none flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-primary inline-block shrink-0 sm:hidden" />
+              <span>
+                {zoneParcelNumbers
+                  ? parcels.filter((parcel) => zoneParcelNumbers.has(parcel.propertyNumber)).length
+                  : parcels.length}{' '}
+                {locale === 'en' ? 'registered parcels' : 'عقار مسجّل'}
+              </span>
+            </p>
+            {activeZoneId ? (
+              <div className="flex items-center justify-between gap-3 pt-0.5 border-t border-border/40 mt-1">
+                <p className="text-xs text-primary font-semibold truncate pointer-events-none">
+                  {zones.find((zone) => zone.id === activeZoneId)?.name ?? ''}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const z = zones.find((zone) => zone.id === activeZoneId);
+                    if (z) {
+                      setSelectedZoneInfo(z);
+                      setZoneInfoOpen(true);
+                    }
+                  }}
+                  className="text-xs font-bold text-primary underline underline-offset-2 flex items-center gap-0.5 shrink-0 cursor-pointer"
+                >
+                  <span>{locale === 'en' ? 'Area & Info' : 'المساحة'}</span>
+                </button>
               </div>
+            ) : cadastreReady ? (
+              <p className="hidden sm:block text-xs text-muted-foreground truncate pointer-events-none">
+                {locale === 'en' ? 'Pins on registered parcels' : 'النقاط على العقارات المسجّلة'}
+              </p>
             ) : null}
           </div>
 
-          {/* Export & Print Button */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleExportMap}
-            title={locale === 'en' ? 'Export & Print Map View' : 'طباعة وتصدير المخطط'}
-            className="h-9 gap-1.5 px-2 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer rounded-lg transition-colors sm:h-8"
-          >
-            <Printer className="size-3.5" />
-            <span className="sm:hidden lg:inline">{locale === 'en' ? 'Export' : 'طباعة'}</span>
-          </Button>
+          {/* Financial Mini Legend when Payment Status mode is active */}
+          {colorMode === 'paymentStatus' ? (
+            <div className="rounded-xl border border-border/80 bg-card/95 p-2 shadow-md sm:w-60 backdrop-blur text-xs space-y-1 animate-in fade-in-0 duration-200">
+              <div className="flex items-center gap-1 font-bold text-xs text-muted-foreground">
+                <Coins className="size-3 text-primary" />
+                <span>{locale === 'en' ? 'Payment Legend' : 'دليل حالة الرسوم'}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-xs">
+                <span className="flex items-center gap-1">
+                  <span className="size-2 rounded-full" style={{ backgroundColor: PAYMENT_STATUS_COLOR.PAID }} />
+                  <span>{locale === 'en' ? 'Paid' : 'مسدد'}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="size-2 rounded-full" style={{ backgroundColor: PAYMENT_STATUS_COLOR.PARTIALLY_PAID }} />
+                  <span>{locale === 'en' ? 'Partial' : 'جزئي'}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="size-2 rounded-full" style={{ backgroundColor: PAYMENT_STATUS_COLOR.UNPAID }} />
+                  <span>{locale === 'en' ? 'Unpaid' : 'غير مسدد'}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="size-2 rounded-full" style={{ backgroundColor: PAYMENT_STATUS_COLOR.none }} />
+                  <span>{locale === 'en' ? 'No Bills' : 'بدون رسوم'}</span>
+                </span>
+              </div>
+            </div>
+          ) : null}
 
-          {/* Reset Municipality View Button */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={handleResetView}
-            title={locale === 'en' ? 'Reset to full municipality view' : 'إعادة التمركز للبلدية'}
-            className="size-9 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer rounded-lg transition-colors sm:size-8"
-          >
-            <Crosshair className="size-3.5" />
-          </Button>
+          {/* Usage Mini Legend when Property Type mode is active */}
+          {colorMode === 'propertyType' ? (
+            <div className="rounded-xl border border-border/80 bg-card/95 p-2 shadow-md sm:w-60 backdrop-blur text-xs space-y-1 animate-in fade-in-0 duration-200">
+              <div className="flex items-center gap-1 font-bold text-xs text-muted-foreground">
+                <Coins className="size-3 text-primary" />
+                <span>{locale === 'en' ? 'Usage Legend' : 'دليل نوع الإشغال'}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-xs">
+                <span className="flex items-center gap-1">
+                  <span className="size-2 rounded-full" style={{ backgroundColor: PROPERTY_USAGE_COLOR.RESIDENTIAL }} />
+                  <span>{locale === 'en' ? 'Residential' : 'سكني'}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="size-2 rounded-full" style={{ backgroundColor: PROPERTY_USAGE_COLOR.COMMERCIAL }} />
+                  <span>{locale === 'en' ? 'Commercial' : 'تجاري'}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="size-2 rounded-full" style={{ backgroundColor: PROPERTY_USAGE_COLOR.INDUSTRIAL }} />
+                  <span>{locale === 'en' ? 'Industrial' : 'صناعي'}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="size-2 rounded-full" style={{ backgroundColor: PROPERTY_USAGE_COLOR.other }} />
+                  <span>{locale === 'en' ? 'Other' : 'أخرى'}</span>
+                </span>
+              </div>
+            </div>
+          ) : null}
         </div>
+
       </div>
 
-      {/* Floating Measurement HUD */}
+      {/*
+        The measuring bar, in the basemap switcher's own place: the switcher steps aside until «إنهاء», so there
+        is one bar along the bottom and not two. One row at 360px, which is why «تراجع» and «مسح» are icons there.
+      */}
       {measureMode !== 'none' ? (
-        <div className="absolute inset-x-2 bottom-[4.5rem] z-20 flex flex-wrap items-center justify-center gap-3 rounded-xl sm:inset-x-auto sm:bottom-16 sm:left-1/2 sm:-translate-x-1/2 sm:justify-start border border-border/80 bg-card/95 px-4 py-2.5 shadow-2xl backdrop-blur-md animate-in fade-in-0 slide-in-from-bottom-2">
-          <div className="flex items-center gap-2">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
-              <Ruler className="size-4" />
+        <div
+          className={cn(
+            'absolute inset-x-2 bottom-4 z-20 flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-card/95 px-3 py-2 shadow-lg backdrop-blur-md animate-in fade-in-0',
+            'sm:inset-x-0 sm:bottom-6 sm:mx-auto sm:w-max sm:px-4',
+            'group-data-[sheet-open]/map:bottom-[calc(75dvh_+_0.75rem)] sm:group-data-[sheet-open]/map:bottom-6',
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <Ruler className="size-4" aria-hidden />
             </span>
             <div>
               <p className="text-xs font-medium text-muted-foreground">
                 {measureMode === 'distance'
-                  ? (locale === 'en' ? 'Distance Measurement' : 'قياس المسافة')
-                  : (locale === 'en' ? 'Area Measurement' : 'قياس المساحة')}
+                  ? (locale === 'en' ? 'Distance' : 'المسافة')
+                  : (locale === 'en' ? 'Area' : 'المساحة')}
               </p>
-              <p className="text-sm font-bold text-foreground">
+              <p className="text-sm font-bold tabular-nums text-foreground">
                 {measureMode === 'distance'
                   ? formatDistance(liveDistance.meters, locale)
                   : formatArea(liveArea.squareMeters, locale)}
@@ -2085,18 +2293,19 @@ export function FullscreenMap({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 border-s border-border/60 ps-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => setMeasurePoints((pts) => pts.slice(0, -1))}
               disabled={measurePoints.length === 0}
-              className="h-8 px-2 text-xs cursor-pointer gap-1 sm:h-7"
+              className="h-9 min-w-9 gap-1 px-2 text-xs coarse:min-w-touch sm:h-8"
               title={locale === 'en' ? 'Undo last point' : 'تراجع عن آخر نقطة'}
+              aria-label={locale === 'en' ? 'Undo last point' : 'تراجع عن آخر نقطة'}
             >
-              <Undo2 className="size-3" />
-              <span>{locale === 'en' ? 'Undo' : 'تراجع'}</span>
+              <Undo2 className="size-4 sm:size-3" aria-hidden />
+              <span className="hidden sm:inline">{locale === 'en' ? 'Undo' : 'تراجع'}</span>
             </Button>
 
             <Button
@@ -2105,18 +2314,19 @@ export function FullscreenMap({
               size="sm"
               onClick={() => setMeasurePoints([])}
               disabled={measurePoints.length === 0}
-              className="h-8 px-2 text-xs cursor-pointer gap-1 text-destructive hover:text-destructive sm:h-7"
+              className="h-9 min-w-9 gap-1 px-2 text-xs text-destructive hover:text-destructive coarse:min-w-touch sm:h-8"
               title={locale === 'en' ? 'Clear points' : 'مسح القياس'}
+              aria-label={locale === 'en' ? 'Clear points' : 'مسح القياس'}
             >
-              <Trash2 className="size-3" />
-              <span>{locale === 'en' ? 'Clear' : 'مسح'}</span>
+              <Trash2 className="size-4 sm:size-3" aria-hidden />
+              <span className="hidden sm:inline">{locale === 'en' ? 'Clear' : 'مسح'}</span>
             </Button>
 
             <Button
               type="button"
               size="sm"
               onClick={() => setMeasureMode('none')}
-              className="h-8 px-3 text-xs font-semibold cursor-pointer sm:h-7"
+              className="h-9 px-3 text-xs font-semibold sm:h-8"
             >
               {locale === 'en' ? 'Done' : 'إنهاء'}
             </Button>
@@ -2195,151 +2405,27 @@ export function FullscreenMap({
           .mapboxgl-ctrl-bottom-left {
             margin-bottom: 3rem;
           }
+
+          /* The measuring bar is the width of the screen: the scale, the logo and the attribution sit above it. */
+          [data-measuring] .mapboxgl-ctrl-bottom-left,
+          [data-measuring] .mapboxgl-ctrl-bottom-right {
+            margin-bottom: 5rem;
+          }
         }
       `}</style>
 
-      {/* Top Right Corner Widgets */}
-      <div
+      {measureMode === 'none' ? <MapLayerControl value={basemap} onChange={setBasemap} locale={locale} /> : null}
+
+      {/* Above whatever is open along the bottom on a phone: the census legend, the measuring bar with the attribution over it, the basemap switcher. */}
+      <LocateButton
+        status={liveLocation.status}
+        following={liveLocation.following}
+        toggle={liveLocation.toggle}
         className={cn(
-          'absolute right-2 top-[3.75rem] z-20 flex flex-col gap-1.5',
-          'sm:right-3 sm:top-3 sm:w-52',
-          // The phone tool cluster drops down over exactly this corner.
-          toolsOpen ? 'hidden sm:flex' : 'flex',
+          buildingsVisible && buildingLegendOpen ? 'bottom-[calc(45dvh+5.5rem)]' : measureMode !== 'none' ? 'bottom-32' : 'bottom-20',
+          'sm:inset-x-3 sm:bottom-10',
         )}
-      >
-        {zones.length > 0 ? (
-          <div className="w-44 sm:w-52">
-            <ZoneLegend
-              zones={zones}
-              visible={zonesVisible}
-              onVisibleChange={setZonesVisible}
-              labelsVisible={zoneLabelsVisible}
-              onLabelsVisibleChange={setZoneLabelsVisible}
-              activeZoneId={activeZoneId}
-              onSelectZone={setActiveZoneId}
-              onOpenZoneInfo={(zone) => {
-                setSelectedZoneInfo(zone);
-                setZoneInfoOpen(true);
-              }}
-              locale={locale}
-            />
-          </div>
-        ) : (
-          <div className="hidden sm:block sm:w-52">
-            <ZoneLegend
-              zones={zones}
-              visible={zonesVisible}
-              onVisibleChange={setZonesVisible}
-              labelsVisible={zoneLabelsVisible}
-              onLabelsVisibleChange={setZoneLabelsVisible}
-              activeZoneId={activeZoneId}
-              onSelectZone={setActiveZoneId}
-              onOpenZoneInfo={(zone) => {
-                setSelectedZoneInfo(zone);
-                setZoneInfoOpen(true);
-              }}
-              locale={locale}
-            />
-          </div>
-        )}
-
-        {/* Parcel count badge: Compact chip on mobile, full card on desktop */}
-        <div className="self-end rounded-xl border border-border/80 bg-card/95 px-3 py-1.5 shadow-lg backdrop-blur-md sm:w-full sm:rounded-xl sm:shadow-md">
-          <p className="text-xs font-bold text-foreground pointer-events-none flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-primary inline-block shrink-0 sm:hidden" />
-            <span>
-              {zoneParcelNumbers
-                ? parcels.filter((parcel) => zoneParcelNumbers.has(parcel.propertyNumber)).length
-                : parcels.length}{' '}
-              {locale === 'en' ? 'registered parcels' : 'عقار مسجّل'}
-            </span>
-          </p>
-          {activeZoneId ? (
-            <div className="flex items-center justify-between gap-1 pt-0.5 border-t border-border/40 mt-1">
-              <p className="text-xs text-primary font-semibold truncate pointer-events-none">
-                {locale === 'en'
-                  ? `Sector: ${zones.find((zone) => zone.id === activeZoneId)?.name ?? ''}`
-                  : `قطاع ${zones.find((zone) => zone.id === activeZoneId)?.name ?? ''}`}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  const z = zones.find((zone) => zone.id === activeZoneId);
-                  if (z) {
-                    setSelectedZoneInfo(z);
-                    setZoneInfoOpen(true);
-                  }
-                }}
-                className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5 shrink-0 cursor-pointer"
-              >
-                <span>{locale === 'en' ? 'Area & Info' : 'المساحة'}</span>
-              </button>
-            </div>
-          ) : cadastreReady ? (
-            <p className="hidden sm:block text-xs text-muted-foreground truncate pointer-events-none">
-              {locale === 'en' ? 'Pins on registered parcels' : 'النقاط على العقارات المسجّلة'}
-            </p>
-          ) : null}
-        </div>
-
-        {/* Financial Mini Legend when Payment Status mode is active */}
-        {colorMode === 'paymentStatus' ? (
-          <div className="pointer-events-none rounded-xl border border-border/80 bg-card/95 p-2 shadow-md backdrop-blur text-xs space-y-1 animate-in fade-in-0 duration-200">
-            <div className="flex items-center gap-1 font-bold text-xs text-muted-foreground">
-              <Coins className="size-3 text-primary" />
-              <span>{locale === 'en' ? 'Payment Legend' : 'دليل حالة الرسوم'}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1">
-                <span className="size-2 rounded-full" style={{ backgroundColor: PAYMENT_STATUS_COLOR.PAID }} />
-                <span>{locale === 'en' ? 'Paid' : 'مسدد'}</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="size-2 rounded-full" style={{ backgroundColor: PAYMENT_STATUS_COLOR.PARTIALLY_PAID }} />
-                <span>{locale === 'en' ? 'Partial' : 'جزئي'}</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="size-2 rounded-full" style={{ backgroundColor: PAYMENT_STATUS_COLOR.UNPAID }} />
-                <span>{locale === 'en' ? 'Unpaid' : 'غير مسدد'}</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="size-2 rounded-full" style={{ backgroundColor: PAYMENT_STATUS_COLOR.none }} />
-                <span>{locale === 'en' ? 'No Bills' : 'بدون رسوم'}</span>
-              </span>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Usage Mini Legend when Property Type mode is active */}
-        {colorMode === 'propertyType' ? (
-          <div className="pointer-events-none rounded-xl border border-border/80 bg-card/95 p-2 shadow-md backdrop-blur text-xs space-y-1 animate-in fade-in-0 duration-200">
-            <div className="flex items-center gap-1 font-bold text-xs text-muted-foreground">
-              <Coins className="size-3 text-primary" />
-              <span>{locale === 'en' ? 'Usage Legend' : 'دليل نوع الإشغال'}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-xs">
-              <span className="flex items-center gap-1">
-                <span className="size-2 rounded-full" style={{ backgroundColor: PROPERTY_USAGE_COLOR.RESIDENTIAL }} />
-                <span>{locale === 'en' ? 'Residential' : 'سكني'}</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="size-2 rounded-full" style={{ backgroundColor: PROPERTY_USAGE_COLOR.COMMERCIAL }} />
-                <span>{locale === 'en' ? 'Commercial' : 'تجاري'}</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="size-2 rounded-full" style={{ backgroundColor: PROPERTY_USAGE_COLOR.INDUSTRIAL }} />
-                <span>{locale === 'en' ? 'Industrial' : 'صناعي'}</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="size-2 rounded-full" style={{ backgroundColor: PROPERTY_USAGE_COLOR.other }} />
-                <span>{locale === 'en' ? 'Other' : 'أخرى'}</span>
-              </span>
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      <MapLayerControl value={basemap} onChange={setBasemap} locale={locale} />
+      />
 
       <CitizenDetailDrawer
         parcel={selected}
@@ -2365,19 +2451,20 @@ export function FullscreenMap({
         is furniture.
       */}
       {buildingsVisible && buildingLegendOpen ? (
-        <div className="pointer-events-auto absolute inset-x-2 bottom-20 z-20 max-h-[45dvh] overflow-y-auto rounded-xl border bg-card/95 p-3 text-xs shadow-lg backdrop-blur sm:inset-x-auto sm:end-3 sm:top-20 sm:bottom-auto sm:w-64">
+        <div className="pointer-events-auto absolute inset-x-2 bottom-20 z-20 max-h-[45dvh] overflow-y-auto rounded-xl border bg-card/95 p-3 text-xs shadow-lg backdrop-blur sm:left-3 sm:right-auto sm:top-32 sm:bottom-auto sm:w-64">
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="font-semibold">
               {locale === 'en' ? 'Building census' : 'سجل المباني'}
             </p>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon-sm"
               onClick={() => setBuildingLegendOpen(false)}
               aria-label={locale === 'en' ? 'Close the legend' : 'إغلاق المفتاح'}
-              className="text-muted-foreground hover:text-foreground"
+              className="-me-2 -mt-2 shrink-0 text-muted-foreground hover:text-foreground"
             >
-              <X className="size-3.5" aria-hidden />
-            </button>
+              <X className="size-4" aria-hidden />
+            </Button>
           </div>
 
           <p className="mb-2 leading-relaxed text-muted-foreground">

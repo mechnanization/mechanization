@@ -73,6 +73,14 @@ export const DOT = {
   focusDark: HUE.amber400,
 } as const;
 
+/** «موقعي»: the dot, its ring, the light it casts ahead, and the grey it turns while the position is not current. */
+export const OWN_LOCATION = {
+  dot: HUE.blue500,
+  ring: HUE.white,
+  beam: HUE.blue400,
+  stale: HUE.slate500,
+} as const;
+
 /** The measuring tool's polygon, line and vertices. */
 export const MEASURE = {
   fill: HUE.blue500,
