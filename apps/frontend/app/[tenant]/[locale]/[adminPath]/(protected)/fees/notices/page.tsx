@@ -17,6 +17,7 @@ import {
   cancelFeeNotice,
   getFeeNoticePeriods,
   getFeeNotices,
+  getMunicipalitySettings,
   logApiError,
   setNoticeActive,
   type FeeNoticeCancelResult,
@@ -29,6 +30,7 @@ import { useStaffSession } from '@/lib/use-staff-session';
 import { useUrlPagination } from '@/lib/use-url-state';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { readView } from '@/lib/read-view';
+import { noticePenaltyMark } from '@/lib/late-penalty-choice';
 import { HeaderBackLink } from '@/components/admin/header-back-link';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { Alert } from '@/components/ui/alert';
@@ -84,6 +86,7 @@ export default function FeeNoticesPage({
   const { tenant, locale, adminPath } = use(params);
   const base = `/${tenant}/${locale}/${adminPath}`;
   const t = useTranslations('fees.notices');
+  const tLate = useTranslations('fees.latePenalty');
   const labels = getLabels(locale);
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -119,6 +122,16 @@ export default function FeeNoticesPage({
     errorMessage: t('loadError'),
   });
   const notices = useMemo(() => query.data?.items ?? [], [query.data]);
+  /** The municipality's art. 109 rate today: a notice with another is marked (BF-90). A failed read marks only «بلا غرامة». */
+  const settings = useStaffQuery({
+    queryKey: ['municipality-settings', tenant],
+    queryFn: (tok) => getMunicipalitySettings(tenant, tok),
+    tenant,
+    base,
+    token,
+    errorMessage: t('loadError'),
+  });
+  const settingRate = settings.data?.latePenaltyPercent ?? null;
   const totalNotices = query.data?.total ?? 0;
   /** The read's state: a failed first read is the table's, a failed re-read a notice over the rows it keeps. */
   const register = readView(query.data, query.error);
@@ -187,6 +200,18 @@ export default function FeeNoticesPage({
           <div className="min-w-0 space-y-0.5">
             <p className="font-medium">{row.original.title}</p>
             <p className="text-xs text-muted-foreground">{labels.feeBasis[row.original.basis]}</p>
+            {/* Stored by a newer build (BF-73): listed so it can be found and stopped, its filters unknown. */}
+            {row.original.scopeUnreadable ? <Badge variant="soft-warning">{t('scopeUnreadable')}</Badge> : null}
+            {(() => {
+              // Art. 109 (BF-90): a notice whose bills take no penalty, or a rate other than the municipality's today.
+              const mark = noticePenaltyMark(row.original, settingRate);
+              if (!mark) return null;
+              return (
+                <Badge variant="soft-muted" data-mark="late-penalty">
+                  {mark.kind === 'rate' ? tLate('notices.rate', { rate: mark.rate }) : tLate('notices.none')}
+                </Badge>
+              );
+            })()}
           </div>
         ),
       },
@@ -251,7 +276,7 @@ export default function FeeNoticesPage({
           ]
         : []),
     ],
-    [t, labels, canCancel, canStop],
+    [t, tLate, labels, canCancel, canStop, settingRate],
   );
 
   const skipped = outcome?.result.skipped ?? [];

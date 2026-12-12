@@ -1,7 +1,7 @@
 'use client';
 
 import type { CitizenMergeResult, CitizenResidence } from '@mechanization/shared-schemas';
-import { withFlagsApplied } from '@/lib/citizen-form-state';
+import { withFlagsApplied, withoutFlag } from '@/lib/citizen-form-state';
 import type { CitizenFormValues } from '@/lib/citizen-form-values';
 import { MergeCitizensDialog } from '../merge-citizens-dialog';
 import { ParcelRosterDialog } from '../parcel-roster-dialog';
@@ -39,6 +39,8 @@ export function CitizenFormDialogs({
   setRosterParcel,
   unverifiedDialogOpen,
   setUnverifiedDialogOpen,
+  onGoToField,
+  onFocusField,
   mergeWith,
   setMergeWith,
   onMerged,
@@ -66,6 +68,8 @@ export function CitizenFormDialogs({
   setRosterParcel: (parcel: string | null) => void;
   unverifiedDialogOpen: boolean;
   setUnverifiedDialogOpen: (open: boolean) => void;
+  onGoToField: (path: string) => void;
+  onFocusField: (path: string) => boolean;
   mergeWith: string | null;
   setMergeWith: (id: string | null) => void;
   onMerged?: (result: CitizenMergeResult) => void;
@@ -105,6 +109,9 @@ export function CitizenFormDialogs({
         onOpenChange={setUnverifiedDialogOpen}
         values={values}
         onSaveFlags={(newFlags) => setValues((current) => withFlagsApplied(current, newFlags))}
+        onClearFlag={(path) => setValues((current) => withoutFlag(current, path))}
+        onGoToField={onGoToField}
+        onFocusField={onFocusField}
         locale={locale}
       />
       {mergeWith && citizenId && token && onMerged ? (

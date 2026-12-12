@@ -50,11 +50,18 @@ export type KeyScope =
   | `visit:${string}`
   | `damage:${string}`
   | `commission:${string}`
+  /**
+   * Credits on a file (0131, BF-74): `credit:apply:<billId>`, one use of a person's credits on one bill, and
+   * `credit:refund:<creditId>`, the manager's voucher paying one credit out.
+   */
+  | `credit:${string}`
   | `custody:${string}`
   | 'expense:pay'
   /** «تكليف مالي», a one-off charge raised on one citizen (0102). */
   | 'charge:new'
   | 'fee-notice:new'
+  /** «غرامة مخالفة», a violation fine recorded (0130, BF-41). */
+  | 'violation-fine:new'
   | 'expense:request'
   | 'income:new'
   /** A municipal request filed at the counter. */
@@ -67,7 +74,15 @@ export type KeyScope =
   | `request:mine:${string}`
   | `salary:${string}`
   | `settle:${string}`
-  | 'transfer:new';
+  | 'transfer:new'
+  /**
+   * The System Admin console's subscription writes (D3-200), one scope per act and municipality: a plan version
+   * (`platform-plan:<tenantId>`), a payment (`platform-payment:<tenantId>`) and the reversal of one entry
+   * (`platform-reverse:<entryId>`). They are held under the tenant name `platform`, never a municipality's.
+   */
+  | `platform-plan:${string}`
+  | `platform-payment:${string}`
+  | `platform-reverse:${string}`;
 
 /** The key held for this act, minted the first time it is asked for. */
 export function heldKey(tenant: string, scope: KeyScope): string {
@@ -151,9 +166,13 @@ const ACT_RECORDED = new Set<string>([
   'TRANSACTION_ALREADY_REVERSED',
   'PAYMENT_IDEMPOTENCY_KEY_REUSED',
   'BULK_SETTLE_REQUEST_REUSED',
+  'CREDIT_REQUEST_REUSED',
   'FEE_NOTICE_REQUEST_REUSED',
   'FEE_CHARGE_REQUEST_REUSED',
+  'VIOLATION_FINE_REQUEST_REUSED',
   'REQUEST_KEY_REUSED',
+  // The console's: an earlier attempt of the same form was recorded with other details.
+  'PLATFORM_REQUEST_KEY_REUSED',
   'CASE_REQUEST_KEY_REUSED',
   'VISIT_REQUEST_KEY_REUSED',
   'DAMAGE_REQUEST_KEY_REUSED',

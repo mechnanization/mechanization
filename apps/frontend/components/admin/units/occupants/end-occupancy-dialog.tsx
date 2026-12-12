@@ -50,6 +50,7 @@ export function EndOccupancyDialog({
   occupant,
   unitCode,
   asksStatus = false,
+  reportsVacancy = false,
   locale,
   onOpenChange,
   onConfirm,
@@ -62,6 +63,8 @@ export function EndOccupancyDialog({
    * flat, so what it is now has to be said — see `AfterTenancyQuestion`.
    */
   asksStatus?: boolean;
+  /** The viewer is outside `VACANCY_CONFIRMER_ROLES`: «شاغرة» is recorded as a report (D8c). */
+  reportsVacancy?: boolean;
   locale: string;
   onOpenChange: (open: boolean) => void;
   onConfirm: (input: EndOccupancyAnswer) => Promise<void>;
@@ -195,7 +198,7 @@ export function EndOccupancyDialog({
           ) : null}
 
           {asksStatus && reason ? (
-            <AfterTenancyQuestion value={after} onChange={setAfter} locale={locale} />
+            <AfterTenancyQuestion value={after} onChange={setAfter} reportsVacancy={reportsVacancy} locale={locale} />
           ) : null}
           {tenancy && !asksStatus && reason ? (
             <p className="text-xs leading-relaxed text-muted-foreground">

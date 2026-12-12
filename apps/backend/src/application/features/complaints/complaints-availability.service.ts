@@ -15,9 +15,9 @@ import { VillageModule } from '../day3ati/village-module';
  *   `complaints`. When it does not, `reason` says why: `NOT_CONFIGURED` (the
  *   four `DAY3ATI_*` settings are not set), `NOT_LINKED` (no village) or
  *   `MODULE_OFF`.
- * - `officer` is the account's switch, «يعالج الشكاوى», on a role that may carry
- *   it.
- * - `provisioned` is that Day3ati accepted the account as a complaints officer.
+ * - `officer` is that the account's Day3ati role manages complaints
+ *   (`isComplaintsOfficer`, 0124).
+ * - `provisioned` is that Day3ati accepted the account (its id is known).
  *
  * A village list that cannot be read is `COMPLAINTS_UNAVAILABLE`, never a guess.
  */
@@ -35,7 +35,9 @@ export class ComplaintsAvailabilityService {
 
   async forStaff(tenantSlug: string, staffId: string, now: number = Date.now()): Promise<ComplaintsAvailability> {
     const user = await this.users.findById(staffId);
-    const officer = Boolean(user && isComplaintsOfficer({ role: user.role, handlesComplaints: user.handlesComplaints }));
+    const officer = Boolean(
+      user && user.isActive && isComplaintsOfficer({ role: user.role, day3atiPermissions: user.day3atiPermissions }),
+    );
     const account = { officer, provisioned: officer && Boolean(user?.day3atiUserId) };
 
     if (!this.complaints.isConfigured) return { enabled: false, reason: 'NOT_CONFIGURED', ...account };

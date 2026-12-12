@@ -1,6 +1,6 @@
 # Mechanization (منظومة المكننة البلدية الذكية)
 
-Last verified against the code: `feat/complaints-integration` (on `develop@a0bfcec9`): «الشكاوى», complaints from the residents’ app handled by staff switched on to do it, 2026-12-01; `fix/cleanup-nav-03-04-11` (on `fix/cleanup-nav-02-06-07`, cleanup sprint NAV-03, NAV-04, NAV-11): the worklists' names (the queue of records filed with gaps is «ملفات ناقصة»; the quality review queue is «اعتماد السجلات», a tab of «الجودة»; the two field worklists are the tabs of «قوائم العمل الميداني»), 2026-11-25; `chore/cleanup-decided-dead-13-page-03-cache-02-page-05-06` (on `refactor/cleanup-god-22-citizen-form-phase-2b`, cleanup sprint DEAD-13, PAGE-03, CACHE-02, PAGE-05, PAGE-06, the decisions U-15, U-21, U-3, U-22 and U-23 of 2026-11-24): the portal's phone-code sign-in and «حسابي» retired, «مدفوعاتي» kept as the pay-only door, 2026-11-24; `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): «تسلسل الترقيم» left the settings page (DEAD-12: it set nothing since 0079) and the in-app backup page's code was deleted (DEAD-10; its tab was already gone); neither was listed here, so no capability below changed, 2026-11-29; `feat/arrears-lump-sum` (on `develop@ff70e839`): «متأخرات سنوات سابقة» live, and its «رصيد إجمالي», 2026-11-23; `docs/old-debts-plan` (on `develop@abc8644`): «متأخرات سنوات سابقة» listed as planned, 2026-11-21; `feat/building-types` (on `feat/unit-fee-whitelist`): «أنواع المباني», 2026-11-16; `feat/unit-fee-whitelist` (on `chore/migration-0106`): «قائمة الإعفاء من الرسوم», 2026-11-16; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`, uncommitted): «من يشمل الإشعار», 2026-10-26; the bracket template, chained ceilings, unit-type groups and coverage bars, the preview's paged lists, 2026-10-24; «جدول الفئات» as its own step, an editable table, 2026-10-25; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`): «إيقاف الإشعار», «إلغاء الإشعار» by period, a receipt per payment on a shared bill, units outside the bracket table, one bill per unit per period, 2026-10-26; `feat/tiered-fees-cancel-and-wizard` (uncommitted): fees by area bracket, the shared unit bill, the preview before issuing, «إلغاء الإشعار», 2026-10-23; `feat/earnings-by-actor` (on `develop@149e458a`, uncommitted): an inspector paid for the units he filed on any file, and «إضافة على ملف» in his log, 2026-10-21; `feat/duplex-merge` (stacked on `feat/unit-levels`): «دمج كدوبلكس» and `UNIT_LEVELS_TO_CONFIRM`, D28, 2026-10-17; `feat/unit-levels` (stacked on `chore/migration-0095`, on `develop@a7e62087`): duplexes and the per-roof factor, a house that grows, D28, 2026-10-17; `fix/pr115-review` (PRs #123, #124 and #115 stacked on `develop@5e8f5c3`, each with its review fixes): «أمان الحساب» for every staff role, no new filing — card, flat or sale — on an archived file; an archived file takes no new fee on any path, 2026-10-15; and `bugs-fix` (on `develop@5e8f5c3`; the finance audit remediation: the manager cancels a bill, a salary is paid once a month under the manager's ceiling, a collector settles only into his own custody), 2026-10-12; collectors raise no bills on `fix/fees-page-ux` from `develop@5e8f5c3` (uncommitted), 2026-10-12; income and expenses on one page, «الإيرادات والنفقات», on the same branch (uncommitted), 2026-10-12; the same day, the register moved to «الحركات المالية» and «الإيرادات والنفقات» became the recording page (uncommitted); later that day «الحركات المالية» became a filter bar over a dated list, with each voucher in a side panel, and the recording page took the full width (uncommitted); municipal requests and certificates, online and at the counter, with migration `0092` (uncommitted), 2026-10-13; the product owner's decisions of the same day (online Whish payment paused, citizen sign-in by reference alone, no SMS or WhatsApp provider) (uncommitted); and, on `fix/fees-page-ux` rebased onto `chore/migration-0092@16473f0` (2026-10-13), the review of PR #122: a request cancelled with its bill (`cancelRequestOfCancelledBill`), a card or a flat a request names never deleted (`PROPERTY_NAMED_BY_REQUEST`, `HAS_REQUESTS`), request bills stamp `issuedById`, the API's log lines without query strings, and the isolation tests; and, on `fix/pr122-review` (2026-10-15), the review's blocker and majors: a bill cancellation names the request it cancels, and a citizen reports a Whish Money transfer only.
+Last verified against the code: FX-04 (D3-680): staff can review and clear flags from the citizen form or jump back to the field, 2026-12-11; `feat/fx-24-vacancy-writers` (D3-701 FX-24): the field inspector reports a vacancy and the office (SUPER_ADMIN, ADMINISTRATIVE_OFFICER, COLLECTOR) confirms it, 2026-12-11; `feat/billing-public-holidays` (on `fix/billing-fee-type-report-legacy`): the public holidays the manager keeps (BF-80), 2026-12-07; `feat/billing-charge-screens` (on `feat/billing-bill-charge-lines`): the screens of a previous holder's debts, a refused براءة ذمة's bills and a bill's charges (BF-14 part 3), 2026-12-05; `feat/billing-bill-charge-lines` (on `feat/billing-owed-reads-charges`): a previous holder's debts on an owner's file, a refused براءة ذمة naming its bills, bill views carrying their charges, API only (BF-14 part 2), 2026-12-05; `feat/billing-owed-reads-charges` (on `feat/billing-payments-settle`): «المستحق على عقار» exact from unit charges (BF-14), 2026-12-05; `feat/billing-fee-types-planner` (on `feat/billing-payer-review-rules`, `chore/migration-0127` and `chore/migration-0128` merged in): «أنواع الرسوم», and a second filing that takes the person's earlier cards, 2026-12-04; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): «من يدفع» on «إصدار رسم جديد» (the payer table's five presets), vacancy relief confirmed by the year with «تجديد تأكيد الشغور» and the «شغور بحاجة إلى تأكيد» worklist, two occupants in one flat put to review, 2026-12-03; `feat/day3ati-staff-roles` (on `chore/migration-0124`, `develop@c453c379`): a staff account's Day3ati role chosen in the staff form, and the screens it opens, 2026-12-02; `feat/complaints-integration` (on `develop@a0bfcec9`): «الشكاوى», complaints from the residents’ app handled by staff switched on to do it, 2026-12-01; `fix/cleanup-nav-03-04-11` (on `fix/cleanup-nav-02-06-07`, cleanup sprint NAV-03, NAV-04, NAV-11): the worklists' names (the queue of records filed with gaps is «ملفات ناقصة»; the quality review queue is «اعتماد السجلات», a tab of «الجودة»; the two field worklists are the tabs of «قوائم العمل الميداني»), 2026-11-25; `chore/cleanup-decided-dead-13-page-03-cache-02-page-05-06` (on `refactor/cleanup-god-22-citizen-form-phase-2b`, cleanup sprint DEAD-13, PAGE-03, CACHE-02, PAGE-05, PAGE-06, the decisions U-15, U-21, U-3, U-22 and U-23 of 2026-11-24): the portal's phone-code sign-in and «حسابي» retired, «مدفوعاتي» kept as the pay-only door, 2026-11-24; `chore/cleanup-dead-08-12` (on `chore/cleanup-dead-01-05-15-17`, #260): «تسلسل الترقيم» left the settings page (DEAD-12: it set nothing since 0079) and the in-app backup page's code was deleted (DEAD-10; its tab was already gone); neither was listed here, so no capability below changed, 2026-11-29; `feat/arrears-lump-sum` (on `develop@ff70e839`): «متأخرات سنوات سابقة» live, and its «رصيد إجمالي», 2026-11-23; `docs/old-debts-plan` (on `develop@abc8644`): «متأخرات سنوات سابقة» listed as planned, 2026-11-21; `feat/building-types` (on `feat/unit-fee-whitelist`): «أنواع المباني», 2026-11-16; `feat/unit-fee-whitelist` (on `chore/migration-0106`): «قائمة الإعفاء من الرسوم», 2026-11-16; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`, uncommitted): «من يشمل الإشعار», 2026-10-26; the bracket template, chained ceilings, unit-type groups and coverage bars, the preview's paged lists, 2026-10-24; «جدول الفئات» as its own step, an editable table, 2026-10-25; `fix/fee-wizard-review` (on `feat/tiered-fees-cancel-and-wizard@aa35d4a`): «إيقاف الإشعار», «إلغاء الإشعار» by period, a receipt per payment on a shared bill, units outside the bracket table, one bill per unit per period, 2026-10-26; `feat/tiered-fees-cancel-and-wizard` (uncommitted): fees by area bracket, the shared unit bill, the preview before issuing, «إلغاء الإشعار», 2026-10-23; `feat/earnings-by-actor` (on `develop@149e458a`, uncommitted): an inspector paid for the units he filed on any file, and «إضافة على ملف» in his log, 2026-10-21; `feat/duplex-merge` (stacked on `feat/unit-levels`): «دمج كدوبلكس» and `UNIT_LEVELS_TO_CONFIRM`, D28, 2026-10-17; `feat/unit-levels` (stacked on `chore/migration-0095`, on `develop@a7e62087`): duplexes and the per-roof factor, a house that grows, D28, 2026-10-17; `fix/pr115-review` (PRs #123, #124 and #115 stacked on `develop@5e8f5c3`, each with its review fixes): «أمان الحساب» for every staff role, no new filing — card, flat or sale — on an archived file; an archived file takes no new fee on any path, 2026-10-15; and `bugs-fix` (on `develop@5e8f5c3`; the finance audit remediation: the manager cancels a bill, a salary is paid once a month under the manager's ceiling, a collector settles only into his own custody), 2026-10-12; collectors raise no bills on `fix/fees-page-ux` from `develop@5e8f5c3` (uncommitted), 2026-10-12; income and expenses on one page, «الإيرادات والنفقات», on the same branch (uncommitted), 2026-10-12; the same day, the register moved to «الحركات المالية» and «الإيرادات والنفقات» became the recording page (uncommitted); later that day «الحركات المالية» became a filter bar over a dated list, with each voucher in a side panel, and the recording page took the full width (uncommitted); municipal requests and certificates, online and at the counter, with migration `0092` (uncommitted), 2026-10-13; the product owner's decisions of the same day (online Whish payment paused, citizen sign-in by reference alone, no SMS or WhatsApp provider) (uncommitted); and, on `fix/fees-page-ux` rebased onto `chore/migration-0092@16473f0` (2026-10-13), the review of PR #122: a request cancelled with its bill (`cancelRequestOfCancelledBill`), a card or a flat a request names never deleted (`PROPERTY_NAMED_BY_REQUEST`, `HAS_REQUESTS`), request bills stamp `issuedById`, the API's log lines without query strings, and the isolation tests; and, on `fix/pr122-review` (2026-10-15), the review's blocker and majors: a bill cancellation names the request it cancels, and a citizen reports a Whish Money transfer only.; `feat/billing-late-penalty-screens` (BF-44): a bill's late penalty shows its months, rate and whether it still grows on the citizen file, the portal, the counter and the receipt; the manager may write a penalty off on its own; the fees page counts penalties owed apart, 2026-12-06; `feat/billing-credits-screens` (on `feat/billing-credits`): credits on a file, lowered from the corrections list, used at the counter, paid out by the manager and shown on the file, the portal and «المستحق على عقار» (BF-74), 2026-12-06; `feat/violation-fines` (on `feat/claim-review-final`, BF-41, the screens): the clerk's form, the manager's queue «غرامات المخالفات» and «أنواع المخالفات» exist, 2026-12-06; `feat/violation-fines` (on `feat/claim-review-final`, BF-41, the server half): «غرامات المخالفات» recorded, approved and cancelled, 2026-12-06
 
 A multi-tenant municipal platform for Lebanese municipalities: the citizen register, the
 building and unit census, the cadastral map, municipal fee billing (رسوم القيمة التأجيرية
@@ -16,7 +16,23 @@ Arabic receipts. The visual system is in [DESIGN.md](DESIGN.md); the binding UI 
 
 Staff hold one of seven roles (`STAFF_ROLE` in `packages/shared-schemas/src/enums.ts`).
 Citizens are not a role: they are the other user kind (`kind` = `CITIZEN`) in the same
-`users` table.
+`users` table. A third kind lives **outside every municipality**: the platform operator
+(below), who is not a staff role and holds no municipality's data.
+
+- **Platform operators (مشغّلو المنصة)**: the few people at the company that runs the platform. They
+  sign in to the System Admin console at `/platform/<locale>` with a password and an authenticator
+  code (their own realm: their token is accepted nowhere else, and a staff or citizen token is refused
+  there), and are made only on the server's terminal. From the console they:
+  - create a municipality, watch its schema being built and retry a failed set-up (its first
+    administrator is still made on the server);
+  - turn a municipality's features on and off, seeing what a switch-off would hide before they confirm
+    it (the data is kept and hidden, never deleted), and see which municipalities have which;
+  - deactivate a municipality, with a reason, and reactivate it;
+  - record a municipality's subscription: a plan, what it paid, a reversal, and a statement derived
+    from them (shown to nobody but operators);
+  - read the log of every one of those changes.
+  A municipality whose feature is off never sees a trace of it: no row, no link, no section, and its
+  addresses are not found. Subscription tiers and their prices are not decided yet.
 
 - **Citizens (المواطنون والمكلفون)**:
   - Check outstanding fees and charges without visiting the municipal hall. A bill paid in part
@@ -298,16 +314,19 @@ Citizens are not a role: they are the other user kind (`kind` = `CITIZEN`) in th
   can it confirm one by searching for it, and it does not export the register, open scanned
   identity documents or read the activity log (it does read a file's own «سجل التعديلات»).
 - **Worklists are each officer's own.** «ملفات ناقصة» (the records filed with fields still to confirm), and
-  «وحدات غير ممسوحة» and «بانتظار إعادة الكشف» (the two tabs of «قوائم العمل الميداني») show a field inspector or a collector the records *they* filed, the units
-  *they* put on the census and the damage readings *they* recorded. The roles whose job is to look across everyone's work —
+  «وحدات غير ممسوحة», «بانتظار إعادة الكشف» and «شغور بحاجة إلى تأكيد» (the three tabs of «قوائم العمل الميداني») show a field inspector or a collector the records *they* filed, the units
+  *they* put on the census, the damage readings *they* recorded and the vacancies *they* reported or confirmed. The roles whose job is to look across everyone's work —
   `SUPER_ADMIN`, `ADMINISTRATIVE_OFFICER`, `AUDITOR`, `VIEWER` (`SEES_ALL_STAFF_WORK`) — see
-  every staff member's, and can narrow any of the three to one officer or to «بلا موظف»:
+  every staff member's, and can narrow any of the four to one officer or to «بلا موظف»:
   work whose filer was never recorded or has since left.
 - **A system administrator can see who is working right now.** The staff directory marks each
   account «متصل الآن» or «غير متصل», with «آخر ظهور» for whoever is not. It is derived from
   requests the account actually made — not from when it signed in, and not from a screen
   left open that refreshes itself — judged on the server's clock, and it is visible on the
   `SUPER_ADMIN`-only staff screen and nowhere else.
+- **Officers can review the unverified fields on a citizen form.** «خانات غير مؤكَّدة» lists
+  the flagged fields and their reasons. An officer can clear a flag, jump to the field to
+  correct it, or use the picker to flag another field.
 - **A citizen who owns no phone is a complete record.** «لا يملك رقم هاتف (حالات خاصة /
   كبار السن)» is a real answer to the phone question, and «رقم للتواصل» holds the son's,
   daughter's or neighbour's number the municipality reaches them through. The two are
@@ -343,10 +362,25 @@ Citizens are not a role: they are the other user kind (`kind` = `CITIZEN`) in th
 - **What is owed on a parcel can be looked up** («المستحق على عقار», for every role that
   reads the fees). Given a رقم العقار, it lists every unpaid bill with a unit on that parcel,
   whoever's file it is on today — the estate's, a tenant's, an archived owner's — with the
-  parcel's part of each, by the bill's own lines; and apart, the unpaid bills that name no
+  parcel's part of each: exactly what that parcel's unit charges still owe on a bill raised
+  since unit charges (BF-14; each bill lists its charges on the screen), by the bill's own
+  lines on an older one; and apart, the unpaid bills that name no
   unit of the people on the parcel today. It answers «is anything owed» before a براءة ذمّة
   and issues no certificate; a bill that names no parcel cannot be found by it, and the
-  empty answer says so rather than claiming nothing is owed.
+  empty answer says so rather than claiming nothing is owed. An owner's file shows what earlier
+  holders of their units still owe there («ديون على الوحدة من مالك سابق») — a seller whose buyer
+  skipped the براءة ذمة, a tenant who left owing — named for staff, with a link to that person's
+  bill, and unnamed on the citizen's own «ملفّي»; it is never added to what the owner owes and is
+  paid on its holder's bill (no screen yet records someone else paying it). Approving a براءة ذمة
+  that is refused lists the bills in the way, whose each is and what it owes on the parcel. Every
+  bill, on the staff file, the cash and settle pages and the portal, lists its unit charges: the
+  unit, the period, a shared part, a fine or late penalty marked as such, and what is left.
+  **Credits on a file** («رصيد دائن», BF-74, 2026-12-06): the manager lowers one charge of a bill from
+  «فواتير تأثّرت بتصحيحات» («تخفيض البند», with a reason); what the person had already paid above the
+  new amount becomes a credit on their file, and no money leaves the safe. The counter offers the credit
+  on the person's next bill, and in «تسديد الفواتير المحددة», before any cash is counted; the manager
+  alone pays it out in cash, by a «PV-» voucher. The file, the portal's «ملفّي» and «المستحق على عقار»
+  show it beside the bills, never netted off them, and it never holds back a براءة ذمة.
 - **Citizens ask for papers, online or at the counter** («طلبات المعاملات», 2026-10-13;
   [docs/municipal-requests-plan.md](docs/municipal-requests-plan.md), decisions in
   [open-decisions.md §20](docs/open-decisions.md#20-municipal-requests-and-certificates-decided-2026-10-12-and-2026-10-13)).
@@ -444,6 +478,29 @@ Citizens are not a role: they are the other user kind (`kind` = `CITIZEN`) in th
   a type in the building wizard, also with no network; the ledger, the map and the dashboard filter
   and count buildings by it. A type is switched off, never deleted, and stays on the buildings that
   have it. A building's type changes no fee: to exempt a public school, exempt its units.
+- **Fee types, «أنواع الرسوم»** (2026-12-04, BF-28). The fees the municipality bills, each with its
+  legal article, how often it falls due and who pays it by default. Two come with the system
+  (القيمة التأجيرية, art. 3–4 of Law 60/1988; رسم صيانة الأرصفة والمجارير, art. 79); the manager adds
+  the rest, renames them and switches them off, never deletes one. Once a notice names a type its
+  frequency cannot change. Notices do not pick a type yet; that is the next step.
+- **Public holidays, «العطل الرسمية»** (2026-12-07, BF-80). The manager lists the days the office is
+  closed (Independence Day, an Eid when it is announced); a year can be entered ahead. A citizen has
+  two months to pay a fee (art. 107 of Law 60/1988); when the last day is a Saturday, a Sunday or a
+  listed day, it moves to the next working day, and the 2% a month late penalty (art. 109) starts
+  after it. A day listed late corrects a penalty already raised, the next night. Every staff role
+  reads the list under the fees page's «المزيد».
+- **Fines for violations, «غرامة مخالفة»** (2026-12-06, BF-41). A clerk records a fine
+  from a municipal-police report or a council or court decision: who, for what, how much, the reference
+  of the report or decision (required) and, if it concerns a property, which of the person's. It owes
+  nothing yet. The manager approves it, and only then does it become a bill, numbered «FIN-» in its own
+  book and reported apart from the fees; or cancels it with a reason. A fine tied to a property stops that
+  property's «براءة ذمة» until it is paid. A fine is never charged the late penalty. The manager keeps the
+  list of what a fine may be for, «أنواع المخالفات». The clerk records it from «إصدار مطالبة» (the third kind, beside the fee notice and the direct charge); the manager approves or cancels it from «غرامات المخالفات», under «الرسوم والجباية».
+- **A second filing for someone already on file takes their earlier cards** (2026-12-04, BF-62). When
+  a filing is attached to an existing person, the properties of their earlier filing come with it, as
+  «دمج ملفين» moves a merged file's, so billing and the file see every property the person holds. A
+  flat stated on both is kept once; a flat owned on one filing and rented on the other, or one an
+  owner link wrote, stops the filing with a message naming the flat, for an officer to settle first.
 - **A flat several people own is billed once, divided between them.** Each co-owner's file
   claims the flat, and each used to be billed for all of it. Now what the owners owe is split
   equally by default, and an officer can choose instead to divide it by the owners' أسهم or to
@@ -459,12 +516,18 @@ Citizens are not a role: they are the other user kind (`kind` = `CITIZEN`) in th
   with the current password typed again. A password change signs the account out
   everywhere, this screen included, and the sign-in page says why.
 - **Complaints, «الشكاوى»** (2026-12-01). Residents report problems from Day3ati's app (a pothole, water,
-  street lighting…), and the staff switched on to handle complaints see them here within seconds: assign a team and a
+  street lighting…), and the staff whose Day3ati role handles complaints see them here within seconds: assign a team and a
   person, move them through statuses, reply to the resident or keep an internal note, merge duplicates, attach «after»
-  photos, read statistics, and keep the problem types, statuses, teams and reporting limits. An administrator switches
-  an account on («يعالج الشكاوى», any role but «مشاهد فقط»); Day3ati gives each account one role, so a complaints
-  officer no longer edits News. Offered only where the municipality has Complaints on Day3ati. Nothing a resident
-  sends is stored here.
+  photos, read statistics, and keep the problem types, statuses, teams and reporting limits. Offered only where the
+  municipality has Complaints on Day3ati. Nothing a resident sends is stored here.
+- **A staff account may also work in the residents' app, Day3ati** (2026-12-02). When an administrator adds or edits
+  a staff member, «حساب على دعيتي» chooses whether they also get a Day3ati account and, if so, which **one** of the
+  roles Day3ati lets this municipality give (its own list: «محرر الأخبار», «مسؤول الشكاوى», or a role the village made
+  itself); unticked, the account is the municipality's alone. A new administrator or administrative officer starts
+  ticked as «محرر الأخبار», which the administrator may change. The role's permissions decide which screens open here:
+  writing News opens «الأخبار», managing complaints opens «الشكاوى», whatever the staff role. «مشاهد فقط» never gets
+  one. The staff list shows each account's Day3ati role and whether Day3ati has accepted it, with «مزامنة مع دعيتي»
+  to send it again.
 - **Staff accounts have three states, and none of them loses history.** An account is
   active, disabled, or deleted. Disabling blocks sign-in and moves the account out of the
   staff directory into «الأرشيف», where a system administrator reads it and can bring it

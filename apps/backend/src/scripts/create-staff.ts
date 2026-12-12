@@ -17,8 +17,10 @@
  * shape as provisioning itself.
  *
  * A new account is then sent to Day3ati as the dashboard's would be
- * (`provisionOnDay3ati`): an administrator or administrative officer gets their
- * News account at once. This writes the row itself, so no `staff.changed`
+ * (`provisionOnDay3ati`), in the role the staff form would suggest for it
+ * (`suggestedDay3atiRole`: `news_editor` for an administrator or administrative
+ * officer) or the one `--day3ati-role <key>` names, when Day3ati lists it here;
+ * `--day3ati-role none` gives it none. This writes the row itself, so no `staff.changed`
  * reaches `Day3atiStaffSyncService`; before this, a municipality's first
  * administrator was never sent and News refused them (`oauth.invalid_grant`).
  *
@@ -28,7 +30,7 @@
  * cannot log in to re-enrol itself.
  */
 import * as bcrypt from 'bcrypt';
-import { STAFF_ROLE, type StaffRole } from '@mechanization/shared-schemas';
+import { STAFF_ROLE, suggestedDay3atiRole, type StaffRole } from '@mechanization/shared-schemas';
 import { authenticator } from 'otplib';
 import { PrismaClient as RegistryPrismaClient } from '../generated/registry-client';
 import { PrismaClient as TenantPrismaClient } from '../generated/tenant-client';
@@ -47,6 +49,8 @@ interface Args {
   lastName?: string;
   role: Role;
   resetTotp: boolean;
+  /** The Day3ati role to give a new account: a key, or null for none. */
+  day3atiRole: string | null;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -64,11 +68,17 @@ function parseArgs(argv: string[]): Args {
     throw new Error(
       'Usage: staff:create --slug <slug> --email <email> ' +
         '[--password <password> --first-name <name> --last-name <name>] ' +
-        `[--role ${ROLES.join('|')}] [--reset-totp]`,
+        `[--role ${ROLES.join('|')}] [--day3ati-role <key>|none] [--reset-totp]`,
     );
   }
   if (!ROLES.includes(role)) {
     throw new Error(`--role must be one of ${ROLES.join(', ')}`);
+  }
+  // Absent: what the staff form would suggest for the role. `none`: no Day3ati account.
+  const day3atiFlag = get('--day3ati-role')?.trim();
+  const day3atiRole = day3atiFlag === undefined ? suggestedDay3atiRole(role) : day3atiFlag === 'none' ? null : day3atiFlag;
+  if (day3atiRole && role === 'VIEWER') {
+    throw new Error('--day3ati-role: «مشاهد فقط» holds no Day3ati role');
   }
   // Everything but a reset is a creation, and a creation needs all of it.
   if (!resetTotp && (!get('--password') || !get('--first-name') || !get('--last-name'))) {
@@ -83,6 +93,7 @@ function parseArgs(argv: string[]): Args {
     lastName: get('--last-name'),
     role,
     resetTotp,
+    day3atiRole,
   };
 }
 
@@ -175,7 +186,7 @@ export async function createStaff(args: Args): Promise<void> {
 
       report(args.email, secret, slug.value, args.role);
       console.log(`  sign in at: /${slug.value}/ar/${tenant.adminPathSegment}`);
-      await provisionOnDay3ati(slug.value, created.id);
+      await provisionOnDay3ati(slug.value, created.id, args.day3atiRole);
     } finally {
       await db.$disconnect();
     }
@@ -189,11 +200,15 @@ export async function createStaff(args: Args): Promise<void> {
  * Day3ati account is not sent). Never undoes the account: a Day3ati that is not
  * set up, down or refusing is reported with the command that puts it right.
  */
-async function provisionOnDay3ati(slug: string, staffId: string): Promise<void> {
+async function provisionOnDay3ati(slug: string, staffId: string, role: string | null): Promise<void> {
   const retry = `pnpm --filter @mechanization/backend day3ati:backfill-staff --slug ${slug} --apply`;
+  if (!role) {
+    console.log('\n  Day3ati: no role given, so no account there (choose one in the staff form)');
+    return;
+  }
   try {
     console.log('\n  Day3ati:');
-    if (!(await backfillDay3atiStaff({ slug, apply: true, staffIds: [staffId] }))) {
+    if (!(await backfillDay3atiStaff({ slug, apply: true, staffIds: [staffId], giveRole: role }))) {
       console.warn(`  ! Day3ati did not take the account. Once it does, run: ${retry}`);
     }
   } catch (error) {

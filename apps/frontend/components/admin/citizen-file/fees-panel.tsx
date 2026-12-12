@@ -6,8 +6,13 @@ import { useCallback, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
   Clock3,
+  History,
   Wallet,
 } from 'lucide-react';
+import type { PriorHolderDebt } from '@mechanization/shared-schemas';
+import { priorDebtPayHref } from '@/lib/third-party-payer';
+import { PriorHolderDebtList } from '@/components/prior-holder-debts';
+import { CitizenCreditsSection } from '@/components/admin/fees/credits/citizen-credits-section';
 import type {
   CitizenFeeTotals,
   CitizenProfile,
@@ -92,6 +97,12 @@ export function FeesPanel({
     canTakeCash
       ? `/${tenant}/${locale}/${adminPath}/citizens/${encodeURIComponent(citizen.id)}/payments/${encodeURIComponent(paymentId)}`
       : `/${tenant}/${locale}/${adminPath}/fees/payments/${encodeURIComponent(paymentId)}/settle`;
+  const tPrior = useTranslations('priorHolderDebts');
+  const priorDebts = citizen.priorHolderDebts ?? [];
+  // A previous holder's bill stays theirs: it opens on their file's cash page, or the counter settle page for a collector, with
+  // this file's citizen named as the payer (D15), so the payment is recorded as his, on their debt.
+  const priorBillHref = (debt: PriorHolderDebt) =>
+    priorDebtPayHref({ base: `/${tenant}/${locale}/${adminPath}`, debt, ownerId: citizen.id, canTakeCash });
   const [receipt, setReceipt] = useState<{
     payment: CitizenProfilePayment;
     received: number;
@@ -188,6 +199,25 @@ export function FeesPanel({
               {t('fees.unpaidClaims', { count: outstanding.length })}
             </p>
           ) : null}
+
+          {/*
+            «ديون على الوحدة من مالك سابق» (D15, BF-14): charges on this citizen's flats owed
+            by an earlier holder. Not in the totals above, which are this citizen's own; named,
+            and each opens its bill on its debtor's file, for a money role.
+          */}
+          {priorDebts.length > 0 ? (
+            <section aria-labelledby="prior-holder-debts" className="space-y-2 border-t pt-4">
+              <h3 id="prior-holder-debts" className="flex items-center gap-2 text-sm font-semibold">
+                <History className="size-4 text-muted-foreground" aria-hidden />
+                {tPrior('title')}
+              </h3>
+              <p className="text-xs text-muted-foreground">{tPrior('staffHint')}</p>
+              <PriorHolderDebtList debts={priorDebts} billHref={canManage ? priorBillHref : undefined} />
+            </section>
+          ) : null}
+
+          {/* «رصيد دائن» (0131, BF-74): what the municipality holds for this person, beside their bills, never netted off them. */}
+          <CitizenCreditsSection tenant={tenant} base={`/${tenant}/${locale}/${adminPath}`} locale={locale} citizenId={citizen.id} />
         </div>
       </CollapsibleSection>
 

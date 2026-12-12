@@ -4,13 +4,7 @@ import { useTranslations } from 'next-intl';
 import {
   type ZoneSummary,
 } from '@/lib/api-client';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { ChipGroup } from '@/components/ui/segmented-control';
 import { StepField } from './step-field';
 
 /**
@@ -55,30 +49,26 @@ export function SectorSection({
           ordinal={1}
           title={t('sector')}
 
-          htmlFor="building-zone"
         >
-          <Select value={zoneId} onValueChange={setZoneId}>
-            <SelectTrigger id="building-zone" className="h-10">
-              <SelectValue placeholder={t('selectSector')} />
-            </SelectTrigger>
-            <SelectContent>
-              {zones.map((zone) => (
-                <SelectItem key={zone.id} value={zone.id}>
-                  <span className="inline-flex items-center gap-2">
-                    <span
-                      aria-hidden
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: zone.color }}
-                    />
-                    <span dir="ltr" className="font-mono text-xs">
-                      {zone.code}
-                    </span>
-                    <span>{zone.name}</span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/*
+            «كل البلدة» is the empty value — the default, and the way back. One
+            scrolling row on a phone, wrapping from `sm`; the row scrolls inside
+            itself so the page never does (FX-13).
+          */}
+          <ChipGroup
+            aria-label={t('sector')}
+            value={zoneId}
+            onChange={setZoneId}
+            className="flex-nowrap overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible [&>button]:shrink-0"
+            options={[
+              { value: '', label: t('allTown') },
+              ...zones.map((zone) => ({
+                value: zone.id,
+                label: `${zone.code} · ${zone.name}`,
+                swatch: zone.color,
+              })),
+            ]}
+          />
         </StepField>
       ) : null}
     </>

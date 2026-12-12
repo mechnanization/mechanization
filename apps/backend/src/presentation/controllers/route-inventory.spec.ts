@@ -8,6 +8,10 @@ import { DiscoveredRoute, discoverRoutes } from './route-discovery';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
+import { NewsEditorGuard } from '../guards/news-editor.guard';
+import { TrustedOriginGuard } from '../guards/trusted-origin.guard';
+import { PLATFORM_ROUTE_KEY } from '../decorators/platform-route.decorator';
+import { FEATURE_KEYS } from '@mechanization/shared-schemas';
 
 /*
   The route inventory: who can reach every route the API serves.
@@ -44,6 +48,7 @@ const SELF_SERVICE = [
   'CitizenController.mySummary',
   'FeesController.getSettings',
   'FeesController.mine',
+  'FeesController.myCredits',
   'FeesController.whishCheckout',
   'FeesController.declare',
   'CitizenRequestsController.mine',
@@ -67,7 +72,10 @@ const routes = (): Route[] => discoverRoutes();
 
 describe('the route inventory', () => {
   const all = routes();
-  const roleLess = all.filter((route) => !route.isPublic && (!route.roles || route.roles.length === 0));
+  // The operator realm has no staff roles: `PlatformAuthGuard` decides who reaches it (below).
+  const roleLess = all.filter(
+    (route) => !route.isPublic && !route.isPlatform && (!route.roles || route.roles.length === 0),
+  );
 
   it('finds every controller on disk', () => {
     expect(all.length).toBeGreaterThan(150);
@@ -112,6 +120,68 @@ describe('the route inventory', () => {
   });
 });
 
+/**
+ * The platform operator's realm (docs/platform-admin-plan.md §4.3). `JwtAuthGuard`
+ * and `RolesGuard` step aside for a `@PlatformRoute()`, so the marker must be on
+ * exactly the controllers under `platform/`: put on a tenant route it would hand
+ * that route to the operator's guard (which refuses it behind TenantMiddleware),
+ * and missing from a platform route it would leave the staff guard demanding a
+ * municipality the route does not have.
+ */
+describe('the platform operator realm', () => {
+  const all = routes();
+  const underPlatform = (route: Route) => route.controllerPath === 'platform' || route.controllerPath.startsWith('platform/');
+  const guardsOf = (route: Route) => [
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.controller) as unknown[] | undefined) ?? []),
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.handler) as unknown[] | undefined) ?? []),
+  ];
+
+  it('marks exactly the controllers under platform/, on the class', () => {
+    expect(all.filter((route) => underPlatform(route) !== route.isPlatform).map((route) => route.name)).toEqual([]);
+    for (const route of all.filter(underPlatform)) {
+      expect([route.name, Reflect.getMetadata(PLATFORM_ROUTE_KEY, route.controller)]).toEqual([route.name, true]);
+    }
+  });
+
+  it('gives a platform route no @Roles and no @SelfService: those are the staff realm\'s', () => {
+    const staffMarked = all.filter((route) => route.isPlatform && (route.roles !== undefined || route.selfService !== undefined));
+    expect(staffMarked.map((route) => route.name)).toEqual([]);
+  });
+
+  it('pins the operator\'s routes, and which of them are public', () => {
+    const platform = all.filter((route) => route.isPlatform).map((route) => [route.name, route.isPublic]);
+    expect(platform.sort()).toEqual(
+      [
+        ['PlatformAuthController.login', true],
+        ['PlatformAuthController.logout', true],
+        ['PlatformAuthController.me', false],
+        ['PlatformAuthController.refresh', true],
+        ['PlatformAuditController.list', false],
+        ['PlatformFeaturesController.apply', false],
+        ['PlatformFeaturesController.get', false],
+        ['PlatformFeaturesController.preview', false],
+        ['PlatformTenantsController.create', false],
+        ['PlatformTenantsController.deactivate', false],
+        ['PlatformTenantsController.get', false],
+        ['PlatformTenantsController.list', false],
+        ['PlatformTenantsController.reactivate', false],
+        ['PlatformTenantsController.retryProvisioning', false],
+        ['PlatformTenantsController.update', false],
+        ['PlatformSubscriptionsController.createPlan', false],
+        ['PlatformSubscriptionsController.recordPayment', false],
+        ['PlatformSubscriptionsController.reversePayment', false],
+        ['PlatformSubscriptionsController.statement', false],
+      ].sort(),
+    );
+  });
+
+  it('holds the operator\'s cookie routes to the portal\'s origins', () => {
+    for (const route of all.filter((candidate) => candidate.isPlatform && candidate.isPublic)) {
+      expect([route.name, guardsOf(route).includes(TrustedOriginGuard)]).toEqual([route.name, true]);
+    }
+  });
+});
+
 describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’s account', () => {
   const all = routes();
   const viewer = all.filter((route) => route.roles?.includes('VIEWER'));
@@ -145,6 +215,7 @@ describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’
       'BuildingsController.list',
       'BuildingsController.unsurveyedUnits',
       'BuildingsController.reinspections',
+      'BuildingsController.vacanciesToConfirm',
       'CasesController.list',
       'CasesController.summary',
       'FeesController.summary',
@@ -159,7 +230,10 @@ describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’
         route.name,
       ),
     );
-    expect(forbidden.map((route) => route.name)).toEqual([]);
+    // The one deliberate exception: `GET tenant/admin-config` gives the municipality's own name and branding, the
+    // admin path and which features are on, which the navigation hides its rows by, so every staff role reads it
+    // (docs/platform-admin-plan.md §8.4). It edits nothing: «settings» above means changing them.
+    expect(forbidden.map((route) => route.name)).toEqual(['TenantController.getAdminConfig']);
   });
 });
 
@@ -320,6 +394,8 @@ describe('the treasury routes (docs/finance.md §9)', () => {
     'FeesController.settle': ['ACCOUNTANT', 'COLLECTOR', 'SUPER_ADMIN'],
     'FeesController.review': WORK,
     'FeesController.reverseTransaction': ADMIN,
+    // «صرف رصيد دائن» (BF-74): a «PV-» voucher paying a credit out in cash, the manager's order.
+    'FeesController.refundCredit': ADMIN,
     // Whish's own callback: no session and no role — `@Public()`, checked by the HMAC over its body.
     'FeesController.whishCallback': [],
   };
@@ -334,6 +410,7 @@ describe('the treasury routes (docs/finance.md §9)', () => {
     'FeesController.review',
     'FeesController.reverseTransaction',
     'FeesController.whishCallback',
+    'FeesController.refundCredit',
   ];
   const treasury = routes().filter(
     (route) =>
@@ -566,6 +643,129 @@ describe('the unit type routes', () => {
 });
 
 /*
+  «أنواع الرسوم» (migration 0127, BF-28). The same shape again: read by every staff
+  role — the notice wizard offers the active types — and written by the manager
+  alone. There is no delete: a type is switched off, and the notices' key to it is
+  RESTRICT.
+*/
+describe('the fee type routes', () => {
+  const EVERY = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'FIELD_INSPECTOR', 'SUPER_ADMIN', 'VIEWER'];
+  const expected: Record<string, string[]> = {
+    'FeeTypesController.list': EVERY,
+    'FeeTypesController.create': ['SUPER_ADMIN'],
+    'FeeTypesController.update': ['SUPER_ADMIN'],
+    // Money figures (BF-78): the fee screen's readers, not the field inspector.
+    'FeeTypesController.revenue': ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'SUPER_ADMIN', 'VIEWER'],
+  };
+  const all = routes();
+
+  it.each(Object.entries(expected))('%s admits exactly its roles', (name, roles) => {
+    const route = all.find((candidate) => candidate.name === name);
+    expect(route).toBeDefined();
+    expect([...(route?.roles ?? [])].sort()).toEqual([...roles].sort());
+  });
+
+  it('knows every fee type handler, and deletes none', () => {
+    const handlers = all.filter((route) => route.name.startsWith('FeeTypesController.'));
+    expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
+    expect(handlers.some((route) => route.method === RequestMethod.DELETE)).toBe(false);
+  });
+});
+
+/*
+  «العطل الرسمية» (migration 0132, BF-80): the days art. 107's deadline moves past. Read
+  by every staff role (a date and a name, nobody's data); added, corrected and deleted by
+  the manager alone, as the fee types are kept.
+*/
+describe('the public holiday routes', () => {
+  const EVERY = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'FIELD_INSPECTOR', 'SUPER_ADMIN', 'VIEWER'];
+  const expected: Record<string, string[]> = {
+    'PublicHolidaysController.list': EVERY,
+    'PublicHolidaysController.create': ['SUPER_ADMIN'],
+    'PublicHolidaysController.update': ['SUPER_ADMIN'],
+    'PublicHolidaysController.remove': ['SUPER_ADMIN'],
+  };
+  const all = routes();
+
+  it.each(Object.entries(expected))('%s admits exactly its roles', (name, roles) => {
+    const route = all.find((candidate) => candidate.name === name);
+    expect(route).toBeDefined();
+    expect([...(route?.roles ?? [])].sort()).toEqual([...roles].sort());
+  });
+
+  it('knows every public holiday handler', () => {
+    const handlers = all.filter((route) => route.name.startsWith('PublicHolidaysController.'));
+    expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
+  });
+});
+
+/*
+  «أنواع المخالفات» (migration 0130, BF-41): the same shape as the fee types. Read by every staff role — the form that
+  records a fine offers the active types, and the list names no person — and written by the manager alone. No delete.
+*/
+describe('the violation type routes', () => {
+  const EVERY = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'FIELD_INSPECTOR', 'SUPER_ADMIN', 'VIEWER'];
+  const expected: Record<string, string[]> = {
+    'ViolationTypesController.list': EVERY,
+    'ViolationTypesController.create': ['SUPER_ADMIN'],
+    'ViolationTypesController.update': ['SUPER_ADMIN'],
+  };
+  const all = routes();
+
+  it.each(Object.entries(expected))('%s admits exactly its roles', (name, roles) => {
+    const route = all.find((candidate) => candidate.name === name);
+    expect(route).toBeDefined();
+    expect([...(route?.roles ?? [])].sort()).toEqual([...roles].sort());
+  });
+
+  it('knows every violation type handler, and deletes none', () => {
+    const handlers = all.filter((route) => route.name.startsWith('ViolationTypesController.'));
+    expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
+    expect(handlers.some((route) => route.method === RequestMethod.DELETE)).toBe(false);
+  });
+});
+
+/*
+  «غرامات المخالفات» (migration 0130, BF-41; docs/billing-charges-plan.md §7). A clerk who raises a bill (the manager and the
+  accountant) records a fine, which owes nothing; **only the manager approves it** — which raises its bill and charge — and
+  only the manager cancels it, so approving is pinned by name beside `issue` and `charge`. The register and the queue name
+  people: the manager, the administrative officer, the accountant and the auditor read them, and nobody else, «مشاهد فقط» and
+  the collector included. No handler deletes a fine.
+*/
+describe('violation fines: who may call what', () => {
+  const all = routes();
+  const read = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'SUPER_ADMIN'];
+  const record = ['ACCOUNTANT', 'SUPER_ADMIN'];
+  const manage = ['SUPER_ADMIN'];
+  const expected: Record<string, { method: RequestMethod; path: string; roles: string[] }> = {
+    'ViolationFinesController.list': { method: RequestMethod.GET, path: '/', roles: read },
+    'ViolationFinesController.summary': { method: RequestMethod.GET, path: 'summary', roles: read },
+    'ViolationFinesController.get': { method: RequestMethod.GET, path: ':id', roles: read },
+    'ViolationFinesController.record': { method: RequestMethod.POST, path: '/', roles: record },
+    'ViolationFinesController.approve': { method: RequestMethod.POST, path: ':id/approve', roles: manage },
+    'ViolationFinesController.cancel': { method: RequestMethod.POST, path: ':id/cancel', roles: manage },
+  };
+
+  it.each(Object.entries(expected))('%s is %s', (name, { method, path, roles }) => {
+    const route = all.find((candidate) => candidate.name === name);
+    expect(route).toBeDefined();
+    expect(route).toMatchObject({ method, path, isPublic: false });
+    expect([...(route?.roles ?? [])].sort()).toEqual([...roles].sort());
+  });
+
+  it('knows every fine handler, and deletes none', () => {
+    const handlers = all.filter((route) => route.name.startsWith('ViolationFinesController.'));
+    expect(handlers.map((route) => route.name).sort()).toEqual(Object.keys(expected).sort());
+    expect(handlers.some((route) => route.method === RequestMethod.DELETE)).toBe(false);
+  });
+
+  it('declares «summary» before «:id», so the summary is not read as a fine’s id', () => {
+    const names = all.filter((route) => route.name.startsWith('ViolationFinesController.')).map((route) => route.path);
+    expect(names.indexOf('summary')).toBeLessThan(names.indexOf(':id'));
+  });
+});
+
+/*
   Old debts («متأخرات سنوات سابقة», docs/old-debts-plan.md §9): the accountant and the
   manager prepare, and only the manager approves, returns, reads the review and sets the
   cutoff. Approving raises bills on citizens' files, so it is pinned by name.
@@ -637,6 +837,45 @@ describe('the complaints routes', () => {
   });
 });
 
+/*
+  «الأخبار» on Day3ati: the accounts whose Day3ati role writes News (0124, decided
+  2026-12-02). The role set admits every working role (never «مشاهد فقط»), and the
+  account's own role is asked by `NewsEditorGuard` on every route but `availability`,
+  which answers whether the caller manages News at all. A News route without the
+  guard would let any working role write the municipality's News.
+*/
+describe('the News routes', () => {
+  const news = routes().filter((route) => route.name.startsWith('News'));
+  const WORKING_ROLES = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'FIELD_INSPECTOR', 'SUPER_ADMIN'];
+  const guardsOf = (route: Route) => [
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.controller) as unknown[] | undefined) ?? []),
+    ...((Reflect.getMetadata(GUARDS_METADATA, route.handler) as unknown[] | undefined) ?? []),
+  ];
+
+  it('finds them, so the checks below are about something', () => {
+    expect(news.length).toBeGreaterThan(15);
+  });
+
+  it('admits the working roles on every route, and «مشاهد فقط» on none', () => {
+    for (const route of news) {
+      expect({ name: route.name, roles: [...(route.roles ?? [])].sort() }).toEqual({ name: route.name, roles: WORKING_ROLES });
+    }
+  });
+
+  it('asks the account’s Day3ati role on every route but availability', () => {
+    const unguarded = news.filter((route) => !guardsOf(route).includes(NewsEditorGuard));
+    expect(unguarded.map((route) => route.name)).toEqual(['NewsController.isAvailable']);
+  });
+});
+
+describe('the Day3ati role list for the staff form', () => {
+  it('is the administrator’s, read only', () => {
+    const route = routes().find((candidate) => candidate.name === 'StaffController.day3atiRolesList');
+    expect(route).toMatchObject({ method: RequestMethod.GET, path: 'day3ati-roles', isPublic: false });
+    expect(route?.roles).toEqual(['SUPER_ADMIN']);
+  });
+});
+
 describe('the routes that raise a bill', () => {
   const all = routes();
 
@@ -660,6 +899,23 @@ describe('the routes that raise a bill', () => {
     expect(writeOff?.roles).toEqual(['SUPER_ADMIN']);
   });
 
+  it('lets only those who write off a bill write off one of its charges (BF-13)', () => {
+    const bill = all.find((candidate) => candidate.name === 'FeesController.writeOffBill');
+    const charge = all.find((candidate) => candidate.name === 'FeesController.writeOffCharge');
+    expect(charge).toMatchObject({ method: RequestMethod.POST, path: 'charges/:chargeId/write-off', isPublic: false });
+    expect(charge?.roles).toEqual(bill?.roles);
+  });
+
+  it('lets only the manager lower a charge into a credit, and the counter use one (BF-74)', () => {
+    const lower = all.find((candidate) => candidate.name === 'FeesController.lowerCharge');
+    const apply = all.find((candidate) => candidate.name === 'FeesController.applyCredit');
+    const settle = all.find((candidate) => candidate.name === 'FeesController.settle');
+    expect(lower).toMatchObject({ method: RequestMethod.POST, path: 'charges/:chargeId/lower', isPublic: false });
+    expect(lower?.roles).toEqual(['SUPER_ADMIN']);
+    expect(apply).toMatchObject({ method: RequestMethod.POST, path: 'payments/:id/apply-credit', isPublic: false });
+    expect([...(apply?.roles ?? [])].sort()).toEqual([...(settle?.roles ?? [])].sort());
+  });
+
   it('shows a notice’s periods before the cancel to the same roles as the cancel itself (D12)', () => {
     const periods = all.find((candidate) => candidate.name === 'FeesController.noticePeriods');
     const batch = all.find((candidate) => candidate.name === 'FeesController.cancelNotice');
@@ -672,6 +928,34 @@ describe('the routes that raise a bill', () => {
     const issue = all.find((candidate) => candidate.name === 'FeesController.issue');
     expect(preview).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview', isPublic: false });
     expect([...(preview?.roles ?? [])].sort()).toEqual([...(issue?.roles ?? [])].sort());
+  });
+
+  it('lets the units one person holds be read by the roles that may issue a fee to him: it is his file as billing reads it (BF-32)', () => {
+    const issue = all.find((candidate) => candidate.name === 'FeesController.issue');
+    const units = all.find((candidate) => candidate.name === 'FeesController.citizenUnits');
+    expect(units).toMatchObject({ method: RequestMethod.GET, path: 'citizens/:citizenId/units', isPublic: false });
+    expect([...(units?.roles ?? [])].sort()).toEqual([...(issue?.roles ?? [])].sort());
+  });
+
+  it('lets the preview’s list of payers and one payer’s charges be read by the same roles as the preview: they name citizens (BF-33)', () => {
+    const preview = all.find((candidate) => candidate.name === 'FeesController.previewNotice');
+    const payers = all.find((candidate) => candidate.name === 'FeesController.previewPayers');
+    const charges = all.find((candidate) => candidate.name === 'FeesController.previewPayerCharges');
+    expect(payers).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/payers', isPublic: false });
+    expect(charges).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/payers/:citizenId', isPublic: false });
+    expect([...(payers?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    expect([...(charges?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    // BF-33a: the export is the page's twin, and is declared before ':citizenId', which would otherwise take 'export'.
+    const exported = all.find((candidate) => candidate.name === 'FeesController.previewPayersExport');
+    expect(exported).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/payers/export', isPublic: false });
+    expect([...(exported?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    expect(all.indexOf(exported!)).toBeLessThan(all.indexOf(charges!));
+    const leftOut = all.find((candidate) => candidate.name === 'FeesController.previewLeftOut');
+    expect(leftOut).toMatchObject({ method: RequestMethod.POST, path: 'notices/preview/left-out', isPublic: false });
+    expect([...(leftOut?.roles ?? [])].sort()).toEqual([...(preview?.roles ?? [])].sort());
+    // «مشاهد فقط» reads no preview: a list of names is more than a count.
+    expect(payers?.roles).not.toContain('VIEWER');
+    expect(charges?.roles).not.toContain('VIEWER');
   });
 });
 
@@ -837,5 +1121,81 @@ describe('the throttle decision of every public route (SEC-07)', () => {
       true,
       false,
     ]);
+  });
+});
+
+/**
+ * The feature each tenant route belongs to (docs/platform-admin-plan.md §5.2, §10.1).
+ * `FeatureGuard` fails a tenant route that declares nothing as disabled, so a
+ * forgotten decorator would take a route away from every municipality: the rule is held
+ * here, over every controller on disk, the day the decorator is written.
+ */
+describe('the feature each route belongs to', () => {
+  const all = routes();
+  const underTenant = (route: Route) => route.controllerPath.startsWith('t/:tenantSlug');
+
+  /** The rule, as a function, so it can be shown failing on a route that breaks it. */
+  const problems = (candidates: Route[]): string[] =>
+    candidates.flatMap((route) => {
+      const { core, keys } = route.feature;
+      if (!underTenant(route)) return core || keys ? [`${route.name}: declares a feature outside t/:tenantSlug`] : [];
+      if (core && keys) return [`${route.name}: declares both @Feature and @CoreFeature`];
+      if (!core && !keys) return [`${route.name}: declares no feature`];
+      const unknown = (keys ?? []).filter((key) => !(FEATURE_KEYS as readonly string[]).includes(key));
+      return unknown.length > 0 ? [`${route.name}: unknown feature ${unknown.join(', ')}`] : [];
+    });
+
+  it('has every route under t/:tenantSlug say exactly one of @Feature and @CoreFeature, with keys from the catalogue', () => {
+    expect(all.filter(underTenant).length).toBeGreaterThan(150);
+    expect(problems(all)).toEqual([]);
+  });
+
+  it('is shown failing: on a route with neither, both, a key the catalogue does not know, or a platform one outside t/:tenantSlug', () => {
+    const bare = all.find(underTenant)!;
+    const keyed = { core: false, keys: ['fees'] };
+    expect(problems([{ ...bare, feature: { core: false, keys: undefined } }])).toEqual([`${bare.name}: declares no feature`]);
+    expect(problems([{ ...bare, feature: { core: true, keys: ['fees'] } }])).toEqual([`${bare.name}: declares both @Feature and @CoreFeature`]);
+    expect(problems([{ ...bare, feature: { core: false, keys: ['billing'] } }])).toEqual([`${bare.name}: unknown feature billing`]);
+    expect(problems([{ ...bare, controllerPath: 'platform/tenants', feature: keyed }])).toEqual([`${bare.name}: declares a feature outside t/:tenantSlug`]);
+  });
+
+  it('puts every route of a controller on the feature of its module, unless the handler says otherwise', () => {
+    // The class-level declaration of each controller, from the table in plan §1.7 / §10.1.
+    const expected: Record<string, string> = {
+      AuthController: 'core', CitizenController: 'core', RegistrationController: 'core', StaffController: 'core', AuditController: 'core',
+      DocumentController: 'core', TenantController: 'core',
+      CitizenLandlordLinksController: 'buildings', BuildingsController: 'buildings', BuildingTypesController: 'buildings',
+      UnitTypesController: 'buildings', CorrectionsController: 'buildings',
+      CadastreController: 'cadastre', ZonesController: 'cadastre',
+      FeesController: 'fees', FeeTypesController: 'fees', PublicHolidaysController: 'fees', FeeExemptionsController: 'fees',
+      ViolationFinesController: 'fees', ViolationTypesController: 'fees', ArrearsController: 'arrears',
+      TreasuryController: 'treasury', TreasuryClosingController: 'treasury', IncomeController: 'treasury',
+      ExpensesController: 'treasury', TransfersController: 'treasury',
+      CitizenRequestsController: 'requests', RequestFormsController: 'requests',
+      CasesController: 'cases', QualityController: 'quality', DashboardController: 'reporting',
+      NewsController: 'news_complaints', NewsArticlesController: 'news_complaints', NewsMediaController: 'news_complaints',
+      ComplaintsController: 'news_complaints', ComplaintsReportsController: 'news_complaints', ComplaintsSetupController: 'news_complaints',
+    };
+    const label = (route: Route) => (route.feature.core ? 'core' : route.feature.keys!.join('+'));
+    const overridden = new Map(
+      all
+        .filter((route) => underTenant(route) && label(route) !== expected[route.name.split('.')[0]!])
+        .map((route) => [route.name, label(route)]),
+    );
+    // Exactly the routes whose feature is not their controller's (§10.1, "Routes whose feature is not their controller's").
+    expect(Object.fromEntries(overridden)).toEqual({
+      'FeesController.getSettings': 'core',
+      'FeesController.updateSettings': 'core',
+      'BuildingsController.setOwnerBilling': 'fees',
+      'BuildingsController.setFeeExemption': 'fees',
+      'DashboardController.spatial': 'cadastre',
+      'DashboardController.buildingPins': 'cadastre',
+      'DashboardController.registeredParcels': 'cadastre',
+      'DashboardController.exportCsv': 'core',
+      'StaffController.day3atiRolesList': 'news_complaints',
+      'StaffController.syncDay3ati': 'news_complaints',
+      'StaffController.recordPayout': 'treasury',
+    });
+    expect(Object.keys(expected).sort()).toEqual([...new Set(all.filter(underTenant).map((route) => route.name.split('.')[0]!))].sort());
   });
 });

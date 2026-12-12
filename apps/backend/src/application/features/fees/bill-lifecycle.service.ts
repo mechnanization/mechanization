@@ -18,6 +18,21 @@ import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
 
 /**
+ * A cancelled bill's open charges are cancelled with it (BF-12), in the same
+ * transaction: a charge on a bill nobody owes would keep its unit's place for
+ * the fee type and period (`fee_charges`' unique keys skip only CANCELLED), so
+ * a notice issued again after «إلغاء الإشعار» could not charge it. A paid or
+ * written-off charge never sits on a cancellable bill (`billCancelRefusal`).
+ */
+export async function cancelChargesOfBills(tx: Prisma.TransactionClient, billIds: readonly string[]): Promise<void> {
+  if (billIds.length === 0) return;
+  await tx.feeCharge.updateMany({
+    where: { billId: { in: [...billIds] }, status: 'OPEN' },
+    data: { status: 'CANCELLED' },
+  });
+}
+
+/**
  * Why a bill cannot be cancelled now, or null when it can — «إلغاء الفاتورة»'s
  * rule, applied by `cancelBill` to one bill and by `cancelNoticeBatch` to each
  * bill of a notice, so a batch never cancels what one press would refuse: one
@@ -173,6 +188,7 @@ export class BillLifecycleService {
         },
         select: { invoiceNumber: true, title: true, periodKey: true },
       });
+      await cancelChargesOfBills(tx, [paymentId]);
       await this.auditTrail.recordInTransaction({
         actorId: actor.id,
         actorType: 'STAFF',
@@ -231,81 +247,15 @@ export class BillLifecycleService {
    * in the same transaction.
    */
   async writeOffBill(paymentId: string, input: WriteOffBillInput, actor: StaffActor) {
-    const today = municipalToday();
-    if (writeOffDecisionInFuture(input.decisionDate, today)) {
-      throw new ValidationError({
-        code: 'BILL_WRITE_OFF_DECISION_IN_FUTURE',
-        message: 'The council decision is dated after today.',
-        params: { today },
-      });
-    }
-    const reason = input.reason.trim();
-    const decisionRef = input.decisionRef.trim();
-
+    const decision = writeOffDecision(input);
     const { citizenId, settledRequest } = await runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Prisma.TransactionClient;
       const [bill] = await this.ledger.lockInvoices(tx, [paymentId]);
       if (!bill) {
         throw new NotFoundError({ code: 'PAYMENT_NOT_FOUND', message: `Payment ${paymentId} was not found` });
       }
-      const refusal = billWriteOffRefusal(bill);
-      if (refusal === 'BILL_ALREADY_WRITTEN_OFF') {
-        throw new ConflictError({ code: refusal, message: 'What was left on this bill has already been written off.' });
-      }
-      if (refusal === 'BILL_ALREADY_CANCELLED') {
-        throw new ConflictError({ code: refusal, message: 'This bill has been cancelled; it owes nothing to write off.' });
-      }
-      if (refusal === 'PAYMENT_CLAIM_UNDER_REVIEW') {
-        throw new ConflictError({
-          code: refusal,
-          message: 'A citizen payment claim on this bill is under review; confirm or reject it first.',
-        });
-      }
-      if (refusal === 'BILL_WRITE_OFF_NOTHING_LEFT') {
-        throw new ConflictError({ code: refusal, message: 'Nothing is left on this bill to write off.' });
-      }
-      const [row] = await tx.$queryRaw<
-        Array<{ writeOffAmount: string; invoiceNumber: string | null; title: string; periodKey: string | null }>
-      >`
-        UPDATE ${this.S}citizen_payments
-           SET "paymentStatus" = 'WRITTEN_OFF',
-               "writtenOffAt" = now(),
-               "writtenOffById" = ${actor.id}::uuid,
-               "writeOffAmount" = "amount" - "paidAmount",
-               "writeOffReason" = ${reason},
-               "writeOffDecisionRef" = ${decisionRef},
-               "writeOffDecisionDate" = ${input.decisionDate}::date,
-               "updatedAt" = now()
-         WHERE "id" = ${paymentId}::uuid
-           AND "paymentStatus" IN ('UNPAID', 'OVERDUE')
-        RETURNING "writeOffAmount"::text AS "writeOffAmount", "invoiceNumber", "title", "periodKey"
-      `;
-      if (!row) throw new Error(`writeOffBill: bill ${paymentId} passed the checks under its lock and was not written off`);
-
-      await this.auditTrail.recordInTransaction({
-        actorId: actor.id,
-        actorType: 'STAFF',
-        actorRole: actor.role,
-        action: 'FEE_BILL_WRITTEN_OFF',
-        entityType: 'Payment',
-        entityId: paymentId,
-        before: { paymentStatus: bill.paymentStatus, paidAmount: bill.paidAmount },
-        after: {
-          citizenId: bill.citizenId,
-          invoiceNumber: row.invoiceNumber,
-          title: row.title,
-          periodKey: row.periodKey,
-          amount: bill.amount,
-          writeOffAmount: Number(row.writeOffAmount),
-          currency: bill.currency,
-          reason,
-          decisionRef,
-          decisionDate: input.decisionDate,
-        },
-      });
-      // A municipal request waiting on this fee goes on to review: nothing is left to pay.
-      const request = await settleRequestOfWrittenOffBill(tx, this.auditTrail, { billId: paymentId, actor });
-      return { citizenId: bill.citizenId, settledRequest: request };
+      assertMayWriteOff(bill);
+      return this.writeOffLockedBill(tx, bill, decision, actor);
     });
 
     // For the caches that count what is owed, as a cancellation; the audit row is already written.
@@ -320,4 +270,213 @@ export class BillLifecycleService {
     // The request moved on with the bill, so the page can say so: null when it was no request's fee.
     return { ...(await this.fees.getPaymentById(paymentId)), settledRequest };
   }
+
+  /**
+   * «شطب» of one charge (BF-13): one unit forgiven on a bill that charges
+   * several, on a council decision, the manager's alone (`BILL_WRITE_OFF_ROLES`).
+   * What is left of the charge is forgiven; what was paid on it stays paid.
+   *
+   * The bill keeps owing its other charges. A bill row holds one write-off of
+   * its whole rest (0108: `paidAmount + writeOffAmount = amount`), so a part
+   * forgiven is taken off the bill's `amount`, which stays the sum of what its
+   * charges still ask (open, paid, and the paid part of a written-off one); the
+   * charge itself turns WRITTEN_OFF and keeps its amount, and the Tier 1
+   * `FEE_CHARGE_WRITTEN_OFF` row carries the bill's amount before and after
+   * with the decision. When nothing else on the bill is owed, this is the
+   * write-off of the bill's rest (`writeOffLockedBill`), so the bill reads
+   * WRITTEN_OFF as any bill forgiven in full does. Behind the bill's row lock,
+   * with the same refusals as «شطب» of a bill; a charge not OPEN is
+   * `FEE_CHARGE_NOT_OPEN`.
+   */
+  async writeOffCharge(chargeId: string, input: WriteOffBillInput, actor: StaffActor) {
+    const decision = writeOffDecision(input);
+    const { billId, citizenId, settledRequest } = await runInTenantTransaction(this.tenantContext, async () => {
+      const tx = this.db as Prisma.TransactionClient;
+      const found = await tx.feeCharge.findUnique({ where: { id: chargeId }, select: { billId: true } });
+      if (!found) {
+        throw new NotFoundError({ code: 'FEE_CHARGE_NOT_FOUND', message: `Charge ${chargeId} was not found` });
+      }
+      const [bill] = await this.ledger.lockInvoices(tx, [found.billId]);
+      if (!bill) throw new Error(`writeOffCharge: the bill of charge ${chargeId} is gone`);
+      assertMayWriteOff(bill);
+
+      // Read under the bill's lock: every allocation and every status change takes it too.
+      const charges = await billChargesOwing(tx, this.S, bill.id);
+      const charge = charges.find((row) => row.id === chargeId);
+      if (!charge || charge.status !== 'OPEN') {
+        throw new ConflictError({
+          code: 'FEE_CHARGE_NOT_OPEN',
+          message: 'This charge is not open; it has been paid, cancelled or written off.',
+          params: { status: charge?.status ?? 'UNKNOWN' },
+        });
+      }
+      if (charge.owed <= 0) {
+        throw new ConflictError({ code: 'BILL_WRITE_OFF_NOTHING_LEFT', message: 'Nothing is left on this charge to write off.' });
+      }
+
+      const othersOwe = charges.some((row) => row.id !== chargeId && row.status === 'OPEN' && row.owed > 0);
+      if (!othersOwe) {
+        // The last of what the bill owes: the bill's rest is written off, this charge with it.
+        const done = await this.writeOffLockedBill(tx, bill, decision, actor, chargeId);
+        return { billId: bill.id, ...done };
+      }
+
+      const [row] = await tx.$queryRaw<Array<{ amount: string; invoiceNumber: string | null; periodKey: string | null }>>`
+        UPDATE ${this.S}citizen_payments
+           SET "amount" = "amount" - ${charge.owed}::numeric,
+               "updatedAt" = now()
+         WHERE "id" = ${bill.id}::uuid
+           AND "paymentStatus" IN ('UNPAID', 'OVERDUE')
+        RETURNING "amount"::text AS "amount", "invoiceNumber", "periodKey"
+      `;
+      if (!row) throw new Error(`writeOffCharge: bill ${bill.id} passed the checks under its lock and was not changed`);
+      await tx.feeCharge.update({ where: { id: chargeId }, data: { status: 'WRITTEN_OFF' } });
+
+      await this.auditTrail.recordInTransaction({
+        actorId: actor.id,
+        actorType: 'STAFF',
+        actorRole: actor.role,
+        action: 'FEE_CHARGE_WRITTEN_OFF',
+        entityType: 'FeeCharge',
+        entityId: chargeId,
+        before: { status: 'OPEN', billAmount: bill.amount },
+        after: {
+          billId: bill.id,
+          citizenId: bill.citizenId,
+          invoiceNumber: row.invoiceNumber,
+          periodKey: row.periodKey,
+          writeOffAmount: charge.owed,
+          billAmount: Number(row.amount),
+          currency: bill.currency,
+          ...decision,
+        },
+      });
+      return { billId: bill.id, citizenId: bill.citizenId, settledRequest: null };
+    });
+
+    publish(this.events, EVENTS.PAYMENT_CANCELLED, {
+      tenantSlug: this.tenantContext.tenantSlug,
+      paymentId: billId,
+      citizenId,
+      actorId: actor.id,
+      actorRole: actor.role,
+    });
+    return { ...(await this.fees.getPaymentById(billId)), settledRequest };
+  }
+
+  /**
+   * Writes off what is left on a bill already locked and judged by
+   * `assertMayWriteOff`: the row's own figure (`"amount" - "paidAmount"`), its
+   * open charges WRITTEN_OFF with it (BF-13), the Tier 1 row, and a municipal
+   * request waiting on the fee moved on to review. `viaChargeId` names the
+   * charge whose «شطب» reached the bill's rest, for the audit row.
+   */
+  private async writeOffLockedBill(
+    tx: Prisma.TransactionClient,
+    bill: { id: string; paymentStatus: string; amount: number; paidAmount: number; currency: string; citizenId: string | null },
+    decision: WriteOffDecision,
+    actor: StaffActor,
+    viaChargeId?: string,
+  ) {
+    const [row] = await tx.$queryRaw<
+      Array<{ writeOffAmount: string; invoiceNumber: string | null; title: string; periodKey: string | null }>
+    >`
+      UPDATE ${this.S}citizen_payments
+         SET "paymentStatus" = 'WRITTEN_OFF',
+             "writtenOffAt" = now(),
+             "writtenOffById" = ${actor.id}::uuid,
+             "writeOffAmount" = "amount" - "paidAmount",
+             "writeOffReason" = ${decision.reason},
+             "writeOffDecisionRef" = ${decision.decisionRef},
+             "writeOffDecisionDate" = ${decision.decisionDate}::date,
+             "updatedAt" = now()
+       WHERE "id" = ${bill.id}::uuid
+         AND "paymentStatus" IN ('UNPAID', 'OVERDUE')
+      RETURNING "writeOffAmount"::text AS "writeOffAmount", "invoiceNumber", "title", "periodKey"
+    `;
+    if (!row) throw new Error(`writeOffBill: bill ${bill.id} passed the checks under its lock and was not written off`);
+    // Its open charges are forgiven with it; a paid one stays paid (BF-13).
+    const chargesWrittenOff = (
+      await tx.feeCharge.updateMany({ where: { billId: bill.id, status: 'OPEN' }, data: { status: 'WRITTEN_OFF' } })
+    ).count;
+
+    await this.auditTrail.recordInTransaction({
+      actorId: actor.id,
+      actorType: 'STAFF',
+      actorRole: actor.role,
+      action: 'FEE_BILL_WRITTEN_OFF',
+      entityType: 'Payment',
+      entityId: bill.id,
+      before: { paymentStatus: bill.paymentStatus, paidAmount: bill.paidAmount },
+      after: {
+        citizenId: bill.citizenId,
+        invoiceNumber: row.invoiceNumber,
+        title: row.title,
+        periodKey: row.periodKey,
+        amount: bill.amount,
+        writeOffAmount: Number(row.writeOffAmount),
+        currency: bill.currency,
+        ...decision,
+        ...(chargesWrittenOff > 0 ? { chargesWrittenOff } : {}),
+        ...(viaChargeId ? { viaChargeId } : {}),
+      },
+    });
+    // A municipal request waiting on this fee goes on to review: nothing is left to pay.
+    const request = await settleRequestOfWrittenOffBill(tx, this.auditTrail, { billId: bill.id, actor });
+    return { citizenId: bill.citizenId, settledRequest: request };
+  }
+}
+
+interface WriteOffDecision {
+  reason: string;
+  decisionRef: string;
+  decisionDate: string;
+}
+
+/** The council decision a «شطب» rests on, trimmed; one dated after today is refused. */
+function writeOffDecision(input: WriteOffBillInput): WriteOffDecision {
+  const today = municipalToday();
+  if (writeOffDecisionInFuture(input.decisionDate, today)) {
+    throw new ValidationError({
+      code: 'BILL_WRITE_OFF_DECISION_IN_FUTURE',
+      message: 'The council decision is dated after today.',
+      params: { today },
+    });
+  }
+  return { reason: input.reason.trim(), decisionRef: input.decisionRef.trim(), decisionDate: input.decisionDate };
+}
+
+/** `billWriteOffRefusal`, thrown: asked of the bill behind its row lock. */
+function assertMayWriteOff(bill: { paymentStatus: string; amount: number; paidAmount: number }): void {
+  const refusal = billWriteOffRefusal(bill);
+  if (refusal === 'BILL_ALREADY_WRITTEN_OFF') {
+    throw new ConflictError({ code: refusal, message: 'What was left on this bill has already been written off.' });
+  }
+  if (refusal === 'BILL_ALREADY_CANCELLED') {
+    throw new ConflictError({ code: refusal, message: 'This bill has been cancelled; it owes nothing to write off.' });
+  }
+  if (refusal === 'PAYMENT_CLAIM_UNDER_REVIEW') {
+    throw new ConflictError({
+      code: refusal,
+      message: 'A citizen payment claim on this bill is under review; confirm or reject it first.',
+    });
+  }
+  if (refusal === 'BILL_WRITE_OFF_NOTHING_LEFT') {
+    throw new ConflictError({ code: refusal, message: 'Nothing is left on this bill to write off.' });
+  }
+}
+
+/** Every charge of a bill with what is still owed on it (its amount less its allocations), in currency units. */
+async function billChargesOwing(
+  tx: Prisma.TransactionClient,
+  S: Prisma.Sql,
+  billId: string,
+): Promise<Array<{ id: string; status: string; owed: number }>> {
+  const rows = await tx.$queryRaw<Array<{ id: string; status: string; owed: string }>>`
+    SELECT c."id", c."status"::text AS "status",
+           (c."amount" - COALESCE((SELECT SUM(a."amount") FROM ${S}payment_allocations a WHERE a."chargeId" = c."id"), 0))::text AS "owed"
+      FROM ${S}fee_charges c
+     WHERE c."billId" = ${billId}::uuid
+  `;
+  return rows.map((row) => ({ id: row.id, status: row.status, owed: Number(row.owed) }));
 }

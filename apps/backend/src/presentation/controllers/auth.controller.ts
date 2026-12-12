@@ -40,6 +40,7 @@ import {
   readCookie,
   setStaffRefreshCookie,
 } from '../http/staff-refresh-cookie';
+import { CoreFeature } from '../decorators/feature.decorator';
 
 /**
  * The throttle on refresh and sign-out, counted per `Authorization` header.
@@ -92,6 +93,7 @@ function bearer(request: Request): string | undefined {
  * One controller for both kinds of sign-in — the routes differ, the token they
  * produce does not.
  */
+@CoreFeature()
 @Controller('t/:tenantSlug/auth')
 export class AuthController {
   constructor(private readonly identity: IdentityService) {}

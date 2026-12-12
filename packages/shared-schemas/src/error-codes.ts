@@ -44,6 +44,12 @@ export const ERROR_CODES = [
   // entered as old debts, and a notice would bill them a second time (docs/old-debts-plan.md §8).
   'FEE_PERIOD_BEFORE_ARREARS_CUTOFF',
   'FEE_NOTICE_NOT_FOUND',
+  // A notice's stored scope (`fee_notices.scope`) this build cannot read: a key it does not know (written by a newer
+  // build) or a value out of shape. The notice is billed by nobody rather than unfiltered (BF-02). `params.noticeId`,
+  // `params.keys` the unknown keys if any.
+  'FEE_NOTICE_SCOPE_UNREADABLE',
+  // The payers' export would hold more people than `FEE_PREVIEW_PAYERS_EXPORT_MAX` (BF-33a). `params.total`, `params.max`.
+  'FEE_PREVIEW_EXPORT_TOO_LARGE',
   'PAYMENT_NOT_FOUND',
   'PAYMENT_ALREADY_PAID',
   'PAYMENT_ALREADY_UNDER_REVIEW',
@@ -86,9 +92,10 @@ export const ERROR_CODES = [
   'EXCHANGE_RATE_OVERRIDE_BEYOND_TOLERANCE',
   // A bill cancelled by the manager takes no payment, claim or checkout.
   'PAYMENT_BILL_CANCELLED',
-  // A shared unit bill (0099) is paid by one of its debtors, named; a citizen's own bill names no payer.
+  // A shared unit bill (0099) is paid by one of its debtors, named.
   'SHARED_BILL_PAYER_REQUIRED',
   'SHARED_BILL_PAYER_NOT_DEBTOR',
+  // Retired by BF-13 (D15): another citizen may now pay one's own bill. Kept, a code is API; nothing throws it.
   'SHARED_BILL_PAYER_ON_OWN_BILL',
   // A debtor's claim or online payment on a shared unit bill: it is paid at the office.
   'SHARED_BILL_PAY_AT_OFFICE',
@@ -100,6 +107,37 @@ export const ERROR_CODES = [
   'BILL_ALREADY_WRITTEN_OFF',
   'PAYMENT_BILL_WRITTEN_OFF',
   'PAYMENT_REVERSAL_BILL_WRITTEN_OFF',
+  // BF-13: part of the receipt paid a charge written off since («شطب» of one charge); `details.chargeId`.
+  'PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF',
+  // BF-13: a payer named on a citizen's own bill is that citizen; the payer is left out instead.
+  'PAYMENT_PAYER_IS_BILL_CITIZEN',
+  // BF-13: «شطب» of one charge — no such charge; or it is not open (`params.status`: PAID, CANCELLED, WRITTEN_OFF).
+  'FEE_CHARGE_NOT_FOUND',
+  'FEE_CHARGE_NOT_OPEN',
+  // BF-75: a unit delete, a building delete, «حذف تصحيحي» or «دمج كدوبلكس» would strand a unit's charges, in any
+  // status (`fee_charges.unitId` is RESTRICT, 0129); `params.unitCode` names the first unit charged.
+  'UNIT_HAS_CHARGES',
+  // BF-81: the same four paths would strand a violation fine tied to the unit, in any status, approved or not
+  // (`violation_fines.unitId` is RESTRICT, 0130); `params.unitCode` names the first unit fined.
+  'UNIT_HAS_VIOLATION_FINES',
+  // BF-74 (S7): «تخفيض البند» — the new amount is not below the charge's (`params.amount`); the charge is
+  // cancelled or written off; the bill takes no change (cancelled, written off, awaiting a claim's review).
+  'FEE_CHARGE_LOWER_NOT_BELOW',
+  'FEE_CHARGE_LOWER_NOT_ALLOWED',
+  // BF-74: a credit — none open to use (`CREDIT_NONE_OPEN`); the bill owes nothing or takes no credit
+  // (`CREDIT_BILL_NOT_PAYABLE`: no charges, another currency, not the credit holder's own bill);
+  // a refund above the credit's balance (`params.balance`); no such credit; a retry key used for another act.
+  'CREDIT_NONE_OPEN',
+  'CREDIT_BILL_NOT_PAYABLE',
+  'CREDIT_REFUND_ABOVE_BALANCE',
+  'CREDIT_REFUND_CURRENCY_MISMATCH',
+  'CREDIT_NOT_FOUND',
+  'CREDIT_REQUEST_REUSED',
+  // BF-83: «دمج ملفين» carried the credit to another file while this act waited for it; reopen the file it is on.
+  'CREDIT_MOVED',
+  // BF-74: part of this receipt paid a charge lowered since into a credit; reversing it would take back money the
+  // credit already holds (`details.chargeId`).
+  'PAYMENT_REVERSAL_CHARGE_CREDITED',
   // Nothing is left on the bill to write off: it is paid.
   'BILL_WRITE_OFF_NOTHING_LEFT',
   // The council's decision is dated after today (`params.today`).
@@ -238,10 +276,43 @@ export const ERROR_CODES = [
   // (`params.name`); a name another type has (`params.name`); a system type's base, which never
   // changes; a custom type's base while units are filed under it (`params.count`).
   'UNIT_TYPE_NOT_FOUND',
+  'UNIT_NOT_HELD_BY_CITIZEN',
+  // A bracket for more than one level that names a municipality type whose base is not a dwelling (per-type brackets): `params.name`,
+  // the type's name — the schema judges a named base itself, but cannot know a type's.
+  'FEE_MATRIX_TYPE_SINGLE_LEVEL',
   'UNIT_TYPE_INACTIVE',
   'UNIT_TYPE_NAME_TAKEN',
   'UNIT_TYPE_SYSTEM_BASE',
   'UNIT_TYPE_BASE_IN_USE',
+  // «أنواع الرسوم» (migration 0127, BF-28): a type that does not exist; a name another type has
+  // (`params.name`); a frequency change on a type notices were issued for (`params.count`, S5);
+  // a notice under a type switched off, or recurring otherwise than its type (BF-29: `params.name`, `params.frequency`).
+  'FEE_TYPE_NOT_FOUND',
+  'FEE_TYPE_NAME_TAKEN',
+  'FEE_TYPE_FREQUENCY_IN_USE',
+  'FEE_TYPE_INACTIVE',
+  'FEE_TYPE_FREQUENCY_MISMATCH',
+  // Art. 109 per billing (0134, BF-89): the penalty asked for on a notice whose fee type switches it off
+  // (`params.name`); the municipality's rate moved by anyone but the manager.
+  'FEE_LATE_PENALTY_TYPE_OFF',
+  'LATE_PENALTY_RATE_MANAGER_ONLY',
+  'PUBLIC_HOLIDAY_NOT_FOUND',
+  'PUBLIC_HOLIDAY_DAY_TAKEN',
+  // «غرامة مخالفة» (migration 0130, BF-41): a fine or a violation type that does not exist; a name taken
+  // (`params.name`); a type switched off; a fine already approved or cancelled (`params.status`); the person who
+  // recorded a fine approving it (when the switch is on); a property the person does not hold; a retry key another
+  // fine used (`details.fineId`); a fine cancelled while money is on its bill.
+  'VIOLATION_TYPE_NOT_FOUND',
+  'VIOLATION_TYPE_NAME_TAKEN',
+  'VIOLATION_TYPE_INACTIVE',
+  'VIOLATION_FINE_NOT_FOUND',
+  'VIOLATION_FINE_NOT_PENDING',
+  'VIOLATION_FINE_ALREADY_CANCELLED',
+  'VIOLATION_FINE_SELF_APPROVAL',
+  'VIOLATION_FINE_PROPERTY_NOT_HELD',
+  'VIOLATION_FINE_REQUEST_REUSED',
+  /** A filing attached to a file conflicts with a card on its earlier filing (BF-62): `reason` ROLE, LINK or TOO_MANY. */
+  'FILING_EARLIER_CARDS_CONFLICT',
   // «تركة (ورثة المرحوم)» (migration 0076)
   'ESTATE_OWNS_ONLY',
   // One home on several levels, and a house that grows (migration 0095, decision D28)
@@ -617,6 +688,40 @@ export const ERROR_CODES = [
   'TENANT_REGISTRY_INCONSISTENT',
   'TENANT_SLUG_LENGTH',
   'TENANT_SLUG_CHARACTERS',
+  // The System Admin console: sign-in, municipalities, features, subscriptions (docs/platform-admin-plan.md §8.7).
+  // A wrong operator sign-in never says which part was wrong.
+  'PLATFORM_LOGIN_INVALID',
+  'PLATFORM_TENANT_NOT_FOUND',
+  // Another write changed the municipality since the screen loaded it (`params.updatedAt` is the current one).
+  'PLATFORM_TENANT_CHANGED_SINCE_LOADED',
+  // The slug typed to confirm a deactivation or reactivation is not the municipality's.
+  'PLATFORM_CONFIRMATION_MISMATCH',
+  // A retry of a provisioning that did not fail (`params.status`).
+  'PLATFORM_PROVISIONING_NOT_FAILED',
+  // A set of features in which one that is on needs one that is off (`details.problems`).
+  'PLATFORM_FEATURE_SET_INVALID',
+  // A municipality created by a tier whose features are not decided yet (`TIER_PRESETS` has no entry; `params.tier`).
+  'PLATFORM_TIER_NOT_DEFINED',
+  // A disable that hides open work the operator did not confirm, or whose counts moved since (`details.openWork`).
+  'PLATFORM_FEATURE_OPEN_WORK_UNCONFIRMED',
+  // The same retry key sent for a different body (`params.entity`).
+  'PLATFORM_REQUEST_KEY_REUSED',
+  'TENANT_SLUG_RESERVED',
+  'TENANT_SLUG_TAKEN',
+  'TENANT_REFERENCE_PREFIX_FROZEN',
+  'TENANT_ALREADY_INACTIVE',
+  'TENANT_ALREADY_ACTIVE',
+  'SUBSCRIPTION_CURRENCY_NOT_OFFERED',
+  // No plan is in force on the day a payment was received (`params.date`).
+  'SUBSCRIPTION_NO_PLAN_ON_DATE',
+  // A payment in another currency than the plan in force (`params.expected`, `params.sent`).
+  'SUBSCRIPTION_PAYMENT_CURRENCY_MISMATCH',
+  'SUBSCRIPTION_RECEIVED_IN_FUTURE',
+  'SUBSCRIPTION_ENTRY_NOT_FOUND',
+  // Only a payment is reversed, never a reversal.
+  'SUBSCRIPTION_ENTRY_NOT_A_PAYMENT',
+  // `params.reversalId`.
+  'SUBSCRIPTION_PAYMENT_ALREADY_REVERSED',
   // Sign-in, accounts and access (identity, staff, OTP)
   'LOGIN_CREDENTIALS_INVALID',
   'PASSWORD_RESET_LINK_INVALID',
@@ -671,6 +776,7 @@ export const ERROR_CODES = [
   'UNIT_STRUCTURAL_CONVERSION_BLOCKED',
   'UNIT_VACANCY_STANDING',
   'UNIT_VACANCY_ALREADY_CONFIRMED',
+  'UNIT_VACANCY_ALREADY_REPORTED',
   'UNIT_NO_STANDING_VACANCY',
   'VACANCY_END_BEFORE_CONFIRMATION',
   'UNIT_VACANCY_USE_CONFIRMATION',
@@ -760,8 +866,18 @@ export const ERROR_CODES = [
   // it as a complaints officer yet.
   'COMPLAINTS_NOT_AN_OFFICER',
   'COMPLAINTS_ACCOUNT_NOT_READY',
-  // «يعالج الشكاوى» on an account whose role may not carry it (409).
+  // «يعالج الشكاوى» on an account whose role may not carry it (409). Retired with the switch on 2026-12-02;
+  // kept, as every code is, so an older screen still words it.
   'STAFF_COMPLAINTS_ROLE_NOT_ELIGIBLE',
+  // The Day3ati role chosen in the staff form (0124). A role on an account whose role may hold none
+  // («مشاهد فقط») (409); a key Day3ati does not list for this municipality (409); Day3ati not connected for
+  // it — the settings unset or no village (409); its role list could not be read (409).
+  'STAFF_DAY3ATI_ROLE_NOT_ELIGIBLE',
+  'STAFF_DAY3ATI_ROLE_NOT_OFFERED',
+  'STAFF_DAY3ATI_NOT_CONNECTED',
+  'STAFF_DAY3ATI_ROLES_UNAVAILABLE',
+  // This API's own (403): a News route called by an account whose Day3ati role does not write News.
+  'NEWS_NOT_AN_EDITOR',
   // One act Day3ati refused (its `complaints.*` codes), each worded by the screen (409).
   'COMPLAINTS_ORDER_MISMATCH',
   'COMPLAINTS_STATUS_REPLACEMENT_REFUSED',

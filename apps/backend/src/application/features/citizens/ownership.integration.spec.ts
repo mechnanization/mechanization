@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import type { CreateFeeNotice } from '@mechanization/shared-schemas';
+import { municipalToday, type CreateFeeNotice } from '@mechanization/shared-schemas';
 import { PrismaClient as TenantPrismaClient } from '../../../generated/tenant-client';
 import { migrateTenantSchema } from '../../../infrastructure/prisma/tenant-migrator';
 import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-client';
@@ -21,6 +21,7 @@ import type { FeeNoticesService } from '../fees/fee-notices.service';
 import { OccupancyWritesService } from '../buildings/occupancy-writes.service';
 import { UnitsService } from '../buildings/units.service';
 import { UnitVisitsService } from '../buildings/unit-visits.service';
+import { unitsUnderReview } from '../buildings/unit-status';
 import { LandlordUnlinkService } from './landlord-unlink.service';
 
 /**
@@ -303,6 +304,35 @@ describeIfDb('OwnershipService', () => {
     expect(unit.unitStatus).toBeNull();
     const check = await db.case.findFirst({ where: { unitId: units[0]!.id, caseType: 'VACANT_UNCONFIRMED' } });
     expect(check).not.toBeNull();
+  });
+
+  /*
+    Path 4 of D-5 (FX-24): a flat left «شاغرة» when its ownership ends is a report
+    when an inspector records the sale, and relief when a confirming role does.
+  */
+  it.each([
+    ['FIELD_INSPECTOR', true],
+    ['SUPER_ADMIN', false],
+    ['ADMINISTRATIVE_OFFICER', false],
+    ['COLLECTOR', false],
+  ] as const)('leaves the flat «شاغرة» as a report or a confirmation by who ended the ownership: %s', async (role, report) => {
+    const parcelNumber = `OWN-D5-${role.slice(0, 3)}`;
+    const { building, units } = await block(parcelNumber);
+    const unitId = units[0]!.id;
+    const owner = await ownerOn({ parcelNumber, buildingId: building.id, unitIds: [unitId], unitStatus: 'OWNER_OCCUPIED' });
+
+    await within(() =>
+      ownership.endCard(
+        owner.cardId,
+        { reason: 'OWNERSHIP_TRANSFERRED', afterStatus: 'VACANT', vacancyBasis: 'FIELD_INSPECTION' },
+        { ...actor(), role },
+      ),
+    );
+
+    const [row] = await db.unitVacancyConfirmation.findMany({ where: { unitId, endedAt: null } });
+    expect(row).toMatchObject({ awaitingConfirmation: report, approvedById: null });
+    const held = (await unitsUnderReview(db, [unitId], { judgedOn: municipalToday() })).get(unitId)?.unprovenVacancy ?? null;
+    expect(held === null).toBe(!report);
   });
 
   // ─────────────────────────────  Tenants  ─────────────────────────────

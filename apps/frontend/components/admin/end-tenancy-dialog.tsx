@@ -29,6 +29,8 @@ import { Field } from '@/components/ui/field';
 import { useToast } from '@/components/ui/toast';
 import { formatDate } from '@/lib/dates';
 import { cn } from '@/lib/utils';
+import { hasRole, VACANCY_CONFIRMER_ROLES } from '@/lib/staff-roles';
+import { useStaffRole } from '@/lib/use-staff-session';
 import {
   AfterTenancyQuestion,
   afterTenancyComplete,
@@ -93,6 +95,8 @@ export function EndTenancyDialog({
   const toast = useToast();
   const dateId = useId();
 
+  // «شاغرة» after the tenant leaves is a report unless the viewer confirms vacancies (D-5, D8c).
+  const reportsVacancy = !hasRole(VACANCY_CONFIRMER_ROLES, useStaffRole(tenant));
   const [preview, setPreview] = useState<TenancyPreview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reason, setReason] = useState<Reason | null>(null);
@@ -400,6 +404,7 @@ export function EndTenancyDialog({
                 <AfterTenancyQuestion
                   value={after}
                   onChange={setAfter}
+                  reportsVacancy={reportsVacancy}
                   ownerNonResident={ownerNonResident}
                   locale={locale}
                 />

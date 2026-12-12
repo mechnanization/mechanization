@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
   NEWS_ARTICLES_PAGE_DEFAULT,
   NEWS_ARTICLES_PAGE_MAX,
@@ -21,8 +21,10 @@ import { NewsArticlesService } from '../../application/features/news/news-articl
 import type { NewsActor } from '../../application/features/news/news-changes';
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
 import { Roles } from '../decorators/roles.decorator';
+import { NewsEditorGuard } from '../guards/news-editor.guard';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { optionalOneOf, queryLimit } from './query-params';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «الأخبار»: the articles themselves, on Day3ati.
@@ -34,6 +36,8 @@ import { optionalOneOf, queryLimit } from './query-params';
  * the language of its own messages (Arabic by default). The photos and PDFs of
  * an article have their own routes, with their own task.
  */
+@UseGuards(NewsEditorGuard)
+@Feature('news_complaints')
 @Controller('t/:tenantSlug/news/articles')
 export class NewsArticlesController {
   constructor(private readonly articles: NewsArticlesService) {}

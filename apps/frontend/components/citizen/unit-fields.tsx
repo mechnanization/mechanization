@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import {
   CalendarDays,
   ChevronDown,
@@ -27,7 +28,7 @@ import {
 import type { UnitStatus, UnitType } from '@mechanization/shared-schemas';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Field, useFieldFlags, useFieldFocus } from '@/components/ui/field';
+import { Field, useFieldFlags } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -37,7 +38,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { UnitDraft } from '@/components/citizen/property-card';
+import { useCardUnitTypes } from '@/components/citizen/card-unit-types';
 import { cn, scopeErrors } from '@/lib/utils';
+import { chosenType, optionValueOf, unitTypeOptions } from '@/lib/unit-types';
 
 import { BUILDING_UNIT_TYPES } from '@/lib/building-unit-types';
 
@@ -65,6 +68,8 @@ export interface CensusUnitFacts {
   id: string;
   unitCode: string;
   unitType: string | null;
+  /** «نوع الوحدة» from the list (0109), which the line takes while it is linked (BF-23). */
+  unitTypeId?: string | null;
   /** Already rendered — «الأرضي», not `0`. */
   floor: string | null;
   side: string | null;
@@ -320,6 +325,8 @@ export function UnitsEditor({
   errors,
   onChange,
   hideLinked = false,
+  initiallyExpandedUnitId,
+  revealUnit,
   locale = 'ar',
 }: {
   index: number;
@@ -384,17 +391,26 @@ export function UnitsEditor({
    * keeps what the matrix cannot show — flats typed by hand — and «إضافة».
    */
   hideLinked?: boolean;
+  /** The unit already selected when opening the form from the building matrix. */
+  initiallyExpandedUnitId?: string;
+  revealUnit?: { index: number };
   locale?: string;
 }) {
   const labels = getLabels(locale);
   /*
     A row already on the record opens folded — this is the correction form, and
     a building's flats are read by their headings first («0101 · شقة · الأول»)
-    and opened one at a time. A row not saved yet (a new card's first flat, one
-    just added) opens, because filling it in is the reason it is there.
+    and opened one at a time. New rows and the unit selected on the matrix
+    open immediately so the officer can fill in their details.
   */
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(
-    () => new Set(units.flatMap((unit, unitIndex) => (unit.id || unit.unitId ? [unitIndex] : []))),
+    () =>
+      new Set(
+        units.flatMap((unit, unitIndex) => {
+          const selectedOnMatrix = initiallyExpandedUnitId && unit.unitId === initiallyExpandedUnitId;
+          return (unit.id || unit.unitId) && !selectedOnMatrix ? [unitIndex] : [];
+        }),
+      ),
   );
 
   /*
@@ -407,15 +423,16 @@ export function UnitsEditor({
   const erroredKey = [...new Set(erroredRows)].sort((a, b) => a - b).join(',');
 
   useEffect(() => {
-    if (!erroredKey) return;
-    const open = erroredKey.split(',').map(Number);
+    const open = erroredKey ? erroredKey.split(',').map(Number) : [];
+    if (revealUnit) open.push(revealUnit.index);
+    if (open.length === 0) return;
     setCollapsed((current) => {
       if (!open.some((position) => current.has(position))) return current;
       const next = new Set(current);
       for (const position of open) next.delete(position);
       return next;
     });
-  }, [erroredKey]);
+  }, [erroredKey, revealUnit]);
 
   /*
     The whole unit list is flaggable; the fields inside one are not.
@@ -427,7 +444,6 @@ export function UnitsEditor({
     a time would turn a building into a list of half-units nobody can bill.
   */
   const flagging = useFieldFlags();
-  const focus = useFieldFocus();
   const path = flagPath(index, 'units');
   const flaggable = Boolean(flagging && isFlaggablePath(path));
   const reason = flaggable ? flagging?.flags.get(path) : undefined;
@@ -494,17 +510,10 @@ export function UnitsEditor({
 
   return (
     /*
-      One field on the fourth step: the section is the answer to
-      `properties.N.units`, so it carries that path, stands or folds whole, and
-      reads red while flagged like any other «غير مؤكَّد» field.
+      The section carries `properties.N.units` so the review can jump to the
+      reason input when the whole unit list is flagged.
     */
-    <section
-      data-field-path={path}
-      className={cn(
-        'space-y-4',
-        focus && !focus.paths.has(path) && 'hidden',
-      )}
-    >
+    <section data-field-path={path} className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <h3 className="text-lg font-semibold">
@@ -519,7 +528,7 @@ export function UnitsEditor({
             onClick={() => (flagged ? flagging?.clear(path) : flagging?.set(path, ''))}
             aria-pressed={flagged}
             className={cn(
-              'inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors',
+              'inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors coarse:min-h-touch coarse:min-w-touch',
               flagged
                 ? 'bg-destructive/10 text-destructive ring-1 ring-destructive/40'
                 : 'text-muted-foreground/70 hover:bg-muted hover:text-foreground',
@@ -560,7 +569,7 @@ export function UnitsEditor({
                 ? 'e.g. Caretaker absent — return visit scheduled'
                 : 'مثال: الناطور غير موجود — زيارة لاحقة'
             }
-            className="h-9 w-full rounded-md border border-destructive/50 bg-background px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
+            className="h-9 w-full rounded-md border border-destructive/50 bg-background px-2.5 text-base sm:text-xs coarse:min-h-touch outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
           />
         </div>
       ) : null}
@@ -633,7 +642,7 @@ export function UnitsEditor({
             id={`unit-row-${index}-${unitIndex}`}
             className={cn(
               'scroll-mt-24 space-y-5 rounded-lg border border-border/70 bg-muted/20 p-4',
-              hideLinked && unit.unitId && 'hidden',
+              hideLinked && unit.unitId && revealUnit?.index !== unitIndex && 'hidden',
             )}
           >
               <div className="flex items-center justify-between gap-2">
@@ -791,6 +800,8 @@ export function UnitFields({
 }) {
   const labels = getLabels(locale);
   const en = locale === 'en';
+  const tUnitTypes = useTranslations('unitTypes');
+  const typeList = useCardUnitTypes();
 
   /**
    * «من سجل المباني» — said once, the same way, wherever a field is stated.
@@ -808,6 +819,31 @@ export function UnitFields({
       : undefined;
 
   const lockedType = fromCensus(census?.unitType);
+
+  /*
+    «نوع الوحدة» from the municipality's list (BF-23), the census unit's own when the line is linked to
+    one (the server writes that one whatever is sent). The bases this card may itemise decide which
+    types are offered, by each type's base; a value already on the row stays offered, so an officer can
+    see what the rule refuses. With no list, the bases alone, as before.
+  */
+  const typedBase = (lockedType && census?.unitType ? census.unitType : unit.unitType) as UnitType | undefined;
+  const typedId = (lockedType && census?.unitType ? census.unitTypeId : unit.unitTypeId) ?? null;
+  const typed = useMemo(
+    () => (typedBase ? { unitType: typedBase, unitTypeId: typedId } : null),
+    [typedBase, typedId],
+  );
+  const typeOptions = useMemo(
+    () =>
+      unitTypeOptions({
+        types: typeList,
+        locale,
+        unitTypeLabels: labels.unitType,
+        fallback: BUILDING_UNIT_TYPES,
+        omitBases: UNIT_TYPE.filter((base) => !unitTypes.includes(base) && base !== typed?.unitType),
+        current: typed,
+      }),
+    [typeList, locale, labels.unitType, unitTypes, typed],
+  );
   const lockedFloor = fromCensus(census?.floor);
   const lockedArea = fromCensus(census?.unitArea);
   const lockedSide = fromCensus(census?.side);
@@ -848,18 +884,22 @@ export function UnitFields({
     <div className="space-y-5">
                 <div className={cn('grid grid-cols-1 items-start gap-3.5', layout === 'wide' && 'md:grid-cols-2')}>
                   <Field
-                    label={locale === 'en' ? 'Unit Type' : 'نوع الوحدة'}
+                    label={tUnitTypes('picker')}
                     htmlFor={`ut-${idPrefix}`}
                     required
                     error={errors.unitType}
                   >
                     <Select
-                      value={censusValue(lockedType, census?.unitType, unit.unitType)}
-                      onValueChange={(next) => onPatch({ unitType: next as UnitType })}
+                      value={typed ? optionValueOf(typed, typeOptions) : ''}
+                      onValueChange={(next) => {
+                        const chosen = chosenType(next, typeOptions);
+                        // The id goes with the base, or is cleared: a stale id beside a new base would win on the server.
+                        if (chosen) onPatch({ unitType: chosen.unitType, unitTypeId: chosen.unitTypeId });
+                      }}
                       disabled={Boolean(lockedType)}
                     >
                       <SelectTrigger id={`ut-${idPrefix}`} title={lockedType}>
-                        <SelectValue placeholder={locale === 'en' ? 'Select…' : 'اختر…'} />
+                        <SelectValue placeholder={tUnitTypes('choose')} />
                       </SelectTrigger>
                       {/*
                         `INDEPENDENT_HOUSE` is the one exclusion, and not an
@@ -873,11 +913,9 @@ export function UnitFields({
                       <SelectContent>
                         {/* A value already on the row stays visible, so an officer
                             can see what the rule is refusing and change it. */}
-                        {BUILDING_UNIT_TYPES.filter(
-                          (o) => unitTypes.includes(o) || o === unit.unitType,
-                        ).map((o) => (
-                          <SelectItem key={o} value={o}>
-                            {labels.unitType[o]}
+                        {typeOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
                           </SelectItem>
                         ))}
                       </SelectContent>

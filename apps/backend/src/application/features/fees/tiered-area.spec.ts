@@ -2,6 +2,7 @@ import type { FeeBearer, FeeMatrixBracket } from '@mechanization/shared-schemas'
 import type { BillablePropertyEntry, LinkedUnit } from '../../../domain/entities/billable-unit';
 import { assessCitizen } from './fees.service';
 import { splitSharedUnitBills, type TieredCitizen } from './tiered-area';
+import { indexTypeTargets } from './unit-type-targets';
 
 /**
  * «الرسم حسب فئة المساحة» — a TIERED_AREA notice priced, and the shared unit
@@ -92,6 +93,16 @@ describe('assessCitizen under TIERED_AREA', () => {
       unit: { unitCode: 'U1', propertyNumber: '352', unitType: 'APARTMENT', unitArea: null, levels: 1 },
       tieredUnits: [],
     });
+  });
+
+  it('reports a unit with an area of 0 as unmeasured, never as the first bracket (BF-61, finding 15)', () => {
+    // The table's first bracket starts at 0, so 0 used to price as «الفئة A».
+    expect(tiered([card([{ id: 'u1', unitArea: 0 }])])).toMatchObject({
+      kind: 'unassessable',
+      code: 'NO_AREA',
+      unit: { unitCode: 'U1', unitArea: 0 },
+    });
+    expect(tiered([card([{ id: 'u1', unitArea: -5 }])])).toMatchObject({ kind: 'unassessable', code: 'NO_AREA' });
   });
 
   it('reports a building whose units were never counted by its parcel, as UNSURVEYED', () => {
@@ -197,6 +208,40 @@ describe('assessCitizen under TIERED_AREA', () => {
   it('prices a flat once when it reaches one citizen twice', () => {
     const outcome = tiered([card([{ id: 'u1', unitArea: 80 }]), card([{ id: 'u1', unitArea: 80 }])]);
     expect(outcome).toMatchObject({ kind: 'assessed', amount: 1_000_000, assessment: { unitCount: 1 } });
+  });
+
+  describe('with brackets that name the municipality’s unit types (per-type brackets)', () => {
+    const MOSQUE = '11111111-1111-4111-8111-111111111111';
+    const OFFICE = '33333333-3333-4333-8333-333333333333';
+    const types = indexTypeTargets([
+      { id: MOSQUE, baseType: 'OFFICE', isSystem: false },
+      { id: OFFICE, baseType: 'OFFICE', isSystem: true },
+    ]);
+    const table: FeeMatrixBracket[] = [
+      bracket({ code: 'O', unitTypes: ['OFFICE'], minArea: 0, maxArea: null, amount: 500_000 }),
+      bracket({ code: 'M', unitTypes: [], unitTypeIds: [MOSQUE], minArea: 0, maxArea: null, amount: 50_000 }),
+    ];
+    const priced = (flat: Flat) =>
+      assessCitizen([card([{ unitType: 'OFFICE', unitArea: 80, ...flat }])], { amount: 0, basis: 'TIERED_AREA', bearer: 'OCCUPANT', matrixBrackets: table, unitTypes: types });
+
+    it('prices a mosque by its own bracket, though its base is «مكتب»', () => {
+      expect(priced({ id: 'm1', unitTypeId: MOSQUE })).toMatchObject({ kind: 'assessed', amount: 50_000, tieredUnits: [{ bracketCode: 'M' }] });
+    });
+
+    it('prices an office, typed or not, by the base’s bracket', () => {
+      expect(priced({ id: 'o1', unitTypeId: OFFICE })).toMatchObject({ kind: 'assessed', amount: 500_000 });
+      expect(priced({ id: 'o2' })).toMatchObject({ kind: 'assessed', amount: 500_000 });
+    });
+
+    it('prices a mosque as an office when the run was handed no type map: the table is read as it was before per-type brackets', () => {
+      const withoutTypes = assessCitizen([card([{ id: 'm1', unitType: 'OFFICE', unitArea: 80, unitTypeId: MOSQUE }])], {
+        amount: 0,
+        basis: 'TIERED_AREA',
+        bearer: 'OCCUPANT',
+        matrixBrackets: table,
+      });
+      expect(withoutTypes).toMatchObject({ kind: 'assessed', amount: 50_000 });
+    });
   });
 });
 

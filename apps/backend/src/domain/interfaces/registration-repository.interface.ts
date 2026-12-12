@@ -28,6 +28,13 @@ export interface SubmitRegistrationInput {
   createdById?: string;
   /** The browser's own id for this submission, when it was filed offline. */
   clientSubmissionId?: string;
+  /**
+   * Run inside the filing's transaction when it was added to an existing file
+   * (`ATTACHED`), after its cards are written: the earlier filings' open cards
+   * are carried onto it (BF-62, `CarryForwardService`). `transaction` is the
+   * transaction's client; a throw rolls the whole filing back.
+   */
+  onAttached?: (transaction: unknown, attached: { citizenId: string; registrationId: string }) => Promise<void>;
 }
 
 export interface SubmitRegistrationResult {

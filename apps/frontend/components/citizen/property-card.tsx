@@ -24,6 +24,7 @@ import {
   OCCUPANCY_TYPE,
   PROPERTY_FIELD_MAP,
   STRUCTURE_TYPE_MAP,
+  UNIT_TYPE,
 } from '@mechanization/shared-schemas';
 import type {
   CitizenResidence,
@@ -48,7 +49,7 @@ import { Button } from '@/components/ui/button';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field, useFieldFocus } from '@/components/ui/field';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -69,6 +70,8 @@ import { EndTenancyDialog } from '@/components/admin/end-tenancy-dialog';
 import { EndOwnershipDialog } from '@/components/admin/end-ownership-dialog';
 import { cn, scopeErrors } from '@/lib/utils';
 import { mirrorCensusAreas } from '@/lib/census-area';
+import { chosenType, optionValueOf, unitTypeOptions } from '@/lib/unit-types';
+import { useCardUnitTypes } from '@/components/citizen/card-unit-types';
 import {
   type CensusUnitFacts,
   flagPath,
@@ -91,6 +94,7 @@ export function PropertyCard({
   draft,
   allowedTypes,
   collapsed,
+  reviewTarget,
   onToggleCollapse,
   onChange,
   onViewParcel,
@@ -123,6 +127,7 @@ export function PropertyCard({
   citizenId?: string;
   allowedTypes: readonly PropertyType[];
   collapsed: boolean;
+  reviewTarget?: { path: string };
   onToggleCollapse: () => void;
   /**
    * An updater, deliberately — never a finished draft.
@@ -190,7 +195,28 @@ export function PropertyCard({
 }) {
   const labels = getLabels(locale);
   const tKind = useTranslations('citizenKind');
+  const tUnitTypes = useTranslations('unitTypes');
+  const tForm = useTranslations('citizenForm');
   const ownerOnly = recordKind === 'ESTATE';
+
+  /*
+    A منزل's «نوع الوحدة» (BF-23): asked only when the municipality keeps more than one type on
+    «منزل مستقل»; otherwise the card is its system type, which the server writes without asking. No
+    list, no question: a type the card already has is kept by the server.
+  */
+  const typeList = useCardUnitTypes();
+  const houseTypeOptions = useMemo(
+    () =>
+      unitTypeOptions({
+        types: typeList,
+        locale,
+        unitTypeLabels: labels.unitType,
+        fallback: [],
+        omitBases: UNIT_TYPE.filter((base) => base !== 'INDEPENDENT_HOUSE'),
+        current: { unitTypeId: draft.unitTypeId },
+      }),
+    [typeList, locale, labels.unitType, draft.unitTypeId],
+  );
   const visible: readonly string[] = draft.propertyType
     ? PROPERTY_FIELD_MAP[draft.propertyType]
     : [];
@@ -226,16 +252,21 @@ export function PropertyCard({
     active: false,
     unitId: null,
   });
-  const focus = useFieldFocus();
   const hasErrors = Object.keys(errors).length > 0;
   /*
-    Held back only while nothing of theirs is chosen — and never on
-    «خانات غير مؤكَّدة», whose fields are among these, nor while a save has
-    something to say about one of them.
+    Held back only while nothing of theirs is chosen, nor while a save has
+    something to say about one of them, nor while the review is on one of them.
   */
-  const hideRest = matrix.active && !matrix.unitId && !focus && !hasErrors;
+  const hideRest = matrix.active && !matrix.unitId && !hasErrors && !reviewTarget;
   /** The linked flats leave the list below while the matrix edits them — same exceptions. */
-  const matrixEditsUnits = matrix.active && !focus && !hasErrors;
+  const matrixEditsUnits = matrix.active && !hasErrors;
+  const revealUnit = useMemo(() => {
+    const match = /^properties\.\d+\.units\.(\d+)\./.exec(reviewTarget?.path ?? '');
+    if (!match) return undefined;
+    const position = Number(match[1]);
+    // The selected flat already displays its fields above the list.
+    return matrix.unitId && draft.units?.[position]?.unitId === matrix.unitId ? undefined : { index: position };
+  }, [reviewTarget, matrix.unitId, draft.units]);
 
   /**
    * The censused structure this card is linked to, reported up by the picker.
@@ -500,7 +531,7 @@ export function PropertyCard({
   const nonResidentOccupant = nonResident && isNonOwner;
 
   return (
-    <Card className="review-group">
+    <Card>
       {/* Wraps on a phone, so «إنهاء الإيجار» and «حذف» drop under the title instead of crushing it. */}
       <CardHeader className="flex-row flex-wrap items-center justify-between space-y-0 gap-2 border-b">
         <button
@@ -580,7 +611,7 @@ export function PropertyCard({
         {endable ? (
           <Button
             variant="ghost"
-            className="review-hide shrink-0 gap-1.5 px-2.5 sm:px-3"
+            className="shrink-0 gap-1.5 px-2.5 sm:px-3"
             onClick={() => setEndOpen(true)}
           >
             <DoorOpen className="size-4" aria-hidden />
@@ -602,7 +633,7 @@ export function PropertyCard({
         {ownerEndable ? (
           <Button
             variant="ghost"
-            className="review-hide shrink-0 gap-1.5 px-2.5 sm:px-3"
+            className="shrink-0 gap-1.5 px-2.5 sm:px-3"
             onClick={() => setEndOwnershipOpen(true)}
           >
             <KeyRound className="size-4" aria-hidden />
@@ -613,7 +644,7 @@ export function PropertyCard({
         {canRemove ? (
           <Button
             variant="ghost"
-            className="review-hide shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={() => setConfirmingRemove(true)}
           >
             {locale === 'en' ? 'Delete' : 'حذف'}
@@ -680,7 +711,7 @@ export function PropertyCard({
         while they wait.
       */}
       <div className={cn(collapsed && 'hidden')}>
-        <CardContent className="review-body space-y-4 pt-4">
+        <CardContent className="space-y-4 pt-4">
           {/*
             What the register already knows, said once, as a statement.
 
@@ -735,7 +766,7 @@ export function PropertyCard({
               it, so there is exactly one place a parcel can be read from at any
               moment.
             */}
-            {parcelFromCensus && !showCensusDetails ? null : (
+            {parcelFromCensus && !showCensusDetails && reviewTarget?.path !== flagPath(index, 'propertyNumber') ? null : (
               <PropertyNumberField
                 tenant={tenant}
                 index={index}
@@ -798,7 +829,7 @@ export function PropertyCard({
             the list steps it out while the matrix is in charge, so it is
             edited in one place.
           */}
-          {matrix.active && matrix.unitId && !focus
+          {matrix.active && matrix.unitId
             ? (() => {
                 const position = units.findIndex((unit) => unit.unitId === matrix.unitId);
                 if (position < 0) return null;
@@ -847,14 +878,25 @@ export function PropertyCard({
             : null}
 
           {/*
+            Until a flat is tapped, a sentence says why the questions are not
+            there and where to go (FX-07, D3-683, as the ticket asks): an
+            empty card under the plan read as a form with nothing left to ask.
+          */}
+          {hideRest ? (
+            <Alert variant="info" data-unit-prompt="">
+              {tForm('pickUnitPrompt')}
+            </Alert>
+          ) : null}
+
+          {/*
             Everything else — the occupancy, the landlord, flats typed by hand —
             shown once one of this citizen's flats is tapped on the matrix.
             Hidden with CSS, not unmounted: what was typed stays.
           */}
-          <div className={cn('review-body space-y-4', hideRest && 'hidden')}>
+          <div className={cn('space-y-4', hideRest && 'hidden')}>
 
 
-            <div className="review-body space-y-4">
+            <div className="space-y-4">
               <Field
                 label={locale === 'en' ? 'Occupancy Type' : 'نوع الإشغال'}
                 htmlFor={`occ-${index}`}
@@ -944,7 +986,7 @@ export function PropertyCard({
               match or still waiting for a landlord the register does not hold.
             */}
             {isNonOwner ? (
-              <div className="review-body space-y-3">
+              <div className="space-y-3">
                 {/*
                   A standing owner link, stated above the two fields it locks.
 
@@ -1276,6 +1318,29 @@ export function PropertyCard({
               worth storing and the question would land on every tent
               registration in a settlement.
             */}
+            {draft.propertyType === 'HOUSE' && houseTypeOptions.length > 1 ? (
+              <Field label={tUnitTypes('picker')} htmlFor={`ht-${index}`} error={errors.unitTypeId}>
+                <Select
+                  value={optionValueOf({ unitType: 'INDEPENDENT_HOUSE', unitTypeId: draft.unitTypeId }, houseTypeOptions)}
+                  onValueChange={(next) => {
+                    const chosen = chosenType(next, houseTypeOptions);
+                    if (chosen) set({ unitTypeId: chosen.unitTypeId });
+                  }}
+                >
+                  <SelectTrigger id={`ht-${index}`}>
+                    <SelectValue placeholder={tUnitTypes('choose')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {houseTypeOptions.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : null}
+
             {asksUnitStatus && draft.propertyType === 'HOUSE' ? (
               <UnitStatusChoice
                 idPrefix={`us-${index}`}
@@ -1338,6 +1403,8 @@ export function PropertyCard({
                   onChange((current) => ({ ...current, units: update(current.units ?? []) }))
                 }
                 hideLinked={matrixEditsUnits}
+                initiallyExpandedUnitId={lockedUnitId}
+                revealUnit={revealUnit}
                 locale={locale}
               />
             ) : null}

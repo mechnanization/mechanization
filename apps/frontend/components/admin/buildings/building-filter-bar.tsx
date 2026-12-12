@@ -47,6 +47,7 @@ export function BuildingFilterBar({
   locale,
   values,
   zones,
+  sectorShown,
   filterOptions,
   types,
   activeFilters,
@@ -58,6 +59,8 @@ export function BuildingFilterBar({
   locale: string;
   values: BuildingFilterValues;
   zones: readonly ZoneSummary[];
+  /** Sectors are Cadastre's (D3-201): the filter is drawn only while the platform has it on. */
+  sectorShown: boolean;
   filterOptions: BuildingFilterOptions | undefined;
   types: readonly BuildingTypeView[];
   activeFilters: number;
@@ -78,13 +81,15 @@ export function BuildingFilterBar({
           <span>{t('label')}</span>
         </div>
 
-        <FilterSelect
-          label={t('sector')}
-          value={values.zoneId}
-          onChange={(value) => onFilter({ zone: value })}
-          options={zones.map((zone) => ({ value: zone.id, label: zone.name }))}
-          allLabel={t('allSectors')}
-        />
+        {sectorShown ? (
+          <FilterSelect
+            label={t('sector')}
+            value={values.zoneId}
+            onChange={(value) => onFilter({ zone: value })}
+            options={zones.map((zone) => ({ value: zone.id, label: zone.name }))}
+            allLabel={t('allSectors')}
+          />
+        ) : null}
         <FilterSelect
           label={t('structure')}
           value={values.structureType}

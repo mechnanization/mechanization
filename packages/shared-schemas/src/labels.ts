@@ -40,19 +40,68 @@ import type {
   UnitStatus,
   UnitType,
   VacancyBasis,
-  VacancyEndReason,
+  RecordedVacancyEndReason,
   ArrearsBatchStatus,
   ArrearsComponent,
   ArrearsLineDecision,
+  SubscriptionCycle,
+  SubscriptionEntryKind,
+  SubscriptionPaymentMethod,
+  SubscriptionPaymentModel,
+  TenantProvisioningStatus,
 } from './enums';
+import type { FeatureKey, TierKey } from './platform-features';
 import type { ArrearsFeeType } from './arrears.schema';
 import type { CaseStatus } from './case.schema';
 import type { TreasuryDayStatus } from './treasury-closing.schema';
-import type { FeeBasis, FeeBearer, FeeTargetCategory } from './fee.schema';
+import type {
+  FeeBasis,
+  FeeBearer,
+  FeeChargeKindValue,
+  FeeChargeStatusValue,
+  FeePayerPreset,
+  FeeTargetCategory,
+} from './fee.schema';
 
 /** Arabic display labels. Keep UI copy here, not inside the schemas. */
 export const ar = {
   gender: { MALE: 'ذكر', FEMALE: 'أنثى' } satisfies Record<Gender, string>,
+
+  // The System Admin console. A feature's label is the name of the module as the staff portal already
+  // calls it; a tier's is a translation of the name decided on 2026-12-04, for the review of whoever speaks it best.
+  featureKey: {
+    buildings: 'سجل المباني',
+    cadastre: 'الخريطة والقطاعات',
+    cases: 'الحالات',
+    fees: 'الرسوم والجباية',
+    arrears: 'متأخرات سنوات سابقة',
+    treasury: 'الخزينة',
+    requests: 'طلبات المعاملات',
+    quality: 'الجودة',
+    reporting: 'لوحة التحكم والتقارير',
+    news_complaints: 'الأخبار والشكاوى',
+  } satisfies Record<FeatureKey, string>,
+
+  tierKey: { basic: 'الأساسية', standard: 'القياسية', full: 'الكاملة' } satisfies Record<TierKey, string>,
+
+  tenantProvisioningStatus: {
+    PENDING: 'بانتظار التجهيز',
+    PROVISIONING: 'قيد التجهيز',
+    READY: 'جاهزة',
+    FAILED: 'فشل التجهيز',
+  } satisfies Record<TenantProvisioningStatus, string>,
+
+  subscriptionPaymentModel: {
+    SETUP_AND_RECURRING: 'رسم تأسيس واشتراك دوري',
+    RECURRING_ONLY: 'اشتراك دوري فقط',
+    SETUP_ONLY: 'رسم تأسيس فقط',
+  } satisfies Record<SubscriptionPaymentModel, string>,
+
+  subscriptionCycle: { MONTHLY: 'شهري', QUARTERLY: 'ربع سنوي', ANNUAL: 'سنوي' } satisfies Record<SubscriptionCycle, string>,
+
+  subscriptionEntryKind: { PAYMENT: 'دفعة', REVERSAL: 'عكس دفعة' } satisfies Record<SubscriptionEntryKind, string>,
+
+  subscriptionPaymentMethod: { CASH: 'نقداً', WHISH: 'Whish Money' } satisfies Record<SubscriptionPaymentMethod, string>,
 
   newsArticleStatus: {
     draft: 'مسودة',
@@ -163,6 +212,15 @@ export const ar = {
     OWNER: 'المالك',
   } satisfies Record<FeeBearer, string>,
 
+  /** «من يدفع»: the presets of the payer table (`FEE_PAYER_PRESETS`, BF-20). */
+  feePayerPreset: {
+    ACTUAL_OCCUPANT: 'الشاغل الفعلي',
+    OWNER: 'المالك',
+    TENANTS_ONLY: 'المستأجرون فقط',
+    FREE_OCCUPANTS_ONLY: 'الشاغلون بتسامح فقط',
+    VACANT_UNITS: 'الوحدات الشاغرة',
+  } satisfies Record<FeePayerPreset, string>,
+
   /**
    * The one line that says what choosing a bearer actually does.
    *
@@ -186,6 +244,23 @@ export const ar = {
     CANCELLED: 'ملغاة',
     WRITTEN_OFF: 'مشطوبة',
   },
+
+  /** A bill's line (0129, BF-14): what kind of charge it is. */
+  feeChargeKind: {
+    PERIODIC: 'رسم الفترة',
+    SUPPLEMENTARY: 'رسم تكميلي',
+    DIRECT: 'تكليف مباشر',
+    FINE: 'غرامة مخالفة',
+    LATE_PENALTY: 'غرامة تأخير',
+  } satisfies Record<FeeChargeKindValue, string>,
+
+  /** Where one charge stands; an open one is said by what it still owes. */
+  feeChargeStatus: {
+    OPEN: 'مستحق',
+    PAID: 'مسدَّد',
+    CANCELLED: 'ملغى',
+    WRITTEN_OFF: 'مشطوب',
+  } satisfies Record<FeeChargeStatusValue, string>,
 
   paymentMethod: {
     CASH: 'نقداً في البلدية',
@@ -555,7 +630,8 @@ export const ar = {
   vacancyEndReason: {
     RECORDED_IN_ERROR: 'سُجِّل بالخطأ — لم تكن شاغرة',
     NO_LONGER_VACANT: 'لم تعد شاغرة',
-  } satisfies Record<VacancyEndReason, string>,
+    RENEWED: 'جُدِّد التأكيد لسنة جديدة',
+  } satisfies Record<RecordedVacancyEndReason, string>,
 
   /**
    * نوع الملف — a household that lives in the town, or somebody who lives
@@ -650,6 +726,40 @@ export const ar = {
 
 export const en = {
   gender: { MALE: 'Male', FEMALE: 'Female' } satisfies Record<Gender, string>,
+
+  featureKey: {
+    buildings: 'Building census',
+    cadastre: 'Map & zones',
+    cases: 'Cases',
+    fees: 'Fees & collection',
+    arrears: 'Old debts',
+    treasury: 'Treasury',
+    requests: 'Requests & certificates',
+    quality: 'Quality',
+    reporting: 'Dashboard & reports',
+    news_complaints: 'News & complaints',
+  } satisfies Record<FeatureKey, string>,
+
+  tierKey: { basic: 'Basic', standard: 'Standard', full: 'Full' } satisfies Record<TierKey, string>,
+
+  tenantProvisioningStatus: {
+    PENDING: 'Waiting to be set up',
+    PROVISIONING: 'Being set up',
+    READY: 'Ready',
+    FAILED: 'Set-up failed',
+  } satisfies Record<TenantProvisioningStatus, string>,
+
+  subscriptionPaymentModel: {
+    SETUP_AND_RECURRING: 'Setup fee and recurring',
+    RECURRING_ONLY: 'Recurring only',
+    SETUP_ONLY: 'Setup fee only',
+  } satisfies Record<SubscriptionPaymentModel, string>,
+
+  subscriptionCycle: { MONTHLY: 'Monthly', QUARTERLY: 'Quarterly', ANNUAL: 'Annual' } satisfies Record<SubscriptionCycle, string>,
+
+  subscriptionEntryKind: { PAYMENT: 'Payment', REVERSAL: 'Reversal' } satisfies Record<SubscriptionEntryKind, string>,
+
+  subscriptionPaymentMethod: { CASH: 'Cash', WHISH: 'Whish Money' } satisfies Record<SubscriptionPaymentMethod, string>,
 
   newsArticleStatus: {
     draft: 'Draft',
@@ -755,6 +865,14 @@ export const en = {
     OWNER: 'The owner',
   } satisfies Record<FeeBearer, string>,
 
+  feePayerPreset: {
+    ACTUAL_OCCUPANT: 'Whoever occupies it',
+    OWNER: 'The owner',
+    TENANTS_ONLY: 'Tenants only',
+    FREE_OCCUPANTS_ONLY: 'Rent-free occupants only',
+    VACANT_UNITS: 'Vacant units',
+  } satisfies Record<FeePayerPreset, string>,
+
   feeBearerHint: {
     OCCUPANT:
       'Charged to whoever actually occupies the unit — an owner for what they live in, a tenant for what they rent. A landlord is not charged for units they have let, because the tenant is billed for them; vacant and under-construction units are charged to nobody. Suits waste, rental-value and the annual pavement and sewer maintenance fee (Law 60/1988, Art. 4 and 79).',
@@ -770,6 +888,21 @@ export const en = {
     CANCELLED: 'Cancelled',
     WRITTEN_OFF: 'Written off',
   },
+
+  feeChargeKind: {
+    PERIODIC: 'Period fee',
+    SUPPLEMENTARY: 'Supplementary fee',
+    DIRECT: 'Direct charge',
+    FINE: 'Violation fine',
+    LATE_PENALTY: 'Late penalty',
+  } satisfies Record<FeeChargeKindValue, string>,
+
+  feeChargeStatus: {
+    OPEN: 'Owed',
+    PAID: 'Paid',
+    CANCELLED: 'Cancelled',
+    WRITTEN_OFF: 'Written off',
+  } satisfies Record<FeeChargeStatusValue, string>,
 
   paymentMethod: {
     CASH: 'Cash at Municipality',
@@ -1081,7 +1214,8 @@ export const en = {
   vacancyEndReason: {
     RECORDED_IN_ERROR: 'Recorded in error — it was not vacant',
     NO_LONGER_VACANT: 'No longer vacant',
-  } satisfies Record<VacancyEndReason, string>,
+    RENEWED: 'Confirmed again for a new year',
+  } satisfies Record<RecordedVacancyEndReason, string>,
 
   citizenResidence: {
     RESIDENT: 'Household living in the town',

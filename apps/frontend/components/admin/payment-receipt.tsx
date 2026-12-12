@@ -6,9 +6,11 @@ import { Download, Loader2, MessageCircle, Printer, X } from 'lucide-react';
 import { ar, normalizeDigits } from '@mechanization/shared-schemas';
 import type { CitizenProfile, CitizenProfilePayment, CitizenProfileProperty } from '@/lib/api-client';
 import { arrearsFeeName, isArrearsPenalty } from '@/lib/arrears-bill';
-import { formatForeign, formatLbp } from '@/lib/currency';
+import { receiptPayerLines } from '@/lib/third-party-payer';
+import { formatForeign, formatLbp, formatMoney } from '@/lib/currency';
 import { formatDate } from '@/lib/dates';
 import { paymentReceiptMessage } from '@/lib/payment-receipt-message';
+import { RECEIPT_CHARGE_WORDS, receiptChargeRows, type ReceiptChargePlace } from '@/lib/receipt-charge-rows';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { downloadFile, renderReceiptPdf, shareFile } from '@/lib/receipt-pdf';
@@ -172,6 +174,7 @@ export function PaymentReceipt({
   tenant,
   citizen,
   payment: billRow,
+  paidBy,
   municipalityName,
   governorate,
   district,
@@ -198,6 +201,11 @@ export function PaymentReceipt({
   tenant?: string;
   citizen: CitizenProfile;
   payment: CitizenProfilePayment | null;
+  /**
+   * Someone other than the bill's citizen paid it (a previous holder's debt paid by the unit's owner today, D15): the money is
+   * printed as received from him, «عن ذمة» the citizen, and his phone replaces the citizen's. Absent, the receipt is the citizen's.
+   */
+  paidBy?: { name: string; phone: string | null } | null;
   municipalityName: string;
   /** المحافظة — from settings, not hardcoded: every municipality sits under a different one. */
   governorate?: string | null;
@@ -289,12 +297,14 @@ export function PaymentReceipt({
     0,
   );
 
+  // Who the money is received from, and for whom (D15): the citizen's own, unless the owner paid a previous holder's debt.
+  const payerLines = receiptPayerLines(citizen, paidBy);
   const wa = whatsappNumber(citizen.whatsapp ?? citizen.phone);
 
   const message = paymentReceiptMessage({
     municipalityName,
     number,
-    payerName: citizen.fullName,
+    payerName: payerLines.onBehalfOf ? `${payerLines.receivedFrom} (عن ${payerLines.onBehalfOf})` : payerLines.receivedFrom,
     title: payment.title,
     amount,
     tenderLine,
@@ -360,6 +370,7 @@ export function PaymentReceipt({
             {useImageTemplate ? (
               <ImageFacsimile
                 citizen={citizen}
+                payerLines={payerLines}
                 payment={payment}
                 amount={amount}
                 number={number}
@@ -375,6 +386,7 @@ export function PaymentReceipt({
             ) : (
               <DrawnFacsimile
                 citizen={citizen}
+                payerLines={payerLines}
                 payment={payment}
                 amount={amount}
                 number={number}
@@ -464,6 +476,8 @@ export function PaymentReceipt({
 /** What both facsimiles need from the payment beyond the raw record. */
 interface FacsimileProps {
   citizen: CitizenProfile;
+  /** Who paid and for whom (`receiptPayerLines`): the citizen's own receipt, or the owner's payment of a previous holder's debt. */
+  payerLines: ReturnType<typeof receiptPayerLines>;
   payment: CitizenProfilePayment;
   amount: number;
   /** The ledger's RCP number for a payment just recorded; the bill reference on a reprint. */
@@ -482,6 +496,7 @@ interface FacsimileProps {
 /** The hand-drawn CSS approximation every tenant but Al-Bazourieh gets. */
 function DrawnFacsimile({
   citizen,
+  payerLines,
   payment,
   amount,
   property,
@@ -543,15 +558,21 @@ function DrawnFacsimile({
             <div className="flex flex-wrap items-center gap-3">
               <DottedField
                 label="إستلمنا من السيد / السيدة"
-                value={citizen.fullName}
+                value={payerLines.receivedFrom}
                 flex="flex-[3]"
               />
               <DottedField
                 label="رقم الهاتف"
-                value={citizen.phone || citizen.whatsapp || '—'}
+                value={payerLines.phone}
                 flex="flex-[2]"
               />
             </div>
+
+            {payerLines.onBehalfOf ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <DottedField label="عن ذمة السيد / السيدة" value={payerLines.onBehalfOf} flex="flex-1" />
+              </div>
+            ) : null}
 
             <div className="flex flex-wrap items-center gap-3">
               <DottedField
@@ -662,6 +683,7 @@ function DrawnFacsimile({
                 wrap
               />
             ) : null}
+            <ReceiptChargeLines payment={payment} />
             {tenderLine ? <DottedField label="نقداً" value={tenderLine} flex="w-full" wrap /> : null}
             <DottedField
               label="ملاحظات / طريقة الدفع"
@@ -887,6 +909,7 @@ function ImageCheckbox({ field, checked }: { field: ImageField; checked: boolean
  */
 function ImageFacsimile({
   citizen,
+  payerLines,
   payment,
   amount,
   number,
@@ -919,82 +942,185 @@ function ImageFacsimile({
   */
   const whatsapp = citizen.whatsapp && citizen.whatsapp !== citizen.phone ? citizen.whatsapp : null;
 
+  /*
+    The paper has no box for a bill's lines, so they print under the scan, outside the
+    overlays' frame: an overlay's `top` is a share of that frame's height, which a block
+    inside it would stretch.
+  */
   return (
-    <div className="relative" style={{ containerType: 'inline-size' }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- rasterised by
-          html2canvas for the PDF export; next/image's runtime optimisation
-          would only get in the way of that. */}
-      <img src="/receipt-template.png" alt="" className="block w-full h-auto select-none" draggable={false} />
-
-      <ImageOverlay field={IMAGE_FIELDS.receipt} type="digits">
-        <span className="tabular-nums" dir="ltr">
-          {number} · {receivedOn}
-        </span>
-      </ImageOverlay>
-      <ImageOverlay field={IMAGE_FIELDS.payerName} type="name">
-        {citizen.fullName}
-      </ImageOverlay>
-      {/* The ليرة pill is the credit; the dollar pill, the dollars actually handed over. */}
-      <ImageOverlay field={IMAGE_FIELDS.amountLbp} type="amount">
-        <span className="tabular-nums">{Math.round(amount).toLocaleString('en-US')}</span>
-      </ImageOverlay>
-      {payment.currency === 'USD' || (tender && tender.foreignCurrency === 'USD') ? (
-        <ImageOverlay field={IMAGE_FIELDS.amountUsd} type="amount">
-          <span className="tabular-nums">
-            {(payment.currency === 'USD' ? amount : (tender?.foreign ?? 0)).toLocaleString('en-US', {
-              maximumFractionDigits: 2,
-            })}
+    <>
+      <div className="relative" style={{ containerType: 'inline-size' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- rasterised by
+            html2canvas for the PDF export; next/image's runtime optimisation
+            would only get in the way of that. */}
+        <img src="/receipt-template.png" alt="" className="block w-full h-auto select-none" draggable={false} />
+  
+        <ImageOverlay field={IMAGE_FIELDS.receipt} type="digits">
+          <span className="tabular-nums" dir="ltr">
+            {number} · {receivedOn}
           </span>
         </ImageOverlay>
-      ) : null}
-      {tenderLine ? (
-        <ImageOverlay field={IMAGE_FIELDS.notes} type="note" wrap>
-          {tenderLine}
+        <ImageOverlay field={IMAGE_FIELDS.payerName} type="name">
+          {payerLines.onBehalfOf ? `${payerLines.receivedFrom} — عن ${payerLines.onBehalfOf}` : payerLines.receivedFrom}
         </ImageOverlay>
-      ) : null}
+        {/* The ليرة pill is the credit; the dollar pill, the dollars actually handed over. */}
+        <ImageOverlay field={IMAGE_FIELDS.amountLbp} type="amount">
+          <span className="tabular-nums">{Math.round(amount).toLocaleString('en-US')}</span>
+        </ImageOverlay>
+        {payment.currency === 'USD' || (tender && tender.foreignCurrency === 'USD') ? (
+          <ImageOverlay field={IMAGE_FIELDS.amountUsd} type="amount">
+            <span className="tabular-nums">
+              {(payment.currency === 'USD' ? amount : (tender?.foreign ?? 0)).toLocaleString('en-US', {
+                maximumFractionDigits: 2,
+              })}
+            </span>
+          </ImageOverlay>
+        ) : null}
+        {tenderLine ? (
+          <ImageOverlay field={IMAGE_FIELDS.notes} type="note" wrap>
+            {tenderLine}
+          </ImageOverlay>
+        ) : null}
+  
+        <ImageCheckbox field={IMAGE_CHECKBOXES.residential} checked={isResidential} />
+        <ImageCheckbox field={IMAGE_CHECKBOXES.commercial} checked={isCommercial} />
+        <ImageCheckbox field={IMAGE_CHECKBOXES.owner} checked={isOwner} />
+        <ImageCheckbox field={IMAGE_CHECKBOXES.displaced} checked={citizen.residentStatus === 'DISPLACED'} />
+        <ImageCheckbox field={IMAGE_CHECKBOXES.bloodType} checked={Boolean(citizen.bloodType)} />
+  
+        {payment.arrears?.propertyNumber || property?.propertyNumber ? (
+          <ImageOverlay field={IMAGE_FIELDS.propertyNumber}>
+            {payment.arrears?.propertyNumber || property?.propertyNumber}
+          </ImageOverlay>
+        ) : null}
+        {property?.buildingName ? (
+          <ImageOverlay field={IMAGE_FIELDS.buildingName}>{property.buildingName}</ImageOverlay>
+        ) : null}
+        {property?.neighborhood ? (
+          <ImageOverlay field={IMAGE_FIELDS.neighborhood}>{property.neighborhood}</ImageOverlay>
+        ) : null}
+        {residentialUnits > 0 ? (
+          <ImageOverlay field={IMAGE_FIELDS.units}>{residentialUnits}</ImageOverlay>
+        ) : null}
+        {shopUnits > 0 ? <ImageOverlay field={IMAGE_FIELDS.shops}>{shopUnits}</ImageOverlay> : null}
+        {citizen.actualHouseholdMembers ? (
+          <ImageOverlay field={IMAGE_FIELDS.residents}>{citizen.actualHouseholdMembers}</ImageOverlay>
+        ) : null}
+        {citizen.phone ? (
+          <ImageOverlay field={IMAGE_FIELDS.phone} type="digits">
+            <span className="font-mono" dir="ltr">
+              {citizen.phone}
+            </span>
+          </ImageOverlay>
+        ) : null}
+        {whatsapp ? (
+          <ImageOverlay field={IMAGE_FIELDS.whatsapp} type="digits">
+            <span className="font-mono" dir="ltr">
+              {whatsapp}
+            </span>
+          </ImageOverlay>
+        ) : null}
+        {isTenant && property?.landlordName ? (
+          <ImageOverlay field={IMAGE_FIELDS.landlord}>{property.landlordName}</ImageOverlay>
+        ) : null}
+      </div>
+      <ReceiptChargeLines payment={payment} className="px-4 pb-3 pt-2" />
+    </>
+  );
+}
 
-      <ImageCheckbox field={IMAGE_CHECKBOXES.residential} checked={isResidential} />
-      <ImageCheckbox field={IMAGE_CHECKBOXES.commercial} checked={isCommercial} />
-      <ImageCheckbox field={IMAGE_CHECKBOXES.owner} checked={isOwner} />
-      <ImageCheckbox field={IMAGE_CHECKBOXES.displaced} checked={citizen.residentStatus === 'DISPLACED'} />
-      <ImageCheckbox field={IMAGE_CHECKBOXES.bloodType} checked={Boolean(citizen.bloodType)} />
-
-      {payment.arrears?.propertyNumber || property?.propertyNumber ? (
-        <ImageOverlay field={IMAGE_FIELDS.propertyNumber}>
-          {payment.arrears?.propertyNumber || property?.propertyNumber}
-        </ImageOverlay>
-      ) : null}
-      {property?.buildingName ? (
-        <ImageOverlay field={IMAGE_FIELDS.buildingName}>{property.buildingName}</ImageOverlay>
-      ) : null}
-      {property?.neighborhood ? (
-        <ImageOverlay field={IMAGE_FIELDS.neighborhood}>{property.neighborhood}</ImageOverlay>
-      ) : null}
-      {residentialUnits > 0 ? (
-        <ImageOverlay field={IMAGE_FIELDS.units}>{residentialUnits}</ImageOverlay>
-      ) : null}
-      {shopUnits > 0 ? <ImageOverlay field={IMAGE_FIELDS.shops}>{shopUnits}</ImageOverlay> : null}
-      {citizen.actualHouseholdMembers ? (
-        <ImageOverlay field={IMAGE_FIELDS.residents}>{citizen.actualHouseholdMembers}</ImageOverlay>
-      ) : null}
-      {citizen.phone ? (
-        <ImageOverlay field={IMAGE_FIELDS.phone} type="digits">
-          <span className="font-mono" dir="ltr">
-            {citizen.phone}
-          </span>
-        </ImageOverlay>
-      ) : null}
-      {whatsapp ? (
-        <ImageOverlay field={IMAGE_FIELDS.whatsapp} type="digits">
-          <span className="font-mono" dir="ltr">
-            {whatsapp}
-          </span>
-        </ImageOverlay>
-      ) : null}
-      {isTenant && property?.landlordName ? (
-        <ImageOverlay field={IMAGE_FIELDS.landlord}>{property.landlordName}</ImageOverlay>
-      ) : null}
+/**
+ * «تفصيل الفاتورة» (BF-14): what the bill is for, one row per charge — the unit and its رقم
+ * العقار (or a person-level charge's units), the period, the holder's part, the amount, and what
+ * is left on a part-paid charge. In Arabic on every screen, as the rest of the receipt is
+ * (`lib/receipt-charge-rows.ts`). Nothing for a bill with no charges: an «ARR-» bill, a request's
+ * fee or a bill from before 0129 is described by the fields above it.
+ */
+export function ReceiptChargeLines({
+  payment,
+  className,
+}: {
+  payment: Pick<CitizenProfilePayment, 'charges' | 'currency'>;
+  className?: string;
+}): React.JSX.Element | null {
+  const rows = receiptChargeRows(payment.charges);
+  if (rows.length === 0) return null;
+  const words = RECEIPT_CHARGE_WORDS;
+  const money = (value: number) => formatMoney(value, payment.currency || 'LBP');
+  return (
+    <div className={className ? `text-black ${className}` : 'text-black'} data-receipt-charges="">
+      <p className="text-xs font-bold sm:text-sm">{words.title}</p>
+      <ul className="mt-1 divide-y divide-black/20 border-y border-black/40 text-xs">
+        {rows.map((row) => (
+          <li key={row.key} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1">
+            <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              {row.kind ? <span className="font-bold">{row.kind}</span> : null}
+              {row.place ? <ReceiptChargePlaceText place={row.place} /> : null}
+              {row.units.length > 0 ? (
+                <span className="break-words">
+                  {words.units(row.units.length)}
+                  {': '}
+                  {row.units.map((unit, index) => (
+                    <span key={`${unit.propertyNumber ?? ''}:${unit.unitCode ?? ''}:${index}`}>
+                      {index > 0 ? words.separator : null}
+                      <ReceiptChargePlaceText place={unit} />
+                    </span>
+                  ))}
+                </span>
+              ) : null}
+              <span>
+                {words.period}{' '}
+                <bdi dir="ltr" className="tabular-nums">
+                  {row.period}
+                </bdi>
+              </span>
+              {row.part ? (
+                <span>
+                  {words.part}{' '}
+                  <bdi dir="ltr" className="tabular-nums">
+                    {row.part}
+                  </bdi>
+                </span>
+              ) : null}
+            </span>
+            <span className="inline-flex flex-wrap items-baseline gap-x-2 tabular-nums">
+              <span className="font-bold">{money(row.amount)}</span>
+              {row.remaining !== null ? (
+                <span>
+                  {words.remaining} {money(row.remaining)}
+                </span>
+              ) : null}
+              {row.status ? <span>{row.status}</span> : null}
+            </span>
+            {row.penaltyNote ? <span className="basis-full text-xs">{row.penaltyNote}</span> : null}
+          </li>
+        ))}
+      </ul>
     </div>
+  );
+}
+
+function ReceiptChargePlaceText({ place }: { place: ReceiptChargePlace }): React.JSX.Element {
+  return (
+    <span className="break-words">
+      {place.unitCode ? (
+        <>
+          {RECEIPT_CHARGE_WORDS.unit}{' '}
+          <bdi dir="ltr" className="font-mono">
+            {place.unitCode}
+          </bdi>
+        </>
+      ) : null}
+      {place.unitCode && place.propertyNumber ? ' · ' : null}
+      {place.propertyNumber ? (
+        <>
+          {RECEIPT_CHARGE_WORDS.property}{' '}
+          <bdi dir="ltr" className="tabular-nums">
+            {place.propertyNumber}
+          </bdi>
+        </>
+      ) : null}
+    </span>
   );
 }
 

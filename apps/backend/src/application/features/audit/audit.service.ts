@@ -153,7 +153,7 @@ export class AuditService {
         ...(payload.email ? { email: payload.email } : {}),
         ...(payload.role ? { role: payload.role } : {}),
         ...(payload.changed ? { changed: payload.changed } : {}),
-        ...(payload.handlesComplaints !== undefined ? { handlesComplaints: payload.handlesComplaints } : {}),
+        ...(payload.day3atiRole !== undefined ? { day3atiRole: payload.day3atiRole } : {}),
         ...(payload.day3ati ? { day3ati: payload.day3ati } : {}),
       },
     });
@@ -391,6 +391,13 @@ export class AuditService {
         ...(payload.scope ? { scope: payload.scope } : {}),
         ...(payload.duplicatesConfirmed?.length ? { duplicatesConfirmed: payload.duplicatesConfirmed } : {}),
         issuedCount: payload.issuedCount,
+        // From the charges (BF-12): absent on a one-off charge, which writes its own row.
+        ...(payload.chargeCount !== undefined ? { chargeCount: payload.chargeCount } : {}),
+        ...(payload.chargedUnitCount !== undefined ? { chargedUnitCount: payload.chargedUnitCount } : {}),
+        ...(payload.feeTypeId ? { feeTypeId: payload.feeTypeId } : {}),
+        // Art. 109 on this notice's bills (0134): the choice made at issue and the rate it fixed.
+        ...(payload.lateFeeApplies !== undefined ? { lateFeeApplies: payload.lateFeeApplies } : {}),
+        ...(payload.latePenaltyPercent !== undefined ? { latePenaltyPercent: payload.latePenaltyPercent } : {}),
         periodKey: payload.periodKey,
       },
     });

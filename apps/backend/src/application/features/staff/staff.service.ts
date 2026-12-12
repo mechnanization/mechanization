@@ -12,9 +12,11 @@ import {
 } from '../../../domain/interfaces/otp-repository.interface';
 import {
   DeletedStaffSummary,
+  StaffDay3atiRole,
   StaffSummary,
   UserRepository,
 } from '../../../domain/interfaces/user-repository.interface';
+import { Day3atiRolesService } from '../day3ati/day3ati-roles.service';
 import { StaffRole } from '../../../domain/entities/user.entity';
 import { IdentityService } from '../identity/identity.service';
 import { SessionRevocationService } from '../identity/session-revocation.service';
@@ -28,7 +30,7 @@ import { isUniqueViolationOn } from '../../../infrastructure/prisma/prisma-error
 import { TreasuryLedgerService } from '../treasury/treasury-ledger.service';
 import {
   COMMISSION_RATE,
-  COMPLAINTS_OFFICER_ROLES,
+  DAY3ATI_STAFF_ROLES,
   cardsCreditedTo,
   hasStaffRole,
   cardsFiledOn,
@@ -53,13 +55,14 @@ import {
 import { sameId } from '../../common/ids';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
-/** «يعالج الشكاوى» goes only on a role that works the system (`COMPLAINTS_OFFICER_ROLES`). */
-function assertMayHandleComplaints(role: string | undefined): void {
-  if (!hasStaffRole(COMPLAINTS_OFFICER_ROLES, role)) {
+/** A Day3ati role goes only on a role that works the system (`DAY3ATI_STAFF_ROLES`), never «مشاهد فقط». */
+function assertMayHoldDay3atiRole(role: string | undefined): void {
+  if (!hasStaffRole(DAY3ATI_STAFF_ROLES, role)) {
     throw new ConflictError({
-      code: 'STAFF_COMPLAINTS_ROLE_NOT_ELIGIBLE',
-      message: 'This role may not handle complaints',
+      code: 'STAFF_DAY3ATI_ROLE_NOT_ELIGIBLE',
+      message: 'This staff role may not hold a Day3ati role',
     });
   }
 }
@@ -91,7 +94,17 @@ export class StaffService {
     private readonly expenses: ExpensesService,
     private readonly ledger: TreasuryLedgerService,
     private readonly audit: AuditService,
+    private readonly day3atiRoles: Day3atiRolesService,
   ) {}
+
+  /**
+   * The Day3ati role `key` names, as Day3ati lists it for this municipality now, ready to store with its
+   * permissions; refused before anything is written when Day3ati does not offer it or cannot be asked.
+   */
+  private async day3atiRoleToStore(tenantSlug: string, key: string): Promise<StaffDay3atiRole> {
+    const listed = await this.day3atiRoles.resolve(tenantSlug, key);
+    return { role: listed.key, permissions: listed.permissions };
+  }
 
   private get db() {
     return this.tenantContext.prisma;
@@ -139,11 +152,15 @@ export class StaffService {
     firstName: string;
     lastName: string;
     role: StaffRole;
-    handlesComplaints?: boolean;
+    /** The Day3ati role key chosen in the form (0124); absent or null: no Day3ati account. */
+    day3atiRole?: string | null;
     actor: StaffActor;
   }): Promise<{ id: string; totp?: { secret: string; keyUri: string } }> {
-    const handlesComplaints = input.handlesComplaints === true;
-    if (handlesComplaints) assertMayHandleComplaints(input.role);
+    let day3ati: StaffDay3atiRole | null = null;
+    if (input.day3atiRole) {
+      assertMayHoldDay3atiRole(input.role);
+      day3ati = await this.day3atiRoleToStore(input.tenantSlug, input.day3atiRole);
+    }
     const passwordHash = await this.hasher.hash(input.password);
     const id = await this.users.createStaff({
       tenantSlug: input.tenantSlug,
@@ -152,7 +169,7 @@ export class StaffService {
       firstName: input.firstName,
       lastName: input.lastName,
       role: input.role,
-      handlesComplaints,
+      day3ati,
     });
 
     /**
@@ -180,7 +197,7 @@ export class StaffService {
       staffId: id,
       email: input.email,
       role: input.role,
-      ...(handlesComplaints ? { handlesComplaints } : {}),
+      ...(day3ati ? { day3atiRole: day3ati.role } : {}),
       actorId: input.actor.id,
       actorRole: input.actor.role,
     });
@@ -221,7 +238,8 @@ export class StaffService {
     firstName?: string;
     lastName?: string;
     role?: StaffRole;
-    handlesComplaints?: boolean;
+    /** A Day3ati role key replaces the one held, null removes the Day3ati account, absent leaves it (0124). */
+    day3atiRole?: string | null;
     actor: StaffActor;
   }): Promise<void> {
     const target = await this.users.findById(input.id);
@@ -241,20 +259,29 @@ export class StaffService {
       });
     }
 
-    // The switch as it will stand, judged against the role as it will stand: a role that may not carry it
-    // («مشاهد فقط») is refused while it is on, whichever of the two this edit moves.
-    const handlesComplaints = input.handlesComplaints ?? target.handlesComplaints;
-    if (handlesComplaints && (input.role !== undefined || input.handlesComplaints !== undefined)) {
-      assertMayHandleComplaints(input.role ?? target.role);
+    // The Day3ati role as it will stand, judged against the staff role as it will stand: a role that may hold
+    // none («مشاهد فقط») is refused while one is held, whichever of the two this edit moves.
+    const day3atiRoleAfter = input.day3atiRole === undefined ? target.day3atiRole : input.day3atiRole;
+    if (day3atiRoleAfter && (input.role !== undefined || input.day3atiRole !== undefined)) {
+      assertMayHoldDay3atiRole(input.role ?? target.role);
     }
-    const switched = handlesComplaints !== target.handlesComplaints;
+    // A key sent is checked against Day3ati's list even when it is the one held: the form sends what it shows.
+    const day3ati: StaffDay3atiRole | null | undefined =
+      input.day3atiRole === undefined
+        ? undefined
+        : input.day3atiRole === null
+          ? null
+          : await this.day3atiRoleToStore(input.tenantSlug, input.day3atiRole);
+    const roleMoved = day3ati !== undefined && (day3ati?.role ?? null) !== target.day3atiRole;
+    const permissionsMoved =
+      day3ati !== undefined && !sameStrings(day3ati?.permissions ?? [], target.day3atiPermissions);
 
     await this.users.updateStaff(input.id, {
       email: input.email,
       firstName: input.firstName,
       lastName: input.lastName,
       role: input.role,
-      ...(switched ? { handlesComplaints } : {}),
+      ...(roleMoved || permissionsMoved ? { day3ati } : {}),
       ...(input.password ? { passwordHash: await this.hasher.hash(input.password) } : {}),
     });
 
@@ -277,10 +304,10 @@ export class StaffService {
         ...(input.lastName ? { lastName: true } : {}),
         ...(input.role ? { role: true } : {}),
         ...(input.password ? { password: true } : {}),
-        ...(switched ? { handlesComplaints: true } : {}),
+        ...(roleMoved ? { day3atiRole: true } : {}),
       }),
-      // The new value of the switch, for the trail: who was given the municipality's complaints.
-      ...(switched ? { handlesComplaints } : {}),
+      // The new Day3ati role, for the trail: who was given what on Day3ati (a key, never a name).
+      ...(roleMoved ? { day3atiRole: day3ati?.role ?? null } : {}),
       actorId: input.actor.id,
       actorRole: input.actor.role,
     });
@@ -538,7 +565,7 @@ export class StaffService {
     */
     const registrations = await this.db.registration.findMany({
       where: creditedRegistrationsWhere([inspectorId]),
-      orderBy: { submittedAt: 'desc' },
+      orderBy: NEWEST_FILING_FIRST,
       include: {
         citizen: {
           select: {
@@ -1252,4 +1279,8 @@ function countSurveyed(
   } else {
     breakdown.other++;
   }
+}
+
+function sameStrings(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item) => b.includes(item));
 }

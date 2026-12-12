@@ -334,6 +334,16 @@ describe('billing authority — a building the card does not itemise', () => {
     );
   });
 
+  it('refuses a per-area bill over an area of 0, which billed the flat nothing (BF-61, finding 15)', () => {
+    const zero = emptyBuilding([{ role: 'OWNER', unitType: 'APARTMENT', unitArea: 0 }]);
+    expect(assessCitizen([zero], { amount: 100, basis: 'PER_AREA' })).toMatchObject({
+      kind: 'unassessable',
+      code: 'NO_AREA',
+    });
+    // Under PER_UNIT the area is not read, so an area of 0 decides nothing there.
+    expect(assessCitizen([zero], { amount: 100, basis: 'PER_UNIT' }).kind).toBe('assessed');
+  });
+
   it('refuses a per-area bill over an occupancy with no recorded area', () => {
     // The existing guard reaches these units too — read as zero the flat is
     // free, read as a default it is fiction with a number attached.
@@ -356,15 +366,21 @@ describe('billable units — one list from two storage shapes', () => {
     expect(units).toEqual([
       {
         unitType: null,
+        // Nobody gave a plot a «نوع الوحدة»: targeting reads it as its base's system type, here none (BF-24).
+        unitTypeId: null,
         unitArea: 800,
         unitStatus: null,
         occupancyType: 'OWNER',
         propertyType: 'LAND',
         // A plot has no canonical unit, so nothing can hold it for review or as uninhabitable.
         underReview: false,
+        // It states no «شاغرة», so it claims no relief to prove (BF-2A).
+        reliefUnproven: false,
         uninhabitable: false,
         unitId: null,
         propertyNumber: '1553',
+        // A card-only unit's parcel is its card's رقم العقار, for a notice aimed at a place (BF-26).
+        parcelNumber: '1553',
       },
     ]);
   });

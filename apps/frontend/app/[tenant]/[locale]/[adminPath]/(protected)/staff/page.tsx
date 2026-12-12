@@ -18,9 +18,11 @@ import {
 import type { StaffSummary } from '@/lib/api-client';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useStaffQuery } from '@/lib/use-staff-query';
-import { complaintKeys, useComplaintsAvailability } from '@/lib/complaints';
+import { complaintKeys } from '@/lib/complaints';
+import { day3atiPayload, useDay3atiRoles } from '@/lib/day3ati-roles';
 import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
 import { hasRole, STAFF_READ_ROLES } from '@/lib/staff-roles';
+import { useFeatureShown } from '@/lib/tenant-features';
 import { useTableLabels } from '@/lib/use-table-labels';
 import { readView } from '@/lib/read-view';
 import { Alert } from '@/components/ui/alert';
@@ -115,7 +117,7 @@ export default function StaffPage({
   const toast = useToast();
 
   useEffect(() => {
-    if (isAdmin === false) router.replace(`${base}/dashboard`);
+    if (isAdmin === false) router.replace(base);
   }, [isAdmin, base, router]);
 
   /*
@@ -148,9 +150,23 @@ export default function StaffPage({
     computes every inspector's earnings, is read once.
   */
   const presence = useStaffPresence({ tenant, base, token, errorMessage: tStaff('presence.loadError') });
-  // Whether this municipality has Complaints on Day3ati: the form offers «يعالج الشكاوى» only where it does.
-  const complaints = useComplaintsAvailability(tenant, base, token, role ?? undefined);
-  const complaintsOn = complaints.data?.enabled === true;
+  /*
+    The Day3ati roles this municipality may give: what «حساب دعيتي» in the form offers, and what the
+    status cell names a role by. The administrator's read (`GET staff/day3ati-roles`); kept a few minutes on
+    the server, so opening the form does not ask Day3ati each time.
+  */
+  const day3atiRoles = useDay3atiRoles(tenant, base, token, role === 'SUPER_ADMIN', tStaff('day3ati.loadError'));
+  const day3atiForm = useMemo(
+    () => ({
+      answer: day3atiRoles.data,
+      loading: day3atiRoles.loading,
+      failed: Boolean(day3atiRoles.error) && !day3atiRoles.data,
+      retry: day3atiRoles.refetch,
+    }),
+    [day3atiRoles.data, day3atiRoles.loading, day3atiRoles.error, day3atiRoles.refetch],
+  );
+
+  const day3atiRoleList = useMemo(() => day3atiRoles.data?.roles ?? [], [day3atiRoles.data]);
 
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
 
@@ -167,11 +183,13 @@ export default function StaffPage({
       submittingRef.current = true;
       setSubmitting(true);
       setFormError(null);
-      // Sent only where the form offers the switch, so a municipality without Complaints changes nothing.
-      const complaintsSwitch =
-        complaintsOn || editing?.handlesComplaints
-          ? { handlesComplaints: values.role !== 'VIEWER' && values.handlesComplaints }
-          : {};
+      // A new account sends its choice; an edit only a change of Day3ati role (a key, or null to remove it).
+      const day3ati = day3atiPayload({
+        choice: values.day3ati,
+        isEditing: Boolean(editing),
+        editingRole: editing?.day3atiRole ?? null,
+        staffRole: values.role,
+      });
       try {
         if (editing) {
           await updateStaff(tenant, token, editing.id, {
@@ -179,7 +197,7 @@ export default function StaffPage({
             lastName: values.lastName.trim(),
             email: values.email.trim(),
             role: values.role,
-            ...complaintsSwitch,
+            ...day3ati,
             // Absent means "keep the current one" — the server treats an
             // omitted password as no change rather than a reset.
             ...(values.password ? { password: values.password } : {}),
@@ -191,7 +209,7 @@ export default function StaffPage({
             email: values.email.trim(),
             password: values.password,
             role: values.role,
-            ...complaintsSwitch,
+            ...day3ati,
           });
 
           if (result.totp) {
@@ -206,9 +224,10 @@ export default function StaffPage({
         setFormOpen(false);
         setEditing(null);
         await load();
-        // The administrator may have switched themselves: the menu and the team lists read it again.
+        // The administrator may have changed their own Day3ati role: the menu and the team lists read it again.
         void queryClient.invalidateQueries({ queryKey: complaintKeys.availability(tenant) });
         void queryClient.invalidateQueries({ queryKey: complaintKeys.officers(tenant) });
+        void queryClient.invalidateQueries({ queryKey: ['news-availability', tenant] });
       } catch (caught) {
         logApiError(caught);
         setFormError(caught instanceof ApiRequestError ? caught.message : t('saveFailed'));
@@ -217,7 +236,7 @@ export default function StaffPage({
         setSubmitting(false);
       }
     },
-    [tenant, token, editing, load, t, complaintsOn, queryClient],
+    [tenant, token, editing, load, t, queryClient],
   );
 
   const toggleActive = useCallback(
@@ -329,13 +348,15 @@ export default function StaffPage({
     «صرف راتب / أجر» is a finance act on a staff page: offered to the roles that
     may record an expense, which `ExpensesController` enforces either way.
   */
-  const canPaySalary = hasRole(TREASURY_WORK_ROLES, role);
+  // D3-201: a salary and a commission are paid out of the treasury, so neither is offered without it.
+  const treasuryShown = useFeatureShown('treasury');
+  const canPaySalary = treasuryShown && hasRole(TREASURY_WORK_ROLES, role);
   /*
     «صرف عمولة» reads the inspector's figures by id, which only the manager
     may (`StaffController.getInspectorProfile`); the payout itself is open to
     the treasury's working roles, and an accountant reaches it by the API.
   */
-  const canPayCommission = role === 'SUPER_ADMIN';
+  const canPayCommission = treasuryShown && role === 'SUPER_ADMIN';
   /* «مزامنة مع دعيتي»: `POST staff/:id/day3ati-sync` is the administrator's. */
   const canSyncDay3ati = role === 'SUPER_ADMIN';
 
@@ -366,6 +387,7 @@ export default function StaffPage({
     tenant,
     token,
     canSyncDay3ati,
+    day3atiRoles: day3atiRoleList,
   });
 
   /*
@@ -535,7 +557,7 @@ export default function StaffPage({
         }}
         onSubmit={(values) => void submitForm(values)}
         locale={locale}
-        complaintsOn={complaintsOn}
+        day3ati={day3atiForm}
       />
 
       {/*

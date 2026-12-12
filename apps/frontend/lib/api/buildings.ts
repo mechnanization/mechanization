@@ -1,5 +1,5 @@
 import { getZone, getZones } from './zones';
-import { type HouseGrowth, type OwnerBillingFallback, type CitizenResidence, type DamageLevel, type DamageSource, type FeeAssessment, type BuildingTypeView, type UnitTypeView, type CreateUnitTypeInput, type UpdateUnitTypeInput, type CreateBuildingTypeInput, type FeeExemptionCitizenUnits, type FeeExemptionListQuery, type FeeExemptionListResult, type FeeExemptionReason, type FeeExemptionUnitView, type FieldFlag, type SharedUnitBillView, type OccupancyEndReason, type OccupancyRole, type OwnerBillingMode, type OwnerBillingState, type RequestStatus, type RequestType, type SetOwnerBillingInput, type SetUnitFeeExemptionInput, type UpdateBuildingTypeInput, type BuildingLifecycle, type StructureType, type SurveyStatus, type UnitStatus, type UnitType, type VacancyBasis, type VacancyEndReason, type BillArrearsView, type BillWriteOffView } from '@mechanization/shared-schemas';
+import { type BillChargeLine, type PriorHolderDebt, type HouseGrowth, type OwnerBillingFallback, type CitizenResidence, type DamageLevel, type DamageSource, type FeeAssessment, type BuildingTypeView, type UnitTypeView, type CreateUnitTypeInput, type UpdateUnitTypeInput, type CreateBuildingTypeInput, type FeeExemptionCitizenUnits, type FeeExemptionListQuery, type FeeExemptionListResult, type FeeExemptionReason, type FeeExemptionUnitView, type FieldFlag, type SharedUnitBillView, type OccupancyEndReason, type OccupancyRole, type OwnerBillingMode, type OwnerBillingState, type RequestStatus, type RequestType, type SetOwnerBillingInput, type SetUnitFeeExemptionInput, type UpdateBuildingTypeInput, type BuildingLifecycle, type StructureType, type SurveyStatus, type UnitStatus, type UnitType, type VacancyBasis, type VacancyEndReason, type RecordedVacancyEndReason, type BillArrearsView, type BillWriteOffView, type BillFineView } from '@mechanization/shared-schemas';
 import { cachedRequest, invalidateRequests, peekCachedRequest } from '../request-cache';
 import { ApiRequestError, apiFetch, type DuplicateBuildingCandidate } from './core';
 
@@ -238,12 +238,23 @@ export interface UnitVacancyConfirmation {
   basis: VacancyBasis | null;
   observedAt: string;
   notes: string | null;
+  /** Who wrote it: the confirming officer, or the reporter of a report (D-5). */
   confirmedById: string | null;
   confirmedByName: string | null;
+  /**
+   * A report awaiting the office's confirmation (D-5, D8c): written by a role outside
+   * `VACANCY_CONFIRMER_ROLES`. The flat reads «شاغرة», but no relief is proven in any year until it is confirmed.
+   */
+  awaitingConfirmation: boolean;
+  /** Who confirmed a report in place, and when; null on a row confirmed as it was written. */
+  approvedById: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
   previousUnitStatus: UnitStatus | null;
   previousSurveyStatus: SurveyStatus | null;
   endedAt: string | null;
-  endReason: VacancyEndReason | null;
+  /** `RENEWED` is written by the server alone, when the flat is confirmed again in a new year (BF-2A). */
+  endReason: RecordedVacancyEndReason | null;
   endNotes: string | null;
   endedById: string | null;
   endedByName: string | null;
@@ -951,8 +962,25 @@ export async function correctBuildingParcel(
 export interface BuildingMatrixSave {
   building: Omit<UpdateBuildingInput, 'expectedUpdatedAt'>;
   remove: string[];
-  update: Array<{ id: string; floor: number; startCol?: number; endCol?: number; unitType: string }>;
-  add: Array<{ floor: number; startCol?: number; endCol?: number; unitType: string }>;
+  update: Array<{
+    id: string;
+    floor: number;
+    startCol?: number;
+    endCol?: number;
+    unitType: string;
+    unitTypeId?: string;
+    /** «عدد طوابق المسكن»; absent leaves it as it is. */
+    levels?: number;
+  }>;
+  add: Array<{
+    floor: number;
+    startCol?: number;
+    endCol?: number;
+    unitType: string;
+    unitTypeId?: string;
+    /** Absent means one level. */
+    levels?: number;
+  }>;
   /** See `UpsertUnitInput.houseGrowth`; forwarded to every unit the save adds. */
   houseGrowth?: HouseGrowth;
   expectedUpdatedAt?: string;
@@ -1720,6 +1748,8 @@ export interface CitizenProfileVacancy {
   /** Null only on a row 0043 backfilled — the question did not exist then. */
   basis: VacancyBasis | null;
   observedAt: string;
+  /** A field inspector's report awaiting the office's confirmation (D-5): never shown as «مؤكَّدة». */
+  awaitingConfirmation: boolean;
 }
 
 export interface CitizenProfileUnit {
@@ -1966,6 +1996,8 @@ export interface CitizenProfilePayment {
    * reference on a staff read (the portal's is null); null on any other bill. Optional for an older API.
    */
   arrears?: BillArrearsView | null;
+  /** «غرامة مخالفة» (0130, BF-41): the fine behind the bill, with its type, reference and property; null on any other bill. Optional for an older API. */
+  fine?: BillFineView | null;
   /**
    * The municipal request whose fee this bill is (0092), or null. Cancelling the
    * bill cancels the request while it is still open (AWAITING_PAYMENT or
@@ -1985,6 +2017,12 @@ export interface CitizenProfilePayment {
    * how many may pay it, never who. Null or absent on their own bill.
    */
   sharedUnit?: SharedUnitBillView | null;
+  /**
+   * The bill's lines (0129, BF-14): each charge's unit, period, part, amount and what it
+   * still owes. Empty on a bill from before charges, an «ARR-» bill and a request's fee,
+   * which `assessment` and `arrears` explain. Optional for an older API.
+   */
+  charges?: BillChargeLine[];
 }
 
 /**
@@ -2051,6 +2089,12 @@ export interface CitizenProfile {
   landlordOf?: CitizenProfileLandlordOf[];
   payments: CitizenProfilePayment[];
   fees: CitizenFeeTotals;
+  /**
+   * «ديون على الوحدة من مالك سابق» (D15, BF-14): open charges on a flat this citizen owns
+   * now, owed by someone who no longer holds it. Never part of `fees`. `liable` names the
+   * debtor. Optional for an older API.
+   */
+  priorHolderDebts?: PriorHolderDebt[];
 }
 
 /** One card naming this citizen as its confirmed landlord. */
@@ -2127,6 +2171,12 @@ export interface MyCitizenSummary {
   properties: CitizenProfileProperty[];
   payments: CitizenProfilePayment[];
   fees: CitizenFeeTotals;
+  /**
+   * «ديون على الوحدة من مالك سابق» on a flat this citizen owns, owed by an earlier
+   * holder: the API sends `liable` null here, since the portal never names another
+   * person (O2). Optional for an older API.
+   */
+  priorHolderDebts?: PriorHolderDebt[];
 }
 
 export function getMySummary(tenant: string, token: string) {

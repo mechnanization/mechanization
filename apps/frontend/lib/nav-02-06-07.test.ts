@@ -50,6 +50,8 @@ describe('OFF_SIDEBAR_PAGES', () => {
   it('names exactly those pages, in both languages, with an icon each', () => {
     expect(OFF_SIDEBAR_PAGES.map((page) => page.path)).toEqual([
       ...GONE.slice(0, 2),
+      '/fees/fines',
+      '/fees/violation-types',
       '/news/categories',
       '/news/publishers',
       '/complaints/stats',
@@ -141,8 +143,9 @@ describe('the command palette', () => {
   });
 
   it('is read from the palette, and the header from pageNavItem', () => {
-    expect(read('components/admin/command-palette.tsx')).toMatch(/\.\.\.paletteOnlyItems\(role\)/);
-    expect(read('components/admin/admin-header.tsx')).toMatch(/pageNavItem\(pathname, base, role\)/);
+    // With the enabled features too (D3-201): a page of a feature the platform has switched off is not offered or named.
+    expect(read('components/admin/command-palette.tsx')).toMatch(/\.\.\.paletteOnlyItems\(role, features\)/);
+    expect(read('components/admin/admin-header.tsx')).toMatch(/pageNavItem\(pathname, base, role, features\)/);
   });
 });
 
@@ -185,7 +188,8 @@ describe('the other doors stay open', () => {
   it('opens «تسجيل مواطن جديد» from the register’s header, the unsurveyed worklist and a unit in the matrix', () => {
     expect(read('app/[tenant]/[locale]/[adminPath]/(protected)/citizens/page.tsx')).toMatch(/\/citizens\/new/);
     expect(read('components/admin/worklists/unsurveyed-worklist.tsx')).toMatch(/\/citizens\/new/);
-    expect(read('components/admin/building-unit-matrix-view.tsx')).toMatch(/\/citizens\/new/);
+    // «ملف جديد» under «إضافة شخص إلى الوحدة»: in the matrix's unit panel since FX-18.
+    expect(read('components/admin/units/unit-action-panel.tsx')).toMatch(/\/citizens\/new/);
   });
 
   it('opens «فواتير تأثّرت بتصحيحات» from the fees page, to the roles that may read it', () => {

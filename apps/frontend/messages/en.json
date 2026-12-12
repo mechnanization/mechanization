@@ -76,6 +76,7 @@
       "area": "Area",
       "notRecorded": "Not recorded",
       "confirmedVacant": "Confirmed vacant",
+      "reportedVacant": "Reported vacant (awaiting confirmation)",
       "basis": "Basis",
       "coOwners": "Co-owners",
       "owner": "Owner",
@@ -609,7 +610,8 @@
     "tabsLabel": "Worklists",
     "tabs": {
       "unsurveyed": "Unsurveyed units",
-      "reinspections": "Awaiting re-inspection"
+      "reinspections": "Awaiting re-inspection",
+      "vacancies": "Vacancies to confirm"
     }
   },
   "access": {
@@ -648,6 +650,8 @@
       "staff": "Staff management",
       "registerCitizen": "Register a citizen",
       "feeCorrections": "Bills affected by corrections",
+      "violationFines": "Violation fines",
+      "violationTypes": "Violation types",
       "newsCategories": "News categories",
       "newsPublishers": "News publishers",
       "account": "Account security",
@@ -995,6 +999,453 @@
     "municipalityError": "Failed to load municipality details.",
     "receiptError": "Failed to open the receipt — it can be issued from the citizen file."
   },
+  "platform": {
+    "audit": {
+      "page": {
+        "title": "Platform audit log",
+        "loadError": "Could not load the log.",
+        "empty": "No matching entries.",
+        "columns": {
+          "time": "Time",
+          "action": "Action",
+          "operator": "Operator",
+          "municipality": "Municipality",
+          "entity": "Entity"
+        },
+        "filters": {
+          "tenant": "Municipality",
+          "allTenants": "All municipalities",
+          "action": "Action",
+          "allActions": "All actions",
+          "from": "From",
+          "to": "To"
+        },
+        "details": {
+          "show": "Show details",
+          "hide": "Hide details",
+          "before": "Before",
+          "after": "After",
+          "none": "—"
+        },
+        "showing": "{entity} entry"
+      },
+      "system": "System",
+      "by": "by {who}",
+      "actions": {
+        "tenant_create": "Municipality created",
+        "tenant_update": "Details changed",
+        "tenant_deactivate": "Municipality deactivated",
+        "tenant_reactivate": "Municipality reactivated",
+        "tenant_features_change": "Features changed",
+        "tenant_provisioned": "Set-up completed",
+        "tenant_provisioning_failed": "Set-up failed",
+        "tenant_provisioning_retry": "Set-up retried",
+        "subscription_plan_create": "Subscription plan added",
+        "subscription_payment_record": "Payment recorded",
+        "subscription_payment_reverse": "Payment reversed",
+        "auth_forbidden": "Request refused (not permitted)",
+        "auth_unauthorized": "Request refused (not signed in)"
+      }
+    },
+    "nav": {
+      "audit": "Audit log",
+      "label": "Console sections",
+      "tenants": "Municipalities",
+      "account": "My account"
+    },
+    "tenants": {
+      "subscription": {
+        "loading": "Loading the subscription…",
+        "loadError": "Could not load the subscription.",
+        "statement": {
+          "title": "Statement",
+          "asOf": "As of {date}",
+          "paidThrough": "Paid through",
+          "nothingPaid": "No period paid yet",
+          "overdueLabel": "Overdue",
+          "overdue": "{days, plural, one {Overdue by # day} other {Overdue by # days}}",
+          "notOverdue": "Not overdue",
+          "balances": "Balances",
+          "noBalances": "Nothing due yet: no plan is in force.",
+          "due": "Due",
+          "paid": "Paid",
+          "balance": "Balance",
+          "owed": "Owed by the municipality",
+          "credit": "In credit",
+          "settled": "Settled"
+        },
+        "plan": {
+          "title": "Subscription plan",
+          "current": "Plan in force",
+          "none": "No subscription plan yet. Add one to start working out what is due.",
+          "newVersion": "New plan version",
+          "historyTitle": "Version history",
+          "historyNote": "Read-only. A mistake is corrected by entering a new version with the same date: the one entered last is the one in force.",
+          "inForce": "In force",
+          "notStarted": "Not started yet",
+          "columns": {
+            "effectiveFrom": "Effective from",
+            "model": "Model",
+            "cycle": "Cycle",
+            "currency": "Currency",
+            "setupFee": "Setup fee",
+            "recurring": "Recurring amount",
+            "note": "Note",
+            "by": "Entered by"
+          },
+          "noCycle": "—"
+        },
+        "ledger": {
+          "title": "Payments",
+          "empty": "No payments recorded yet.",
+          "record": "Record a payment",
+          "reverse": "Reverse",
+          "reversed": "Reversed",
+          "reversalOf": "Reversal of a payment",
+          "columns": {
+            "date": "Received on",
+            "kind": "Entry",
+            "amount": "Amount",
+            "method": "Method",
+            "reference": "Reference",
+            "note": "Note",
+            "by": "Recorded by",
+            "status": "Status"
+          }
+        }
+      },
+      "planDialog": {
+        "title": "New subscription plan version",
+        "description": "A version is saved and never edited: a mistake is corrected by entering a new version.",
+        "close": "Close",
+        "effectiveFrom": "Effective from",
+        "paymentModel": "Payment model",
+        "cycle": "Cycle",
+        "currency": "Currency",
+        "setupFee": "Setup fee",
+        "recurringAmount": "Recurring amount",
+        "note": "Note",
+        "cancel": "Cancel",
+        "submit": "Save version",
+        "submitting": "Saving…",
+        "saved": "Plan version saved",
+        "failed": "Could not save the version.",
+        "unknownOutcome": "The server’s answer never arrived, so the version may have been saved. Check the version history before you try again.",
+        "keyReused": "An earlier attempt from this form was recorded with different details. Check the version history before anything else.",
+        "invalid": {
+          "effectiveFrom": "Enter a valid day.",
+          "paymentModel": "Choose a payment model.",
+          "cycle": "Choose a cycle.",
+          "currency": "Choose a currency.",
+          "setupFee": "Enter a setup fee above zero with at most two decimals.",
+          "recurringAmount": "Enter a recurring amount above zero with at most two decimals.",
+          "note": "The note is longer than 500 characters."
+        }
+      },
+      "paymentDialog": {
+        "title": "Record a payment",
+        "description": "Record what was actually received. An entry is never deleted or edited: it is corrected by a reversal.",
+        "close": "Close",
+        "amount": "Amount",
+        "currency": "Currency",
+        "currencyOnDate": "The plan in force on that day is in {currency}.",
+        "noPlanOnDate": "No plan is in force on that day.",
+        "receivedOn": "Received on",
+        "method": "Method",
+        "reference": "Reference",
+        "note": "Note",
+        "noteWarning": "Do not type personal data here.",
+        "cancel": "Cancel",
+        "submit": "Record payment",
+        "submitting": "Recording…",
+        "saved": "Payment recorded",
+        "failed": "Could not record the payment.",
+        "unknownOutcome": "The server’s answer never arrived, so the payment may have been recorded. Check the payments table before you try again.",
+        "keyReused": "An earlier attempt from this form was recorded with different details. Check the payments table before anything else.",
+        "invalid": {
+          "amount": "Enter an amount above zero with at most two decimals.",
+          "currency": "Choose a currency.",
+          "receivedOn": "Enter a valid day.",
+          "method": "Choose a method.",
+          "reference": "The reference is longer than 120 characters.",
+          "note": "The note is longer than 500 characters."
+        }
+      },
+      "reverseDialog": {
+        "title": "Reverse the payment",
+        "description": "The entry is never deleted or edited. A reversal of the same amount is recorded, and a reversal is final.",
+        "entry": "Payment received on {date}",
+        "reason": "Reason for the reversal",
+        "confirm": "Reverse payment",
+        "cancel": "Keep it",
+        "busy": "Reversing…",
+        "done": "Reversal recorded",
+        "failed": "Could not reverse the payment.",
+        "unknownOutcome": "The server’s answer never arrived, so the reversal may have been recorded. Check the payments table before you try again."
+      },
+      "featuresTab": {
+        "loading": "Loading the features…",
+        "loadError": "Could not load the features.",
+        "groups": {
+          "census": "Register and map",
+          "money": "Money",
+          "services": "Services",
+          "oversight": "Oversight"
+        },
+        "descriptions": {
+          "buildings": "Buildings, units and the register census.",
+          "cadastre": "The parcel map and the sectors.",
+          "cases": "Follow-up cases on buildings and units.",
+          "fees": "Fee notices, bills and collection.",
+          "arrears": "Importing and approving old debts.",
+          "treasury": "Accounts, vouchers, transfers and the daily count.",
+          "requests": "Citizen requests, certificates and their forms.",
+          "quality": "Review queues, findings and field checks.",
+          "reporting": "The dashboard and the reports.",
+          "news_complaints": "News and complaints on Day3ati."
+        },
+        "tier": {
+          "label": "Tier",
+          "custom": "Custom",
+          "current": "Current tier: {tier}",
+          "undecided": "What each tier includes has not been decided yet, so a tier cannot be applied. Turn features on and off by hand.",
+          "notDefined": "not defined yet"
+        },
+        "on": "On",
+        "off": "Off",
+        "needs": "Turn on first: {names}.",
+        "neededBy": "Needed by {names}. Turn those off first.",
+        "changedMeta": "Last changed {when} by {who}",
+        "changedMetaNoWho": "Last changed {when}",
+        "unsaved": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
+        "tierPending": "Will apply: the {tier} tier.",
+        "discard": "Discard changes",
+        "review": "Review changes",
+        "stale": "This municipality’s features changed since you opened the tab. Your unsaved selections were cleared; review the new state.",
+        "core": {
+          "title": "Always included",
+          "reason": "These are the municipality’s register itself and it cannot run without them, so they have no switch.",
+          "items": {
+            "citizens": "The citizen register and registration",
+            "staff": "Staff and sign-in",
+            "settings": "Municipality settings",
+            "audit": "The audit log",
+            "documents": "Documents"
+          }
+        }
+      },
+      "featureChange": {
+        "title": "Review the change",
+        "description": "Nothing is saved until you confirm.",
+        "loading": "Checking what the change affects…",
+        "readFailed": "Could not check the change.",
+        "retry": "Try again",
+        "cancel": "Cancel",
+        "close": "Close",
+        "turnOn": "Will be turned on",
+        "turnOff": "Will be turned off",
+        "tierApplied": "Applies the {tier} tier.",
+        "openWorkTitle": "Open work that will be hidden",
+        "openWork": {
+          "OPEN_BILLS": "{count, plural, one {# open bill} other {# open bills}}",
+          "BATCHES_IN_PROGRESS": "{count, plural, one {# old-debt batch in progress} other {# old-debt batches in progress}}",
+          "OPEN_REQUESTS": "{count, plural, one {# open request} other {# open requests}}",
+          "OPEN_CASES": "{count, plural, one {# open case} other {# open cases}}",
+          "PAYMENT_ORDERS_PENDING": "{count, plural, one {# payment order waiting} other {# payment orders waiting}}",
+          "other": "{count} open items"
+        },
+        "kept": "Turning a feature off does not delete its data. It is kept and hidden from staff and citizens, and comes back as it was if you turn the feature on again.",
+        "acknowledge": "I have seen the open work above and want it hidden.",
+        "problem": "That set is not valid: {feature} needs {requires}.",
+        "confirmOn": "Save changes",
+        "confirmOff": "Turn off and save",
+        "saving": "Saving…",
+        "saved": "Features updated",
+        "failed": "Could not save the change."
+      },
+      "title": "Municipalities",
+      "loadError": "Could not load the municipalities.",
+      "empty": "No municipalities match.",
+      "statusFilter": "Status",
+      "allStatuses": "All statuses",
+      "tierCustom": "Custom",
+      "openTenant": "Open {name}",
+      "columns": {
+        "name": "Municipality",
+        "slug": "Identifier",
+        "status": "Status",
+        "tier": "Tier",
+        "updated": "Last updated"
+      },
+      "status": {
+        "ACTIVE": "Active",
+        "INACTIVE": "Deactivated",
+        "PROVISIONING": "Being set up",
+        "FAILED": "Set-up failed"
+      },
+      "features": {
+        "needs": "Needs: {names}",
+        "separator": ", ",
+        "hint": "{count} of {total} features on"
+      },
+      "create": {
+        "open": "New municipality",
+        "title": "New municipality",
+        "description": "Enter its names and identifier and choose the features it starts with. Its data schema is built after you save.",
+        "close": "Close",
+        "progressTitle": "Setting up the municipality",
+        "progressDescription": "The data schema is being prepared. You can close this window; the set-up carries on in the background.",
+        "nameAr": "Name in Arabic",
+        "name": "Name in English",
+        "slug": "Identifier in the address",
+        "prefix": "Reference number prefix",
+        "features": "Features at the start",
+        "cancel": "Cancel",
+        "submit": "Create municipality",
+        "submitting": "Creating…",
+        "failed": "Could not create the municipality.",
+        "unknownOutcome": "The server’s answer never arrived, so the municipality may have been created. Check the list of municipalities before you try again.",
+        "invalid": {
+          "nameAr": "Enter a name of 2 to 100 characters.",
+          "name": "Enter a name of 2 to 100 characters.",
+          "slug": "Enter the municipality’s identifier.",
+          "referencePrefix": "Three Latin letters.",
+          "features": "That set of features is not valid: a feature that is on needs one that is off."
+        }
+      },
+      "progress": {
+        "readFailed": "Could not read the set-up status. We keep trying.",
+        "retryFailed": "Could not retry.",
+        "readyTitle": "{name} is ready",
+        "readyBody": "The data schema has been set up.",
+        "close": "Close",
+        "open": "Open the municipality",
+        "failedTitle": "Setting up {name} failed",
+        "failedBody": "The data schema was not completed. You can try again.",
+        "retry": "Try again",
+        "retrying": "Retrying…",
+        "workingTitle": "Setting up {name}",
+        "pending": "Waiting for the set-up to start.",
+        "building": "The data schema is being built.",
+        "closeAndWait": "Close and check later"
+      },
+      "edit": {
+        "title": "Edit municipality",
+        "description": "The two names, the support phone and the branding can be changed, and the reference prefix until a number has been issued.",
+        "close": "Close",
+        "slug": "Identifier",
+        "slugLocked": "The identifier cannot change after creation: it is part of every address and of the name of the municipality’s data schema.",
+        "nameAr": "Name in Arabic",
+        "name": "Name in English",
+        "supportPhone": "Support phone",
+        "prefix": "Reference number prefix",
+        "prefixFrozen": "This municipality has issued reference numbers, so the prefix can no longer change.",
+        "primaryColor": "Primary colour",
+        "accentColor": "Accent colour",
+        "logoUrl": "Logo address",
+        "cancel": "Cancel",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Changes saved",
+        "failed": "Could not save the changes.",
+        "invalid": {
+          "nameAr": "Enter a name of 2 to 100 characters.",
+          "name": "Enter a name of 2 to 100 characters.",
+          "supportPhone": "The phone number is not valid.",
+          "referencePrefix": "Three Latin letters.",
+          "primaryColor": "Enter a colour of six hex digits, such as {example}.",
+          "accentColor": "Enter a colour of six hex digits, such as {example}.",
+          "logoUrl": "Enter a valid address."
+        }
+      },
+      "deactivate": {
+        "title": "Deactivate {name}",
+        "effect": "Staff and citizens of {name} lose access immediately. Nothing is deleted, and it can be reactivated later.",
+        "confirm": "Deactivate municipality",
+        "cancel": "Keep it active",
+        "busy": "Deactivating…",
+        "typeSlug": "Type {slug} to confirm",
+        "reason": "Reason for deactivating",
+        "done": "{name} was deactivated",
+        "failed": "Could not deactivate the municipality."
+      },
+      "reactivate": {
+        "title": "Reactivate {name}",
+        "effect": "Staff and citizens of {name} regain access immediately.",
+        "confirm": "Reactivate",
+        "cancel": "Cancel",
+        "busy": "Reactivating…",
+        "typeSlug": "Type {slug} to confirm",
+        "done": "{name} was reactivated",
+        "failed": "Could not reactivate the municipality."
+      },
+      "detail": {
+        "tabs": {
+          "subscription": "Subscription",
+          "label": "Municipality sections",
+          "overview": "Overview",
+          "features": "Features"
+        },
+        "latest": {
+          "title": "Latest changes",
+          "empty": "No changes recorded yet.",
+          "viewAll": "View all changes",
+          "loadError": "Could not load the log."
+        },
+        "back": "Municipalities",
+        "loading": "Loading the municipality…",
+        "loadError": "Could not load the municipality.",
+        "edit": "Edit",
+        "deactivate": "Deactivate",
+        "reactivate": "Reactivate",
+        "identity": "Identity",
+        "state": "State",
+        "provisionedAt": "Set-up completed",
+        "deactivatedAt": "Deactivated on",
+        "deactivatedBy": "Deactivated by",
+        "deactivationReason": "Reason",
+        "features": "Features",
+        "featureOn": "on",
+        "featureOff": "off"
+      }
+    },
+    "meta": {
+      "title": "Platform administration"
+    },
+    "brand": "Platform administration",
+    "login": {
+      "title": "Platform operator sign-in",
+      "description": "Enter your email, your password and the current code from your authenticator app.",
+      "email": "Email",
+      "password": "Password",
+      "code": "Authenticator code",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "failed": "Could not sign in. Please try again.",
+      "help": "Platform accounts are created on the platform's server only. If you lost your authenticator, ask the server administrator to reset it."
+    },
+    "gate": {
+      "checking": "Checking your session…",
+      "unreachableTitle": "Your session could not be checked",
+      "unreachableBody": "The server could not be reached, so we do not know whether your session is still valid. Check the connection and try again.",
+      "retry": "Try again"
+    },
+    "shell": {
+      "signOut": "Sign out",
+      "signingOut": "Signing out…",
+      "signOutUnreachable": "The server could not be reached, but the session on this device has ended."
+    },
+    "home": {
+      "title": "Your account",
+      "operator": "Operator",
+      "name": "Name",
+      "email": "Email",
+      "session": "Session",
+      "sessionNote": "The session ends on its own after a while idle. On a shared device, sign out when you are done."
+    }
+  },
   "errors": {
     "TENANT_MISMATCH": "This request does not belong to this municipality.",
     "TENANT_NOT_PROVISIONED": "This municipality is not set up yet.",
@@ -1003,6 +1454,8 @@
     "FEE_DUE_DATE_INVALID": "The due date is not valid.",
     "FEE_PERIOD_BEFORE_ARREARS_CUTOFF": "{year} is before the billing start year ({cutoffYear}): those years are entered as old debts, and a notice would bill them twice.",
     "FEE_NOTICE_NOT_FOUND": "This fee notice could not be found.",
+    "FEE_PREVIEW_EXPORT_TOO_LARGE": "This list holds {total} people, more than one file may hold ({max}). Narrow the notice or search by name, then export again.",
+    "FEE_NOTICE_SCOPE_UNREADABLE": "This notice's scope is stored in a form this version of the system cannot read, so it bills nobody until the system is updated. Tell technical support.",
     "PAYMENT_NOT_FOUND": "This payment could not be found.",
     "PAYMENT_ALREADY_PAID": "This payment has already been settled.",
     "PAYMENT_ALREADY_UNDER_REVIEW": "This payment is already under review.",
@@ -1046,6 +1499,20 @@
     "BILL_ALREADY_WRITTEN_OFF": "What was left on this bill has already been written off.",
     "PAYMENT_BILL_WRITTEN_OFF": "What was left on this bill was written off by a council decision. It takes no payment.",
     "PAYMENT_REVERSAL_BILL_WRITTEN_OFF": "What was left on this bill was written off, so none of its receipts can be reversed while the write-off stands.",
+    "PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF": "This receipt paid part of a charge written off since, so it cannot be reversed while the write-off stands.",
+    "PAYMENT_PAYER_IS_BILL_CITIZEN": "The payer chosen is the bill’s own citizen; leave the payer empty.",
+    "FEE_CHARGE_NOT_FOUND": "This charge was not found.",
+    "FEE_CHARGE_NOT_OPEN": "This charge is no longer owed: it has been paid, cancelled or written off.",
+    "FEE_CHARGE_LOWER_NOT_BELOW": "The new amount must be below the charge's current amount ({amount}).",
+    "FEE_CHARGE_LOWER_NOT_ALLOWED": "This charge cannot be lowered: it or its bill is cancelled or written off, or a payment claim on the bill awaits review.",
+    "CREDIT_NONE_OPEN": "This person's file holds no open credit.",
+    "CREDIT_BILL_NOT_PAYABLE": "Credit cannot be used on this bill: nothing is left on it, it is in another currency, or it is not the credit holder's own bill.",
+    "CREDIT_REFUND_ABOVE_BALANCE": "The amount is more than what is left of the credit ({balance}).",
+    "CREDIT_REFUND_CURRENCY_MISMATCH": "The credit is in {currency}: choose a wallet in the same currency.",
+    "CREDIT_NOT_FOUND": "Credit not found.",
+    "CREDIT_REQUEST_REUSED": "This request was already sent for another action. Reopen the dialog and try again.",
+    "CREDIT_MOVED": "This credit moved to another file when the two files were merged. Open the file it is on now and try again.",
+    "PAYMENT_REVERSAL_CHARGE_CREDITED": "This receipt paid part of a charge lowered since, whose difference became a credit, so it cannot be reversed.",
     "BILL_WRITE_OFF_NOTHING_LEFT": "Nothing is left on this bill to write off: it is paid.",
     "BILL_WRITE_OFF_DECISION_IN_FUTURE": "The council decision is dated after today ({today}).",
     "FEE_CHARGE_REQUEST_REUSED": "This operation’s identifier already recorded a different charge ({invoiceNumber}). Check the citizen’s bills before anything else: adding again records a new, separate charge.",
@@ -1124,7 +1591,7 @@
     "LANDLORD_LINK_NOT_OPEN": "This owner-link claim is no longer open: it was linked or dismissed, the tenancy ended, or the number no longer matches a registered citizen.",
     "LANDLORD_LINK_NOT_ON_SURVEY": "The tenant’s card is not linked to a building in the building register. Open the tenant’s file and link the card to the building and its unit first.",
     "LANDLORD_LINK_NO_UNITS": "The tenant’s card does not say which unit they live in. Open the tenant’s file and choose their unit in the building first.",
-    "LANDLORD_LINK_UNIT_VACANT": "Unit{hasUnit, select, yes { {unitCode}} other {}} is confirmed vacant, and the tenant’s card says they live in it. Check the unit in the building’s matrix first.",
+    "LANDLORD_LINK_UNIT_VACANT": "Unit{hasUnit, select, yes { {unitCode}} other {}} is recorded as vacant, and the tenant’s card says they live in it. Check the unit in the building’s matrix first.",
     "LANDLORD_LINK_OWNER_NO_FILE": "This citizen has no file the property can be added to.",
     "LANDLORD_LINK_OWNER_CARD_UNLINKED": "This owner recorded the same property on their file without linking it to the building register. Link their card to the building first, so the property is not counted twice.",
     "LANDLORD_LINK_OWNER_OCCUPIES_UNIT": "This citizen is recorded as a tenant or occupant of unit{hasUnit, select, yes { {unitCode}} other {}} itself, so they cannot be recorded as its owner.",
@@ -1217,7 +1684,7 @@
     "SESSION_ENDED": "Your session has ended. Sign in again.",
     "ORIGIN_NOT_ALLOWED": "This request did not come from the municipality’s portal.",
     "SESSION_REFRESH_UNAVAILABLE": "The session could not be renewed. Check the connection and try again.",
-    "FEE_NOTHING_TO_CHARGE": "Nothing to charge — no notice was issued.{held, plural, =0 {} one { 1 unit is held for review (unit status conflict).} other { # units are held for review (unit status conflict).}}{uninhabitable, plural, =0 {} one { 1 unit is uninhabitable — it is exempt from fees until re-inspection.} other { # units are uninhabitable — they are exempt from fees until re-inspection.}}{exempted, plural, =0 {} one { 1 unit is vacant, under construction or exempt by bearer.} other { # units are vacant, under construction or exempt by bearer.}}{feeExempt, plural, =0 {} one { 1 unit is exempt from fees.} other { # units are exempt from fees.}}{coOwnerPaid, plural, =0 {} one { 1 co-owned unit is paid for by its responsible owner.} other { # co-owned units are paid for by their responsible owner.}}{outsideTable, plural, =0 {} one { 1 unit is outside the bracket table.} other { # units are outside the bracket table.}}{unassessable, plural, =0 {} one { 1 citizen's records need a field survey first.} other { # citizens' records need a field survey first.}}",
+    "FEE_NOTHING_TO_CHARGE": "Nothing to charge — no notice was issued.{held, plural, =0 {} one { 1 unit is held for review (unit status conflict).} other { # units are held for review (unit status conflict).}}{uninhabitable, plural, =0 {} one { 1 unit is uninhabitable — it is exempt from fees until re-inspection.} other { # units are uninhabitable — they are exempt from fees until re-inspection.}}{exempted, plural, =0 {} one { 1 unit is vacant, under construction or exempt by bearer.} other { # units are vacant, under construction or exempt by bearer.}}{feeExempt, plural, =0 {} one { 1 unit is exempt from fees.} other { # units are exempt from fees.}}{coOwnerPaid, plural, =0 {} one { 1 co-owned unit is paid for by its responsible owner.} other { # co-owned units are paid for by their responsible owner.}}{outsideTable, plural, =0 {} one { 1 unit is outside the bracket table.} other { # units are outside the bracket table.}}{alreadyCharged, plural, =0 {} one { 1 unit was already charged this fee type for the period.} other { # units were already charged this fee type for the period.}}{unassessable, plural, =0 {} one { 1 citizen's records need a field survey first.} other { # citizens' records need a field survey first.}}",
     "FEE_CITIZEN_ARCHIVED": "This citizen's file is archived, and an archived file takes no new fees. Restore it from the archive first if it should be charged.",
     "CITIZEN_NO_PHONE_HAS_NUMBER": "The file is marked «has no phone» but holds a number of the citizen's own — clear the phone and WhatsApp, or untick «Does not have a phone number».",
     "CITIZEN_CONTACT_PHONE_IS_OWN": "The contact number is a relative's, so it cannot be the citizen's own phone — correct one of them.",
@@ -1244,7 +1711,7 @@
     "INSPECTOR_PAYOUT_BEFORE_LIVE_MANAGER_ONLY": "Until the treasury is live, only the municipality’s manager records an inspector’s commission payout.",
     "INSPECTOR_PAYOUT_DATE_IN_FUTURE": "A commission payout cannot be dated after today.",
     "COMMISSION_SELF_PAYOUT": "Staff cannot pay their own commission. The municipality’s manager records it.",
-    "EXPENSE_CATEGORY_RESERVED": "The category «{category}» is not paid from the expense form. Inspectors’ commissions are paid with «Pay commission» on the inspector’s page, so they come off what the inspector is owed.",
+    "EXPENSE_CATEGORY_RESERVED": "The category «{category}» is not paid from the expense form; it has its own path: inspectors’ commissions with «Pay commission» on the inspector’s page, so they come off what the inspector is owed, and credit refunds with «Pay out credit» on the citizen’s file, so they come off the credit.",
     "SALARY_SELF_PAYOUT": "Staff cannot pay their own salary. The manager records it, or send it as a request for a payment order.",
     "INCOME_VOUCHER_NOT_FOUND": "The income voucher was not found.",
     "INCOME_VOUCHER_ALREADY_VOIDED": "This income voucher has already been cancelled.",
@@ -1372,15 +1839,29 @@
     "FEE_EXEMPTION_VALID_UNTIL_PAST": "The last exempt day ({validUntil}) is before today ({today}) — choose today or a later day",
     "FEE_EXEMPTION_LIFT_REASON_REQUIRED": "Write why the exemption is lifted",
     "UNIT_HAS_FEE_EXEMPTION_HISTORY": "Unit {unitCode} has a fee exemption history, which deleting it would erase. Correct the unit instead of deleting it",
+    "UNIT_HAS_CHARGES": "Unit {unitCode} has charges on its bills, even cancelled or written-off ones, which deleting it would cut loose. Correct the unit instead of deleting it",
+    "UNIT_HAS_VIOLATION_FINES": "Unit {unitCode} is named by a violation fine, even one not yet approved or cancelled, which deleting it would cut loose. Correct the unit instead of deleting it",
     "BUILDING_TYPE_NOT_FOUND": "This building type does not exist",
     "BUILDING_TYPE_INACTIVE": "The type “{name}” is switched off and cannot be chosen for a new building. Choose another, or switch it back on under Building types",
     "BUILDING_TYPE_NAME_TAKEN": "Another type is already called “{name}”",
     "BUILDING_TYPE_SYSTEM_STRUCTURE": "A system type keeps its structure. Add a new type instead of changing it",
     "UNIT_TYPE_NOT_FOUND": "This unit type does not exist",
+    "UNIT_NOT_HELD_BY_CITIZEN": "One or more of the chosen units are not held by this person now: choose among their units only",
+    "FEE_MATRIX_TYPE_SINGLE_LEVEL": "“{name}” does not span levels: duplex and triplex brackets are for a flat or an independent house only",
     "UNIT_TYPE_INACTIVE": "The type “{name}” is switched off and cannot be chosen for a new unit. Choose another, or switch it back on under Unit types",
     "UNIT_TYPE_NAME_TAKEN": "Another type is already called “{name}”",
     "UNIT_TYPE_SYSTEM_BASE": "A system type keeps its base. Add a new type instead of changing it",
     "UNIT_TYPE_BASE_IN_USE": "{count, plural, one {One unit is} other {{count} units are}} filed under this type, so its base cannot change. Add a new type instead",
+    "FEE_TYPE_NOT_FOUND": "This fee type does not exist",
+    "FEE_TYPE_INACTIVE": "The fee type «{name}» is switched off, so no new notice can be issued for it",
+    "FEE_TYPE_FREQUENCY_MISMATCH": "The fee type «{name}» is {frequency, select, ONCE {one-off} MONTHLY {monthly} HALF_YEARLY {half-yearly} ANNUALLY {annual} other {another frequency}}, and a notice recurs as its type does",
+    "FEE_LATE_PENALTY_TYPE_OFF": "The fee type «{name}» carries no late penalty, so this charge cannot carry one",
+    "LATE_PENALTY_RATE_MANAGER_ONLY": "Only the system administrator changes the monthly late-penalty rate.",
+    "FEE_TYPE_NAME_TAKEN": "Another fee type is already called “{name}”",
+    "PUBLIC_HOLIDAY_NOT_FOUND": "This holiday is not on the list",
+    "PUBLIC_HOLIDAY_DAY_TAKEN": "{day} is already on the holiday list",
+    "FEE_TYPE_FREQUENCY_IN_USE": "{count, plural, one {One notice was} other {{count} notices were}} issued for this type, so its frequency cannot change. Add a new type instead",
+    "FILING_EARLIER_CARDS_CONFLICT": "{reason, select, ROLE {This person already has a file, and it records {hasLabel, select, yes {“{label}”} other {a property}} in another role than this filing does (owner on one, tenant or occupant on the other). Correct the wrong card on their file first, then send again.} LINK {This person already has a file, and its copy of {hasLabel, select, yes {“{label}”} other {this property}} was written by a tenant’s link to its owner. Remove that link from the tenant’s file first, then send again.} other {This person already has a file, and with this filing it would hold {count} cards, above the limit of {max}. End the finished cards on their file first.}}",
     "BUILDING_TYPE_STRUCTURE_IN_USE": "{count, plural, one {One building is} other {{count} buildings are}} filed under this type, so its structure cannot change. Add a new type instead",
     "ARREARS_CUTOFF_NOT_SET": "No billing start year is set yet, so no old debts can be imported. The system administrator sets it in Settings.",
     "ARREARS_YEAR_NOT_BEFORE_CUTOFF": "{year} is not before the billing start year ({cutoffYear}): the system bills it, so it cannot be entered as an old debt.",
@@ -1413,6 +1894,27 @@
     "TENANT_REGISTRY_INCONSISTENT": "This municipality’s registry entry is inconsistent. Contact the system administrator.",
     "TENANT_SLUG_LENGTH": "A municipality’s identifier is {min} to {max} characters long.",
     "TENANT_SLUG_CHARACTERS": "A municipality’s identifier holds only lowercase letters, digits and single hyphens.",
+    "PLATFORM_LOGIN_INVALID": "The sign-in details are incorrect.",
+    "PLATFORM_TENANT_NOT_FOUND": "This municipality could not be found.",
+    "PLATFORM_TENANT_CHANGED_SINCE_LOADED": "This municipality was changed since you opened the page. Reload it and review the change before going on.",
+    "PLATFORM_CONFIRMATION_MISMATCH": "The identifier you typed does not match the municipality’s. Nothing was done.",
+    "PLATFORM_PROVISIONING_NOT_FAILED": "Only a municipality whose set-up failed can be retried.",
+    "PLATFORM_FEATURE_SET_INVALID": "That set of features is not valid: a feature that is on needs one that is off.",
+    "PLATFORM_TIER_NOT_DEFINED": "The features of the «{tier}» tier are not decided yet. Choose the features yourself.",
+    "PLATFORM_FEATURE_OPEN_WORK_UNCONFIRMED": "This feature has open work you have not confirmed. Review the counts shown, then confirm.",
+    "PLATFORM_REQUEST_KEY_REUSED": "An earlier attempt from this form was already recorded with different details. Check the record before anything else.",
+    "TENANT_SLUG_RESERVED": "That identifier is reserved by the system. Choose another.",
+    "TENANT_SLUG_TAKEN": "Another municipality already uses that identifier.",
+    "TENANT_REFERENCE_PREFIX_FROZEN": "This municipality has already issued reference numbers, so its prefix can no longer be changed.",
+    "TENANT_ALREADY_INACTIVE": "This municipality is already deactivated.",
+    "TENANT_ALREADY_ACTIVE": "This municipality is already active.",
+    "SUBSCRIPTION_CURRENCY_NOT_OFFERED": "{currency} is not offered for subscriptions.",
+    "SUBSCRIPTION_NO_PLAN_ON_DATE": "There is no subscription plan in force on {date}.",
+    "SUBSCRIPTION_PAYMENT_CURRENCY_MISMATCH": "The payment’s currency ({sent}) differs from the plan in force ({expected}).",
+    "SUBSCRIPTION_RECEIVED_IN_FUTURE": "The date received cannot be in the future.",
+    "SUBSCRIPTION_ENTRY_NOT_FOUND": "That entry could not be found.",
+    "SUBSCRIPTION_ENTRY_NOT_A_PAYMENT": "Only a payment can be reversed, not a reversal.",
+    "SUBSCRIPTION_PAYMENT_ALREADY_REVERSED": "This payment was already reversed.",
     "LOGIN_CREDENTIALS_INVALID": "The sign-in details are incorrect.",
     "PASSWORD_RESET_LINK_INVALID": "This reset link is not valid or has expired.",
     "PASSWORD_RESET_EMAIL_DISABLED": "Password reset by email is not switched on. Ask the system administrator to set a new password.",
@@ -1462,12 +1964,13 @@
     "STRUCTURAL_UNIT_NO_VACANCY": "Unit {unitCode} is {unitType, select, PILOTIS {a pilotis (columns) floor} EMPTY_FLOOR {an empty floor} other {a structural level}}: it takes no vacancy confirmation, since it is neither a home nor premises anyone occupies.",
     "STRUCTURAL_UNIT_NO_STATUS": "{unitType, select, PILOTIS {A pilotis (columns) floor} EMPTY_FLOOR {An empty floor} other {A structural level}} is neither a home nor premises: it takes no occupancy status.",
     "UNIT_STRUCTURAL_CONVERSION_BLOCKED": "Unit {unitCode} cannot become {unitType, select, PILOTIS {a pilotis (columns) floor} EMPTY_FLOOR {an empty floor} other {a structural level}}: {occupancies, plural, =0 {} other {{occupancies} current occupants are recorded on it}}{hasBoth, select, yes {, and } other {}}{cardLinks, plural, =0 {} other {{cardLinks} property cards are linked to it}}. {occupancies, plural, =0 {Remove the links} other {End the occupancy}} first.",
-    "UNIT_VACANCY_STANDING": "Unit {unitCode} has been confirmed vacant since {since}. Recording who occupies it ends the vacancy confirmation.",
+    "UNIT_VACANCY_STANDING": "Unit {unitCode} has been recorded as vacant since {since}. Recording who occupies it ends the recorded vacancy.",
     "UNIT_VACANCY_ALREADY_CONFIRMED": "Unit {unitCode} has already been confirmed vacant since {since}.",
+    "UNIT_VACANCY_ALREADY_REPORTED": "Unit {unitCode} was reported vacant on {since}; it is awaiting the municipality’s confirmation.",
     "UNIT_NO_STANDING_VACANCY": "Unit {unitCode} has no standing vacancy confirmation.",
     "VACANCY_END_BEFORE_CONFIRMATION": "The date is before the vacancy was confirmed ({since}).",
     "UNIT_VACANCY_USE_CONFIRMATION": "To confirm unit {unitCode} vacant, use «Confirm vacancy»: its basis is recorded and it can be undone later.",
-    "UNIT_VACANCY_CONFIRMED_EDIT": "Unit {unitCode} is confirmed vacant. Undo the vacancy confirmation first, then change its status.",
+    "UNIT_VACANCY_CONFIRMED_EDIT": "Unit {unitCode} is recorded as vacant. Lift the recorded vacancy first, then change its status.",
     "VISIT_REPEATED": "You recorded a visit with the same outcome to this unit {minutes, plural, one {a minute} other {{minutes} minutes}} ago. If this is a new attempt, confirm it before recording.",
     "MATRIX_UNIT_LEFT_BUILDING": "One of the units is no longer in this building. Open it again to see the current matrix.",
     "UNIT_GENERATION_TOO_MANY": "The number of units to generate ({requested}) is more than the limit of {max}.",
@@ -1554,7 +2057,21 @@
     "COMPLAINTS_ASSIGNEE_NEEDS_TEAM": "Choose the team before the person.",
     "COMPLAINTS_ASSIGNEE_NOT_IN_TEAM": "This person is not in the chosen team.",
     "COMPLAINTS_REPORT_MERGED": "This complaint was merged into another, so it cannot be changed. Follow it there.",
-    "COMPLAINTS_MERGE_TARGET_NOT_FOUND": "The complaint to merge into is no longer available."
+    "COMPLAINTS_MERGE_TARGET_NOT_FOUND": "The complaint to merge into is no longer available.",
+    "STAFF_DAY3ATI_ROLE_NOT_ELIGIBLE": "A “viewer only” account is not given a Day3ati account. Remove the Day3ati role or choose another permission.",
+    "STAFF_DAY3ATI_ROLE_NOT_OFFERED": "Day3ati does not offer the role “{role}” for this municipality. Choose one from the list.",
+    "STAFF_DAY3ATI_NOT_CONNECTED": "This municipality is not linked to Day3ati, so no role can be given there. Save the account without Day3ati.",
+    "STAFF_DAY3ATI_ROLES_UNAVAILABLE": "Could not reach Day3ati to check the role. Save the account without Day3ati or try later.",
+    "NEWS_NOT_AN_EDITOR": "Your Day3ati role does not manage News. The municipality’s administrator changes it on the “Staff” page.",
+    "VIOLATION_TYPE_NOT_FOUND": "This violation type does not exist",
+    "VIOLATION_TYPE_NAME_TAKEN": "Another violation type is already called “{name}”",
+    "VIOLATION_TYPE_INACTIVE": "The violation type “{name}” is switched off: no fine is recorded under it",
+    "VIOLATION_FINE_NOT_FOUND": "This fine does not exist",
+    "VIOLATION_FINE_NOT_PENDING": "Only a fine waiting for approval can be approved: this one is {status, select, APPROVED {approved} CANCELLED {cancelled} other {not pending}}",
+    "VIOLATION_FINE_ALREADY_CANCELLED": "This fine has already been cancelled",
+    "VIOLATION_FINE_SELF_APPROVAL": "Whoever recorded a fine does not approve it: another manager does",
+    "VIOLATION_FINE_PROPERTY_NOT_HELD": "The property or unit chosen is not one this person holds now",
+    "VIOLATION_FINE_REQUEST_REUSED": "This request id was already used to record another fine; reopen the form and record it again"
   },
   "damage": {
     "readFailed": {
@@ -2205,6 +2722,10 @@
       "approve": {
         "title": "Request {number} ready for pickup",
         "clearanceNote": "What property {property} owes is checked when you confirm, and no clearance is given while anything is owed. Write what the paper certifies.",
+        "blockersTitle": "Bills owed on the property",
+        "blockersHint": "Pay each from its holder's file, then confirm again.",
+        "blockersShared": "Shared unit bill",
+        "blockerOnParcel": "On this property",
         "description": "Write what the {type} certifies. It is printed on the paper as written.",
         "confirm": "Mark ready",
         "statement": "Statement",
@@ -2972,27 +3493,54 @@
         "addedOn": "Added on"
       }
     },
-    "complaints": {
-      "officer": "Handles complaints",
-      "waiting": "Waiting for Day3ati",
-      "readyHint": "Day3ati has accepted this account as a complaints officer.",
-      "waitingHint": "Day3ati has not accepted this account yet.",
-      "sync": "Sync with Day3ati",
-      "syncNamed": "Sync {name}’s account with Day3ati",
-      "syncFailed": "Could not sync.",
-      "result": {
-        "upserted": "Day3ati accepted {name}’s account.",
-        "removed": "{name}’s account was removed from Day3ati.",
-        "skipped": "This role has no account on Day3ati.",
-        "notMapped": "This municipality is not linked to Day3ati.",
-        "failed": "Day3ati refused the sync",
-        "roleNotAllowed": "Day3ati does not yet let this system create complaints officers. Contact Day3ati. (Code: {code})",
-        "refusal": "Code: {code}"
+    "day3ati": {
+      "loadError": "Could not read the Day3ati roles.",
+      "title": "Day3ati account (residents’ app)",
+      "hint": "The staff member works in the residents’ app in the role you choose. Leave it unticked to keep the account in the municipality system only.",
+      "switch": "Create a Day3ati account for this staff member",
+      "switchHeld": "This staff member has a Day3ati account",
+      "viewer": "A “viewer only” account is not given a Day3ati account.",
+      "loading": "Loading the Day3ati roles…",
+      "unavailableTitle": "Could not reach Day3ati",
+      "unavailable": "No role can be chosen right now. You can save the account without Day3ati and add it later, or try again.",
+      "retry": "Try again",
+      "notConnected": {
+        "NOT_CONFIGURED": "This system is not connected to Day3ati yet, so the account stays in the municipality system only.",
+        "NOT_LINKED": "This municipality is not linked to a Day3ati village, so the account stays in the municipality system only."
       },
-      "switch": "Handles complaints",
-      "switchHint": "The account becomes a complaints officer in the residents’ app (Day3ati) and gets the “Complaints” screens.",
-      "viewerHint": "A “viewer only” account does not handle complaints.",
-      "replacesNews": "Day3ati gives each account one role: this account will lose News editing."
+      "noRoles": "Day3ati has not allowed any role for this municipality yet. Contact Day3ati.",
+      "role": "Role on Day3ati",
+      "rolePlaceholder": "Choose a role",
+      "chooseRole": "Choose a Day3ati role, or untick the box.",
+      "heldButGone": "{key} (no longer offered)",
+      "heldButGoneHint": "Day3ati no longer offers this role for this municipality. Choose another, or the sync will be refused.",
+      "opens": "Opens in the municipality dashboard: {screens}.",
+      "opensNone": "Opens no screens in the municipality dashboard; works in Day3ati only.",
+      "screens": {
+        "news": "News",
+        "complaints": "Complaints"
+      },
+      "change": {
+        "replace": "The new role replaces the current one on Day3ati.",
+        "remove": "This staff member’s Day3ati account will be removed, and the screens its role opens will close to them."
+      },
+      "status": {
+        "waiting": "{role} · waiting for Day3ati",
+        "readyHint": "Day3ati has accepted this account as “{role}”.",
+        "waitingHint": "Day3ati has not accepted this account as “{role}” yet.",
+        "sync": "Sync with Day3ati",
+        "syncNamed": "Sync {name}’s account with Day3ati",
+        "syncFailed": "Could not sync.",
+        "result": {
+          "upserted": "Day3ati accepted {name}’s account.",
+          "removed": "{name}’s account was removed from Day3ati.",
+          "skipped": "Day3ati is not connected to this system.",
+          "notMapped": "This municipality is not linked to Day3ati.",
+          "failed": "Day3ati refused the sync",
+          "roleNotAllowed": "Day3ati does not let this system give this role. Choose another role or contact Day3ati. (Code: {code})",
+          "refusal": "Code: {code}"
+        }
+      }
     }
   },
   "feeAssessment": {
@@ -3043,6 +3591,7 @@
         "raised": "Raised {date}",
         "onBill": "On the bill",
         "paidSoFar": "Paid so far {amount}",
+        "paidNote": "Paid in full. A difference is not returned on its own: «Lower the charge» moves what was overpaid into a credit on the citizen's file.",
         "ifToday": "If raised today",
         "difference": "Difference",
         "asksMore": "The bill asks for more than the corrected record supports.",
@@ -3076,7 +3625,8 @@
         "placeholder": "e.g. The citizen was told; the council will decide on a refund.",
         "cancel": "Cancel",
         "save": "Save the decision"
-      }
+      },
+      "scopeUnreadable": "{count, plural, one {One open bill was} other {{count} open bills were}} not worked out: their notices were saved by a newer version whose scope this one cannot read."
     },
     "header": {
       "issue": "Issue New Fee",
@@ -3135,7 +3685,8 @@
         "PAYMENT_CLAIM_UNDER_REVIEW": "a payment claim on it is under review — decide it first",
         "BILL_ALREADY_CANCELLED": "already cancelled",
         "BILL_ALREADY_WRITTEN_OFF": "written off"
-      }
+      },
+      "scopeUnreadable": "Scope unreadable by this version"
     },
     "matrix": {
       "field": "Bracket table",
@@ -3189,7 +3740,12 @@
       "unitTypesShort": "Unit types",
       "actions": "Actions",
       "cellLabel": "{field}, row {row}",
-      "typesOneByOne": "Type by type",
+      "typesOneByOne": "Whole categories",
+      "typesOneByOneHint": "A whole category prices every unit on it that no single type's own table names.",
+      "wholeCategory": "All {type} units",
+      "typesFromList": "Municipality types",
+      "typesFromListHint": "A chosen type is priced on its own table; its units leave the table of their base category.",
+      "typeSwitchedOff": "(switched off)",
       "noTypes": "None chosen"
     },
     "preview": {
@@ -3209,8 +3765,11 @@
         "coOwnerPaid": "Paid by another owner",
         "outOfScope": "{state} — outside the notice’s scope",
         "residenceLeftOut": "Files outside the ticked residence kinds",
-        "outsideTable": "Outside the bracket table"
+        "outsideTable": "Outside the bracket table",
+        "alreadyCharged": "Already charged this type for the period"
       },
+      "chargedElsewhere": "Units already charged this fee type for the period, so not charged again: {count}.",
+      "chargedElsewhereLine": "«{title}»: {count}",
       "outsideTable": "Units the bracket table does not price, so this fee does not reach them: {count}. If one of these types is meant to be charged, add a bracket for it before issuing.",
       "outsideTableLine": "{type}: {count}",
       "outsideTableNoType": "Properties with no unit type (plots, tents)",
@@ -3235,7 +3794,129 @@
         "why": "Why, and what to do"
       },
       "notChargedTitle": "Not charged on this notice",
-      "unitCount": "Units counted"
+      "unitCount": "Units counted",
+      "peopleCharged": "People billed",
+      "unitsCharged": "Units charged",
+      "peopleNotBilled": "Reached, owing nothing",
+      "sentence": {
+        "units": "«{title}» will be issued to {people, plural, one {one person} other {{peopleText} people}} for {units, plural, one {one unit} other {{unitsText} units}}, {total} LBP in all, due {dueDate}.",
+        "flat": "«{title}» will be issued to {people, plural, one {one person} other {{peopleText} people}}, {total} LBP in all, due {dueDate}.",
+        "none": "Nothing will be issued: nobody this notice reaches would owe anything.",
+        "repeats": "Frequency: {frequency}."
+      },
+      "distribution": {
+        "title": "Where the money goes",
+        "hint": "The charges grouped four ways. Each unit counts once under a heading, and each group adds up to the total.",
+        "byRole": "By who pays",
+        "byUnitType": "By unit type",
+        "byPropertyKind": "By kind of property",
+        "byState": "By unit state",
+        "byZone": "By zone",
+        "key": "Group",
+        "units": "Units",
+        "amount": "Amount",
+        "unknown": "Not stated"
+      },
+      "roles": {
+        "owner": "Owner",
+        "tenant": "Tenant",
+        "freeOccupant": "Rent-free occupant",
+        "ownerOfEmpty": "Owner of an empty unit"
+      },
+      "payers": {
+        "title": "Who pays",
+        "hint": "Everyone this notice would bill. Open a person to read their bill unit by unit.",
+        "search": "Search by name",
+        "emptySearch": "No one matches that name.",
+        "empty": "This notice bills nobody.",
+        "failed": "Could not read the list of payers.",
+        "refreshFailed": "Could not refresh the list; the last one read is still shown.",
+        "name": "Name",
+        "units": "Units",
+        "amount": "Amount",
+        "roles": "Pays as",
+        "open": "Open the charges of {name}",
+        "close": "Close the charges of {name}",
+        "export": "Export CSV",
+        "exporting": "Preparing the file…",
+        "exportFailed": "Could not prepare the file. Try again.",
+        "fileName": "fee-payers",
+        "chargesLoading": "Reading the charges…",
+        "chargesFailed": "Could not read this person’s charges.",
+        "chargesRetry": "Try again",
+        "chargesEmpty": "This person would receive no charge.",
+        "charge": {
+          "unit": "Unit",
+          "parcel": "Parcel",
+          "type": "Type",
+          "size": "Area or bracket",
+          "part": "Part",
+          "partWhole": "Whole",
+          "amount": "Amount",
+          "why": "Why",
+          "bracket": "Bracket {code}",
+          "area": "{area} m²",
+          "whyLine": "{role} · {state}"
+        }
+      },
+      "leftOut": {
+        "hint": "The units this notice leaves out, each once under the reason it is left out. Open a reason to read its units.",
+        "residence": "{count, plural, one {One file is} other {# files are}} left out by the kinds of residence ticked.",
+        "open": "Show the units: {reason}",
+        "close": "Hide the units: {reason}",
+        "units": "{count, plural, one {one unit} other {# units}}",
+        "search": "Search by unit or parcel",
+        "emptySearch": "No unit matches that.",
+        "empty": "No unit is left out for this reason.",
+        "failed": "Could not read these units.",
+        "refreshFailed": "Could not refresh the list; the last one read is still shown.",
+        "column": {
+          "unit": "Unit",
+          "parcel": "Parcel",
+          "type": "Type",
+          "area": "Area",
+          "state": "State",
+          "holders": "Held by"
+        },
+        "areaValue": "{area} m²",
+        "holders": "{count, plural, one {one person} other {# people}}",
+        "reason": {
+          "EXEMPT": "Exempt from fees",
+          "UNINHABITABLE": "Uninhabitable",
+          "UNDER_REVIEW": "Held for review",
+          "OUT_OF_SCOPE": "In a state the notice does not charge",
+          "NOT_BORNE": "Paid by someone else under who-pays",
+          "CO_OWNER_PAID": "A co-owner pays the share",
+          "ALREADY_CHARGED": "Already charged this period for the same fee type",
+          "OUTSIDE_TABLE": "Outside the bracket table",
+          "CONFLICT": "Records disagree on a shared unit",
+          "NOT_TICKED": "Kind or type not ticked",
+          "UNCONFIRMED_TYPE": "Type not confirmed (none recorded)",
+          "OUTSIDE_PLACE": "Outside the place",
+          "NOT_CHOSEN": "Not among the units chosen"
+        }
+      },
+      "notBilled": {
+        "title": "Reached, but billed nothing",
+        "hint": "People the filters reach whom the notice would not bill, each under the first reason that applies.",
+        "count": "{count} people",
+        "reason": {
+          "UNASSESSABLE": "Their record is missing a figure (listed below with what to do)",
+          "ALREADY_CHARGED": "Already charged this period for the same fee type",
+          "CO_OWNER_PAID": "Another owner pays their share",
+          "EXEMPT": "Their units are exempt or uninhabitable",
+          "UNDER_REVIEW": "Held for review",
+          "OUT_OF_SCOPE": "Their units are in a state the notice does not charge",
+          "NOT_BORNE": "Someone else pays under who-pays",
+          "OUTSIDE_TABLE": "Their units are outside the bracket table",
+          "CONFLICT": "Their records disagree on a shared unit",
+          "NOTHING_HELD": "No unit to charge",
+          "NOT_TICKED": "Their units are of a kind or type not ticked",
+          "UNCONFIRMED_TYPE": "Their units’ type is not confirmed",
+          "OUTSIDE_PLACE": "Their units are outside the place",
+          "NOT_CHOSEN": "Their units were not chosen"
+        }
+      }
     },
     "unassessable": {
       "unit": "Unit {unitCode} — parcel {parcel}",
@@ -3267,11 +3948,12 @@
       "coOwnerPaid": "Co-owned units paid for by their responsible owner: {count} — nothing was charged for them to their other owners.",
       "sharedBills": "Of these, shared unit bills: {count} — one bill for each unit more than one citizen is registered on, paid at the municipality's office by any of them.",
       "sharedUnitConflicts": "Shared units not billed because the records of those registered on them put them in different brackets: {count} — correct the unit's area, then issue a fee for it.",
-      "outsideTable": "Units outside the bracket table: {count} — this fee did not reach them."
+      "outsideTable": "Units outside the bracket table: {count} — this fee did not reach them.",
+      "alreadyCharged": "Units already charged this fee type for the period, so not charged again: {count}."
     },
     "issuePage": {
       "back": "Back to fees and payments",
-      "title": "Issue a new fee",
+      "title": "Issue a charge",
       "loadError": "Could not load the fee data.",
       "issued": "The fee was issued and charged to {count, number} citizens.",
       "alreadyIssuedTitle": "This fee was already issued — «{title}»",
@@ -3297,13 +3979,15 @@
         "details": "Details",
         "brackets": "Brackets",
         "target": "Scope",
-        "review": "Review and issue"
+        "charge": "Citizen and amount",
+        "review": "Review and issue",
+        "fine": "Violation fine"
       },
       "stepHeading": "Step {step} of {total}: {title}",
       "sections": {
         "fee": {
           "title": "The fee",
-          "hint": "The name on the bill and how it is charged."
+          "hint": "The fee type, the name on the bill and how it is charged. A unit is charged once per type in a period."
         },
         "schedule": {
           "title": "Due date and collection",
@@ -3313,18 +3997,46 @@
       "refused": {
         "more": "{count, plural, one {One more field needs fixing.} other {# more fields need fixing.}}"
       },
-      "title": "Fee / bill type",
+      "feeTypeNone": "No type",
+      "title": "Name on the bill",
       "titlePlaceholder": "Select from previous bills or type a new title…",
-      "basis": "How it is charged",
+      "billTitle": "Bill title",
+      "feeType": {
+        "label": "Fee type",
+        "placeholder": "Pick a fee type…",
+        "loadFailed": "The fee types could not be loaded. You can still type the bill’s title and go on.",
+        "none": "No fee type is active yet. A manager adds them under «Fee types».",
+        "legalBasis": "Legal basis: {basis}",
+        "frequencyFixed": "Set by the fee type; it does not change here.",
+        "switch": {
+          "title": "Change the fee type?",
+          "description": "Picking «{type}» replaces what you changed: {fields}.",
+          "confirm": "Replace",
+          "cancel": "Keep what I wrote",
+          "fields": {
+            "title": "the bill’s title",
+            "basis": "how it is counted",
+            "payer": "who pays",
+            "frequency": "the frequency",
+            "penalty": "the late penalty"
+          }
+        }
+      },
+      "basis": "How it is counted",
       "amount": "{basis, select, PER_AREA {Rate per m²} PER_UNIT {Rate per unit} other {Amount}}",
       "lbp": "LBP",
-      "bearer": "Levied on",
-      "occupancy": {
-        "label": "Units charged",
-        "OCCUPIED": "Occupied",
-        "VACANT": "Vacant",
-        "ALL": "Both",
-        "custom": "A custom choice, made under “Unit status” on the Scope step."
+      "bearer": "Who bears the fee",
+      "readout": {
+        "count": {
+          "flat": "One amount for each person charged.",
+          "perUnit": "Counted on the unit: the rate for each unit.",
+          "perArea": "Counted on the unit: the rate × its area (m²).",
+          "tiered": "Counted on the unit by the bracket its area falls in, from the bracket table."
+        },
+        "nature": {
+          "occupant": "Paid by whoever occupies the unit.",
+          "owner": "Paid by the unit’s owner."
+        }
       },
       "dueDate": "Due date",
       "frequency": "Frequency",
@@ -3357,6 +4069,14 @@
         "editSection": "Edit: {section}",
         "sections": {
           "confirm": "Before you issue"
+        },
+        "personUnits": "{person} — {count} chosen units",
+        "unitTypes": "Unit type",
+        "place": "Place",
+        "parcels": "{count} parcel numbers",
+        "parcelsWithNothing": {
+          "title": "Parcel numbers with nothing on them",
+          "body": "No building and no card is registered on: {parcels}. Check the numbers; this does not stop the issue."
         }
       },
       "bulk": {
@@ -3399,7 +4119,12 @@
         "item": "{frequency}, issued {issuedAt}, {count, plural, one {one bill} other {{count} bills}} this period",
         "body": "If this is the same fee, it has already been issued: issuing it again bills everyone twice. Issue it only if it is a different fee on the same basis and target.",
         "confirm": "{count, plural, one {This is a different fee from the one above, and I want to issue it} other {This is a different fee from the ones above, and I want to issue it}}",
-        "confirmNeeded": "Confirm that it is a different fee to enable «Issue the bills»."
+        "confirmNeeded": "Confirm that it is a different fee to enable «Issue the bills».",
+        "scopeUnreadable": "This version cannot read this notice's scope, so whom it reaches is unknown: check it before confirming."
+      },
+      "payer": {
+        "label": "Who pays",
+        "custom": "A custom choice made in «Unit status» on the scope step."
       }
     },
     "register": {
@@ -3409,6 +4134,9 @@
       "loadFailed": "Could not load the fees and payments register.",
       "filtersLoadFailed": "Could not load the filter options.",
       "contextLoadFailed": "Could not load the fee figures.",
+      "charges": {
+        "toggle": "Bill lines ({count})"
+      },
       "columns": {
         "citizen": "Citizen",
         "title": "Fee / Demand",
@@ -3440,6 +4168,7 @@
         "paidInFull": "Bills paid in full",
         "outstanding": "Unpaid balance",
         "open": "Open bills, due and overdue",
+        "penalties": "Of which late penalties",
         "pendingReview": "Payments awaiting verification",
         "failedTitle": "The fee figures could not be loaded",
         "failedBody": "The register below is not affected."
@@ -3457,17 +4186,42 @@
         "reference": "Transfer reference",
         "confirmed": "Payment confirmed.",
         "rejected": "Payment rejected; the bill is unpaid again."
+      },
+      "byType": {
+        "title": "Fees by type",
+        "summary": "Charged, collected, written off and still owed, for each fee type",
+        "type": "Fee type",
+        "article": "Article {article}",
+        "untyped": "No type",
+        "withoutCharges": "Bills with no charge lines",
+        "withoutChargesHint": "Raised before bills had charge lines, old debts and request fees",
+        "charged": "Charged",
+        "collected": "Collected",
+        "writtenOff": "Written off",
+        "owed": "Still owed",
+        "total": "Total",
+        "empty": "No fees yet.",
+        "failed": "The fees by type could not be loaded.",
+        "search": "Search a fee type",
+        "emptySearch": "No fee type matches."
       }
     },
     "charge": {
-      "title": "Direct Charge Citizen",
-      "description": "One-off individual charge without periodic billing recurrence.",
+      "section": {
+        "title": "Citizen and amount",
+        "hint": "One charge on one citizen, with nothing behind it: a penalty, a certificate fee, a correction. It does not recur."
+      },
       "citizen": "Citizen",
       "billType": "Fee / Bill Type",
       "billTypePlaceholder": "Select from previous bills or type a new title…",
-      "amount": "Amount (LBP)",
+      "amount": "Amount",
       "dueDate": "Due Date",
-      "submit": "Add Charge",
+      "errors": {
+        "citizenId": "Choose the citizen to charge.",
+        "title": "Say what the charge is for (at least 3 letters).",
+        "amount": "Enter an amount above zero, in whole pounds.",
+        "dueDate": "Choose the due date."
+      },
       "done": "The charge was recorded on the citizen.",
       "replayed": "This charge was already recorded ({number}), so it was not recorded again.",
       "failed": "The charge could not be recorded."
@@ -3476,8 +4230,9 @@
       "separator": ", ",
       "states": {
         "legend": "Unit status",
-        "hint": "Only units in the ticked statuses are charged. The default is what the law levies on the chosen bearer.",
-        "reset": "Default for the bearer",
+        "hint": "Only units in the ticked statuses are charged. The default is what the law levies on whoever pays under the choice above.",
+        "flatHint": "A flat fee falls once on each person who bears at least one of the targeted units by this choice.",
+        "reset": "Default for the choice above",
         "ownerOccupied": "Owner-occupied (or status not recorded)",
         "payer": "Paid by {payer, select, tenant {the tenant, on their lease} freeOccupant {the rent-free occupant} other {the owner}}",
         "notOwed": "Paid by the owner — no occupancy fee is owed on an unoccupied unit"
@@ -3486,21 +4241,145 @@
         "legend": "Residence",
         "hint": "Only files of the ticked kinds."
       },
-      "categories": {
-        "legend": "Property or unit type",
-        "all": "All",
-        "property": "Property",
-        "unit": "Unit",
-        "allHint": "Every type is ticked: the notice goes to every citizen for what they hold.",
-        "allFlat": "Every type is ticked: the flat amount is charged to every citizen, even with no property recorded.",
-        "tieredHint": "The bracket table prices: {types}. A unit of any other type leaves its holder among those who cannot be assessed.",
-        "matchTable": "Match the bracket table"
-      },
       "warnings": {
         "title": "Warnings on the notice’s scope",
         "UNOCCUPIED_CHARGED": "An occupant-borne fee will be charged on vacant or unfinished units, paid by their owner. Municipal Fees Law 60/1988 levies neither the rental-value fee nor the cleaning fee on an unoccupied unit.",
         "STATE_LEFT_OUT": "A status the law charges this fee on is left out ({states}): less is collected than the law levies.",
-        "RESIDENCE_LEFT_OUT": "A residence kind is left out ({kinds}): the law grants no exemption by where a person lives."
+        "RESIDENCE_LEFT_OUT": "A residence kind is left out ({kinds}): the law grants no exemption by where a person lives.",
+        "preset": {
+          "TENANTS_ONLY": "«Tenants only»: this fee is charged on rented units alone, and {states} are left out on purpose, though the law charges them.",
+          "FREE_OCCUPANTS_ONLY": "«Rent-free occupants only»: this fee is charged on units occupied rent-free alone, and {states} are left out on purpose, though the law charges them.",
+          "VACANT_UNITS": "«Vacant units»: this fee is charged to owners on their vacant and under-construction units alone, and {states} are left out on purpose."
+        }
+      },
+      "kinds": {
+        "legend": "Property kind",
+        "hint": "Tick the kinds of property the notice covers.",
+        "allHint": "Every type is ticked: the notice goes to every citizen for what they hold.",
+        "allFlat": "Every type is ticked: the flat amount is charged to every citizen, even with no property recorded.",
+        "offByDefault": "Land and tents are charged only when ticked. They start unticked: built property is what a notice reaches by default.",
+        "throughTypes": "Its units are chosen by unit type below",
+        "hintPerson": "Tick the kinds of this person’s property that count."
+      },
+      "types": {
+        "legend": "Unit type",
+        "description": "From the municipality's list of unit types; a type added there appears here.",
+        "all": "Every type",
+        "selected": "Chosen types",
+        "hint": "The fee is charged on units of exactly these types: «Mosque» does not include offices. Units in buildings and houses come in by their type alone.",
+        "tieredNote": "The bracket table prices certain types; a unit of a type the table does not price stays outside the notice and is not charged.",
+        "search": "Search types",
+        "count": "{chosen} of {total} ticked",
+        "inactive": "Switched off — {count} units",
+        "noMatch": "No type by that name",
+        "loading": "Loading unit types",
+        "failed": "Could not load unit types",
+        "retry": "Try again",
+        "matchTable": "Match the bracket table",
+        "clear": "Clear"
+      },
+      "place": {
+        "legend": "Place",
+        "hint": "Sectors from the map and/or a list of parcel numbers: only units in them are charged, together with the kinds and types you chose.",
+        "zones": "Sectors",
+        "noZones": "No sectors defined yet.",
+        "parcelCount": "{count} parcels",
+        "parcels": "Parcel numbers",
+        "parcelsPlaceholder": "1553, 1554, 1601",
+        "parcelsHelp": "Paste numbers separated by a space, a comma or a new line.",
+        "parcelsCount": "{count} parcel numbers",
+        "loading": "Loading sectors",
+        "failed": "Could not load sectors",
+        "retry": "Try again"
+      },
+      "units": {
+        "legend": "Their units",
+        "all": "All their units",
+        "count": "{chosen} of {total}",
+        "empty": "No units are registered on this person now.",
+        "loading": "Loading their units",
+        "failed": "Could not load their units",
+        "retry": "Try again",
+        "parcel": "Parcel {number}",
+        "area": "{area} m²",
+        "separator": " · "
+      },
+      "reach": {
+        "line": "Reaches {people} people and {units} units so far",
+        "people": "Reaches {people} people so far",
+        "waiting": "Fill in the fee to see who it reaches",
+        "reading": "Counting who it reaches…",
+        "stale": "Updating…",
+        "failed": "Could not count right now; you can carry on"
+      }
+    },
+    "fine": {
+      "section": {
+        "title": "The violation",
+        "hint": "A violation fine is recorded against one citizen and waits for the manager’s approval; no bill is raised before it."
+      },
+      "citizen": "Citizen",
+      "type": "Violation type",
+      "typePlaceholder": "Choose the violation type…",
+      "typeNone": "There are no active violation types. The manager adds them under “Violation types”.",
+      "typeFailed": "The violation types could not be read.",
+      "amount": "Fine amount",
+      "violationDate": "Date of the violation",
+      "reference": {
+        "title": "The document",
+        "hint": "The report or decision the fine rests on.",
+        "number": "Report or decision number",
+        "placeholder": "e.g. 125/2026",
+        "date": "Date of the report or decision"
+      },
+      "reason": "Notes",
+      "property": {
+        "title": "The property",
+        "hint": "Optional: the property the violation was on, so the fine shows in its dues.",
+        "chooseCitizen": "Choose the citizen first to see their properties.",
+        "unit": "From the citizen’s properties",
+        "none": "No property",
+        "number": "Or the parcel number",
+        "blocks": "Choose a unit or type a parcel number, not both.",
+        "parcel": "Parcel {number}",
+        "area": "{area} m²",
+        "aUnit": "One of their units",
+        "failed": "The citizen’s properties could not be read."
+      },
+      "owesNothing": "Nothing is owed yet: a “FIN-” bill is raised when the manager approves the fine.",
+      "record": "Record the fine",
+      "recorded": "The fine is recorded and waits for the manager’s approval.",
+      "replayed": "This fine was already recorded ({reference}) and was not recorded again.",
+      "errors": {
+        "citizenId": "Choose the citizen.",
+        "violationTypeId": "Choose the violation type.",
+        "amount": "Enter an amount above zero, in whole pounds.",
+        "referenceNumber": "Enter the report or decision number.",
+        "referenceDate": "The date of the report or decision has not come yet.",
+        "violationDate": "Choose the date of the violation.",
+        "reason": "The notes are longer than allowed (500 characters).",
+        "unitId": "Choose one of the citizen’s units.",
+        "propertyNumber": "The parcel number is not valid, or a unit was chosen with it.",
+        "violationDateAhead": "The date of the violation has not come yet."
+      }
+    },
+    "latePenalty": {
+      "box": "Charge the late penalty",
+      "boxHint": "Art. 109: a percentage for each month late, from two months after the due date. Fixed on the bill when it is issued.",
+      "lockedByType": "The fee type «{name}» takes no late penalty.",
+      "rate": "Late penalty rate",
+      "perMonth": "% a month",
+      "rateInvalid": "Enter a rate above 0 and at most 100, with at most two decimals",
+      "settingFailed": "Could not read the late penalty rate from the municipality’s settings",
+      "review": {
+        "label": "Late penalty",
+        "none": "No late penalty",
+        "rate": "Late penalty of {rate}% a month",
+        "municipal": "Late penalty at the municipality’s monthly rate"
+      },
+      "notices": {
+        "none": "No late penalty",
+        "rate": "Penalty {rate}% a month"
       }
     }
   },
@@ -3565,6 +4444,7 @@
       "spells": "{moved, plural, one {{moved} census occupancy record moves} other {{moved} census occupancy records move}} across{ended, plural, =0 {} one {, and {ended} of them is ended as a duplicate} other {, and {ended} of them are ended as duplicates}}.",
       "bills": "{count, plural, one {{count} bill moves} other {{count} bills move}} to the file that stays.",
       "billsLeftBehind": "Billed on both files for the same fee and period — left untouched on the folded file for the accountant: <list></list>",
+      "creditsCarried": "{count, plural, one {{count} credit moves} other {{count} credits move}} to the file that stays, with what was used of them. Left to use: <list></list>",
       "tenantLinks": "{count, plural, one {{count} tenant card names the folded file as landlord; it now names the file that stays.} other {{count} tenant cards name the folded file as landlord; they now name the file that stays.}}",
       "casesAndNotices": "{cases, plural, one {{cases} case} other {{cases} cases}} and {notices, plural, one {{notices} individual fee notice} other {{notices} individual fee notices}} follow the person.",
       "flagsAnswered": "«Possible existing record» is answered by this merge and cleared."
@@ -3813,6 +4693,8 @@
     "UNIT_DELETED": "Unit deleted",
     "UNIT_VISIT_LOGGED": "Unit visit logged",
     "UNIT_VACANCY_CONFIRMED": "Vacancy confirmed",
+    "UNIT_VACANCY_REPORTED": "Vacancy reported, awaiting confirmation",
+    "UNIT_VACANCY_APPROVED": "Reported vacancy confirmed",
     "UNIT_VACANCY_ENDED": "Vacancy lifted",
     "HOUSE_CARDS_PROMOTED": "House card made a building card as a unit was added",
     "CASE_CREATED": "Case opened",
@@ -3837,6 +4719,11 @@
     "FEE_INDIVIDUAL_LEVIED": "One-off charge raised",
     "FEE_BILL_CANCELLED": "Bill cancelled",
     "FEE_BILL_WRITTEN_OFF": "Wrote off what was left on a bill",
+    "FEE_CHARGE_WRITTEN_OFF": "Wrote off one unit’s charge on a bill",
+    "FEE_LATE_PENALTY_RAISED": "Late penalty raised",
+    "FEE_LATE_PENALTY_GROWN": "Late penalty grown",
+    "FEE_LATE_PENALTY_LOWERED": "Late penalty lowered by a receipt dated before it or a holiday listed after it",
+    "FEE_LATE_PENALTIES_RUN": "Nightly late-penalty run",
     "FEE_NOTICE_CANCELLED": "Fee notice cancelled",
     "FEE_NOTICE_STOPPED": "Fee notice stopped",
     "FEE_NOTICE_RESUMED": "Fee notice resumed",
@@ -3916,6 +4803,12 @@
     "BUILDING_TYPE_UPDATED": "Building type edited",
     "UNIT_TYPE_CREATED": "Unit type added",
     "UNIT_TYPE_UPDATED": "Unit type edited",
+    "FEE_TYPE_CREATED": "Fee type added",
+    "FEE_TYPE_UPDATED": "Fee type edited",
+    "PUBLIC_HOLIDAY_CREATED": "Public holiday added",
+    "PUBLIC_HOLIDAY_UPDATED": "Public holiday edited",
+    "PUBLIC_HOLIDAY_DELETED": "Public holiday deleted",
+    "CARDS_CARRIED_FORWARD": "Earlier filing’s cards carried forward",
     "ARREARS_TEMPLATE_EXPORTED": "Old-debts template exported",
     "ARREARS_LINES_IMPORTED": "Old debts imported into a draft",
     "NEWS_CATEGORY_CREATED": "News category added",
@@ -3959,7 +4852,12 @@
     "COMPLAINT_REPLIED": "Complaint replied to",
     "COMPLAINT_MERGED": "Complaint merged",
     "COMPLAINT_PHOTO_ADDED": "“After” photo added to a complaint",
-    "STAFF_DAY3ATI_SYNCED": "Staff account synced with Day3ati"
+    "STAFF_DAY3ATI_SYNCED": "Staff account synced with Day3ati",
+    "VIOLATION_TYPE_CREATED": "Violation type added",
+    "VIOLATION_TYPE_UPDATED": "Violation type changed",
+    "VIOLATION_FINE_RECORDED": "Violation fine recorded",
+    "VIOLATION_FINE_APPROVED": "Violation fine approved",
+    "VIOLATION_FINE_CANCELLED": "Violation fine cancelled"
   },
   "auditEntities": {
     "User": "Citizen or staff",
@@ -3989,6 +4887,10 @@
     "RequestForm": "Request form",
     "BuildingType": "Building type",
     "UnitType": "Unit type",
+    "FeeType": "Fee type",
+    "PublicHoliday": "Public holiday",
+    "FeeCharge": "Unit charge",
+    "LatePenaltyRun": "Late-penalty run",
     "ArrearsBatch": "Old-debts batch",
     "NewsCategory": "News category",
     "NewsPublisher": "News publisher",
@@ -3998,7 +4900,9 @@
     "ComplaintStatus": "Complaint status",
     "ComplaintTeam": "Complaints team",
     "ComplaintSettings": "Complaint settings",
-    "ComplaintReport": "Complaint"
+    "ComplaintReport": "Complaint",
+    "ViolationType": "Violation type",
+    "ViolationFine": "Violation fine"
   },
   "censusReplay": {
     "caseOpened": "This case was already opened by an earlier save; nothing new was added.",
@@ -4267,9 +5171,41 @@
     "saveNew": "Save as a new record"
   },
   "citizenForm": {
+    "unverifiedReview": {
+      "title": "Unverified Fields Manager",
+      "description": "Review flagged fields or flag information you could not verify.",
+      "searchLabel": "Search unverified fields",
+      "searchPlaceholder": "Search fields or reasons…",
+      "flaggedCount": "Flagged now ({count})",
+      "noFlags": "No fields are flagged.",
+      "noFlaggedMatches": "No flagged fields match your search.",
+      "noReason": "No reason yet",
+      "goToField": "Go to field",
+      "undoFlag": "Undo",
+      "flagAnother": "Flag another field"
+    },
+    "actions": {
+      "unverifiedCount": "Unverified fields · {count}",
+      "back": "Back",
+      "next": "Next",
+      "cancel": "Cancel",
+      "quickSave": "Quick save",
+      "save": "Save",
+      "saveAndCreate": "Save & Create",
+      "saveChanges": "Save Changes",
+      "saveOnDevice": "Save on This Device",
+      "more": "{count, plural, =0 {More actions} one {More actions, {count} unverified field} other {More actions, {count} unverified fields}}",
+      "statusOffline": "Offline — this record will be stored on this device and synced automatically",
+      "statusEditing": "Editing citizen record",
+      "statusNew": "New citizen registration"
+    },
     "prefillFailed": {
       "case": "The case this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the case.",
       "building": "The building this registration was opened from could not be read, so the form opened blank. Fill it in by hand, or reopen the page to prefill the address from the building."
+    },
+    "censusOrigin": {
+      "building": "Building",
+      "unit": "Unit"
     },
     "noPhone": {
       "label": "Does not have a phone number (elderly / special cases)",
@@ -4294,7 +5230,8 @@
       "maritalStatus": "Marital status",
       "householdMembers": "Family members living in the house (without married children)",
       "householdMembersPlaceholder": "e.g. 4"
-    }
+    },
+    "pickUnitPrompt": "Pick the unit on the plan above to see the rest of this property’s questions."
   },
   "illustrations": {
     "tents": "{count, plural, one {{count} tent} other {{count} tents}}"
@@ -5393,7 +6330,21 @@
     "failed": "Could not save the unit area.",
     "invalid": "The area is not valid"
   },
+  "unitTypePicker": {
+    "label": "Unit type",
+    "more": "Other types…",
+    "search": "Search unit types",
+    "back": "Back",
+    "noMatch": "No unit type matches.",
+    "structural": "Floors without homes"
+  },
   "unitLevels": {
+    "picker": {
+      "label": "Levels of this home",
+      "one": "One level",
+      "blocked": "The floor above ({floor}) already has a unit drawn there. Free those cells or choose fewer levels.",
+      "help": "A home on more than one level is one unit, drawn across the floors above it."
+    },
     "continuation": "↑ {unitCode}",
     "continuationAria": "Upper level of home {unitCode}",
     "field": {
@@ -5547,7 +6498,9 @@
     "due": "Due",
     "unlinkedTitle": "Bills of the parcel's people that name no unit",
     "unlinkedHint": "Flat amounts, or bills from before itemised billing, on whoever owns or lives on the parcel today. Their own debts — not shown to be the parcel's.",
-    "unlinkedTotal": "Their total"
+    "unlinkedTotal": "Their total",
+    "chargesLabel": "Open lines on this parcel",
+    "personLevel": "A flat fee on its holder, counted here in full"
   },
   "buildingEditor": {
     "page": {
@@ -5623,7 +6576,13 @@
       "title": "Building location on the map",
       "noPin": "No entrance pinned yet. Saving without a pin is permitted (residents will be represented at the parcel level).",
       "noPinLabel": "The entrance could not be pinned now",
-      "noPinPlaceholder": "e.g. no GPS signal; map does not load here"
+      "noPinPlaceholder": "e.g. no GPS signal; map does not load here",
+      "pinEntrance": "Pin the entrance",
+      "editPin": "Edit the entrance",
+      "overlayHint": "Drag with one finger · tap where the entrance is",
+      "done": "Done",
+      "doneWithPin": "Done — entrance pinned",
+      "closeMap": "Close the map"
     },
     "matrix": {
       "unitMatrix": "Unit Matrix",
@@ -5639,7 +6598,8 @@
       "allocated": "Allocated",
       "provisional": "Provisional",
       "zoneMismatch": "Parcel {parcel} is in sector {code} — {name}, not the one selected above. The code will carry {code}.",
-      "previousCodes": "Previously: <codes></codes> — still found by search."
+      "previousCodes": "Previously: <codes></codes> — still found by search.",
+      "showOnMap": "Show it"
     },
     "partition": {
       "partitioned": "Partitioned (مفروزة)",
@@ -5652,7 +6612,9 @@
     },
     "sector": {
       "sector": "Sector (القطاع)",
-      "selectSector": "Select a sector…"
+      "allTown": "All of town",
+      "noteAll": "All parcels of the municipality",
+      "noteZone": "Sector {name} only"
     },
     "sharedParcels": {
       "removeThisParcel": "Remove this parcel",
@@ -5902,6 +6864,13 @@
     "payerResponsible": "{name} — responsible owner",
     "payersFailed": "Could not load the people registered on the unit, so the payer cannot be chosen.",
     "payerFileFailed": "Could not load the payer's file, which the receipt is printed from.",
+    "thirdParty": {
+      "title": "A previous holder's debt, paid by the owner today",
+      "debtor": "Debtor (the bill's citizen)",
+      "payer": "Payer",
+      "reading": "Reading the payer's file…",
+      "note": "The debt stays the debtor's and the bill stays on his file. The payment is recorded as paid by the payer, and the receipt names both."
+    },
     "payerRetry": "Try again",
     "noCollectors": "There are no staff accounts to choose a collector from.",
     "amount": "Amount received (LBP)",
@@ -5984,7 +6953,18 @@
       "doneWithRequest": "What was left on the bill was written off, and request {number} moved to «In review».",
       "writtenOffTitle": "What was left on this bill was written off",
       "writtenOffBody": "It was written off by a council decision; nothing is owed on it.",
-      "writtenOffDetail": "{amount} written off by council decision {decisionRef} of {decisionDate}. Reason: {reason}"
+      "writtenOffDetail": "{amount} written off by council decision {decisionRef} of {decisionDate}. Reason: {reason}",
+      "chargeAction": "Write off line",
+      "chargeTitle": "Write off this line of the bill?",
+      "chargeDescription": "This line alone is forgiven by a council decision; the rest of the bill stays owed. It is not a cancellation: what was paid on it stays paid. The bill keeps the line, written off, with your name, the date, the decision and the reason.",
+      "chargeAmount": "{amount} will be written off: what is left on this line.",
+      "chargeConfirm": "Write off the line",
+      "chargeDone": "The line was written off; the rest of the bill is still owed.",
+      "penaltyTitle": "Write off the late penalty?",
+      "penaltyDescription": "A write-off forgives the late penalty alone, by a council decision. The bill’s other charges stay owed, and what was paid on the penalty stays paid. Your name, the date, the decision and the reason are kept on the citizen’s file.",
+      "penaltyAmount": "{amount} will be written off: what is left of the late penalty.",
+      "penaltyConfirm": "Write off the penalty",
+      "penaltyDone": "The late penalty was written off."
     }
   },
   "bulkSettle": {
@@ -6308,6 +7288,14 @@
       "hint": "The most an accountant may pay one staff member as a month’s salary before the payment order (art. 35). Above it the manager pays it, or it goes to him as a request. It does not apply to what the manager pays. Each staff member is paid one salary per month.",
       "lbp": "Ceiling in Lebanese pounds",
       "usd": "Ceiling in US dollars"
+    },
+    "latePenalty": {
+      "heading": "Late penalty",
+      "label": "Monthly late penalty rate (art. 109)",
+      "perMonth": "% a month",
+      "hint": "Applies only to bills issued after the change; every bill already issued keeps its own rate.",
+      "managerOnly": "Only the system manager changes it. It applies only to bills issued after the change.",
+      "invalid": "Enter a rate above 0 and at most 100, with at most two decimals"
     }
   },
   "dailyClosing": {
@@ -6679,6 +7667,30 @@
     "groupHint": "Fees recorded in the municipality’s books before the system began and never paid. Paid like any bill.",
     "cancelHint": "If the citizen shows they already paid, cite the old receipt number and its date in the reason.",
     "cancelPlaceholder": "e.g. paid earlier by the citizen, receipt 123 in book 7 dated 12/05/2019"
+  },
+  "billCharges": {
+    "listLabel": "Bill lines",
+    "unit": "Unit",
+    "property": "Property",
+    "units": "{count, plural, one {{count} unit} other {{count} units}}",
+    "period": "Period",
+    "part": "Share",
+    "remaining": "Remaining",
+    "receiptTitle": "Bill details",
+    "penaltyReading": "{months, plural, =0 {No months} one {1 month} other {# months}} late at {rate}% a month",
+    "penaltyGrowing": "still growing",
+    "penaltyFrozen": "frozen: it will not grow",
+    "penaltyDeadline": "Last day without a penalty",
+    "penaltyLaw": "Late penalty of {rate}% for each month, under article 109 of the Municipal Fees Law."
+  },
+  "priorHolderDebts": {
+    "title": "Debts on the unit from a previous holder",
+    "staffHint": "Unpaid fees on units this citizen owns today, still owed by whoever they fell on. They are not in this citizen’s balance, but they block the property’s clearance certificate until paid. They are paid on their holder’s bill.",
+    "portalHint": "Unpaid fees on units you own today, owed by whoever owned or occupied them before you. They are not your debt and are not in your balance, but they block the property’s clearance certificate until paid. They can be paid at the municipality.",
+    "period": "Period",
+    "owedBy": "Owed by {name}",
+    "openBill": "Open bill",
+    "total": "Total"
   },
   "arrears": {
     "title": "Arrears from earlier years",
@@ -7399,6 +8411,21 @@
       }
     }
   },
+  "buildingUnitPicker": {
+    "add": {
+      "open": "Add a unit to this building",
+      "floor": "Floor",
+      "floorHint": "0 = ground · -1 = B1",
+      "type": "Unit type",
+      "choose": "Select…",
+      "submit": "Add",
+      "cancel": "Cancel",
+      "note": "The unit is added to the census and ticked for this citizen. Its code is assigned from the floor.",
+      "floorRequired": "Enter a floor number.",
+      "typeRequired": "Choose a unit type.",
+      "failed": "Could not add the unit."
+    }
+  },
   "unitTypes": {
     "tabLabel": "The page shows",
     "tabBuildings": "Building types",
@@ -7406,6 +8433,7 @@
     "title": "Unit types",
     "intro": "These are the unit types offered when a unit is added in a building’s matrix and editor. Add what the list is missing (school, electricity company, water company…). A type is never deleted: it is switched off, and stays on the units filed under it.",
     "picker": "Unit type",
+    "choose": "Select…",
     "loadError": "Could not load the unit types",
     "empty": "No types yet",
     "add": "Add a type",
@@ -7437,6 +8465,94 @@
     "columns": {
       "name": "Type",
       "units": "Units",
+      "actions": "Actions"
+    }
+  },
+  "feeTypes": {
+    "link": "Fee types",
+    "back": "Back to fees",
+    "title": "Fee types",
+    "intro": "These are the fees the municipality levies. Each type has its frequency, who usually bears it and its legal basis. A type is chosen when a fee notice is issued. A type is never deleted, only switched off, and stays on the notices issued for it; a type a notice was issued for keeps its frequency.",
+    "loadError": "Could not load the fee types",
+    "empty": "No types yet",
+    "add": "Add type",
+    "addTitle": "Add a fee type",
+    "editTitle": "Edit fee type",
+    "dialogDescription": "The type is offered when a new fee notice is issued.",
+    "nameAr": "Arabic name",
+    "nameArPlaceholder": "e.g. رسم النظافة",
+    "nameRequired": "Enter the fee's name",
+    "nameEn": "English name",
+    "nameEnPlaceholder": "e.g. Cleaning fee",
+    "legalBasis": "Legal basis",
+    "legalBasisPlaceholder": "e.g. Law 60/1988, art. 79",
+    "frequency": "Frequency",
+    "frequencyFixed": "{count, plural, one {One notice was} other {{count} notices were}} issued for this type, so its frequency is fixed.",
+    "defaultBearer": "Usually borne by",
+    "defaultBasis": "Calculated by",
+    "basisOnNotice": "Chosen when issued",
+    "lateFeeApplies": "The late penalty applies",
+    "lateFeeHint": "Art. 109 of Law 60/1988. Switch it off for a type it does not cover.",
+    "revenueArticle": "Budget chapter and item",
+    "sortOrder": "Order",
+    "save": "Save",
+    "saving": "Saving…",
+    "saveFailed": "Could not save the type",
+    "cancel": "Cancel",
+    "close": "Close",
+    "edit": "Edit",
+    "deactivate": "Switch off",
+    "activate": "Switch on",
+    "deactivateTitle": "Switch off “{name}”?",
+    "deactivateBody": "It will not be offered on a new notice, and stays on the notices issued for it.",
+    "activateTitle": "Switch “{name}” back on?",
+    "activateBody": "It will be offered again when a notice is issued.",
+    "deactivated": "“{name}” switched off",
+    "activated": "“{name}” switched back on",
+    "system": "System",
+    "custom": "Added by the municipality",
+    "inactive": "Switched off",
+    "noLateFee": "No late penalty",
+    "columns": {
+      "name": "Fee",
+      "frequency": "Frequency",
+      "bearer": "Borne by",
+      "kind": "Kind",
+      "notices": "Notices",
+      "actions": "Actions"
+    }
+  },
+  "publicHolidays": {
+    "link": "Public holidays",
+    "back": "Back to fees",
+    "title": "Public holidays",
+    "intro": "Days the municipality's office is closed. A fee may be paid within two months of its due date (Law 60/1988, art. 107); when that last day is a Saturday, a Sunday or a day listed here, it moves to the next working day, and the late penalty of art. 109 starts after it. Saturdays and Sundays need no listing. A day added late still corrects a late penalty raised before it, the next night.",
+    "loadError": "Could not load the public holidays",
+    "empty": "No public holidays listed",
+    "add": "Add a holiday",
+    "addTitle": "Add a public holiday",
+    "editTitle": "Edit public holiday",
+    "dialogDescription": "The office is closed that day. Saturdays and Sundays are already non-working days.",
+    "day": "Day",
+    "dayRequired": "Choose the day",
+    "nameAr": "Arabic name",
+    "nameArPlaceholder": "e.g. عيد الاستقلال",
+    "nameRequired": "Enter the holiday's name",
+    "nameEn": "English name",
+    "nameEnPlaceholder": "e.g. Independence Day",
+    "save": "Save",
+    "saving": "Saving…",
+    "saveFailed": "Could not save the holiday",
+    "cancel": "Cancel",
+    "close": "Close",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteTitle": "Delete “{name}”?",
+    "deleteBody": "The day becomes a working day again. From the next night, the late penalties of bills still owed are worked out without it.",
+    "deleted": "“{name}” deleted",
+    "columns": {
+      "day": "Day",
+      "name": "Holiday",
       "actions": "Actions"
     }
   },
@@ -7565,7 +8681,7 @@
       "loadErrorTitle": "Could not open Complaints",
       "checkAgain": "Check again",
       "notOfficerTitle": "Your account does not handle complaints",
-      "notOfficerHint": "The municipality administrator switches on “Handles complaints” for your account on the Staff page.",
+      "notOfficerHint": "The municipality’s administrator gives your account a Day3ati role that handles complaints, on the “Staff” page.",
       "offTitle": "Complaints is not switched on",
       "offReason": {
         "NOT_CONFIGURED": "This system is not connected to the residents’ app yet.",
@@ -8035,5 +9151,259 @@
         "openNow": "Open now"
       }
     }
+  },
+  "vacancyRenewal": {
+    "renew": "Confirm vacant again",
+    "standing": "Its owner is not billed the occupancy fee for it in the year the vacancy was confirmed.",
+    "lapsed": "This confirmation lapsed on 31 December {year}: the unit’s occupancy fee is held for review until it is confirmed again by a visit this year."
+  },
+  "vacancyReport": {
+    "report": "Report vacant",
+    "reportLead": "This is recorded as a report: the unit reads «Vacant», but it is neither billed nor let off the occupancy fee until the municipality confirms it.",
+    "submitReport": "Send the report",
+    "overwriting": "The register currently says «{status}». The report replaces that.",
+    "approveLead": "Reported by {name} on {date}. Confirming lets the owner off the occupancy fee for this year; the day it was seen empty stays the reporter’s.",
+    "seenEmptyOn": "Seen empty on",
+    "someone": "a staff member",
+    "pendingTitle": "Vacant — awaiting the municipality’s confirmation",
+    "pendingLine": "No bill and no relief until it is confirmed.",
+    "reportedBy": "Reported by {name} on {date}",
+    "approvedBy": "Reported by {reporter}, confirmed by {approver} on {date}",
+    "withdraw": "Withdraw the report…",
+    "reported": "Unit {unitCode} reported vacant — awaiting the municipality’s confirmation",
+    "reportFailed": "Could not send the report.",
+    "afterTenancy": "Recorded as a report awaiting the municipality’s confirmation: no bill and no relief until it is confirmed. Say what it rests on.",
+    "standing": "This unit was reported vacant on {date} and is awaiting confirmation",
+    "recordingEnds": "Recording an occupant withdraws that report."
+  },
+  "vacanciesToConfirm": {
+    "loadError": "Could not load the vacancies to confirm.",
+    "searchPlaceholder": "Search by unit or building code, or plot number",
+    "empty": "No vacancies to confirm this year.",
+    "emptyHintAll": "Every «Vacant» or «Under construction» unit is confirmed for this year.",
+    "emptyHintMine": "None of your units needs a vacancy confirmed this year.",
+    "feeNotice": "An owner is let off the occupancy fee on a vacant or unfinished unit only with a vacancy confirmed in the same year, and a confirmation lapses on 31 December. A field inspector’s report is not a confirmation: it waits here for the office. The occupancy fee on every unit here is held until its vacancy is confirmed from the unit matrix.",
+    "waiting": "Waiting for a confirmation",
+    "lapsedCount": "{count, plural, one {{count} lapsed} other {{count} lapsed}}",
+    "awaitingCount": "{count, plural, one {{count} awaiting confirmation} other {{count} awaiting confirmation}}",
+    "columns": {
+      "unit": "Unit",
+      "state": "State",
+      "lapsed": "Confirmation",
+      "officer": "Staff member",
+      "actions": "Actions"
+    },
+    "parcel": "Plot {number}",
+    "never": "Never confirmed",
+    "lapsedOn": "{date} — lapsed",
+    "reportedOn": "Reported {date} — awaiting confirmation",
+    "reportedBy": "By {name}",
+    "narrowTo": "Show only {name}’s units",
+    "openMatrix": "Open the units to confirm",
+    "openMatrixFor": "Open the building’s units to confirm {name}"
+  },
+  "credits": {
+    "loadFailed": "Could not load the credit.",
+    "list": {
+      "fromBill": "From bill <code>{number}</code>",
+      "fromBillUnnumbered": "From an unnumbered bill",
+      "lowered": "Charge lowered from",
+      "to": "to",
+      "by": "by {name}",
+      "reason": "Reason:",
+      "left": "Left",
+      "of": "of",
+      "usesLabel": "What became of the credit",
+      "useApplied": "Used on bill {invoice}",
+      "useRefunded": "Paid out by voucher {voucher}",
+      "useReturned": "Returned when voucher {voucher} was cancelled"
+    },
+    "file": {
+      "title": "Credit",
+      "open": "Available:",
+      "noneOpen": "Nothing available",
+      "hint": "Money the citizen overpaid after a charge was lowered. It is used on their bills at the counter, or paid out in cash by the manager's voucher. It never blocks a clearance.",
+      "refund": "Pay out credit",
+      "refunded": "Paid out by voucher {voucher}."
+    },
+    "refund": {
+      "title": "Pay out a credit",
+      "description": "A «credit refund» payment voucher is written in the citizen's name, and the money leaves the wallet you choose. This credit holds {balance}.",
+      "amount": "Amount paid out",
+      "aboveBalance": "More than the credit holds ({balance}).",
+      "wallet": "Paid from",
+      "walletPlaceholder": "Choose a wallet",
+      "walletsFailed": "Could not load the wallets.",
+      "noWallet": "No active wallet in the credit's currency ({unit}).",
+      "treasuryOff": "The treasury is not active yet, so no money can leave it.",
+      "voucherNote": "Cancelling the voucher later puts the amount back on the citizen's credit.",
+      "confirm": "Pay out",
+      "keep": "Back",
+      "busy": "Paying out…"
+    },
+    "apply": {
+      "title": "The citizen has a credit",
+      "body": "{balance} available. {uses} of it can pay this bill before any money is taken.",
+      "action": "Use the credit ({amount})",
+      "confirmTitle": "Use the credit",
+      "confirmBody": "{amount} of the citizen's credit pays this bill's charges. No receipt is written and no money enters the safe.",
+      "confirm": "Use the credit",
+      "keep": "Back",
+      "busy": "Using…",
+      "done": "{amount} paid from the credit."
+    },
+    "bulk": {
+      "title": "The citizen has a credit",
+      "body": "{amount} of it can pay the selected bills, oldest first, before the money is counted.",
+      "action": "Use the credit ({amount})",
+      "busy": "Using…",
+      "failed": "The credit could not be used on one of the bills."
+    },
+    "lower": {
+      "action": "Lower a charge",
+      "title": "Lower a charge",
+      "description": "The charge takes a new, lower amount and the bill drops by the difference. Whatever was paid on the charge above its new amount moves into a credit on the citizen's file; no money leaves the safe.",
+      "loading": "Loading the bill's charges…",
+      "billFailed": "Could not load the bill's charges.",
+      "noCharges": "This bill has no charge that can be lowered.",
+      "charge": "Charge",
+      "period": "Period {period}",
+      "paid": "Paid {amount}",
+      "newAmount": "New amount",
+      "notBelow": "Must be below the charge's current amount ({amount}).",
+      "reason": "Reason (at least {min} characters)",
+      "reasonTooShort": "Write at least {min} characters.",
+      "reasonPlaceholder": "For example: the unit's area corrected after inspection",
+      "outcomeTitle": "What happens",
+      "outcomeBill": "The bill becomes {amount}.",
+      "outcomeCredit": "{amount} moves into a credit on the citizen's file.",
+      "outcomeNoCredit": "Nothing was paid on the charge above its new amount, so no credit is raised.",
+      "confirm": "Lower the charge",
+      "keep": "Back",
+      "busy": "Lowering…",
+      "done": "The charge was lowered.",
+      "doneWithCredit": "The charge was lowered, and {amount} was added to the citizen's credit."
+    },
+    "portal": {
+      "title": "Your credit",
+      "hint": "Money you overpaid after one of your charges was lowered. It is used on your next bills at the municipality, or paid back to you in cash on the manager's decision.",
+      "open": "Available:",
+      "loadFailed": "Could not load your credit."
+    },
+    "parcel": {
+      "title": "Credits held by the people on these bills",
+      "hint": "Money the municipality holds for them, usable on their bills at the counter. It is not taken off what is owed above, and never blocks a clearance."
+    }
+  },
+  "violationTypes": {
+    "link": "Violation types",
+    "title": "Violation types",
+    "back": "Violation fines",
+    "intro": "What a fine may be for: the violation’s name, the text it rests on and the amount the form starts at. A type is never deleted, only switched off; the fines recorded under it stay.",
+    "loadError": "The violation types could not be read.",
+    "empty": "There are no violation types yet.",
+    "columns": {
+      "name": "Violation",
+      "defaultAmount": "Default amount",
+      "state": "State",
+      "fines": "Fines",
+      "actions": "Actions"
+    },
+    "active": "Active",
+    "inactive": "Switched off",
+    "edit": "Edit",
+    "deactivate": "Switch off",
+    "activate": "Switch on",
+    "add": "Add a type",
+    "deactivated": "The violation type “{name}” is switched off.",
+    "activated": "The violation type “{name}” is switched on.",
+    "saveFailed": "It could not be saved. Try again.",
+    "deactivateTitle": "Switch off “{name}”?",
+    "deactivateBody": "This type is no longer offered when a fine is recorded. The fines already recorded under it stay as they are.",
+    "activateTitle": "Switch “{name}” on?",
+    "activateBody": "This type is offered again when a fine is recorded.",
+    "cancel": "Cancel",
+    "close": "Close",
+    "editTitle": "Edit a violation type",
+    "addTitle": "Add a violation type",
+    "dialogDescription": "The type says what a fine is for. It changes no fine already recorded.",
+    "nameAr": "Name in Arabic",
+    "nameEn": "Name in English",
+    "nameArPlaceholder": "e.g. Unlicensed construction",
+    "nameRequired": "Enter the violation’s name (two letters at least).",
+    "legalBasis": "Legal basis",
+    "legalBasisPlaceholder": "e.g. Legislative Decree 118/1977, art. 74",
+    "defaultAmount": "Default amount",
+    "defaultAmountHint": "Optional: the form starts at it and the clerk may change it. The most is LBP {max}.",
+    "amountInvalid": "Enter an amount above zero in whole pounds, or leave it empty.",
+    "lbp": "LBP",
+    "revenueArticle": "Budget chapter and item",
+    "sortOrder": "Order",
+    "saving": "Saving…",
+    "save": "Save"
+  },
+  "violationFines": {
+    "link": "Violation fines",
+    "title": "Violation fines",
+    "back": "Fees and collection",
+    "intro": "A violation fine is recorded against a citizen with a document, and nothing is owed until the manager approves it; then it takes its “FIN-” number and its bill is raised.",
+    "loadError": "The fines could not be read.",
+    "summaryFailed": "The fines’ figures could not be read.",
+    "empty": "There are no fines in this state.",
+    "emptyPending": "No fines are waiting for approval.",
+    "columns": {
+      "reference": "Document",
+      "citizen": "Citizen",
+      "type": "Violation",
+      "property": "Property",
+      "amount": "Amount",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "violationOn": "Violation on {date}",
+    "parcel": "Parcel {number}",
+    "paid": "Paid {amount}",
+    "status": {
+      "PENDING_APPROVAL": "Waiting for approval",
+      "APPROVED": "Approved",
+      "CANCELLED": "Cancelled"
+    },
+    "recordedBy": "Recorded by {name}",
+    "openBill": "The bill",
+    "approve": "Approve",
+    "cancel": "Cancel the fine",
+    "record": "Record a fine",
+    "types": "Violation types",
+    "notAllowedTitle": "Not available to your role",
+    "notAllowedBody": "Violation fines are read by the manager, the administrative officer, the accountant and the auditor.",
+    "summary": {
+      "pending": "Waiting for approval",
+      "approved": "Approved",
+      "collected": "Collected on them",
+      "owed": "Still owed on them",
+      "count": "{count, plural, one {# fine} other {# fines}}"
+    },
+    "statusLabel": "Fine status",
+    "tabCount": "{label} ({count})",
+    "all": "All",
+    "approved": "The fine is approved and its bill is raised ({number}).",
+    "approveFailed": "The fine could not be approved.",
+    "cancelled": "The fine is cancelled.",
+    "cancelFailed": "The fine could not be cancelled.",
+    "approveTitle": "Approve the fine?",
+    "approveBody": "A fine on {citizen} of LBP {amount} for “{type}”. It takes its “FIN-” number and its bill is raised, so it becomes owed.",
+    "keep": "Keep",
+    "approving": "Approving…",
+    "cancelTitle": "Cancel the fine?",
+    "cancelBody": "The fine on {citizen} is cancelled and its record stays; nothing is owed on it.",
+    "cancelBodyApproved": "Fine {number} on {citizen} is cancelled with its bill, and its record stays. A bill with money paid on it is not cancelled until its receipts are reversed.",
+    "cancelAction": "Cancel the fine",
+    "cancelling": "Cancelling…",
+    "reason": "Reason for cancelling"
+  },
+  "fineBill": {
+    "tag": "Violation fine",
+    "summary": "{type} · report {reference}",
+    "parcel": "Parcel {number}"
   }
 }

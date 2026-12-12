@@ -145,6 +145,7 @@ describeIfDb('StaffService.recordInspectorPayout', () => {
       expenses,
       ledger,
       audit,
+      {} as never,
     );
 
     MANAGER.id = randomUUID();

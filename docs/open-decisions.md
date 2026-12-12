@@ -1452,6 +1452,292 @@ accounts as handling complaints («يعالج الشكاوى», `users.handlesCo
 `complaints_officer`s and give up News, because Day3ati gives a user one role. Nobody else changes. Any role but
 «مشاهد فقط» may be switched on.
 
+**Superseded on 2026-12-02** by §31: the switch is gone, and a complaints officer is an account whose chosen
+Day3ati role manages complaints.
+
 **Waiting on Day3ati (2026-11-30).** Day3ati staging refuses our client the `complaints_officer` role (403
 `integration.role_not_allowed`, both municipalities), so no account can be provisioned and the live checks of
 D3-409 cannot run until Day3ati allows it. Reported on D3-446.
+
+## 31. A staff account's Day3ati role (decided 2026-12-02)
+
+**The role is chosen, not worked out.** Decided by Hashem, on Day3ati's guide «list the roles you can give»
+(received from Fedaa): the staff form asks whether to create the account on Day3ati and, if so, which one of the
+roles Day3ati lists for the municipality (`GET /api/v1/integration/tenants/{tenant}/roles`). It replaces both earlier
+rules: `news_editor` for the administrator and the administrative officer (2026-11-20) and the «يعالج الشكاوى»
+switch (§30). The key is stored on the account (`users.day3atiRole`, 0124); existing accounts were given the role they
+held (0125). A new administrator or administrative officer starts ticked as `news_editor`, which the administrator
+may change. «مشاهد فقط» never holds one.
+
+**Our screens follow the role's permissions.** Decided by Hashem the same day: «الأخبار» opens for a role with
+`news.write`, «الشكاوى» for one with `complaints.manage`, whatever the staff role, as Day3ati checks permissions and
+never role names. The permissions are stored as Day3ati listed them when the role was given or last synced.
+
+**Still to do.** `users.handlesComplaints` is no longer read; its drop is a later contract release. Day3ati staging
+still has to allow `complaints_officer` for our client (D3-446).
+
+## 32. Billing: unit charges, «إصدار مطالبة» and «غرامة» (decided 2026-12-01 and 2026-12-03)
+
+Decided by Hashem in the billing review of 2026-12-01 («MECH Sprint 5 – Billing», tickets `BF-xx`, Jira D3-448 to
+D3-493), with D14 revised the same day on what a member of the municipality's staff told him of its practice. The
+spec questions were answered on 2026-12-03 (BF-01). Every answer was the option recommended. The design that carries
+them out is [billing-charges-plan.md](billing-charges-plan.md); the review that led to them is kept outside the repo.
+
+### 32.1 The sixteen decisions (2026-12-01)
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | Unit types on a bill | The real types: one box per type, «مكتب» means offices only, and every type added later can be chosen. A notice issued before keeps the wide meaning it was issued with |
+| D2 | Unit types on the citizen card | The card chooses from the same list: `unitTypeId` on cards and card lines (a migration) |
+| D3 | Who pays | One payer table on «على من»: each unit state with its payer, and presets («الشاغل الفعلي», «المالك», «المستأجرون فقط», «الشاغلون بتسامح فقط», «الوحدات الشاغرة»). It replaces the bearer cards, «الوحدات المشمولة» and «حالة الوحدة» |
+| D4 | One person | The same filters, plus a pick of the person's units. «تكليف مباشر» and «غرامة» become kinds of one «إصدار مطالبة» flow |
+| D5 | FLAT aimed at a type | Once per person who bears at least one unit in scope; nothing for a person with no match; each co-owner once (the decision of 2026-10-08 stands) |
+| D6 | Fee names | A managed catalogue «أنواع الرسوم» (legal basis, default bearer and basis, the art. 109 flag, revenue article); a unit is charged once per fee type per period |
+| D7 | Units found mid-period | Once per unit everywhere, plus a supplementary charge for a unit first billable later in the period (newly registered or surveyed, released from a hold). A new holder of a unit already charged is never charged again (D14). Its amount: §32.2, S10 |
+| D8 | Vacancy | Relief needs «تأكيد الشغور»; without it the unit is held for review. Relief lapses on 31 December |
+| D9 | Kinds of «غرامة» | Both: violation fines first, then the art. 109 late penalty |
+| D10 | Late penalty | A linked penalty charge kept by a nightly job: 2% × the unpaid amount × the months late, counted from the end of the art. 107 period, never compounded, frozen when paid, waived only by «شطب». Since 2026-12-09 each billing says whether it takes the penalty and at what rate (BF-89, §32.2a) |
+| D11 | Violation fines | Reference required, the manager approves, an optional link to a property (it then blocks «براءة ذمة»), its own revenue line, never penalised, cancelled only with a reason |
+| D12 | Place | Sectors (map zones) and a list of أرقام عقارات, as filters |
+| D13 | The bill model | **Unit charges, a person owes them.** The atom is one unit × one fee × one period, naming who is liable; a bill groups a person's charges; a payment settles charges. No backfill: production holds no bills (re-counted before the release) |
+| D14 | A change of holder mid-period | **Revised the same day on the municipality's practice** (the first answer was «by month»). A periodic fee («مسقفات» and the like) falls on the unit **once per period**, on whoever holds it when it falls (the day the period is billed). No pro-rata. A sale or a new tenant cuts nothing: if the period is paid the newcomer owes nothing for it; if not, the charge stays on the unit |
+| D15 | Clearance | A unit's unpaid charges block its «براءة ذمة», whoever was charged: a seller asking for clearance pays them first. A buyer who skipped the clearance finds them on his file when he registers the unit («ديون على الوحدة من مالك سابق»). The charge keeps the person it was raised on; whoever pays is recorded as the payer |
+| D16 | Co-owners | Parts under every basis (equal, by أسهم, responsible owner), `TIERED_AREA` included, rounded by largest remainder so the parts add up to the whole. **This reverses D5 of 2026-10-23** (one shared bill per co-owned unit under `TIERED_AREA`) |
+
+### 32.2 The spec's answers (2026-12-03)
+
+| # | Question | Answer |
+|---|---|---|
+| S1, S2 | A prepaid year then a sale; the month a change takes effect | Answered by D14 as revised: the period is charged once, to the holder when it falls; nothing is refunded or cut on a sale |
+| S3 | A part-payment on a charge carrying a late penalty | **The fee first, then the penalty**: clearing the fee stops the penalty growing sooner; the penalty stays its own charge until paid. Between charges, the oldest due first, as old debts already settle |
+| S4 | A fine's number book | **Its own, «FIN-»**, as old debts have «ARR-»: the number says it is a fine, and fines report on their own revenue line. Art. 101 raises fines by «أمر قبض», apart from the fee rolls |
+| S5 | Frequency, and two notices of one fee type | **One frequency per fee type**, so «once per period» has one meaning. **The first notice to charge a unit for a fee type and period wins**: to give schools their own rate, the clerk issues the schools' notice before the town-wide one, and the preview shows the units already charged |
+| S6 | A unit with no census row (land, a tent, an unsurveyed building, a house with no census structure) | **Keyed by its card line** (`propertyEntryId`, or the line). When the census records the unit, the census unit takes over the key, and a period already charged through the card is not charged again |
+| S7 | A correction or an accepted appeal lowers a charge already paid | **A credit on the person's file**, used against their next charges. Cash back only through a voucher the manager approves, from the treasury |
+| S8 | A second filing (audit finding 10) | **Bill every open card of every filing of the person.** The unit key (one charge per unit, fee type and period) stops a property restated on both filings from being charged twice |
+| S9 | Law and practice | **Build the practice now; the legal adviser confirms it before the release**, as a gate in BF-71. The rule is the practice (D14); art. 102 supports it (the basic rolls are drawn on the situation of 31 December), and art. 11 is the reason vacancy relief exists (D8) |
+| S10 | (raised by BF-01, from art. 11) The amount of D7's supplementary charge | **By cause.** A unit occupied before the period began but found or released late (surveyed late, released from review) owes the **whole period**. A unit whose occupancy began during the period (a new building, a first tenant) owes the **months left**, a part of a month counted as a whole month (art. 11) |
+
+### 32.2a Taken while building (2026-12-03)
+
+Asked by the tickets that carry them out, each answered with the option recommended.
+
+| # | Question | Answer |
+|---|---|---|
+| D17 | (2026-12-08) «جدول الفئات» priced the seven bases only, so a type the municipality added (مسجد, مطعم) was priced as the base it sits on, an office. Three options: A, brackets name the municipality's types by id; B, one `UnitType` value per type; C, leave it | **A.** A bracket names bases and/or types by id; a type with a table of its own is priced by it alone, a type with none follows its base, and a unit with neither is outside the table. B was refused: the base is system-wide (census dwelling rules, staff statistics, billing) and cannot be replaced by 27 new enum values; only the pricing moves. Built 2026-12-09, no migration ([the spec's D17](fees-system-rearchitecture-specification.md)). **Open:** whether the «أنواع الوحدات» form should ask for a new type's base (it still defaults to «مكتب» and shows none, the decision of 2026-11-21) |
+| D8a | (BF-2A) Does «قيد الإنجاز» need the same yearly «تأكيد الشغور» as «شاغرة»? | **Yes, the same proof.** An owner's own «قيد الإنجاز» took a flat out of every occupancy fee as «شاغرة» did; without a confirmation of the year it is held for review |
+| D8b | (BF-2A) A holding no census unit backs, stated «شاغرة», can never carry a confirmation | **Held**, like an unconfirmed census flat (D8: relief needs the confirmation). Released once the census surveys it and an officer confirms it |
+| D8c | (D-5, 2026-12-10) Who may confirm a vacancy? A field inspector's own «شاغرة» was relief nobody in the office checked | **The inspector reports; the office confirms.** A vacancy written by SUPER_ADMIN, ADMINISTRATIVE_OFFICER or COLLECTOR (`VACANCY_CONFIRM_ROLES`) is a confirmation; one written by anyone else, on every path that writes one (the visit, the census matrix, a tenancy or ownership ending, an owner's statement, the offline sync), is a report (`awaitingConfirmation`): the flat reads «شاغرة» but its relief is held in any year (FX-23). A confirmer confirms the report in place, and may correct its basis and notes but not its observed date, which stays the reporter's; the report's author and the approver are both kept. A report does not close a «شاغرة قيد التحقق» case; its confirmation does. «لم يُجب أحد» stays a visit outcome, never a vacancy. Built in FX-24 (`confirmsVacancy`, `UNIT_VACANCY_REPORTED`, `UNIT_VACANCY_APPROVED`, `UNIT_VACANCY_ALREADY_REPORTED`) |
+| S8a | (BF-62) How S8's «every open card of every filing» is carried out, when billing, the file, the edit form and the census sync all read the newest filing | **Carry the cards forward**: a filing attached to an existing file takes the earlier filing's open cards, as «دمج ملفين» moves a merged file's; files already holding two filings get a one-off repair on production that the user runs. Not «billing reads every filing», which would charge cards nobody can see or end |
+| S8b | (BF-62, open) When a second filing restates a flat, the new filing's copy is kept and the earlier copy ends «سُجِّل خطأً», as «دمج ملفين» keeps the newest file's. That takes the flat out of the earlier officer's pay (`filedById` of the ended row) — against the merge's «first filer is credited» principle. **Undecided**: keep the new copy and accept it (built), or keep the earlier copy, or credit the earlier officer on the kept row |
+| BF-89 | (2026-12-09, the product owner) Does every billing carry art. 109's penalty, at 2%? And from when does a credit pay a fee? | **Each billing chooses** (D10 narrowed): a fee notice and «تكليف مباشر» carry a box, starting as the fee type says (on with no type); a type that is off keeps it off (`FEE_LATE_PENALTY_TYPE_OFF`). **The rate** is the municipality's setting (2% to start, the manager's alone) with a per-billing override, and **a bill keeps the rate it was issued with**: moving the setting reaches only later billings. Migration 0134; plan §8. **A credit** pays from the moment it was applied (its allocation's `createdAt`), closing the train's finding (billing-release-plan §6) |
+| BF-87 | (2026-12-08) A fee paid in full while the nightly penalty job missed its nights: is the late month still charged? | **Yes.** The job reads a paid fee with no penalty whose receipts reach past the deadline, raises what the history gives, and a PAID bill reopens for it (plan §8's "a missed night costs nothing" holds). The same rule reaches a settled bill when the manager takes a holiday off the list: one rule, the list as it stands; a day removed by mistake is undone by «شطب» of the penalty (chosen over keeping the list's history) |
+| BF-83 | (D3-666, 2026-12-08) A credit is written once (0131), but «دمج ملفين» moves the bills and charges it came from: refuse a file holding one, or carry it? And how, when the table refuses every UPDATE? | **Carry every credit**, open, part-used or spent, with its uses, and back on undo. **Migration 0133** lets `citizenId` change alone; everything else about a credit stays written once. `MERGE_ABSORBED_HAS_CREDIT` is gone |
+| BF-60 | Is a household of two files in one flat (a couple, flatmates) one occupancy or two? | **One** (taken in the plan, from the rule that a flat has one occupant-fee bearer): two current مستأجر or شاغل بتسامح spells are a review conflict for a person to settle |
+
+### 32.3 What the law says (Law 60/1988, «الرسوم والعلاوات البلدية»)
+
+Read on 2026-12-03 from the official text published by the Directorate General of Local Administrations and Councils
+(DGLAC PDF, as amended to Law 326 of 28/06/2001). Quoted word for word.
+
+- **Art. 3**: «يفرض على شاغلي الأبنية رسم سنوي على القيمة التأجيرية…» — the rental-value fee falls on the *occupants*
+  of buildings, and buildings include fixed structures used as buildings and «الأراضي الفضاء المستعملة لغايات
+  استثمارية غير زراعية».
+- **Art. 4**: «يفرض الرسم على شاغل البناء مستأجراً كان أو مالكاً.»
+- **Art. 11**: «ينشأ الحق بالرسم في السنة نفسها التي يجري فيها الإشغال ويفرض عن مدة الإشغال الفعلية مع إحتساب كسر
+  الشهر شهراً كاملاً.» (S9, S10)
+- **Art. 14**: the owner informs the municipality in writing of the occupancy and of every change of use or of
+  occupant by 31 December; «كل من يخالف أحكام هذه المادة يتعرض لغرامة قدرها 500 ل.ل.» — a non-declaration fine of 500
+  pounds, worth nothing today, so nothing is built for it.
+- **Art. 101**: «تفرض الرسوم والغرامات التي تستوفى مرة واحدة بموجب أوامر قبض… وتفرض الرسوم التي تستوفى سنويا بموجب
+  جداول تكليف…» (S4)
+- **Art. 102**: «تنظم جداول التكليف الأساسية سنويا على أساس مطرح الرسم ومقداره وماهيته التي كانت عليه بتاريخ 31 كانون
+  الأول من السنة السابقة.» (D14, S9)
+- **Art. 106**: the fee is paid in one sum within two months of the notice in the Official Gazette that the basic
+  rolls are put into collection, or of a supplementary roll's personal notification.
+- **Art. 107**: «تبدأ مهلة الشهرين… في اليوم التالي لنشر الإعلان في الجريدة الرسمية أو لتاريخ تبليغ التكليف الإضافي
+  أو التكميلي وتنتهي بانتهاء الدوام الرسمي في اليوم الذي يطابق تاريخه تاريخ ابتداء المهلة… وإذا انتهت المهلة المذكورة
+  في يوم عطلة مددت حكما إلى أول يوم عمل يليه.»
+- **Art. 108**: instalments in special cases, the head of the municipality's executive authority deciding.
+- **Art. 109**: «إن المبالغ التي لم تسدد لغاية انتهاء المدة المحددة في المادة 107 من هذا القانون تضاف إليها غرامة قدرها
+  اثنان بالمئة عن كل شهر تأخير، على أن يعتبر كسر الشهر شهرا كاملا. تترتب غرامة التأخير على القيمة التي لم تسدد من
+  الرسم، ولا تعتبر هذه الغرامة من ملحقات الرسم التي تترتب عليها غرامة تأخير جديدة.» (D10)
+- **Art. 165**: fines the courts impose for building, traffic, public-health and other municipal violations go to the
+  municipality where the violation took place (D11).
+
+Elsewhere: budget laws have cut the penalty before (the 2004 budget law, art. 42: 90% off penalties up to
+31/12/2003), so an amnesty is a «شطب» by decision, not a change of rule; decree-law 118/1977 art. 74 makes the
+municipal police «ضابطة عدلية» who write the «محضر ضبط» a violation fine rests on.
+
+**Still open.** The legal adviser's confirmation of D14 and S9 (a gate in BF-71).
+
+---
+
+## 33. System Admin console: what the product owner must decide (2026-12-04)
+
+**Decided on 2026-12-04, in the session of D3-204, apart from what is listed under «Still open» at the end.** The decisions were taken by Abedallatif Srour in the place of Hashem Nasrallah, to whom D3-204 belongs, and Hashem is asked to confirm them in the review of this change. Each question was answered with the option recommended in its entry; where the entry gave none (P10's currencies and cycles, P7's tier names, P2's path), the **Decided** line gives the answer. Each line also names what it leaves open. This was the brief for Jira D3-190 (questions P1–P14, with the epic D3-189's
+Stories 3–13 in mind). It is written so the decision session (D3-204) can answer each question in one sitting.
+Each entry has the options, the **recommendation**, the **interim choice** (what the plan, D3-191, may draft
+against, and nothing more: it stays **Undecided** and no code is written on it), the stories it blocks, and a
+**Decided** line. The heading keeps its text, so the links to it stay valid.
+
+**Why it cannot wait for the code.** The registry is tracked by Prisma checksum and holds one migration today
+(`0001_init`, [database.md](database.md)). A registry migration, once applied anywhere, is frozen
+([database.md](database.md#a-registry-migration)), so a wrong column or constraint here is fixed forward, never
+edited. Story numbers below are the epic's titles: 3 migration (D3-192), 4 shared schemas (D3-193), 5 operator
+auth (D3-194), 6 municipalities backend (D3-195), 7 entitlements (D3-196), 8 subscriptions (D3-197), 9 console
+shell (D3-198), 10 municipalities screens (D3-199), 11 municipality panel (D3-200), 12 hiding features
+(D3-201), 13 docs, staging test and release (D3-202).
+
+### What the code does today
+
+Checked against `develop@0659e90f` on 2026-12-04; every name was found with a grep.
+
+- **A municipality is a registry row.** `tenants` in `registry/schema.prisma`: `slug`, `schemaName` and
+  `adminPathSegment` unique, `referencePrefix`, `config` JSON, `isActive`, `provisionedAt`. No tier, no feature
+  flags, no reason for deactivation.
+- **`TenantService.resolve`** reads `tenant:resolve:<slug>` from Redis for `TENANT_CACHE_TTL_SECONDS`, falls back
+  to the registry, and keeps a copy in a per-process `lastKnownGood` map with no expiry that is served only when
+  the registry is unreachable. It then runs `assertServable()` and `assertSchemaNameConsistent()`. Its own comment
+  says a tenant deactivated mid-window stays servable for up to the TTL.
+- **`assertServable()`** answers 403 `TENANT_NOT_ACCEPTING` for an inactive tenant and
+  `TenantNotProvisionedError` for one with no `provisionedAt`. `TenantRepository.listActive()` returns only rows
+  that are active and provisioned; `RecurringBillingJob`, `OtpCleanupJob` and `StaffRefreshTokenCleanupJob` all
+  start from it.
+- **`JwtAuthGuard`** compares `claims.tenantSlug` with the URL's tenant and refuses a mismatch. Staff and citizens
+  live in the tenant schemas, so there is nowhere in them for an identity that spans municipalities.
+- **TOTP** is `OtplibTotpService`, bound to the `TOTP_SERVICE` token. The Jira text calls it `TotpService`; no
+  class has that name.
+- **`TenantSlug`** accepts 2–50 characters of lowercase letters, digits and single hyphens and keeps **no list of
+  reserved names**; `scripts/db/tenant-schema-name.mjs` repeats the rule and `tenant-schema-name.spec.ts` fails
+  if the two drift. `middleware.ts` reads the **first path segment as the municipality** and reserves only
+  `api` and `_next` there, and `dashboard` and `admin` as the second segment. So a municipality could register the
+  slug `platform` today.
+- **`provisionTenant`** in `scripts/provision-tenant.ts` creates the schema and applies every tenant migration over
+  `DIRECT_URL ?? DATABASE_URL`, then sets `provisionedAt`. It is a CLI; no API route calls it.
+- **`tenants.config`** holds `enabledPropertyTypes` (read by `Tenant.allowsPropertyType`). There is no per-feature
+  switch anywhere.
+- **The feature folders import one another heavily.** Counted from the import paths in
+  `application/features/*` (an import is not proof of a runtime read, but it is where a check would have to go):
+  `fees` imports 10 of its siblings, `citizens` (the core register) imports `arrears`, `buildings`, `cases`,
+  `fees` and `quality`, and `staff` imports `buildings`, `cases` and `treasury`. A disabled feature is therefore
+  not a folder that nobody calls; see P6 and P9.
+
+### The questions
+
+- **P1: who the platform operator is and how they sign in.** *Options:* (a) a **separate identity in the
+  registry** (`platform_operators`), its own password, mandatory TOTP, its own JWT secret and audience, refresh
+  tokens and short sessions; (b) a flagged municipal `SUPER_ADMIN` (not possible as the code stands: its token is
+  bound to one municipality and its row lives in that municipality's schema); (c) an external identity provider
+  (a new vendor and a new secret to hold). *Recommendation:* (a). One row, created by a CLI script and never
+  through an API. A platform token is refused on every `/t/:slug` route and a staff or citizen token on every
+  platform route. TOTP reuses `TOTP_SERVICE`. *Interim:* (a). *Needs a person:* who the first operator is, and
+  where their TOTP secret and recovery codes are kept. *Blocks:* Stories 3, 5, 9. **Decided (Abedallatif Srour, 2026-12-04):** a separate identity in the registry (`platform_operators`), mandatory TOTP, its own secret, audience and sessions, created by a CLI and never through an API. **Open:** who the first operator is, and where their TOTP secret and recovery codes are kept (a person).
+- **P2: where the console lives.** Only `baladyia.com` (the portal) and `api.baladyia.com` exist
+  ([deploy-vercel.md](deploy-vercel.md)). *Options:* (a) a reserved top-level path on the portal outside
+  `app/[tenant]`; (b) a separate subdomain, which needs Vercel and DNS work outside this repo; (c) a path
+  under an existing municipality (rejected: it would sit inside a tenant's URL space). *Recommendation:* (a). The
+  name is added as a reserved word in `TenantSlug` **and** in `tenant-schema-name.mjs` (the parity spec covers
+  both) and in `middleware.ts`. *Interim:* (a), with the name left blank. *Needs a person:* the path itself, and a
+  check on staging and production that no municipality already holds that slug. *Blocks:* Stories 6, 9, 10.
+  **Decided (Abedallatif Srour, 2026-12-04):** a reserved path on the portal, outside `app/[tenant]`, named **`platform`**. **Open:** a check on staging and production that no municipality already holds the slug `platform` (a person with access).
+- **P3: what «create a municipality» does.** *Options:* (a) only the registry row, provisioning stays a CLI;
+  (b) row plus provisioning inside the web request; (c) the row plus a **tracked job**
+  (`PENDING → PROVISIONING → READY / FAILED`, with the error kept) that runs the `provisionTenant` logic and is
+  safe to retry. *Recommendation:* (c); the CLI stays as a thin wrapper over the same service. (b) holds an HTTP
+  request open through every tenant migration. *Unverified, to check before Story 6:* whether the API's database
+  role in staging and production may `CREATE SCHEMA` at all (the script uses `DIRECT_URL`, which the API
+  process may not hold). *Second question:* does the console also create the municipality's first `SUPER_ADMIN`
+  (today `create-staff.ts`)? *Recommendation:* no in v1; that is a credential hand-over that deserves its own
+  decision. *Interim:* (c), first admin by CLI. *Blocks:* Stories 3, 6, 10. **Decided (Abedallatif Srour, 2026-12-04):** the row plus a tracked, retryable provisioning job (`PENDING → PROVISIONING → READY / FAILED`); the console does not create the first `SUPER_ADMIN` in v1 (`create-staff.ts`). **Open:** whether the API's database role may `CREATE SCHEMA` (a fact to read from the environment).
+- **P4: what is editable after creation.** *Recommendation:* `slug` and `schemaName` never change (the schema
+  name derives from the slug, and a rename orphans every row; `assertSchemaNameConsistent` refuses a mismatch).
+  `referencePrefix` is frozen once any reference was issued. `name`, `nameAr`, branding and `supportPhone` are
+  editable. `adminPathSegment` is not rotated in v1 (its schema comment calls it scan-deterrence only, and a
+  rotation breaks every staff bookmark). *Interim:* as recommended. *Blocks:* Stories 6, 10. **Decided (Abedallatif Srour, 2026-12-04):** `slug` and `schemaName` never change; `referencePrefix` is frozen once any reference was issued; `name`, `nameAr`, branding and `supportPhone` are editable; `adminPathSegment` is not rotated in v1.
+- **P5: what «deactivate» means.** *Recommendation:* `isActive = false`. `assertServable()` already refuses every
+  staff, citizen and public request and `listActive()` already stops the three jobs. Add a reason,
+  `deactivatedAt`, `deactivatedBy` and an audit row. It takes effect **at once**: every write to a tenant evicts
+  `tenant:resolve:<slug>`; the plan must show that the other pm2 instances then reread the registry (their
+  `lastKnownGood` is used only on a connection error, so an eviction is enough). A municipality is **never deleted**
+  from the console. *Needs a person:* what a citizen sees. Today it is a 403 `TENANT_NOT_ACCEPTING` (how the portal
+  draws it is not verified here). Options: a plain «الخدمة موقوفة» page with no reason, or a generic 404.
+  *Recommendation:* the plain page, so a citizen does not think the site is broken. *Interim:* as recommended.
+  *Blocks:* Stories 3, 6, 10. **Decided (Abedallatif Srour, 2026-12-04):** `isActive = false` with a reason, `deactivatedAt` and `deactivatedBy`, an audit row, applied within 5 seconds on every process; citizens see a plain «الخدمة موقوفة» page with no reason; a municipality is never deleted from the console.
+- **P6: the feature catalogue.** *Options:* (a) module-level, a fixed list in shared-schemas; (b) finer, inside a
+  module (for example fees without the area brackets); (c) per route. *Recommendation:* (a), each feature
+  declaring what it `requires`. Candidates, with the imports observed between the folders (not the same thing as
+  `requires`, which is a product call):
+
+  | Candidate | Folders | Imports from |
+  |---|---|---|
+  | Census and buildings | `buildings`, `corrections` | `audit`, `cases`, `citizens`, `fees`, `reporting` |
+  | Cadastre map and zones | `cadastre`, `zones` | `buildings` (zones) |
+  | Fees | `fees` | `arrears`, `audit`, `buildings`, `cases`, `citizen-requests`, `citizens`, `quality`, `reporting`, `request-forms`, `treasury` |
+  | Old debts | `arrears` | `audit`, `buildings`, `citizens`, `fees`, `treasury` |
+  | Treasury | `treasury` | `audit`, `fees` |
+  | Municipal requests | `citizen-requests` | `audit`, `citizens`, `fees`, `request-forms` |
+  | Request forms | `request-forms` | `audit` |
+  | Cases | `cases` | `fees` |
+  | Data quality | `quality` | `audit`, `buildings`, `cases`, `citizens`, `fees` |
+  | Reporting and dashboard | `reporting` | `fees` |
+  | News and complaints (Day3ati) | `news`, `complaints`, `day3ati` | `complaints` imports `news` |
+  | Core, never disabled | `citizens`, `registration`, `staff`, `identity`, `audit`, `tenant`, `documents` | |
+
+  *Two things to settle with it.* The core folders import optional ones (`citizens` imports five of them), so
+  «core» does not mean «independent»: each such read needs a feature check (P9). And Jira's list also names
+  the citizen portal's online payment, which [§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13)
+  has paused; whether it is a feature now or later is open. *Interim:* the table above as the working list, no
+  keys fixed. *Blocks:* Stories 3, 4, 7, 11, 12. **Decided (Abedallatif Srour, 2026-12-04):** module-level, the working list of eleven in the table above, each declaring what it `requires`, with the core folders never switchable. The citizen portal's online payment is not on the list ([§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13) pauses it); it is added when it reopens. **Keys decided the same day** ([platform-admin-plan.md](platform-admin-plan.md) §10.1): `buildings`, `cadastre`, `cases`, `fees`, `arrears`, `treasury`, `requests`, `quality`, `reporting`, `news_complaints`. **Request forms is folded into `requests`**, because since F1 every request is filed on a form and two keys would require each other, so there are ten keys, not eleven. `cadastre`, `cases` and `fees` require `buildings`; `arrears` and `requests` require `fees`; `treasury` requires nothing, and the settings route it shares with fees (`GET`/`PATCH fees/settings`) is core.
+- **P7: tiers.** *Options:* (a) fixed named plans, no overrides; (b) a tier is a **named preset**, the stored truth
+  is the municipality's enabled set, and a manual override shows as «مخصّص»; (c) free toggles only.
+  *Recommendation:* (b). *Needs a person:* the tier names and what each contains. *Interim:* (b) with no names and
+  no contents written anywhere. *Blocks:* Stories 3, 4, 11. **Decided (Abedallatif Srour, 2026-12-04):** a tier is a named preset over the stored set, and a hand change shows as «مخصّص». The tiers are named **Basic, Standard and Full**. **Open: what each tier contains**, which is for the municipalities and the product owner; nothing is written into code or the backfill until it is known.
+- **P8: disabling a feature that has data or work in progress** (open bills, an open treasury day, pending
+  requests, a scheduled billing run). *Recommendation:* data is **never deleted or changed**; it is hidden, and
+  turning the feature on again shows it exactly as it was. Before a disable the console shows a **preview with
+  counts** of the open work, and background jobs skip a disabled feature. *Options for the open work:* it
+  blocks the disable; it only warns (recommended, with a written reason); it warns and requires the operator to
+  type the municipality's slug. *Interim:* warn. *Blocks:* Stories 7, 11. **Decided (Abedallatif Srour, 2026-12-04):** data is never deleted or changed, only hidden, and re-enabling shows it as it was; before a disable the console shows a preview with the counts of open work, which only warns, and the operator confirms the counts shown; background jobs skip a disabled feature. **Open:** the Whish callback of a municipality whose fees were switched off, and whether periods missed while fees were off are billed on return (both wait for online payment to reopen).
+- **P9: what «completely hidden» means.** *Recommendation:* the API answers **404, as for a route that does not
+  exist** (a 403 would reveal that the feature exists). Sidebar rows, the command palette, dashboard widgets,
+  portal entries, tabs inside other pages (a citizen's fees tab, the building's fees) and links all go. Every
+  `/t/:slug` route declares a feature or is marked core, and a rule in `route-inventory.spec.ts` fails a route that
+  does neither. The cross-feature reads that P6 found (the citizen file, reporting, the dashboard) check the
+  feature too. *Needs a person:* audit-log entries that belong to a disabled feature: hidden with the feature
+  (recommended), shown under a generic label, or always visible to the auditor. *Interim:* as recommended.
+  *Blocks:* Stories 7, 12. **Decided (Abedallatif Srour, 2026-12-04):** the API answers 404, exactly as for a route that does not exist, and the portal hides the sidebar rows, the palette, the dashboard widgets, the portal entries, tabs and links; the audit-log entries of a disabled feature are hidden with it.
+- **P10: the billing model.** *Options:* payment models (one-time and recurring, recurring only, one-time only),
+  cycles (monthly, quarterly, annual), currency (USD, LBP, or either per plan). *Recommendation:* a **versioned
+  plan** (an `effectiveFrom` date, so a price change never rewrites history) holding model, cycle, currency, setup
+  fee, recurring amount and start date. Money is `Decimal(14,2)` with an explicit currency, never a float, and
+  nothing is converted between currencies. The statement is **derived**, not produced by a job: the periods due
+  since the start date, less the recharges in the ledger, give the balance and the «مدفوع حتى» date. *Needs a
+  person:* the models offered, the cycles, the currency, the prices and the setup fee. *Interim:* the shape above
+  with no values. *Blocks:* Stories 3, 4, 8, 11. **Decided (Abedallatif Srour, 2026-12-04):** a versioned plan with an `effectiveFrom` date and a derived statement; payment models **setup fee and recurring, recurring only, and setup fee only**; cycles **monthly, quarterly and annual**; currencies **USD and LBP** (the code also knows EUR, which is not offered); money `NUMERIC(14,2)` with a currency, never converted; a monthly period keeps the plan's start day, **clamped to the last day of a shorter month**. **Open: the prices and the setup fee**, which are entered per municipality in the console and are not decided here.
+- **P11: what a «recharge» is.** *Options:* a payment against what is due, or a prepaid wallet that buys time.
+  *Recommendation:* a **payment entry** in an append-only ledger (amount, currency, date received, method,
+  reference, note), corrected by a reversing entry and never edited or deleted. Balance and «paid through»
+  come from the ledger. *Interim:* as recommended. *Blocks:* Stories 3, 8, 11. **Decided (Abedallatif Srour, 2026-12-04):** a payment entry in an append-only ledger (amount, currency, date received, method, reference, note), corrected by a reversing entry and never edited or deleted; balance and «paid through» are derived from it. **Open:** the list of payment methods.
+- **P12: does an overdue balance change anything by itself?** *Recommendation:* no in v1. The console shows
+  «متأخر» and the days overdue and the operator acts by hand; automatic suspension is a later decision.
+  *Interim:* no. *Blocks:* Stories 8, 11. **Decided (Abedallatif Srour, 2026-12-04):** no: v1 only shows «متأخر» and the days overdue, and the operator acts by hand; automatic suspension is a later decision.
+- **P13: does the municipality see its own plan or balance?** *Recommendation:* no in v1. *Interim:* no.
+  *Blocks:* Stories 8, 12. **Decided (Abedallatif Srour, 2026-12-04):** no: a municipality does not see its own plan or balance in v1.
+- **P14: audit and languages.** *Recommendation:* every console write gets a registry-level audit row (who, what,
+  before and after, when), kept without expiry; sign-ins, failures and TOTP events are audit rows too. A row holds
+  registry fields only, never a citizen's data (non-negotiable 7); free-text notes on a recharge are the one place
+  a name could slip in, so the screen says so. The console is Arabic and English, both complete (non-negotiable 9).
+  *Interim:* as recommended. *Blocks:* Stories 3, 4, 9, 10, 11. **Decided (Abedallatif Srour, 2026-12-04):** every console write and every sign-in event is a registry audit row kept without expiry, holding registry fields only; the console is Arabic and English, both complete.
+
+### Still open after the session
+
+Each is an input or a fact only a person can supply, and none is settled in code. The plan carries each as open.
+
+- **What each tier contains** (P7), and the **prices and the setup fee** (P10).
+- **Who the first operator is, and where their TOTP secret and recovery codes are kept** (P1).
+- **That no municipality holds the slug `platform`**, on staging and on production (P2).
+- **Whether the API's database role may `CREATE SCHEMA`** in staging and production (P3), and **whether a staging API process exists** ([security.md](security.md)).
+- **The Whish callback and the missed periods** of a municipality whose fees were switched off (P8), until online payment reopens.
+- **The payment methods** (P11).
+- **The twelve design choices** of [platform-admin-plan.md](platform-admin-plan.md) §2.3, which the review of the plan settles and which need no product owner.

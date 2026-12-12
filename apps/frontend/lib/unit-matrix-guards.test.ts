@@ -18,10 +18,12 @@ const read = (file: string): string => readFileSync(join(COMPONENTS, file), 'utf
 
 describe('the unit matrix drawer guards every write with a ref, checked before the state it also sets', () => {
   const drawer = read('building-unit-matrix-drawer.tsx');
+  // The unit writes both matrices share live in one hook since FX-31; the drawer keeps only its own addOnFloor.
+  const writes = read('units/use-unit-writes.ts');
 
   it('run() — createCase, updateUnit, deleteUnit, confirmVacancy, recordOccupancy, recordDamage, setUnitFeeExemption, setOwnerBilling, logUnitVisit', () => {
-    expect(drawer).toMatch(/if \(runRef\.current\) return;\s*\n\s*runRef\.current = true;\s*\n\s*setBusy\(true\)/);
-    expect(drawer).toMatch(/\} finally \{\s*\n\s*setBusy\(false\);\s*\n\s*runRef\.current = false;/);
+    expect(writes).toMatch(/if \(!token \|\| runRef\.current\) return;\s*\n\s*runRef\.current = true;\s*\n\s*setBusy\(true\)/);
+    expect(writes).toMatch(/\} finally \{\s*\n\s*setBusy\(false\);\s*\n\s*runRef\.current = false;/);
   });
 
   it('addOnFloor() — addUnit', () => {
@@ -31,8 +33,8 @@ describe('the unit matrix drawer guards every write with a ref, checked before t
 
   it('liftVacancy, closeSpell, linkOwner — endVacancy, endOccupancy, linkOccupancyOwner (no busy state to race, so the ref alone guards each)', () => {
     for (const ref of ['endingVacancyRef', 'closingSpellRef', 'linkingOwnerRef']) {
-      expect(drawer, ref).toMatch(new RegExp(`if \\(${ref}\\.current\\) return;\\s*\\n\\s*${ref}\\.current = true;`));
-      expect(drawer, ref).toMatch(new RegExp(`\\} finally \\{\\s*\\n\\s*${ref}\\.current = false;`));
+      expect(writes, ref).toMatch(new RegExp(`if \\(${ref}\\.current\\) return;\\s*\\n\\s*${ref}\\.current = true;`));
+      expect(writes, ref).toMatch(new RegExp(`\\} finally \\{\\s*\\n\\s*${ref}\\.current = false;`));
     }
   });
 });

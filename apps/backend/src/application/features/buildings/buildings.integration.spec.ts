@@ -3,6 +3,7 @@ import {
   DAMAGE_LEVEL,
   isUninhabitableReading,
   logVisitSchema,
+  municipalToday,
   type CreateBuildingInput,
 } from '@mechanization/shared-schemas';
 import { Client } from 'pg';
@@ -22,6 +23,7 @@ import { DamageService } from './damage.service';
 import { OccupancyWritesService } from './occupancy-writes.service';
 import { UnitsService } from './units.service';
 import { UnitVisitsService } from './unit-visits.service';
+import { unitsUnderReview } from './unit-status';
 import { StaffActor } from '../../common/actor';
 
 /**
@@ -88,6 +90,10 @@ describeIfDb('BuildingsService', () => {
   let officerId: string;
 
   const actor = () => ({ id: officerId, role: 'FIELD_INSPECTOR' as const });
+  /** A role in VACANCY_CONFIRM_ROLES: its «تأكيد الشغور» is relief, an inspector's a report (D-5). */
+  const office = () => ({ id: officerId, role: 'ADMINISTRATIVE_OFFICER' as const });
+  /** Every audit action the services emitted, in order. */
+  const audited: string[] = [];
 
   beforeAll(async () => {
     ddl = new Client({ connectionString: TEST_DATABASE_URL });
@@ -112,6 +118,10 @@ describeIfDb('BuildingsService', () => {
     } as unknown as TenantContextService;
 
     const events = new EventEmitter2();
+    events.onAny((_name, payload) => {
+      const action = (payload as { action?: unknown } | undefined)?.action;
+      if (typeof action === 'string') audited.push(action);
+    });
     cases = new CasesService(
       new PrismaCaseRepository(context),
       { findById: async () => ({ id: officerId, kind: 'CITIZEN' }) } as never,
@@ -958,6 +968,133 @@ describeIfDb('BuildingsService', () => {
       expect(await db.unitVacancyConfirmation.count({ where: { unitId, endedAt: null } })).toBe(1);
     });
 
+    /*
+      A confirmation counts for its calendar year (BF-2A, D8): confirming the flat
+      again in a later year renews it — last year's ended as RENEWED, this
+      year's standing, the first one's «before» carried so an undo still puts
+      back what the flat said before any of them.
+    */
+    it('renews a confirmation made in an earlier calendar year', async () => {
+      const { buildingId, unitId } = await flat('9616');
+      await occupancyWrites.recordOccupancy(
+        { unitId, citizenId: await citizen('نبيل'), role: 'OWNER', unitStatus: 'RENTED' },
+        actor(),
+      );
+      const lastYear = new Date(Date.UTC(new Date().getUTCFullYear() - 1, 5, 1, 9));
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION', observedAt: lastYear }, actor());
+
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+
+      const rows = await db.unitVacancyConfirmation.findMany({ where: { unitId }, orderBy: { observedAt: 'asc' } });
+      expect(rows.map((row) => [row.endReason, row.endedAt === null])).toEqual([
+        ['RENEWED', false],
+        [null, true],
+      ]);
+      // Both the old and the new say what the flat was before the first: «مؤجرة», not «شاغرة».
+      expect(rows.map((row) => row.previousUnitStatus)).toEqual(['RENTED', 'RENTED']);
+      expect((await unitOf(buildingId, unitId))?.unitStatus).toBe('VACANT');
+    });
+
+    it('still refuses a second confirmation within the same year', async () => {
+      const { unitId } = await flat('9617');
+      const thisYear = new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1, 9));
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION', observedAt: thisYear }, office());
+
+      await expect(unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, office())).rejects.toMatchObject({
+        code: 'UNIT_VACANCY_ALREADY_CONFIRMED',
+      });
+      // An inspector meets the confirmation too: there is nothing left for them to report.
+      await expect(unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor())).rejects.toMatchObject({
+        code: 'UNIT_VACANCY_ALREADY_CONFIRMED',
+      });
+      expect(await db.unitVacancyConfirmation.count({ where: { unitId } })).toBe(1);
+    });
+
+    /*
+      D-5 (the user's decision of 2026-12-10; FX-24): an inspector's «شاغرة» is a
+      report — the flat reads empty and billing holds it — until a confirming
+      role confirms it on the same route.
+    */
+    it('writes an inspector’s vacancy as a report: the flat reads «شاغرة», and billing holds it', async () => {
+      const { buildingId, unitId } = await flat('9618');
+      audited.length = 0;
+
+      const { vacancy, casesResolved } = await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+
+      expect(vacancy).toMatchObject({ awaitingConfirmation: true, confirmedById: officerId, approvedById: null });
+      expect(casesResolved).toBe(0);
+      expect(await unitOf(buildingId, unitId)).toMatchObject({ unitStatus: 'VACANT', surveyStatus: 'VACANT_CONFIRMED' });
+      expect((await unitsUnderReview(db, [unitId], { judgedOn: municipalToday() })).get(unitId)?.unprovenVacancy).toMatchObject({
+        awaitingConfirmation: true,
+      });
+      expect(audited).toContain('UNIT_VACANCY_REPORTED');
+      expect(audited).not.toContain('UNIT_VACANCY_CONFIRMED');
+    });
+
+    it('confirms the report when a confirming role calls the flat empty: approver recorded, relief, one audit row', async () => {
+      const { unitId } = await flat('9619');
+      const reported = new Date(Date.UTC(new Date().getUTCFullYear(), 0, 2, 9));
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION', observedAt: reported }, actor());
+      audited.length = 0;
+
+      const { vacancy } = await unitVisits.confirmVacancy(unitId, { basis: 'DECLARATION_FILED' }, office());
+
+      const rows = await db.unitVacancyConfirmation.findMany({ where: { unitId } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ awaitingConfirmation: false, approvedById: officerId, basis: 'DECLARATION_FILED', observedAt: reported, endedAt: null });
+      expect(rows[0]!.approvedAt).toBeInstanceOf(Date);
+      expect(vacancy).toMatchObject({ awaitingConfirmation: false, approvedByName: 'مفتش ميداني' });
+      expect((await unitsUnderReview(db, [unitId], { judgedOn: municipalToday() })).get(unitId)?.unprovenVacancy ?? null).toBeNull();
+      expect(audited.filter((action) => action.startsWith('UNIT_VACANCY_'))).toEqual(['UNIT_VACANCY_APPROVED']);
+    });
+
+    it('refuses an inspector’s second report on the same flat in the same year, with its own code', async () => {
+      const { unitId } = await flat('9621');
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+
+      await expect(unitVisits.confirmVacancy(unitId, { basis: 'OWNER_STATEMENT' }, actor())).rejects.toMatchObject({
+        code: 'UNIT_VACANCY_ALREADY_REPORTED',
+      });
+      expect(await db.unitVacancyConfirmation.count({ where: { unitId } })).toBe(1);
+    });
+
+    /*
+      Path 2: registering an owner whose answer is «شاغرة». The owner's statement
+      follows the actor (the user's answer of 2026-12-10): relief at once from a
+      confirming role, a report from an inspector.
+    */
+    it.each([
+      ['FIELD_INSPECTOR', true],
+      ['SUPER_ADMIN', false],
+      ['ADMINISTRATIVE_OFFICER', false],
+      ['COLLECTOR', false],
+    ] as const)('records an owner’s «شاغرة» as a report or a confirmation by who saved it: %s', async (role, report) => {
+      const { unitId } = await flat(`968${['FIELD_INSPECTOR', 'SUPER_ADMIN', 'ADMINISTRATIVE_OFFICER', 'COLLECTOR'].indexOf(role) + 1}`);
+
+      await occupancyWrites.recordOccupancy(
+        { unitId, citizenId: await citizen('مالك'), role: 'OWNER', unitStatus: 'VACANT' },
+        { id: officerId, role },
+      );
+
+      const [row] = await db.unitVacancyConfirmation.findMany({ where: { unitId, endedAt: null } });
+      expect(row).toMatchObject({ basis: 'OWNER_STATEMENT', awaitingConfirmation: report });
+      const held = (await unitsUnderReview(db, [unitId], { judgedOn: municipalToday() })).get(unitId)?.unprovenVacancy ?? null;
+      expect(held === null).toBe(!report);
+    });
+
+    it('puts the unit back when a report is lifted, as a confirmation is', async () => {
+      const { buildingId, unitId } = await flat('9622');
+      await occupancyWrites.recordOccupancy(
+        { unitId, citizenId: await citizen('وسيم'), role: 'OWNER', unitStatus: 'RENTED' },
+        office(),
+      );
+      await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+
+      await unitVisits.endVacancy(unitId, { reason: 'RECORDED_IN_ERROR' }, actor());
+
+      expect(await unitOf(buildingId, unitId)).toMatchObject({ unitStatus: 'RENTED', surveyStatus: 'COMPLETE' });
+    });
+
     it('puts the unit back when the confirmation was recorded in error', async () => {
       const { buildingId, unitId } = await flat('9620');
       await occupancyWrites.recordOccupancy(
@@ -1053,7 +1190,12 @@ describeIfDb('BuildingsService', () => {
         actor(),
       );
 
-      const result = await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+      // An inspector's report answers nothing: the case waits for the office (D-5).
+      const reported = await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, actor());
+      expect(reported.casesResolved).toBe(0);
+      expect((await cases.get(open.id)).status).toBe('OPEN');
+
+      const result = await unitVisits.confirmVacancy(unitId, { basis: 'FIELD_INSPECTION' }, office());
 
       expect(result.casesResolved).toBe(1);
       expect((await cases.get(open.id)).status).toBe('RESOLVED');
@@ -1449,6 +1591,56 @@ describeIfDb('BuildingsService', () => {
     );
     expect(admin.total).toBe(2);
     expect(admin.seesAll).toBe(true);
+  });
+
+  /*
+    «شغور بحاجة إلى تأكيد» (BF-2A, D8): the flats whose vacancy relief nobody
+    confirmed this calendar year — a lapsed confirmation first, then the owner's
+    word alone, «قيد الإنجاز» with it — and never one confirmed this year or one
+    with somebody living in it.
+  */
+  it('lists the vacancies to confirm this year, lapsed ones first, and drops each once confirmed', async () => {
+    const { building } = await createBuilding(
+      { parcelNumber: '9450', structureType: 'RESIDENTIAL_BUILDING', floorsCount: 1 },
+      actor(),
+    );
+    const { units } = await unitsService.generateUnits(
+      building.id,
+      { kind: 'uniform', fromFloor: 0, toFloor: 0, unitsPerFloor: 5, unitType: 'APARTMENT' },
+      actor(),
+    );
+    const [lapsed, ownerWord, building_, confirmed, rented] = units.map((unit) => unit.id) as [string, string, string, string, string];
+    const thisYear = new Date().getUTCFullYear();
+    await unitVisits.confirmVacancy(lapsed, { basis: 'FIELD_INSPECTION', observedAt: new Date(Date.UTC(thisYear - 1, 4, 1, 9)) }, office());
+    await db.unit.update({ where: { id: ownerWord }, data: { unitStatus: 'VACANT' } });
+    await db.unit.update({ where: { id: building_ }, data: { unitStatus: 'UNDER_CONSTRUCTION' } });
+    // Confirmed by the office: an inspector's would be a report, and stay on the list (D-5).
+    await unitVisits.confirmVacancy(confirmed, { basis: 'FIELD_INSPECTION' }, office());
+    await db.unit.update({ where: { id: rented }, data: { unitStatus: 'VACANT' } });
+    await occupancyWrites.recordOccupancy({ unitId: rented, citizenId: await citizen('سليم'), role: 'TENANT' }, actor());
+
+    const page = await buildings.vacanciesToConfirm({ search: '9450', limit: 100, offset: 0 }, actor());
+    expect(page.items.map((row) => [row.unitId, row.unitStatus, row.lapsedOn !== null])).toEqual([
+      [lapsed, 'VACANT', true],
+      [ownerWord, 'VACANT', false],
+      [building_, 'UNDER_CONSTRUCTION', false],
+    ]);
+    expect(page.items[0]!.lapsedOn).toBe(`${thisYear - 1}-05-01`);
+    expect({ total: page.total, lapsed: page.lapsed, seesAll: page.seesAll }).toEqual({ total: 3, lapsed: 1, seesAll: false });
+
+    // Renewed this year by the office: off the list.
+    await unitVisits.confirmVacancy(lapsed, { basis: 'FIELD_INSPECTION' }, office());
+    const after = await buildings.vacanciesToConfirm({ search: '9450', limit: 100, offset: 0 }, actor());
+    expect(after.items.map((row) => row.unitId)).toEqual([ownerWord, building_]);
+
+    // Another officer sees none of these; an admin sees them all.
+    const elsewhere = await buildings.vacanciesToConfirm(
+      { search: '9450', limit: 100, offset: 0 },
+      { id: randomUUID(), role: 'FIELD_INSPECTOR' as const },
+    );
+    expect(elsewhere.total).toBe(0);
+    const admin = await buildings.vacanciesToConfirm({ search: '9450', limit: 100, offset: 0 }, { id: officerId, role: 'SUPER_ADMIN' as const });
+    expect({ total: admin.total, seesAll: admin.seesAll }).toEqual({ total: 2, seesAll: true });
   });
 
   it('keeps a «غير صالحة للسكن» reading with its re-inspection day, and the repaired reading after it', async () => {

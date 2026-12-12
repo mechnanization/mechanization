@@ -1,4 +1,4 @@
-import { uuid } from '@mechanization/shared-schemas';
+import { uuid, type Day3atiLocalizedText, type Day3atiRoleOption } from '@mechanization/shared-schemas';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -27,6 +27,45 @@ function staffPath(tenantSlug: string, userId: string): string {
     );
   }
   return `/api/v1/integration/tenants/${tenantSlug}/staff/${encodeURIComponent(userId)}`;
+}
+
+/** The path of the roles this client may give in a village. The tenant is checked first, as for a staff path. */
+function rolesPath(tenantSlug: string): string {
+  if (!isDay3atiTenantSlug(tenantSlug)) {
+    throw new Day3atiApiError('day3ati.invalid_subject', 'The tenant slug is not in the form Day3ati accepts');
+  }
+  return `/api/v1/integration/tenants/${tenantSlug}/roles`;
+}
+
+/** The longest text of Day3ati's kept from a role: a name or a description, never a page. */
+const ROLE_TEXT_MAX = 500;
+/** A role key as `day3atiRoleKeySchema` takes it, so a key we list is one the staff form may send. */
+const ROLE_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/;
+/** A permission as Day3ati names them (`news.write`). */
+const PERMISSION_PATTERN = /^[A-Za-z0-9_.:-]{1,100}$/;
+
+function textOf(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, ROLE_TEXT_MAX) : null;
+}
+
+/** `{ ar, en, fr }`, or null when it has no Arabic: Arabic is the one Day3ati always gives. */
+function localizedOf(value: unknown): Day3atiLocalizedText | null {
+  if (!value || typeof value !== 'object') return null;
+  const text = value as Record<string, unknown>;
+  const ar = textOf(text.ar);
+  return ar ? { ar, en: textOf(text.en), fr: textOf(text.fr) } : null;
+}
+
+/** One entry of the role list, or null when it is not one we can offer. */
+function roleOf(entry: unknown): Day3atiRoleOption | null {
+  if (!entry || typeof entry !== 'object') return null;
+  const role = entry as Record<string, unknown>;
+  const name = localizedOf(role.name);
+  if (typeof role.key !== 'string' || !ROLE_KEY_PATTERN.test(role.key) || !name) return null;
+  const permissions = Array.isArray(role.permissions)
+    ? role.permissions.filter((p): p is string => typeof p === 'string' && PERMISSION_PATTERN.test(p))
+    : [];
+  return { key: role.key, name, description: localizedOf(role.description), permissions: [...new Set(permissions)].sort() };
 }
 
 /** The keys of a village's enabled modules: the list is `[{ key, displayName, sortOrder }]`, and only the key is ours to use. */
@@ -87,6 +126,23 @@ export class Day3atiIntegrationClient implements Day3atiIntegration {
   async removeStaff(tenantSlug: string, userId: string): Promise<void> {
     // A user Day3ati does not know is already removed: a 404 is the answer we wanted.
     await this.call('DELETE', staffPath(tenantSlug, userId), undefined, { notFoundIsFine: true });
+  }
+
+  async listRoles(tenantSlug: string): Promise<Day3atiRoleOption[]> {
+    const response = await this.call('GET', rolesPath(tenantSlug));
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new Day3atiApiError('day3ati.bad_response', 'Day3ati answered the role list with something that is not JSON');
+    }
+    if (!Array.isArray(body)) {
+      throw new Day3atiApiError('day3ati.bad_response', 'Day3ati answered the role list with something that is not a list');
+    }
+    const roles = body.map(roleOf).filter((role): role is Day3atiRoleOption => role !== null);
+    // Day3ati orders by key; one key twice would make the picker ambiguous, so the first stands.
+    return roles.filter((role, index) => roles.findIndex((other) => other.key === role.key) === index);
   }
 
   async listVillages(): Promise<Day3atiVillage[]> {

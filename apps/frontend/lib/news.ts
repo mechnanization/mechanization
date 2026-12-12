@@ -51,9 +51,11 @@ export function newsRowsShown(availability: Pick<NewsAvailability, 'enabled'> | 
 }
 
 /**
- * `newsRowsShown` for the signed-in editor, read once per session (a reference
- * read). Only an editor asks; every other role is answered `false` without a
- * request, as it never sees the rows anyway.
+ * `newsRowsShown` for the signed-in account, read once per session (a reference
+ * read). Every working role asks (`NEWS_EDITOR_ROLES`): the answer is `false`
+ * with `NOT_AN_EDITOR` for an account whose Day3ati role does not write News
+ * (0124). «مشاهد فقط» is answered `false` without a request. The staff page reads
+ * it again after the administrator saves an account.
  */
 export function useNewsAvailability(
   tenant: string,

@@ -80,7 +80,7 @@ export function CashFormCard({
     reason,
     setReason,
   } = tender;
-  const { shared, bill, debtors, paidBy, setPaidBy, otherPayer, payerFile } = payer;
+  const { shared, bill, debtors, paidBy, setPaidBy, otherPayer, payerFile, thirdParty } = payer;
   return (
     <Card>
       <CardContent className="flex flex-col gap-5 p-5">
@@ -230,6 +230,30 @@ export function CashFormCard({
             ) : null}
           </div>
         </div>
+
+        {/* A previous holder's debt paid by the owner of the unit today (D15): both named, the debtor and the payer. */}
+        {thirdParty ? (
+          thirdParty.file.error && !thirdParty.file.data ? (
+            <Alert variant="destructive" live="alert">
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                {thirdParty.file.error}
+                <Button type="button" size="sm" variant="outline" onClick={() => void thirdParty.file.refetch()}>
+                  {t('payerRetry')}
+                </Button>
+              </span>
+            </Alert>
+          ) : (
+            <Alert variant="info" title={t('thirdParty.title')}>
+              <dl className="grid gap-1 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-3">
+                <dt className="text-muted-foreground">{t('thirdParty.debtor')}</dt>
+                <dd className="font-medium">{thirdParty.debtorName}</dd>
+                <dt className="text-muted-foreground">{t('thirdParty.payer')}</dt>
+                <dd className="font-medium">{thirdParty.file.data ? thirdParty.file.data.fullName : t('thirdParty.reading')}</dd>
+              </dl>
+              <p className="mt-2 text-xs">{t('thirdParty.note')}</p>
+            </Alert>
+          )
+        ) : null}
 
         {/* Who is paying a shared unit bill (0099, D5): this file's citizen to start with, any debtor of the unit. */}
         {shared ? (

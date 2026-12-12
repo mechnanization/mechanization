@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ADJUSTMENT_REASON_MIN, municipalToday, writeOffBillSchema } from '@mechanization/shared-schemas';
-import { logApiError, writeOffBill, type WriteOffBillResult } from '@/lib/api-client';
+import { logApiError, writeOffBill, writeOffCharge, type WriteOffBillResult } from '@/lib/api-client';
 import { formatLbp } from '@/lib/currency';
 import { Alert } from '@/components/ui/alert';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -22,6 +22,11 @@ import { Textarea } from '@/components/ui/textarea';
  *
  * A refusal is thrown on, so `ConfirmDialog` shows the server's coded words
  * beside the action and stays open.
+ *
+ * With `charge`, one line of the bill is written off instead (BF-79): the same
+ * decision fields and roles, what is left on that line alone, and the rest of the
+ * bill stays owed (`writeOffCharge`). A late penalty is such a line (BF-44), named as the
+ * penalty it is.
  */
 export function WriteOffBillDialog({
   open,
@@ -30,6 +35,7 @@ export function WriteOffBillDialog({
   token,
   locale,
   bill,
+  charge,
   requestNumber,
   onWrittenOff,
 }: {
@@ -39,10 +45,18 @@ export function WriteOffBillDialog({
   token: string | null;
   locale: string;
   bill: { id: string; remaining: number; paidAmount: number; currency: string };
+  /**
+   * One line of the bill to write off, and where it falls, or absent for the bill's rest. `penalty` marks a late
+   * penalty (BF-44), which the dialog names as such.
+   */
+  charge?: { chargeId: string; owed: number; place: React.ReactNode; penalty?: boolean } | null;
   /** The municipal request this bill is the fee of, when it is one: writing it off sends that request to review. */
   requestNumber: string | null;
-  /** Called once the server has written it off, with the request it moved on: the page re-reads the bill. */
-  onWrittenOff: (settledRequest: WriteOffBillResult['settledRequest']) => Promise<void> | void;
+  /**
+   * Called once the server has written it off, with the request it moved on and the bill as it now stands (a line
+   * that was the last still owing writes the bill's rest off with it): the page re-reads the bill.
+   */
+  onWrittenOff: (settledRequest: WriteOffBillResult['settledRequest'], result: WriteOffBillResult) => Promise<void> | void;
 }) {
   const t = useTranslations('counterPayment.writeOff');
   const today = useMemo(() => municipalToday(), []);
@@ -58,7 +72,9 @@ export function WriteOffBillDialog({
     if (!token || !input.success || !ready) return;
     let result: WriteOffBillResult;
     try {
-      result = await writeOffBill(tenant, token, bill.id, input.data);
+      result = charge
+        ? await writeOffCharge(tenant, token, charge.chargeId, input.data)
+        : await writeOffBill(tenant, token, bill.id, input.data);
     } catch (caught) {
       logApiError(caught);
       throw caught;
@@ -66,18 +82,24 @@ export function WriteOffBillDialog({
     setReason('');
     setDecisionRef('');
     setDecisionDate('');
-    await onWrittenOff(result.settledRequest);
+    await onWrittenOff(result.settledRequest, result);
   };
 
-  const amount = bill.currency === 'LBP' ? formatLbp(bill.remaining, locale) : `${bill.remaining} ${bill.currency}`;
+  const figure = charge ? charge.owed : bill.remaining;
+  const copy = charge?.penalty
+    ? ({ title: 'penaltyTitle', description: 'penaltyDescription', confirm: 'penaltyConfirm' } as const)
+    : charge
+      ? ({ title: 'chargeTitle', description: 'chargeDescription', confirm: 'chargeConfirm' } as const)
+      : ({ title: 'title', description: 'description', confirm: 'confirm' } as const);
+  const amount = bill.currency === 'LBP' ? formatLbp(figure, locale) : `${figure} ${bill.currency}`;
 
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t('title')}
-      description={t('description')}
-      confirmLabel={t('confirm')}
+      title={t(copy.title)}
+      description={t(copy.description)}
+      confirmLabel={t(copy.confirm)}
       cancelLabel={t('keep')}
       busyLabel={t('busy')}
       destructive
@@ -85,9 +107,18 @@ export function WriteOffBillDialog({
       onConfirm={confirm}
     >
       <Alert variant="warning">
-        {bill.paidAmount > 0 ? t('amountPartPaid', { amount }) : t('amount', { amount })}
+        {charge ? (
+          <>
+            {charge.place ? <span className="block font-medium">{charge.place}</span> : null}
+            {t(charge.penalty ? 'penaltyAmount' : 'chargeAmount', { amount })}
+          </>
+        ) : bill.paidAmount > 0 ? (
+          t('amountPartPaid', { amount })
+        ) : (
+          t('amount', { amount })
+        )}
       </Alert>
-      {requestNumber ? (
+      {requestNumber && !charge ? (
         <Alert variant="info">
           {t.rich('requestNote', {
             number: requestNumber,

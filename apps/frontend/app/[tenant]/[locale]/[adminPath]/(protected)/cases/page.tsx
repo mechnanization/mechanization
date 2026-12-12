@@ -39,6 +39,7 @@ import { CaseLinkDialog, CaseUnlinkDialog } from '@/components/admin/cases/case-
 import { CaseQueueTabs } from '@/components/admin/cases/case-queue-tabs';
 import { CASE_WRITE_ROLES, hasRole } from '@/lib/staff-roles';
 import { navLabel } from '@/components/admin/nav';
+import { useFeatureShown } from '@/lib/tenant-features';
 
 /**
  * حالات — field visits that could not become a citizen registration.
@@ -228,6 +229,8 @@ export default function CasesPage({
   const summary = summaryQuery.data;
 
   /** The sectors the filter offers, shared with the buildings page's read. */
+  // D3-201: the sectors are Cadastre's; without it the sector filter is not drawn and the list is not asked for.
+  const cadastreShown = useFeatureShown('cadastre');
   const zonesQuery = useStaffQuery({
     queryKey: ['zones', tenant],
     queryFn: (accessToken) => getZones(tenant, accessToken),
@@ -236,6 +239,7 @@ export default function CasesPage({
     token,
     errorMessage: t('loadFailed'),
     reference: true,
+    enabled: cadastreShown,
   });
   const zones = useMemo(() => zonesQuery.data?.zones ?? [], [zonesQuery.data]);
 
@@ -461,13 +465,15 @@ export default function CasesPage({
                   <Filter className="size-3.5" aria-hidden />
                   {t('filter')}
                 </span>
-                <FilterSelect
-                  label={t('sector')}
-                  value={zoneId}
-                  onChange={setZoneId}
-                  options={zones.map((zone) => ({ value: zone.id, label: zone.name }))}
-                  allLabel={t('allSectors')}
-                />
+                {cadastreShown ? (
+                  <FilterSelect
+                    label={t('sector')}
+                    value={zoneId}
+                    onChange={setZoneId}
+                    options={zones.map((zone) => ({ value: zone.id, label: zone.name }))}
+                    allLabel={t('allSectors')}
+                  />
+                ) : null}
                 <FilterInput
                   label={t('parcelFilter')}
                   value={parcelNumber}
@@ -550,10 +556,6 @@ export default function CasesPage({
           // A visit or an occupancy logged from here can auto-resolve the very
           // case the drawer was opened from, so the list is re-read on close.
           onChanged={() => void load()}
-          registerHref={(buildingId, unitId, residence) =>
-            `${base}/citizens/new?buildingId=${encodeURIComponent(buildingId)}&unitId=${encodeURIComponent(unitId)}&residence=${residence}`
-          }
-          citizenHref={(citizenId) => `${base}/citizens/${citizenId}`}
           locale={locale}
         />
       ) : null}

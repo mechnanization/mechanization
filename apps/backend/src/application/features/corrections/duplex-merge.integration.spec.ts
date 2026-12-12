@@ -7,6 +7,7 @@ import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-cli
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
 import { PrismaAuditRepository } from '../../../infrastructure/repositories/audit.repository';
 import { UnitCorrectionService } from './unit-correction.service';
+import { chargeUnit, fineUnit } from '../fees/charged-units.testing';
 import { StaffActor } from '../../common/actor';
 
 /**
@@ -213,6 +214,46 @@ describeIfDb('«دمج كدوبلكس»', () => {
     ).toMatchObject({ code: 'UNIT_CORRECTION_PREVIEW_STALE' });
     expect(await db.unit.count({ where: { id: upper.id } })).toBe(1);
     expect((await db.unit.findUniqueOrThrow({ where: { id: lower.id } })).levels).toBe(1);
+  });
+
+  it('refuses when the upper flat has charges: they are not moved onto the home (BF-75)', async () => {
+    const { lower, upper, nafe } = await seed();
+    const { chargeId } = await chargeUnit(db, upper.id, nafe);
+    const preview = await within(() => service.previewMerge(lower.id));
+
+    expect(
+      await refusal(within(() => service.applyMerge(lower.id, { fingerprint: preview.fingerprint, reason: 'دوبلكس عليه رسوم', confirmCode: '0101' }, admin))),
+    ).toMatchObject({ code: 'UNIT_HAS_CHARGES', params: { unitCode: '0101' } });
+    expect(await db.unit.count({ where: { id: upper.id } })).toBe(1);
+    expect((await db.unit.findUniqueOrThrow({ where: { id: lower.id } })).levels).toBe(1);
+    expect((await db.feeCharge.findUniqueOrThrow({ where: { id: chargeId } })).unitId).toBe(upper.id);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the upper flat is named by a fine not yet approved: it is not moved onto the home (BF-81)', async () => {
+    const { lower, upper, nafe } = await seed();
+    const { fineId } = await fineUnit(db, upper.id, nafe, adminId);
+    const preview = await within(() => service.previewMerge(lower.id));
+
+    expect(
+      await refusal(within(() => service.applyMerge(lower.id, { fingerprint: preview.fingerprint, reason: 'دوبلكس عليه غرامة', confirmCode: '0101' }, admin))),
+    ).toMatchObject({ code: 'UNIT_HAS_VIOLATION_FINES', params: { unitCode: '0101' } });
+    expect(await db.unit.count({ where: { id: upper.id } })).toBe(1);
+    expect((await db.unit.findUniqueOrThrow({ where: { id: lower.id } })).levels).toBe(1);
+    expect((await db.violationFine.findUniqueOrThrow({ where: { id: fineId } })).unitId).toBe(upper.id);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('merges when only the home below has charges: it stays, and keeps them', async () => {
+    const { lower, upper, nafe } = await seed();
+    const { chargeId } = await chargeUnit(db, lower.id, nafe);
+    const preview = await within(() => service.previewMerge(lower.id));
+
+    await within(() =>
+      service.applyMerge(lower.id, { fingerprint: preview.fingerprint, reason: 'دوبلكس سُجِّل شقتين بالخطأ', confirmCode: '0101' }, admin),
+    );
+    expect(await db.unit.count({ where: { id: upper.id } })).toBe(0);
+    expect((await db.feeCharge.findUniqueOrThrow({ where: { id: chargeId } })).unitId).toBe(lower.id);
   });
 
   it('finds no pair when nothing stands above in the same columns', async () => {

@@ -12,7 +12,7 @@
 > have **not** been run; see §11.3 before trusting it in the field.
 > The handful of things deliberately not covered are listed under "What is not
 > covered" in §6 and §10 — none of them block field use.
-> **Last verified against the code:** `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
+> **Last verified against the code:** search-first Add Person, the standalone unit area editor and the preselected unit opened in the citizen form, 2026-12-11; `feat/fx-15-units-touch` (on `feat/fx-16-unit-type-chips`): §15, touch on the units step (FX-15), 2026-12-10; `feat/fx-16-unit-type-chips` (on `feat/fx-17-editor-levels`): §15, the unit type as chips in the units step (FX-16), 2026-12-10; `feat/fx-17-editor-levels` (on `feat/fx-10-unit-levels-api`): §15, the editor's levels segment and house mode (FX-17), 2026-12-10; `feat/fx-10-unit-levels-api` (on `develop@d89f02a2`): §15, `levels` on a matrix save and on create (FX-10), 2026-12-10; `refactor/fx-31-drawer-unit-panel` (D3-708 FX-31): the cases page's drawer draws the selected unit with the matrix's `UnitActionPanel` and its writes with `useUnitWrites`, the file table below, 2026-12-11; `feat/fx-25-vacancy-report-screens` (D3-702 FX-25): §18, a report and its confirmation on screen, 2026-12-11; `fix/billing-card-census-add-type` (on `feat/billing-card-unit-types`): §17, the census card picker's «إضافة وحدة» by unit type (BF-82), 2026-12-06; `feat/billing-card-unit-types` (on `fix/billing-unit-delete-charges`): §17, a citizen's cards filed by unit type (BF-23), 2026-12-06; `feat/billing-payer-review-rules` (on `feat/billing-foundation`): §18, vacancy relief confirmed by the year (its renewal, the «شغور بحاجة إلى تأكيد» worklist and count) and two occupants in one flat as a review conflict, 2026-12-03; `refactor/cleanup-god-01-05-arch-03` (on `develop@5bf5856a` with #228, #230, #236, #239 and #252 merged in): the occupancy writes named in `OccupancyWritesService` after GOD-05, 2026-11-27; `feat/unit-types` (on `chore/migration-0109`): §17, «أنواع الوحدات», 2026-11-21; `chore/migration-0105`, `chore/migration-0106` and the building types
 > (on `develop@e9e79ff`, uncommitted): §16, «أنواع المباني» and «قائمة الإعفاء من الرسوم» on the unit
 > drawer, 2026-11-16.
 > **Created:** 2026-09-09 · **Branch to use:** `feat/building-census` (off `develop`)
@@ -956,7 +956,7 @@ turns on.
 | File | What it is |
 |---|---|
 | `apps/frontend/components/admin/building-editor-dialog.tsx` | P3-T2. Parcel field → debounced lookup of the outline, the sector, the taken suffixes and the cadastre; live code preview badged «مؤقت»; structure type, name, `postedNumber`, floors, notes; a satellite pin picker drawing the parcel outline; and the blueprint generator in both its shapes. |
-| `apps/frontend/components/admin/building-unit-matrix-drawer.tsx` | P3-T3. Floors top-down, a cell per unit with its badge, and the four actions on the selected one — plus building-level damage, the condition log, and ending a tenancy. |
+| `apps/frontend/components/admin/building-unit-matrix-drawer.tsx` | P3-T3. Floors top-down, a cell per unit with its badge, and the selected unit, which since FX-31 (D3-708) is the matrix's own `units/unit-action-panel.tsx` with the writes of `units/use-unit-writes.ts` — the same actions for the same roles, without «تعديل عرض الوحدة» (the drawer draws no grid) and with the unit's area — plus building-level damage, the condition log, and ending a tenancy. |
 | `apps/frontend/app/[tenant]/[locale]/[adminPath]/(protected)/buildings/page.tsx` | P3-T4. The ledger: four KPI tiles, five composing filters, a server-paginated table, and the two dialogs above. |
 
 **Changed** — `apps/frontend/lib/api-client.ts` (P3-T1), `lib/map-geometry.ts`,
@@ -1545,6 +1545,15 @@ learns the name, and locking an empty field would make it unrecordable.
 property type via `STRUCTURE_TYPE_MAP`, and the tapped unit's type/floor/side/
 area). `occupancyType` is deliberately left blank: whether they own or rent is
 what the officer is at the door to find out.
+
+**Add a person from a unit.** Search the register first. Selecting an active file
+reveals «صفته في الوحدة». If the unit has no area, the same link can record a
+measurement or an unverified reason. If the area is on file, the link displays
+that value. Once the search settles, the new-file choices appear below the
+results and open the citizen form with the unit selected.
+The selected unit's details open by default on the properties step.
+Outside the add-person flow, the standalone «مساحة الوحدة» editor records or
+corrects the area independently of any person.
 
 ### 10.2 P5-T2 — `BuildingLifecycle`
 
@@ -2259,10 +2268,14 @@ occupancy). Since 2026-10-07 owner-borne fees are not charged on it either — t
 user decided «not habitable → exempt». The count travels on the bill
 (`uninhabitableUnitCount`, «وحدة غير صالحة للسكن معفاة»),
 in the issue summary (`uninhabitableUnits`) and in the recurring run's log, apart
-from the review hold. Nothing is back-billed: the hold is recomputed on every
-(daily) run, so once a re-inspection reads the unit habitable the next run charges
-it — for the period in progress when the citizen has no bill for it yet, otherwise
-from the next period; a period already billed without it stays so. A one-off fee (`ONCE`) has no next
+from the review hold. The hold is recomputed on every (daily) run, so once a
+re-inspection reads the unit habitable the next run charges it. **Since BF-84
+(decided 2026-12-07) it is charged the months left of the period in progress**,
+counted from the visit that read it habitable, the month of the visit counted whole
+(art. 11): a flat exempt on 1 January and read habitable in September owes four
+twelfths of the annual fee, by a supplementary charge, not the whole year and not
+nothing until next year (`habitableAgainSince`, `supplementaryCauses`;
+docs/billing-charges-plan.md §3.5). A one-off fee (`ONCE`) has no next
 period, and the recurring run skips it, so its issue toast says to charge such a
 unit with an individual fee once a re-inspection reads it habitable
 (`fees.issue.uninhabitableOnce`).
@@ -2349,6 +2362,37 @@ to paint over it; the building drawing lights both floors. «عدد طوابق �
 set from a panel under the selected dwelling (`unit-levels.tsx`), and the
 per-roof factors from Settings › المالية. The empty-top warning counts a home's
 levels — so a two-storey house whose unit still says one level is now flagged.
+
+**Setting it on a save (FX-10, D-6, 2026-12-10).** `levels` is an optional field of a matrix save's `add` and `update` cells
+(`matrixCell`) and of the units a building is created with. Absent means one level on an added or created unit and
+"unchanged" on an updated one, so a body queued offline before this still replays. Every path applies the rules of
+`PATCH units/:id`: a dwelling only (`UNIT_LEVELS_NOT_DWELLING`, naming the unit, said before the insert), the floors above
+free (`UNIT_LEVELS_BLOCKED`, `UNIT_ON_UPPER_LEVEL`, one function: `unit-levels-free.ts`, also run over a created building's own
+units), and `floorsCount` raised to hold the home's top level. A refusal writes nothing, and `dryRun` reports it.
+Tested in `matrix-save.integration.spec.ts` and `packages/shared-schemas/src/unit-levels-input.test.ts`.
+
+**In the building editor (FX-17, 2026-12-10).** The units step's sheet has «عدد طوابق المسكن» as a segment (طابق واحد / دوبلكس /
+تريبلكس) for a dwelling only; a home loaded with more than three levels keeps its value as a fourth segment. A home takes the
+cells above it and the floor count grows to hold its top level; if another unit is drawn on those cells the sheet refuses it
+under the control and sends nothing. On a «منزل مستقل» the floors and columns steppers are hidden and «+ إضافة وحدة أخرى
+(محل، مستودع…)» is a 48px button; the house→building question is unchanged. `matrixSave` sends `levels` on every update (the
+baseline compares it, so setting a duplex back to one level is a change) and on an add above one; `flattenGridUnits` sends it
+on a create only above one, so a queued offline body keeps its shape. Tested in `unit-grid-levels-dom.test.ts` and
+`building-editor-dom.test.ts`.
+
+**The unit type as chips (FX-16, 2026-12-10).** The sheet's «نوع الوحدة» is `UnitTypeChips`, not a Select: the first nine premises, in
+`unitTypeOptions` order, as a 3-column grid of 48px chips (a chosen type past the ninth takes the ninth place); above nine,
+«أنواع أخرى…» swaps the body for a search box and the whole list (filter as you type, «رجوع» changes nothing, focus goes to the box
+and back to the button). PILOTIS and EMPTY_FLOOR sit in their own labelled row and always show. A pick still sets `unitType` and
+`unitTypeId` through `chosenType`, so the save body is unchanged. Tested in `unit-type-chips-dom.test.ts`.
+
+**Touch on the units step (FX-15, 2026-12-10; D-4, not confirmed by the product owner).** A finger or a pen taps one cell: pointerup
+within 8px of its pointerdown opens that cell's sheet, a move past 8px or a `pointercancel` opens nothing, and there is no drag-extend (a
+wider unit is set with the sheet's width stepper). A mouse drags across cells exactly as before. The cells are `touch-manipulation`,
+not `touch-none`, so a swipe that starts on the grid scrolls the page, and they are 48px (`h-12`). The sheet's stepper and
+buttons keep `Button`'s `coarse:h-12` (the `size-8` / `h-9` overrides do not defeat it; the delete icon gains `coarse:min-w-12`). An
+empty cell still has no keyboard activation (it has only `onPointerDown`): a known gap, not changed here. Tested in
+`unit-grid-touch-dom.test.ts`; the headless-browser touch run was not done (no `playwright-core` in the repo).
 
 **Verified:** `unit-levels.spec.ts`, `unit-levels-billing.spec.ts`,
 `record-editing-guards.spec.ts`, `house-growth.integration.spec.ts` (Postgres 17:
@@ -2457,6 +2501,8 @@ and the census all read. So each unit type **takes the behaviour of one premises
 | 6 | Hybrid: a custom type follows a base type by default, and may later carry a fee of its own. |
 | 7 | The type's own fee is set **on the fee notice** (the notice picks the custom type as a target), not stored on the type. A later phase. |
 | 8 | Phase 1 now: types that follow a base, in their own migration PR (0109) first, then the API, the tab and the pickers. |
+| 7 (built) | **Built 2026-12-05 (BF-24):** a fee notice picks types by id (`unitTypeIds` in its scope) and bills units of exactly that type; a unit's type is the census unit's, else its card's, else its base's system type. A type's *own fee amount* is still not stored on the type. |
+| 7 (built, 2) | **Built 2026-12-09 (D17 of the fee spec):** a bracket table («جدول الفئات») may name a type by id, so a mosque or a restaurant has a price of its own while its base keeps deciding every census rule; a type with no table follows its base's. The unit-type menu of the matrix lists the municipality's types beside the bases. |
 | 10 | Every municipality starts with 27 default types (0110): the public, utility, worship, health, shop and workshop types, **one type per name** — a pair such as «مسجد / كنيسة» is two. Each takes the base whose picture and billing fit: `OFFICE` for مدرسة, شركة كهرباء, مؤسسة مياه, سرايا, مبنى بلدي, مخفر, مركز أمني, مسجد, كنيسة, دار عبادة, مصرف; `CLINIC` for مستوصف, مركز صحي; `SHOP` for مطعم, مقهى, صيدلية, مخبز, فرن, محطة وقود, سوبرماركت, ملحمة, صالون حلاقة, صالون تجميل; `WAREHOUSE` for ورشة, مشغل, معمل, مصنع. The «figure» a type shows is its base's elevation picture (`property-illustrations.tsx` draws by `unitType`), so no drawing code changed. They are ordinary rows, not system rows (one system row per base). Public buildings and places of worship are billed as offices until exempted on «قائمة الإعفاء من الرسوم». |
 | 11 | «Their figures» (the user, with a screenshot of the building drawing): each default type is drawn **as itself** in the elevation, as **fully separate drawings**, not a symbol on the base's front; **defaults only** — the manager picks no figure. 27 drawings, one per default type (`UNIT_FIGURE`, `unit-figures.tsx`), kept in `unit_types.figureKey` (0111) so a rename keeps it. This corrects the reading of decision 10, where "figures" meant the base's picture. |
 | 9 | One flat list on screen (after the first build showed a base column and a system / municipality badge): the form asks for the names only, nothing says what a type bills as, and a new type bills as `DEFAULT_UNIT_TYPE_BASE` (`OFFICE`). The base stays in the data and the API. |
@@ -2476,7 +2522,8 @@ and the census all read. So each unit type **takes the behaviour of one premises
   `units.unitTypeId` is nullable in this release and backfilled; reading it as always set is a later
   contract step.
 - **A custom type bills as its base** — `OFFICE` for one added from the screen. The same fees, brackets
-  and exemptions. To exempt a unit, use «قائمة الإعفاء من الرسوم». No screen shows or changes a type's
+  and exemptions, **until a bracket table names the type by id** (D17 of the fee spec): then that table prices it, and
+  only it. A type added later is in the matrix's menu at once, with no deploy. To exempt a unit, use «قائمة الإعفاء من الرسوم». No screen shows or changes a type's
   base, and none offers a fee of its own for a type yet.
 - The duplicate-unit question on a floor still matches on the **base** (`floor` and `unitType`), so two
   custom types with one base on a floor are asked about, as two shops are.
@@ -2509,11 +2556,51 @@ front (مدرسة with its flag, شركة كهرباء with louvred cabinets, م
 a gabled nave …), two health, ten shop fronts, four workshops and works. A place of worship is billed as an office,
 whatever it is drawn as.
 
-Not covered: a custom type on a citizen's property card or on `building-unit-picker` (they choose a base),
-the ledger's, the map's and the dashboard's unit-type breakdowns (they read the base), and the type's own fee.
+`building-unit-picker`'s own «إضافة وحدة» (a census unit added from a citizen's مبنى card) offers the same types and
+sends the chosen one's id, and its tiles name a unit by its type (BF-82, D3-665). Not covered: the ledger's, the map's and the dashboard's unit-type breakdowns (they read the base), and the type's own fee.
+
+**On the card (0128, BF-22; decision D2 of 2026-12-01).** `property_entries.unitTypeId` and
+`building_units.unitTypeId` hold the type a card's unit, or a card line, was filed as: nullable, RESTRICT to
+`unit_types`, indexed. NULL is read as the system type of the row's own `unitType`, so no card was backfilled and
+every card keeps its meaning. A notice aimed at a real type reaching a card is BF-24.
+
+**Written by the citizen form (BF-23, 2026-12-06).** Each مبنى line picks its «نوع الوحدة» from the same list the
+matrix uses, the types whose base the card may itemise, and a منزل card picks one only when the municipality keeps
+more than one type on «منزل مستقل». The server decides the base from the type (`resolveCardUnitTypes`,
+`citizens/card-unit-types.ts`, on a filing and an edit): a line linked to a census unit takes that unit's type, read-only
+on the form; a type switched off stays on the line that has it and is refused on a new one; a base sent alone (an older
+client, a device with no list) is filed under its system type, or keeps the type the stored line has on that base. The
+import reads «نوع الوحدة» by a type's Arabic or English name, else by a base's label. The list is kept on the device
+for an inspector with no network, as the building types are.
 
 Tests: `infrastructure/prisma/unit-types.integration.spec.ts` (0109: the system rows against the SQL enum,
 the backfill, the trigger, the keys), `features/buildings/unit-types.spec.ts` (the resolver),
 `features/buildings/unit-types.integration.spec.ts` (a unit filed under its type, the base taken from it, an
 inactive type, the fill on the next save, blueprints and inline units, the fixed bases, the audit rows),
 `lib/unit-types.test.ts` (the options a picker offers), `route-inventory.spec.ts`.
+
+## 18. A vacancy confirmed for its year, and two occupants in one flat (billing sprint, 2026-12-03)
+
+Two rules the billing sprint added to the census's own (docs/billing-charges-plan.md §3.4 and §4; open-decisions §32).
+
+- **«تأكيد الشغور» counts for the calendar year it was observed in (BF-2A, D8).** It lapses on 31 December, Beirut's
+  calendar, and a «شاغرة» or «قيد الإنجاز» flat with no confirmation of the year has its occupancy fee held for review,
+  whatever the owner says (`unprovenVacancy`, shared `unit-status-rule.ts`). A holding with no census unit stated
+  «شاغرة» is never proven. The rule is judged on a day, so it never opens a «تعارض في حالة الوحدة» case; it is seen in
+  «قوائم العمل الميداني» › «شغور بحاجة إلى تأكيد» (`GET buildings/vacancies-to-confirm`, `census-worklists.ts`), lapsed
+  confirmations first, and counted per building in «ملاحظات الجودة» (`VACANCIES_TO_CONFIRM`).
+- **Renewing.** «تأكيد الشغور» on a flat whose confirmation lapsed ends last year's row `RENEWED` (0126) and writes this
+  year's, carrying the first one's `previousUnitStatus`, so «إلغاء التأكيد» on the renewed one still puts back what the
+  flat said before any of them. The matrix and the drawer offer «تجديد تأكيد الشغور» on a lapsed one; a second
+  confirmation in the same year is still `UNIT_VACANCY_ALREADY_CONFIRMED`.
+- **The inspector reports; the office confirms (D-5, D8c).** A field inspector's «تأكيد الشغور» is written as a report
+  (`awaitingConfirmation`, FX-24): the flat reads «شاغرة», but nothing is billed or let off until SUPER_ADMIN,
+  ADMINISTRATIVE_OFFICER or COLLECTOR confirms it. On screen (FX-25) the inspector's action is «الإبلاغ عن شغور»; a
+  standing report is «شاغرة — بانتظار تأكيد البلدية» with its reporter and day, the cell amber, and never «شاغرة مؤكدة»
+  (`vacancyReport`, `surveyStatusLabel`, `cellBadge` in `building-unit-forms.tsx`); a confirming role's «تأكيد الشغور»
+  confirms it in place, the reporter's day shown rather than asked. «شغور بحاجة إلى تأكيد» lists reports with their day
+  and reporter and counts them. The census map's colour and filter still read the survey state alone, so a reported
+  flat shows there in the «شاغرة مؤكدة» colour (left for a later ticket).
+- **Two occupants in one flat are a conflict (BF-60).** Two current مستأجر spells, or a مستأجر beside a شاغل بتسامح,
+  raise `SEVERAL_OCCUPANTS` in `settleUnitStatus`: the flat's «تعارض» case asks a person to end the spell that is not
+  the occupancy (a couple or flatmates on two files are one occupancy), and its occupancy fee is held until then.

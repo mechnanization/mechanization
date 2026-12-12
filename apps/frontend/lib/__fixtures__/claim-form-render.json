@@ -1,0 +1,26 @@
+{
+  "charge-first-step-ar": {
+    "length": 12242,
+    "sha256": "bb998ad9fbbb021b43492238b41d5e56ba4d214a9b4aa939c0b52c5ae6016940"
+  },
+  "charge-first-step-en": {
+    "length": 12316,
+    "sha256": "145aad646744494af8d51ff1d4ee4105828a318b0d48d9436e10b835beea313a"
+  },
+  "charge-refused-issue-en": {
+    "length": 13000,
+    "sha256": "52cc2220496e706a0a09917b70ceca32592db7d13c7e55e1538460747da10c5e"
+  },
+  "fee-first-step-ar": {
+    "length": 16115,
+    "sha256": "32fa7b39898be042759948a4b91afb4dc99f0ef5251459bd99e56a8fcd631583"
+  },
+  "fee-first-step-en": {
+    "length": 16227,
+    "sha256": "a59b740fbba43d1b7673e632462fe6fb2832dbf654316f85c555420927673525"
+  },
+  "fee-refused-issue-ar": {
+    "length": 16779,
+    "sha256": "008cb76fae8d6037ed9e8f4de93bcd22922312b671a955dfd88450e7fb8b2f70"
+  }
+}

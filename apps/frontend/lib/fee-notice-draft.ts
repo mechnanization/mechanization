@@ -3,27 +3,30 @@ import {
   CITIZEN_RESIDENCE,
   defaultUnitStates,
   DWELLING_UNIT_TYPE,
-  FEE_TARGET_CATEGORY,
+  FEE_PAYER_PRESETS,
   MAX_UNIT_LEVELS,
   feeMatrixSchema,
   feeNoticePreviewSchema,
   feeScopeWarnings,
+  feeStatesApply,
   normalizeDigits,
   STRUCTURAL_UNIT_TYPE,
-  UNIT_STATUS,
   UNIT_TYPE,
-  UNOCCUPIED_UNIT_STATUS,
+  unitTypeName,
   type CitizenResidence,
   type FeeBasis,
   type FeeBearer,
   type FeeFrequency,
   type FeeMatrixBracket,
   type FeeNoticePreviewInput,
+  type FeePayerPreset,
   type FeeScopeWarning,
   type FeeTargetCategory,
   type UnitStatus,
   type UnitType,
+  type UnitTypeView,
 } from '@mechanization/shared-schemas';
+import { latePenaltyPayload, type LatePenaltyChoice } from '@/lib/late-penalty-choice';
 
 /**
  * «إصدار رسم جديد» as the wizard holds it, and as the API takes it — pure, so
@@ -31,13 +34,29 @@ import {
  * from the screen (`fee-notice-draft.test.ts`).
  */
 
+/**
+ * One of the municipality's own unit types a bracket names by id (per-type brackets, decided 2026-12-08): «مطعم», «مسجد», priced apart
+ * from their base. Its base and names travel with it, so a row, the coverage bars, the review and the preview say it
+ * without reading the list again, and a bracket for more than one level can tell a dwelling's type from a shop's.
+ */
+export interface BracketTypeRef {
+  id: string;
+  /** The base the type is billed as everywhere else: only a dwelling's may span levels. */
+  base: UnitType;
+  nameAr: string;
+  nameEn: string | null;
+}
+
 /** One bracket of a TIERED_AREA table as typed: strings, so a half-typed figure is kept as it is. */
 export interface BracketDraft {
   /** A local key for React; never sent. */
   key: string;
   code: string;
   labelAr: string;
+  /** The **bases** it prices whole: every unit on them, the municipality's types included, unless a bracket names that type. */
   unitTypes: UnitType[];
+  /** The municipality's **types** it prices by themselves. Absent is none, as in every draft built before per-type brackets. */
+  types?: BracketTypeRef[];
   levels: string;
   minArea: string;
   /** Empty for no ceiling: the top bracket. */
@@ -80,6 +99,28 @@ export function emptyBracket(): BracketDraft {
     amount: '',
     touched: false,
   };
+}
+
+/** The municipality's types a draft names, in the order chosen. */
+export function typesOf(draft: Pick<BracketDraft, 'types'>): readonly BracketTypeRef[] {
+  return draft.types ?? [];
+}
+
+/** A type of the municipality's list as a bracket names it. */
+export function typeRefOf(type: Pick<UnitTypeView, 'id' | 'baseType' | 'nameAr' | 'nameEn'>): BracketTypeRef {
+  return { id: type.id, base: type.baseType, nameAr: type.nameAr, nameEn: type.nameEn };
+}
+
+/** The types' names in the page's language, for a summary line. */
+export function typeNamesOf(draft: Pick<BracketDraft, 'types'>, locale: string): string[] {
+  return typesOf(draft).map((ref) => unitTypeName(ref, locale));
+}
+
+/** Every type the table's rows name, by id: what the review and the preview read the sent table's ids back through. */
+export function typeNamesById(drafts: readonly Pick<BracketDraft, 'types'>[], locale: string): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const draft of drafts) for (const ref of typesOf(draft)) names.set(ref.id.toLowerCase(), unitTypeName(ref, locale));
+  return names;
 }
 
 /** The unit types a bracket can price: every type but a floor nobody occupies. */
@@ -195,6 +236,11 @@ export function extensionsOf(drafts: readonly BracketDraft[], key: string): Brac
   return drafts.filter((draft) => draft.extendsKey === key);
 }
 
+/** A bracket prices a dwelling — a base or a type of the municipality's on one — and so may be extended to more levels. */
+function pricesDwelling(draft: BracketDraft): boolean {
+  return draft.unitTypes.some(canSpanLevels) || typesOf(draft).some((ref) => canSpanLevels(ref.base));
+}
+
 /**
  * The level count the bracket's next extension prices: one above the highest
  * of the bracket and its extensions. Null when none is left — past
@@ -203,7 +249,7 @@ export function extensionsOf(drafts: readonly BracketDraft[], key: string): Brac
  */
 export function nextExtensionLevels(drafts: readonly BracketDraft[], key: string): number | null {
   const base = drafts.find((draft) => draft.key === key);
-  if (!base || base.extendsKey || !base.unitTypes.some(canSpanLevels)) return null;
+  if (!base || base.extendsKey || !pricesDwelling(base)) return null;
   const top = Math.max(...[base, ...extensionsOf(drafts, key)].map((draft) => Number(draft.levels) || 1));
   return top < MAX_UNIT_LEVELS ? top + 1 : null;
 }
@@ -240,6 +286,7 @@ export function withExtensions(drafts: readonly BracketDraft[]): BracketDraft[] 
         minArea: base.minArea,
         maxArea: base.maxArea,
         unitTypes: [...base.unitTypes],
+        types: [...typesOf(base)],
       },
     ];
   });
@@ -263,13 +310,26 @@ export function nextBracket(drafts: readonly BracketDraft[]): BracketDraft {
   );
   const fresh = { ...emptyBracket(), ...bracketName(highest + 1) };
   return last
-    ? { ...fresh, unitTypes: [...last.unitTypes], levels: last.levels, minArea: floorAfter(last.maxArea) }
+    ? {
+        ...fresh,
+        unitTypes: [...last.unitTypes],
+        types: [...typesOf(last)],
+        levels: last.levels,
+        minArea: floorAfter(last.maxArea),
+      }
     : fresh;
 }
 
-/** Two brackets price at least one unit type at the same level count. */
+/**
+ * Two brackets price at least one base, or one of the municipality's types, at the same level count. A type and its base
+ * are two scales (`bracketScales`), so they share none.
+ */
 function shareScale(a: BracketDraft, b: BracketDraft): boolean {
-  return a.levels === b.levels && a.unitTypes.some((type) => b.unitTypes.includes(type));
+  if (a.levels !== b.levels) return false;
+  const typesOfB = new Set(typesOf(b).map((ref) => ref.id.toLowerCase()));
+  return (
+    a.unitTypes.some((type) => b.unitTypes.includes(type)) || typesOf(a).some((ref) => typesOfB.has(ref.id.toLowerCase()))
+  );
 }
 
 /**
@@ -308,7 +368,10 @@ export type CoverageStep =
 
 /** One scale of the table — or several that hold the same brackets, drawn as one bar. */
 export interface CoverageScale {
+  /** The bases on it. */
   unitTypes: UnitType[];
+  /** The municipality's types on it, by id (per-type brackets): a scale of their own, apart from their base's. */
+  unitTypeIds: string[];
   levels: number;
   steps: CoverageStep[];
 }
@@ -327,16 +390,31 @@ export function coverage(drafts: readonly BracketDraft[]): CoverageScale[] {
       (bracket) => Number.isFinite(bracket.minArea) && (bracket.maxArea === null || Number.isFinite(bracket.maxArea)),
     );
   const scales = new Map<string, CoverageScale>();
+  // A scale per base and per municipality type a bracket names: a type is read on its own table, apart from its base's.
+  const namedTypeIds = [
+    ...new Set(readable.flatMap((bracket) => (bracket.unitTypeIds ?? []).map((id) => id.toLowerCase()))),
+  ];
+  const members: Array<{ unitType: UnitType } | { unitTypeId: string }> = [
+    ...PRICED_UNIT_TYPES.map((unitType) => ({ unitType })),
+    ...namedTypeIds.map((unitTypeId) => ({ unitTypeId })),
+  ];
   for (const levels of [...new Set(readable.map((bracket) => bracket.levels))].sort((a, b) => a - b)) {
-    for (const unitType of PRICED_UNIT_TYPES) {
+    for (const member of members) {
       const rows = readable
-        .filter((bracket) => bracket.levels === levels && bracket.unitTypes.includes(unitType))
+        .filter(
+          (bracket) =>
+            bracket.levels === levels &&
+            ('unitType' in member
+              ? bracket.unitTypes.includes(member.unitType)
+              : (bracket.unitTypeIds ?? []).some((id) => id.toLowerCase() === member.unitTypeId)),
+        )
         .sort((a, b) => a.minArea - b.minArea || a.index - b.index);
       if (rows.length === 0) continue;
       const key = `${levels}:${rows.map((row) => row.index).join(',')}`;
       const known = scales.get(key);
       if (known) {
-        known.unitTypes.push(unitType);
+        if ('unitType' in member) known.unitTypes.push(member.unitType);
+        else known.unitTypeIds.push(member.unitTypeId);
         continue;
       }
       const steps: CoverageStep[] = [];
@@ -356,7 +434,12 @@ export function coverage(drafts: readonly BracketDraft[]): CoverageScale[] {
           overlaps: previous !== undefined && (ceiling === null || row.minArea < (ceiling as number)),
         });
       });
-      scales.set(key, { unitTypes: [unitType], levels, steps });
+      scales.set(key, {
+        unitTypes: 'unitType' in member ? [member.unitType] : [],
+        unitTypeIds: 'unitTypeId' in member ? [member.unitTypeId] : [],
+        levels,
+        steps,
+      });
     }
   }
   return [...scales.values()];
@@ -378,20 +461,28 @@ function figure(text: string): number {
  * stops short of — «0 – 50» as [0, 51).
  */
 export function toMatrix(drafts: readonly BracketDraft[]): FeeMatrixBracket[] {
-  return drafts.map((draft) => ({
-    code: draft.code.trim(),
-    labelAr: draft.labelAr.trim(),
+  return drafts.map((draft) => {
     /*
       An extension prices its base's types at more levels, and only a dwelling
       spans levels (`units_levels_dwelling_only`): the dwellings among them are
-      sent, the rest could match no unit, and the schema refuses them there.
+      sent, the rest could match no unit, and the schema refuses them there. The
+      same holds for the municipality's types, judged by the base each is on.
     */
-    unitTypes: draft.extendsKey ? draft.unitTypes.filter(canSpanLevels) : draft.unitTypes,
-    levels: Number(draft.levels),
-    minArea: figure(draft.minArea),
-    maxArea: draft.maxArea.trim() === '' ? null : figure(draft.maxArea) + 1,
-    amount: figure(draft.amount),
-  }));
+    const typeIds = (draft.extendsKey ? typesOf(draft).filter((ref) => canSpanLevels(ref.base)) : typesOf(draft)).map(
+      (ref) => ref.id,
+    );
+    return {
+      code: draft.code.trim(),
+      labelAr: draft.labelAr.trim(),
+      unitTypes: draft.extendsKey ? draft.unitTypes.filter(canSpanLevels) : draft.unitTypes,
+      // Absent, not empty, for a table of bases alone: the notice a clerk sent before per-type brackets is byte for byte the same.
+      ...(typeIds.length > 0 ? { unitTypeIds: typeIds } : {}),
+      levels: Number(draft.levels),
+      minArea: figure(draft.minArea),
+      maxArea: draft.maxArea.trim() === '' ? null : figure(draft.maxArea) + 1,
+      amount: figure(draft.amount),
+    };
+  });
 }
 
 /**
@@ -406,6 +497,16 @@ export function matrixIssues(drafts: readonly BracketDraft[]): {
   const parsed = feeMatrixSchema.safeParse(toMatrix(drafts));
   const rows: Array<Partial<Record<BracketField, string>>> = drafts.map(() => ({}));
   let table: string | null = null;
+  // The schema cannot know the base a type is on, so a bracket for more than one level that names a shop's or an office's
+  // type is refused here with the schema's own words for a base, before the server's `FEE_MATRIX_TYPE_SINGLE_LEVEL` is.
+  let typesOnOneLevel = false;
+  drafts.forEach((draft, at) => {
+    if (draft.extendsKey || Number(draft.levels) === 1) return;
+    if (typesOf(draft).some((ref) => !canSpanLevels(ref.base))) {
+      rows[at]!.levels = SINGLE_LEVEL_ONLY;
+      typesOnOneLevel = true;
+    }
+  });
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const [index, field] = issue.path;
@@ -416,11 +517,53 @@ export function matrixIssues(drafts: readonly BracketDraft[]): {
       }
     }
   }
-  return { ok: parsed.success, rows, table };
+  return { ok: parsed.success && !typesOnOneLevel, rows, table };
 }
 
+/** The schema's words (`feeMatrixBracketSchema`) for a bracket of more than one level that names a type which is not a dwelling. */
+const SINGLE_LEVEL_ONLY = 'المسكن وحده يمتد على أكثر من طابق: اختر شقة أو منزلاً مستقلاً';
+
 /** The wizard's fields, as typed. */
-export interface NoticeDraft {
+/**
+ * «نوع العقار» (BF-32, audit finding 12): built property is ticked by default, land and tents are not. A land
+ * card or a tent is keyed by its card and is no «unit» of a notice to built property (docs/billing-charges-plan.md
+ * §3.3), so a notice reaches them only when the clerk ticks them. The rest of the categories — the units inside a
+ * building — stay ticked.
+ */
+export const OFF_BY_DEFAULT_CATEGORIES = ['LAND', 'TENT'] as const satisfies readonly FeeTargetCategory[];
+
+/**
+ * «نوع العقار» (BF-32, R6): the four kinds of card, apart from the unit types that were mixed into one list with them. The
+ * rest of the old categories — «مكتب», «محل» … — are the real unit types now (`unitTypeIds`, D1).
+ */
+export const PROPERTY_KINDS = ['BUILDING', 'HOUSE', 'LAND', 'TENT'] as const satisfies readonly FeeTargetCategory[];
+export type PropertyKind = (typeof PROPERTY_KINDS)[number];
+
+/** The kinds a new notice starts with: built property. Land and tents are the clerk's to tick. */
+export function defaultCategories(): PropertyKind[] {
+  return PROPERTY_KINDS.filter((kind) => !(OFF_BY_DEFAULT_CATEGORIES as readonly string[]).includes(kind));
+}
+
+/**
+ * A pasted list of أرقام عقارات as it is sent (BF-26): split on spaces, commas, Arabic commas, semicolons and new lines,
+ * each folded to Latin digits, none repeated. The count the clerk reads under the box is this list's length.
+ */
+export function parcelList(text: string): string[] {
+  const seen = new Set<string>();
+  for (const token of text.split(/[\s,،;؛]+/)) {
+    const parcel = normalizeDigits(token.trim());
+    if (parcel) seen.add(parcel);
+  }
+  return [...seen];
+}
+
+export interface NoticeDraft extends LatePenaltyChoice {
+  /**
+   * «نوع الرسم» (0127, BF-28, BF-29, BF-31): the catalogue entry the clerk picked, or '' for none. It fills the fields
+   * below (`feeTypeDefaults`), fixes the frequency to the type's, and is sent: a typed notice charges a unit once per
+   * type and period across notices, and the server holds it to the type's frequency.
+   */
+  feeTypeId: string;
   title: string;
   amount: string;
   /** What `amount` is per — see `FEE_BASIS`. */
@@ -430,8 +573,19 @@ export interface NoticeDraft {
   frequency: FeeFrequency;
   /** «لمن يصدر»: everyone the filters below reach, or one named citizen. */
   audience: 'ALL' | 'INDIVIDUAL';
-  /** «نوع العقار / الوحدة» (0100): every one ticked is «جميع المواطنين». */
-  categories: FeeTargetCategory[];
+  /** «نوع العقار» (0100, BF-32): the kinds of card ticked; all four is «جميع المواطنين». Only the four kinds, never a unit type. */
+  categories: PropertyKind[];
+  /**
+   * «نوع الوحدة» (BF-32, D1): null charges every type; a list charges units of exactly those types, by id, and then
+   * built property is reached through them (a house is a type), leaving only land and tents to the kinds above.
+   */
+  unitTypeIds: string[] | null;
+  /** «المكان» (BF-26): sectors, by id. Not for a notice to one person. */
+  zoneIds: string[];
+  /** «المكان» (BF-26): a pasted list of أرقام عقارات, as typed (`parcelList` reads it). Not for a notice to one person. */
+  parcels: string;
+  /** One person's chosen units (BF-25, BF-32): null is every unit he holds. Only with a notice to one person. */
+  unitIds: string[] | null;
   /** «حالة الوحدة» (0100): null follows the bearer (`defaultUnitStates`); set once the clerk ticks a box. */
   unitStates: UnitStatus[] | null;
   /** «نوع الإقامة» (0100): every kind by default. */
@@ -459,42 +613,78 @@ export interface NoticeDraft {
  * The scope («من يشمل الإشعار», 0100) is sent only where it departs from the
  * defaults, so a notice that names none of it is exactly the notice from before:
  *
- *  - Every category ticked is «جميع المواطنين»; one is `targetCategory`; several
- *    are `targetCategories`. None at all is sent as an empty list, which the
- *    schema refuses in its own words.
+ *  - Every kind ticked, with every type and no place, is «جميع المواطنين»; one kind is
+ *    `targetCategory`; several are `targetCategories`; types narrowing the units go as
+ *    `unitTypeIds` (BF-32); a place as `zoneIds` and `propertyNumbers` (BF-26). None at
+ *    all is refused by the schema in its own words.
  *  - The unit states only when they differ from the bearer's own, and never
  *    under FLAT, where they decide nothing.
  *  - The kinds of file only when one is left out, and never for one citizen.
  *
- * A category or a kind of file is never sent with a notice to one citizen, and a
- * citizen only with one: the form keeps them while the clerk moves between
- * audiences. Under TIERED_AREA the amount is 0 and the table is sent; under any
+ * A kind of file and a place are never sent with a notice to one citizen, who may be
+ * narrowed by kind, type or chosen units (BF-25); a citizen only with one: the form
+ * keeps them while the clerk moves between audiences. Under TIERED_AREA the amount is 0 and the table is sent; under any
  * other basis, no table.
  */
 export function noticePayload(values: NoticeDraft): FeeNoticePreviewInput {
   const tiered = values.basis === 'TIERED_AREA';
   const individual = values.audience === 'INDIVIDUAL';
-  const everyCategory = FEE_TARGET_CATEGORY.every((category) => values.categories.includes(category));
+  const kinds = inOrder(PROPERTY_KINDS, values.categories);
+  const everyKind = kinds.length === PROPERTY_KINDS.length;
+  const typed = values.unitTypeIds !== null;
+  // A notice to one person that chose units names them; the kinds and the types are not asked then (BF-25).
+  const chosenUnits = individual && values.unitIds !== null;
+  const zones = individual ? [] : values.zoneIds;
+  const parcels = individual ? [] : parcelList(values.parcels);
+  const placed = zones.length > 0 || parcels.length > 0;
+  /*
+    The server's categories and types are one union, so what the clerk ticks is mapped to it: with types narrowing, a
+    house and a unit in a building are reached by their types, and only land and tents (which have no type) go as kinds;
+    with every type, the kinds are the categories, and all four with no place is simply everyone.
+  */
+  const categories = chosenUnits
+    ? []
+    : typed
+      ? kinds.filter((kind) => (OFF_BY_DEFAULT_CATEGORIES as readonly string[]).includes(kind))
+      : everyKind
+        ? []
+        : kinds;
   const states = unitStatesOf(values);
   const everyResidence = CITIZEN_RESIDENCE.every((kind) => values.residences.includes(kind));
-  return {
+  const payload: Omit<FeeNoticePreviewInput, 'unitStates'> = {
+    feeTypeId: values.feeTypeId || undefined,
     title: values.title,
     amount: tiered ? 0 : typedAmount(values.amount),
     basis: values.basis,
     bearer: values.bearer,
     frequency: values.frequency,
-    targetType: individual ? 'INDIVIDUAL_CITIZEN' : everyCategory ? 'ALL_CITIZENS' : 'BUILDING_CATEGORY',
-    targetCategory: !individual && values.categories.length === 1 ? values.categories[0] : undefined,
-    targetCategories:
-      !individual && !everyCategory && values.categories.length !== 1 ? inOrder(FEE_TARGET_CATEGORY, values.categories) : undefined,
-    unitStates:
-      values.basis !== 'FLAT' && !sameStates(states, defaultUnitStates(values.bearer)) ? states : undefined,
+    targetType: individual ? 'INDIVIDUAL_CITIZEN' : everyKind && !typed && !placed ? 'ALL_CITIZENS' : 'BUILDING_CATEGORY',
+    targetCategory: categories.length === 1 ? categories[0] : undefined,
+    targetCategories: categories.length > 1 ? categories : undefined,
+    unitTypeIds: !chosenUnits && typed && values.unitTypeIds!.length > 0 ? values.unitTypeIds! : undefined,
+    unitIds: chosenUnits ? values.unitIds! : undefined,
+    zoneIds: zones.length > 0 ? zones : undefined,
+    propertyNumbers: parcels.length > 0 ? parcels : undefined,
     residences: !individual && !everyResidence ? inOrder(CITIZEN_RESIDENCE, values.residences) : undefined,
     targetCitizenId: individual ? values.targetCitizenId || undefined : undefined,
     dueDate: values.dueDate,
     instructions: values.instructions.trim() || undefined,
     matrixBrackets: tiered ? toMatrix(values.matrixBrackets) : undefined,
+    // Art. 109 (0134, BF-89): fixed on every bill at issue; a type that is off is answered by its own box, never sent ticked.
+    ...latePenaltyPayload(values),
   };
+  // The statuses go where they decide something (BF-77): every rate-based basis, and a FLAT notice aimed at units.
+  const sendStates = feeStatesApply(payload) && !sameStates(states, defaultUnitStates(values.bearer));
+  return { ...payload, unitStates: sendStates ? states : undefined };
+}
+
+/**
+ * Whether «من يدفع» and the statuses decide anything for this draft (BF-77, `feeStatesApply`): not under a FLAT notice to
+ * everyone, which charges a person and has no unit to judge; yes under a FLAT notice aimed at a kind, a type, a place or
+ * chosen units, where the payer table says which of a person's units make them liable.
+ */
+export function statesApplyTo(values: NoticeDraft): boolean {
+  return feeStatesApply(noticePayload(values));
 }
 
 /** The unit states the draft charges: those ticked, or the bearer's own while none was touched. */
@@ -503,39 +693,14 @@ export function unitStatesOf(values: Pick<NoticeDraft, 'unitStates' | 'bearer'>)
 }
 
 /**
- * «الوحدات المشمولة» on the details step (the user's decision, 2026-10-27): the
- * short answer to «حالة الوحدة», whose six boxes on the scope step are the long
- * one. «الشاغلة» is every status but `UNOCCUPIED_UNIT_STATUS` — «مسكن موسمي»
- * counts as occupied, as the enum says — «الشاغرة» is those two, and «الكل»
- * all six. Both write the same `unitStates`, so the two never disagree.
+ * «من يدفع» on the details step (BF-20): a preset of the payer table sets the
+ * bearer and the states together. The states go as null — follow the bearer, as
+ * an untouched notice does — when they are the bearer's own, so a preset is
+ * stored exactly as the same choice was before (`noticePayload` drops them too).
  */
-export const UNIT_OCCUPANCY = ['OCCUPIED', 'VACANT', 'ALL'] as const;
-export type UnitOccupancy = (typeof UNIT_OCCUPANCY)[number];
-
-export function occupancyStates(occupancy: UnitOccupancy): UnitStatus[] {
-  const unoccupied = (state: UnitStatus) => (UNOCCUPIED_UNIT_STATUS as readonly string[]).includes(state);
-  if (occupancy === 'OCCUPIED') return UNIT_STATUS.filter((state) => !unoccupied(state));
-  if (occupancy === 'VACANT') return UNIT_STATUS.filter(unoccupied);
-  return [...UNIT_STATUS];
-}
-
-/** Which of the three the statuses are, or null for a mix ticked box by box on the scope step. */
-export function occupancyOf(states: readonly UnitStatus[]): UnitOccupancy | null {
-  return (
-    UNIT_OCCUPANCY.find((occupancy) => {
-      const expected = occupancyStates(occupancy);
-      return expected.length === states.length && expected.every((state) => states.includes(state));
-    }) ?? null
-  );
-}
-
-/**
- * The `unitStates` a choice of the three sends: null — follow the bearer, as
- * an untouched notice does — when it is what the bearer charges anyway.
- */
-export function unitStatesFor(occupancy: UnitOccupancy, bearer: FeeBearer): UnitStatus[] | null {
-  const states = occupancyStates(occupancy);
-  return occupancyOf(defaultUnitStates(bearer)) === occupancy ? null : states;
+export function presetPatch(preset: FeePayerPreset): Pick<NoticeDraft, 'bearer' | 'unitStates'> {
+  const { bearer, unitStates } = FEE_PAYER_PRESETS[preset];
+  return { bearer, unitStates: sameStates(unitStates, defaultUnitStates(bearer)) ? null : [...unitStates] };
 }
 
 /** A choice in the list's own order, so the same ticks always send the same list. */
@@ -602,9 +767,14 @@ export type NoticeField =
   | 'matrixBrackets'
   | 'dueDate'
   | 'instructions'
+  | 'latePenaltyPercent'
   | 'unitStates'
   | 'residences'
   | 'targetCategories'
+  | 'unitTypeIds'
+  | 'zoneIds'
+  | 'propertyNumbers'
+  | 'unitIds'
   | 'targetCitizenId';
 
 /**
@@ -612,9 +782,9 @@ export type NoticeField =
  * «جدول الفئات» is a step of its own, shown under TIERED_AREA alone.
  */
 export const STEP_FIELDS = {
-  details: ['title', 'amount', 'dueDate', 'instructions'],
+  details: ['title', 'amount', 'dueDate', 'latePenaltyPercent', 'instructions'],
   brackets: ['matrixBrackets'],
-  target: ['unitStates', 'residences', 'targetCategories', 'targetCitizenId'],
+  target: ['unitStates', 'residences', 'targetCategories', 'unitTypeIds', 'zoneIds', 'propertyNumbers', 'unitIds', 'targetCitizenId'],
 } as const satisfies Record<string, readonly NoticeField[]>;
 export type CheckedStep = keyof typeof STEP_FIELDS;
 
@@ -636,8 +806,10 @@ export function noticeIssues(values: NoticeDraft): Partial<Record<NoticeField, s
   if (parsed.success) return issues;
   for (const issue of parsed.error.issues) {
     const sent = issue.path[0] as string | undefined;
-    // One category or several, the clerk ticks one list: its refusal is that list's.
-    const field = (sent === 'targetCategory' ? 'targetCategories' : sent) as NoticeField | undefined;
+    // One category or several, the clerk ticks one list: its refusal is that list's. With types narrowing, it is theirs.
+    const field = (
+      sent === 'targetCategory' ? (values.unitTypeIds !== null ? 'unitTypeIds' : 'targetCategories') : sent
+    ) as NoticeField | undefined;
     if (field) issues[field] ??= issue.message;
   }
   return issues;

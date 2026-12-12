@@ -20,6 +20,7 @@ import {
   spanLimits,
   SURVEY_STATUS,
   unitStatusForRole,
+  vacancyConfirmationLapsed,
   type BuildingLifecycle,
   type CaseType,
   type DamageLevel,
@@ -41,6 +42,7 @@ import {
   type UnitWithOccupants,
 } from '@/lib/api-client';
 import { CENSUS_KEY_SCOPES, replayWords, sendWithRetryKey, type WriteOutcome } from '@/lib/census-retry-keys';
+import { useFeatureShown } from '@/lib/tenant-features';
 import {
   formatDate,
 } from '@/lib/dates';
@@ -98,6 +100,44 @@ export const VISIT_OUTCOMES = SURVEY_STATUS.filter(
  */
 export function activeVacancy(unit: UnitWithOccupants): UnitVacancyConfirmation | null {
   return (unit.vacancies ?? []).find((row) => row.endedAt === null) ?? null;
+}
+
+/**
+ * The standing confirmation when it was made in an earlier calendar year: it
+ * lapsed on 31 December, the flat's occupancy fee is held, and «تأكيد الشغور»
+ * renews it (BF-2A, D8; `vacancyConfirmationLapsed`).
+ */
+export function lapsedVacancy(unit: UnitWithOccupants): UnitVacancyConfirmation | null {
+  const standing = activeVacancy(unit);
+  return standing && vacancyConfirmationLapsed(standing.observedAt) ? standing : null;
+}
+
+/**
+ * The standing vacancy when it is a report awaiting the office's confirmation (D-5, D8c): written by a
+ * field inspector, it makes the flat read «شاغرة» but proves no relief in any year until SUPER_ADMIN,
+ * ADMINISTRATIVE_OFFICER or COLLECTOR confirms it. Never labelled «مؤكَّدة».
+ */
+export function vacancyReport(unit: UnitWithOccupants): UnitVacancyConfirmation | null {
+  const standing = activeVacancy(unit);
+  return standing?.awaitingConfirmation ? standing : null;
+}
+
+/** «شاغرة — بانتظار التأكيد»: what a reported flat says wherever a confirmed one would say «شاغرة مؤكدة». */
+function pendingVacancyLabel(en: boolean): string {
+  return en ? 'Vacant — awaiting confirmation' : 'شاغرة — بانتظار التأكيد';
+}
+
+/**
+ * The unit's survey state in words. `VACANT_CONFIRMED` is what a report sets too, so a reported flat
+ * reads as pending, never «شاغرة مؤكدة».
+ */
+export function surveyStatusLabel(
+  unit: UnitWithOccupants,
+  labels: ReturnType<typeof getLabels>,
+  en: boolean,
+): string {
+  if (unit.surveyStatus === 'VACANT_CONFIRMED' && vacancyReport(unit)) return pendingVacancyLabel(en);
+  return labels.surveyStatus[unit.surveyStatus];
 }
 
 /** The five tints a unit can wear. See `cellBadge` and `UnitStateLegend`. */
@@ -270,6 +310,8 @@ export function cellBadge(
       case 'VACANT':
       case 'UNDER_CONSTRUCTION':
       case 'SEASONAL':
+        // A report decides no bill yet (D-5): amber, «something missing that decides a bill».
+        if (status !== 'SEASONAL' && vacancyReport(unit)) return badge(pendingVacancyLabel(en), 'soft-warning', ownerLine);
         return badge(short[status], 'soft-info', ownerLine);
       case 'RENTED':
         return badge(
@@ -298,6 +340,7 @@ export function cellBadge(
 
   switch (unit.surveyStatus) {
     case 'VACANT_CONFIRMED':
+      if (vacancyReport(unit)) return badge(pendingVacancyLabel(en), 'soft-warning');
       return badge(short.VACANT, 'soft-info');
     case 'VISITED_NO_ANSWER':
       return badge(en ? 'Revisit' : 'إعادة زيارة', 'soft-warning');
@@ -741,7 +784,9 @@ export function VisitForm({
   const [notes, setNotes] = useState('');
   const [revisitAt, setRevisitAt] = useState('');
   const [repeatConfirmed, setRepeatConfirmed] = useState(false);
-  const followUp = FOLLOW_UP_CASE[outcome];
+  // D3-201: a follow-up is a case, so with Cases off the form asks for no date and sends none (no case is opened).
+  const casesShown = useFeatureShown('cases');
+  const followUp = casesShown ? FOLLOW_UP_CASE[outcome] : undefined;
 
   /*
     This officer's own visit to this door within the server's window.
@@ -1055,10 +1100,22 @@ async function logVisitWithFollowUpUnguarded(
  * (`OWNER_BILLED_WHILE_ABSENT`) while a vacant one is exempt, so a routine
  * winter survey quietly cancelled the summer's fees. The months without the
  * owners are settled by a تصريح بالشغور in the seasonal panel above.
+ *
+ * `confirms` is whether the viewer confirms (`VACANCY_CONFIRMER_ROLES`, D8c): over a standing report a
+ * confirming role confirms it, while anyone else would only be refused `UNIT_VACANCY_ALREADY_REPORTED`.
  */
-export function vacancyBlocker(unit: UnitWithOccupants, en: boolean): string | null {
-  if (activeVacancy(unit)) {
-    return en ? 'This unit is already confirmed vacant.' : 'الوحدة مؤكَّد شغورها مسبقاً.';
+export function vacancyBlocker(unit: UnitWithOccupants, en: boolean, confirms: boolean): string | null {
+  // A lapsed confirmation is renewed by confirming again (BF-2A).
+  if (activeVacancy(unit) && !lapsedVacancy(unit)) {
+    if (vacancyReport(unit)) {
+      if (!confirms) {
+        return en
+          ? 'This unit was already reported vacant; it is awaiting the municipality’s confirmation.'
+          : 'أُبلغ عن شغور الوحدة مسبقاً، وهي بانتظار تأكيد البلدية.';
+      }
+    } else {
+      return en ? 'This unit is already confirmed vacant.' : 'الوحدة مؤكَّد شغورها مسبقاً.';
+    }
   }
   if (livingOccupants(unit).length > 0) {
     return en

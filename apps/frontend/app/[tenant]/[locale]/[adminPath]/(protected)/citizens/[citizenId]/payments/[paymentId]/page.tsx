@@ -1,7 +1,7 @@
 'use client';
 
 import { use, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -42,6 +42,11 @@ import { PaymentReceipt, type RecordedMovement } from '@/components/admin/paymen
 import { BillReceipts } from '@/components/admin/finance/bill-receipts';
 import { WriteOffBillDialog } from '@/components/admin/fees/write-off-bill-dialog';
 import { ArrearsBillMark, useArrearsPropertyText } from '@/components/arrears-bill-mark';
+import { BillChargeLines, ChargeUnitPlace } from '@/components/bill-charge-lines';
+import { writableCharges } from '@/lib/charge-write-off';
+import type { BillChargeLine } from '@mechanization/shared-schemas';
+import { ApplyCreditOffer } from '@/components/admin/fees/credits/apply-credit-offer';
+import { FineBillMark } from '@/components/fine-bill-mark';
 import {
   BILL_CANCEL_ROLES,
   BILL_WRITE_OFF_ROLES,
@@ -146,7 +151,9 @@ export default function SettleCashPage({
     [citizen, paymentId],
   );
 
-  const payer = useSharedBillPayer({ payment, tenant, paymentId, base, token, citizenId, citizen });
+  // `?payer=`: opened from the owner's file on a previous holder's debt (D15), who pays it and is named on the receipt.
+  const payerParam = useSearchParams().get('payer');
+  const payer = useSharedBillPayer({ payment, tenant, paymentId, base, token, citizenId, citizen, payerParam });
   const { receiptCitizen, payerBlocked } = payer;
 
   const tender = useCashTender({ settings, payment, today, finance, locale });
@@ -179,8 +186,11 @@ export default function SettleCashPage({
   const [cancelReason, setCancelReason] = useState('');
   /** «شطب» (0107): the manager's, on a bill with something left on it. */
   const [writeOffOpen, setWriteOffOpen] = useState(false);
+  /** «شطب» of one line (BF-79): the charge chosen from the bill's lines, or null while none is. */
+  const [chargeToWriteOff, setChargeToWriteOff] = useState<BillChargeLine | null>(null);
   const tWriteOff = useTranslations('counterPayment.writeOff');
   const tCancel = useTranslations('counterPayment.cancelBill');
+  const tCredit = useTranslations('credits.apply');
   const arrearsPropertyText = useArrearsPropertyText();
   /*
     The shared contract decides the reason (`cancelBillSchema`, as the route
@@ -254,6 +264,8 @@ export default function SettleCashPage({
     hasRole(BILL_WRITE_OFF_ROLES, user?.role) &&
     (payment?.paymentStatus === 'UNPAID' || payment?.paymentStatus === 'OVERDUE') &&
     (payment?.remaining ?? 0) > 0;
+  /** The lines a «شطب» of one charge is offered on (BF-79). */
+  const writable = writableCharges(payment?.charges);
   /** Cancelling the bill cancels the request while it is open (`cancelRequestOfCancelledBill`), so the dialog says so. */
   const requestOpen = linkedRequest?.status === 'AWAITING_PAYMENT' || linkedRequest?.status === 'IN_REVIEW';
   /** The request's panel in the queue, for a role that may read it. */
@@ -339,12 +351,58 @@ export default function SettleCashPage({
         }
       />
 
+      {payment?.fine ? (
+        // A violation fine (0130, BF-41): what it is for, the report it rests on and its «FIN-» number.
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <FineBillMark fine={payment.fine} invoiceNumber={payment.invoiceNumber} />
+        </div>
+      ) : null}
+
       {payment?.arrears ? (
         // An old debt (task 10): what it is for and where it is held, and the old books' reference the clerk may need to quote.
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <ArrearsBillMark arrears={payment.arrears} invoiceNumber={payment.invoiceNumber} showOldReference />
           <span className="text-xs text-muted-foreground">{arrearsPropertyText(payment.arrears)}</span>
         </div>
+      ) : null}
+
+      {/*
+        What the cash settles, line by line (0129, BF-14): the fees before the penalties, the oldest period first.
+        The manager may write off one line on a council decision (BF-79), a late penalty's among them (BF-44), while
+        two or more still owe; the last one is the bill's own «شطب» below.
+      */}
+      <BillChargeLines
+        charges={payment?.charges}
+        className="rounded-lg border bg-card p-3"
+        action={
+          canWriteOff
+            ? (charge) =>
+                writable.has(charge.chargeId) ? (
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setChargeToWriteOff(charge)}>
+                    <Eraser className="size-3.5" aria-hidden />
+                    {tWriteOff('chargeAction')}
+                  </Button>
+                ) : null
+            : undefined
+        }
+      />
+
+      {/* «استعمال الرصيد الدائن» (0131, BF-74): the citizen's credit offered before any cash is counted. */}
+      {payment && !notice ? (
+        <ApplyCreditOffer
+          tenant={tenant}
+          base={base}
+          token={token}
+          locale={locale}
+          citizenId={citizenId}
+          bill={{ ...payment, shared: Boolean(payment.sharedUnit) }}
+          disabled={busy || Boolean(receipt)}
+          onApplied={async (result) => {
+            toast.success(tCredit('done', { amount: formatLbp(result.applied, locale) }));
+            void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
+            await queryClient.invalidateQueries({ queryKey: ['citizen-profile', tenant, citizenId] });
+          }}
+        />
       ) : null}
 
       {canCancel || canWriteOff ? (
@@ -377,6 +435,40 @@ export default function SettleCashPage({
               settledRequest ? tWriteOff('doneWithRequest', { number: settledRequest.requestNumber }) : tWriteOff('done'),
             );
             // The queue and its panel move the request on now, not when their cache next goes stale.
+            void queryClient.invalidateQueries({ queryKey: ['requests', tenant] });
+            void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
+            await queryClient.invalidateQueries({ queryKey: ['citizen-profile', tenant, citizenId] });
+          }}
+        />
+      ) : null}
+      {payment && canWriteOff && chargeToWriteOff ? (
+        <WriteOffBillDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setChargeToWriteOff(null);
+          }}
+          tenant={tenant}
+          token={token}
+          locale={locale}
+          bill={payment}
+          charge={{
+            chargeId: chargeToWriteOff.chargeId,
+            owed: chargeToWriteOff.owed,
+            place: <ChargeUnitPlace unitCode={chargeToWriteOff.unitCode} propertyNumber={chargeToWriteOff.propertyNumber} />,
+            penalty: chargeToWriteOff.kind === 'LATE_PENALTY',
+          }}
+          requestNumber={linkedRequest?.requestNumber ?? null}
+          onWrittenOff={async (settledRequest, result) => {
+            // A line that turned out to be the last still owing wrote the bill's rest off with it.
+            toast.success(
+              result.paymentStatus === 'WRITTEN_OFF'
+                ? settledRequest
+                  ? tWriteOff('doneWithRequest', { number: settledRequest.requestNumber })
+                  : tWriteOff('done')
+                : chargeToWriteOff.kind === 'LATE_PENALTY'
+                  ? tWriteOff('penaltyDone')
+                  : tWriteOff('chargeDone'),
+            );
             void queryClient.invalidateQueries({ queryKey: ['requests', tenant] });
             void queryClient.invalidateQueries({ queryKey: ['fees', tenant] });
             await queryClient.invalidateQueries({ queryKey: ['citizen-profile', tenant, citizenId] });
@@ -442,6 +534,8 @@ export default function SettleCashPage({
             locale={locale}
             // The payer's file on a shared unit bill (`receiptCitizen`), loaded before the press could be made.
             citizen={receiptCitizen ?? citizen}
+            // A previous holder's debt paid by the owner: the money is received from him, on the debtor's account (D15).
+            paidBy={payer.thirdParty?.file.data ? { name: payer.thirdParty.file.data.fullName, phone: payer.thirdParty.file.data.phone } : null}
             payment={receipt ? { ...payment, remaining: receipt.remaining } : null}
             recorded={receipt}
             municipalityName={municipalityName}

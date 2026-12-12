@@ -287,6 +287,17 @@ describeIfDb('old debts: submit, approve, link', () => {
       expect(bills.find((bill) => bill.citizenId === person.dalal)).toMatchObject({ title: `متأخرات ${LAST} — رسم المياه` });
       expect(new Set(bills.map((bill) => bill.invoiceNumber)).size).toBe(3);
 
+      // Each old debt is one person-level DIRECT charge on its bill, on its property, naming the line it came from (BF-14).
+      const charges = await db.feeCharge.findMany({ where: { billId: { in: bills.map((bill) => bill.id) } } });
+      expect(charges).toHaveLength(3);
+      expect(charges.every((charge) => charge.kind === 'DIRECT' && charge.status === 'OPEN' && charge.feeNoticeId === null && charge.unitKey === null)).toBe(true);
+      expect(charges.find((charge) => charge.billId === principal.id)).toMatchObject({
+        liableCitizenId: person.amal,
+        periodKey: String(LAST),
+        line: { source: 'ARREARS', reference: principal.arrearsLineId, units: [{ propertyNumber: property }] },
+      });
+      expect(Number(charges.find((charge) => charge.billId === principal.id)!.amount)).toBe(100_000);
+
       // Nothing for the other four lines, and none of them touched.
       const without = await db.arrearsLine.findMany({ where: { batchId, bill: null } });
       expect(without.map((line) => line.decision === 'DROP' || line.citizenId === null).sort()).toEqual([true, true, true]);

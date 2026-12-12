@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { useTranslations } from 'next-intl';
-import { Building2, FileQuestion, IdCard, UsersRound } from 'lucide-react';
+import { Building2, IdCard, UsersRound } from 'lucide-react';
 import { scrollElementToTop } from '@/lib/scroll-to-top';
-import type { CitizenFormValues } from '@/lib/citizen-form-values';
 
 /**
  * The wizard's three pages.
@@ -15,23 +14,16 @@ import type { CitizenFormValues } from '@/lib/citizen-form-values';
 export type SectionId = 'personal' | 'contact' | 'properties';
 
 /**
- * Where the officer is in the wizard (GOD-22, phase 2c): which page, whether the
- * fourth step «خانات غير مؤكَّدة» is open in place of the pages, the paths it
- * lists, the step bar's four steps and «السابق» / «التالي».
- *
- * Moved out of `CitizenForm` with its text unchanged. `handleSubmit` still
- * decides which page an error lands the officer on, so `setStep` and
- * `setReviewing` are returned with the rest.
+ * Tracks the current page, the step bar and «السابق» / «التالي».
+ * `handleSubmit` uses `setStep` to show the first page with a validation error.
  */
 export function useCitizenFormWizard({
-  values,
   locale,
   nonPerson,
   isNonResident,
   tKind,
   sectionInvalid,
 }: {
-  values: CitizenFormValues;
   locale: string;
   nonPerson: 'ESTATE' | 'INSTITUTION' | null;
   isNonResident: boolean;
@@ -41,7 +33,7 @@ export function useCitizenFormWizard({
   const sections = useMemo(
     () => [
       {
-        id: 'personal',
+        id: 'personal' as const,
         step: '1',
         icon: IdCard,
         title: nonPerson
@@ -55,7 +47,7 @@ export function useCitizenFormWizard({
               : 'البيانات الشخصية',
       },
       {
-        id: 'contact',
+        id: 'contact' as const,
         step: '2',
         icon: UsersRound,
         title: nonPerson
@@ -69,7 +61,7 @@ export function useCitizenFormWizard({
               : 'التواصل والأسرة',
       },
       {
-        id: 'properties',
+        id: 'properties' as const,
         step: '3',
         icon: Building2,
         title: locale === 'en' ? 'Properties' : 'العقارات',
@@ -78,18 +70,8 @@ export function useCitizenFormWizard({
     [locale, isNonResident, nonPerson, tKind],
   );
 
-  /** The wizard's page — one of the three, on every screen size. */
   const [step, setStep] = useState<SectionId>('personal');
-  /** Whether the fourth step, «خانات غير مؤكَّدة», is showing in place of the pages. */
-  const [reviewing, setReviewing] = useState(false);
-  /**
-   * The flagged paths as they were when the fourth step opened.
-   *
-   * A field stays on the step after its flag is lifted, so the value just
-   * typed into it is still there to read — it would otherwise vanish the
-   * moment «إدخال القيمة» was pressed, before anything had been entered.
-   */
-  const [reviewPaths, setReviewPaths] = useState<ReadonlySet<string>>(new Set());
+  const [reviewTarget, setReviewTarget] = useState<{ path: string }>();
 
   /** The form's outermost element — what a step change scrolls back to.
    *  `window.scrollTo` was used here and did nothing: inside the admin
@@ -101,86 +83,78 @@ export function useCitizenFormWizard({
     [sections, step],
   );
 
-  /** Any page, from the step bar — and out of the unverified list if it was open. */
   const goToStep = useCallback((id: SectionId) => {
-    setReviewing(false);
+    setReviewTarget(undefined);
     setStep(id);
     scrollElementToTop(formRootRef.current);
   }, []);
 
-  /** The fourth step: only the fields still marked «غير مؤكَّد». */
-  const openReview = useCallback(() => {
-    setReviewPaths(new Set(values.flags.keys()));
-    setReviewing(true);
-    scrollElementToTop(formRootRef.current);
-  }, [values.flags]);
+  function goToField(path: string) {
+    const section = sections.find(({ id }) => path.startsWith(`${id}.`));
+    if (!section) return;
+    setStep(section.id);
+    setReviewTarget({ path });
+  }
 
-  /**
-   * What the fourth step shows: every field flagged when it opened, and any
-   * flagged since («تعليم خانة أخرى» on the step itself). Null on the other
-   * three, which is what tells every `Field` to render normally.
-   */
-  const focus = useMemo(
-    () => (reviewing ? { paths: new Set([...reviewPaths, ...values.flags.keys()]) } : null),
-    [reviewing, reviewPaths, values.flags],
-  );
+  // Run after the dialog releases its focus trap and the destination is visible.
+  function focusField(path: string): boolean {
+    const root = formRootRef.current;
+    if (!root) return false;
+    // The household-size input writes both counts. Older flags can still name the derived count.
+    const targetPath = path === 'contact.totalRegisteredMembers' ? 'contact.actualHouseholdMembers' : path;
+    const field = Array.from(root.querySelectorAll<HTMLElement>('[data-field-path]')).find(
+      (element) => element.dataset.fieldPath === targetPath && !element.closest('.hidden, [hidden]'),
+    );
 
-  /** «التالي» from العقارات is the unverified list; from the list there is nowhere further. */
-  const goToNextStep = useCallback(() => {
-    if (reviewing) return;
-    const nextIdx = stepIndex + 1;
-    if (nextIdx < sections.length) goToStep(sections[nextIdx].id as SectionId);
-    else openReview();
-  }, [reviewing, stepIndex, sections, goToStep, openReview]);
-
-  /** «السابق» from the unverified list is العقارات. */
-  const goToPrevStep = useCallback(() => {
-    if (reviewing) {
-      goToStep(sections[sections.length - 1].id as SectionId);
-      return;
+    const control = field?.querySelector<HTMLElement>(
+      'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), select:not(:disabled)',
+    ) ?? field?.querySelector<HTMLElement>(
+      '[role="combobox"]:not(:disabled), [role="radio"]:not(:disabled), button:not(:disabled)',
+    );
+    if (!control) {
+      // A stored flag can outlive its input, for example a property's old neighborhood field.
+      const stepButton = root.querySelector<HTMLElement>('[aria-current="step"]');
+      stepButton?.focus({ preventScroll: true });
+      return document.activeElement === stepButton;
     }
-    const prevIdx = stepIndex - 1;
-    if (prevIdx >= 0) goToStep(sections[prevIdx].id as SectionId);
-  }, [reviewing, stepIndex, sections, goToStep]);
+    control.focus({ preventScroll: true });
+    control.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+    return document.activeElement === control;
+  }
 
-  /**
-   * The four steps the bar draws: the three pages, then the unverified list,
-   * which carries its count — the one number worth knowing before opening it.
-   */
+  const goToNextStep = useCallback(() => {
+    const next = sections[stepIndex + 1];
+    if (next) goToStep(next.id);
+  }, [stepIndex, sections, goToStep]);
+
+  const goToPrevStep = useCallback(() => {
+    const previous = sections[stepIndex - 1];
+    if (previous) goToStep(previous.id);
+  }, [stepIndex, sections, goToStep]);
+
   const wizardSteps = useMemo(
-    () => [
-      ...sections.map((section) => ({
-        id: section.id,
-        icon: section.icon,
-        title: section.title,
-        count: 0,
-        invalid: sectionInvalid(section.id),
-        go: () => goToStep(section.id as SectionId),
-      })),
-      {
-        id: 'unverified',
-        icon: FileQuestion,
-        title: locale === 'en' ? 'Unverified fields' : 'خانات غير مؤكَّدة',
-        count: values.flags.size,
-        invalid: false,
-        go: openReview,
-      },
-    ],
-    [sections, sectionInvalid, goToStep, openReview, locale, values.flags.size],
+    () => sections.map((section) => ({
+      id: section.id,
+      icon: section.icon,
+      title: section.title,
+      invalid: sectionInvalid(section.id),
+      go: () => goToStep(section.id),
+    })),
+    [sections, sectionInvalid, goToStep],
   );
-  const wizardIndex = reviewing ? sections.length : stepIndex;
 
   return {
     sections,
     step,
     setStep,
-    reviewing,
-    setReviewing,
     formRootRef,
-    focus,
+    reviewTarget,
+    goToField,
+    focusField,
     goToNextStep,
     goToPrevStep,
     wizardSteps,
-    wizardIndex,
+    wizardIndex: stepIndex,
+    isLastStep: stepIndex === sections.length - 1,
   };
 }

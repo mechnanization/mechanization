@@ -65,6 +65,8 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   getMySummary: vi.fn(),
   getMyPayments: vi.fn(),
   startWhishCheckout: vi.fn(),
+  // No credit on these files (BF-74): the card draws nothing, as for anyone who never had one.
+  getMyCredits: vi.fn(async () => ({ credits: [], balance: [] })),
 }));
 
 const FIXTURE = join(__dirname, '__fixtures__', 'page-16-my-file.json');
@@ -139,7 +141,7 @@ const PROPERTIES: CitizenProfileProperty[] = [
     unitCount: 4,
     units: [
       unit({ unitCode: 'B-1042-2-01', floor: '2', unitArea: 120, side: 'شمالي', sharedRights: ['سطح', 'مصعد'], unitStatus: 'OWNER_OCCUPIED' }),
-      unit({ unitPostedNumber: '3أ', floor: '3', censusUnitStatus: 'VACANT', vacancy: { id: 'v1', basis: 'FIELD_INSPECTION', observedAt: '2026-03-01' } }),
+      unit({ unitPostedNumber: '3أ', floor: '3', censusUnitStatus: 'VACANT', vacancy: { id: 'v1', basis: 'FIELD_INSPECTION', observedAt: '2026-03-01', awaitingConfirmation: false } }),
       unit({ unitType: null, unitStatus: 'SEASONAL', presenceMonths: [7, 8] }),
       unit({ unitType: 'SHOP', feeExemption: 'PLACE_OF_WORSHIP', feeExemptionValidUntil: '2026-12-31' }),
       unit({ unitType: 'OFFICE', feeExemption: 'PUBLIC_FACILITY' }),

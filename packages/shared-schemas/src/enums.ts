@@ -1186,6 +1186,16 @@ export const vacancyEndReasonSchema = arabicEnum(
 export type VacancyEndReason = z.infer<typeof vacancyEndReasonSchema>;
 
 /**
+ * Every reason an ended confirmation can carry: the two a person chooses
+ * (`VACANCY_END_REASON`, the input), and `RENEWED` (0126), which only the server
+ * writes — a flat confirmed empty again in a new calendar year ends last year's
+ * confirmation, since one counts for its own year alone (BF-2A, D8). Read by the
+ * views and the labels; never offered in «إلغاء التأكيد».
+ */
+export const RECORDED_VACANCY_END_REASON = [...VACANCY_END_REASON, 'RENEWED'] as const;
+export type RecordedVacancyEndReason = (typeof RECORDED_VACANCY_END_REASON)[number];
+
+/**
  * The one place the three taxonomies are allowed to meet.
  *
  * `StructureType` describes what stands on the parcel, `PropertyType` describes
@@ -1347,3 +1357,38 @@ export type ArrearsComponent = z.infer<typeof arrearsComponentSchema>;
 const ARREARS_LINE_DECISION = ['KEEP', 'DROP'] as const;
 export const arrearsLineDecisionSchema = arabicEnum(ARREARS_LINE_DECISION, 'اختر الإبقاء أو الإسقاط');
 export type ArrearsLineDecision = z.infer<typeof arrearsLineDecisionSchema>;
+
+// ─────────────  The System Admin console (registry 0002; docs/platform-admin-plan.md §3.3)  ─────────────
+//
+// These four are Postgres enums in the registry (`TenantProvisioningStatus`, `SubscriptionPaymentModel`,
+// `SubscriptionCycle`, `SubscriptionEntryKind`), so adding a value is a registry migration of its own and
+// never one that uses it. Nothing but the platform-enum drift spec compares these lists with the generated
+// client's, as nothing compares the tenant ones: it fails when either side changes alone.
+
+/** Where a municipality's set-up stands: the provisioning job's state. */
+export const TENANT_PROVISIONING_STATUS = ['PENDING', 'PROVISIONING', 'READY', 'FAILED'] as const;
+export const tenantProvisioningStatusSchema = arabicEnum(TENANT_PROVISIONING_STATUS, 'حالة التجهيز غير صالحة');
+export type TenantProvisioningStatus = z.infer<typeof tenantProvisioningStatusSchema>;
+
+/** What a municipality pays (decided 2026-12-04): a setup fee and a recurring amount, either alone. */
+export const SUBSCRIPTION_PAYMENT_MODEL = ['SETUP_AND_RECURRING', 'RECURRING_ONLY', 'SETUP_ONLY'] as const;
+export const subscriptionPaymentModelSchema = arabicEnum(SUBSCRIPTION_PAYMENT_MODEL, 'نموذج الدفع غير صالح');
+export type SubscriptionPaymentModel = z.infer<typeof subscriptionPaymentModelSchema>;
+
+/** How often the recurring amount falls due. */
+export const SUBSCRIPTION_CYCLE = ['MONTHLY', 'QUARTERLY', 'ANNUAL'] as const;
+export const subscriptionCycleSchema = arabicEnum(SUBSCRIPTION_CYCLE, 'دورة الاشتراك غير صالحة');
+export type SubscriptionCycle = z.infer<typeof subscriptionCycleSchema>;
+
+/** A ledger entry is a payment or the reversal of one; an entry is never edited or deleted. */
+export const SUBSCRIPTION_ENTRY_KIND = ['PAYMENT', 'REVERSAL'] as const;
+export const subscriptionEntryKindSchema = arabicEnum(SUBSCRIPTION_ENTRY_KIND, 'نوع القيد غير صالح');
+export type SubscriptionEntryKind = z.infer<typeof subscriptionEntryKindSchema>;
+
+/**
+ * How a subscription payment arrived (decided 2026-12-04: cash and Whish). Text in the registry under the
+ * shape `^[A-Z][A-Z_]{1,31}$`, not an enum there, so another method is a line here and no migration.
+ */
+export const SUBSCRIPTION_PAYMENT_METHOD = ['CASH', 'WHISH'] as const;
+export const subscriptionPaymentMethodSchema = arabicEnum(SUBSCRIPTION_PAYMENT_METHOD, 'طريقة الدفع غير صالحة');
+export type SubscriptionPaymentMethod = z.infer<typeof subscriptionPaymentMethodSchema>;

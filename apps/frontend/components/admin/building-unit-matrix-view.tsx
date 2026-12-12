@@ -4,29 +4,19 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Point
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import type { SetOwnerBillingInput, SetUnitFeeExemptionInput } from '@mechanization/shared-schemas';
 import {
-  ArrowLeftToLine,
-  ArrowRightToLine,
   Building2,
-  ChevronLeft,
   ChevronRight,
-  ClipboardList,
-  DoorClosed,
   Footprints,
   Loader2,
   Grid2X2,
-  MoveHorizontal,
   Pencil,
   Plus,
   ShieldAlert,
-  Trash2,
-  UserPlus,
 } from 'lucide-react';
 import {
   buildingWidth,
   getLabels,
-  isStructuralUnitType,
   type UnitType,
   defaultUnitTypeFor,
   MAX_UNIT_COLUMN,
@@ -34,37 +24,24 @@ import {
   type DamageLevel,
   type HouseGrowth,
   type UpsertUnitInput,
-  type VacancyBasis,
-  type VacancyEndReason,
 } from '@mechanization/shared-schemas';
 import {
   addUnit,
   ApiRequestError,
-  confirmVacancy,
-  createCase,
-  deleteUnit,
   duplicateUnitsOf,
-  endOccupancy,
-  endVacancy,
   getBuilding,
   getBuildingDamage,
   houseGrowthQuestionOf,
-  linkOccupancyOwner,
   logApiError,
   recordDamage,
-  recordOccupancy,
   resizeUnitSpan,
-  setOwnerBilling,
-  setUnitFeeExemption,
-  updateUnit,
   type BuildingDetail,
   type DamageAssessmentRow,
   type DuplicateUnitCandidate,
   type HouseGrowthQuestion,
-  type UnitOccupant,
   type UnitWithOccupants,
 } from '@/lib/api-client';
-import { CENSUS_KEY_SCOPES, outcomeToast, replayWords, sendWithRetryKey, type WriteOutcome } from '@/lib/census-retry-keys';
+import { CENSUS_KEY_SCOPES, replayWords, sendWithRetryKey } from '@/lib/census-retry-keys';
 import { clearSession } from '@/lib/session';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { Alert } from '@/components/ui/alert';
@@ -78,54 +55,36 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { BuildingCensusSummary } from '@/components/admin/building-census-summary';
 import { useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
+import { Sheet } from '@/components/ui/sheet';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { MATRIX_UNIT_TYPES } from '@/components/citizen/unit-fields';
 import { chosenType, figuresByType, unitTypeLabel, unitTypeOptions, useUnitTypes } from '@/lib/unit-types';
-import { endTenancyMessage } from '@/components/admin/after-tenancy-question';
 import { BuildingElevation } from '@/components/admin/property-illustrations';
 import { ActivityTrail } from '@/components/admin/activity-trail';
-import { UnitCorrectionDeleteButton } from '@/components/admin/unit-correction-delete-dialog';
-import { DuplexMergeButton } from '@/components/admin/duplex-merge-dialog';
 import { AUDIT_ENTITY } from '@/lib/audit-labels';
 import {
-  activeVacancy,
-  CaseForm,
   cellBadge,
-  effectiveUnitStatus,
   floorLabel,
   layoutBuilding,
-  logVisitWithFollowUp,
-  occupancyMessage,
-  ownerLinkMessage,
   spanLimitsAcross,
   UnitStateLegend,
-  unitOwners,
+  surveyStatusLabel,
   vacancyBlocker,
-  VisitForm,
 } from './building-unit-forms';
-import { type EndOccupancyAnswer } from './units/occupants/end-occupancy-dialog';
-import { AddPersonForm } from './units/occupants/add-person-form';
-import { OccupantList } from './units/occupants/occupant-list';
-import { ConfirmVacancyForm } from './units/vacancy/confirm-vacancy-form';
-import { SeasonalHomePanel } from './units/vacancy/seasonal-home-panel';
-import { VacancyPanel } from './units/vacancy/vacancy-panel';
-import { HouseGrowthPrompt, UnitContinuationTile, UnitLevelsPanel, upperFlatOf } from './unit-levels';
-import { OwnerBillingPanel } from './owner-billing-panel';
-import { UnitAreaPanel } from './unit-area-panel';
-import { FeeExemptionPanel } from './fee-exemption-panel';
-import { showsOwnerBilling } from '@/lib/owner-billing';
-import { CENSUS_WRITE_ROLES, FEE_EXEMPTION_GRANT_ROLES, FEE_EXEMPTION_READ_ROLES, hasRole } from '@/lib/staff-roles';
+import { UnitActionPanel, type ActionKind } from './units/unit-action-panel';
+import { useUnitWrites } from './units/use-unit-writes';
+import { HouseGrowthPrompt, UnitContinuationTile } from './unit-levels';
+import { CENSUS_WRITE_ROLES, hasRole, VACANCY_CONFIRMER_ROLES } from '@/lib/staff-roles';
+import { useFeatureShown } from '@/lib/tenant-features';
 import { DamageForm } from './damage/damage-form';
 import { DamageHistory } from './damage/damage-history';
 import { DamageReadFailed } from './damage/damage-read-failed';
 import { ReinspectNotice } from './damage/reinspect-notice';
-import { damageInput, isUninhabitableNow } from '@/lib/damage-reading';
+import { damageInput } from '@/lib/damage-reading';
 
-
-type ActionKind = 'occupant' | 'case' | 'damage' | 'visit' | 'vacancy' | 'resize' | null;
 
 /**
  * One colour per confirmed-unit *status*, not identity — the inverse of the
@@ -186,9 +145,12 @@ export function BuildingUnitMatrixView({
   const router = useRouter();
   const toast = useToast();
   const en = locale === 'en';
-  const tOwnerBilling = useTranslations('ownerBilling');
-  const tFeeExemption = useTranslations('feeExemption');
+  // D3-201: a follow-up case is Cases', the exemption and the owners' split of a bill are Fees'.
+  const casesShown = useFeatureShown('cases');
+  const feesShown = useFeatureShown('fees');
   const labels = getLabels(locale);
+  /** From `lg` the unit's panel sits beside the matrix; below it, it is a sheet (FX-20). jsdom has no `matchMedia`, so it gets the side panel. */
+  const isDesktop = useMediaQuery('(min-width: 1024px)', true);
   const base = `/${tenant}/${locale}/${adminPath}`;
 
   const { token, user: staffUser } = useStaffSession(tenant, base);
@@ -198,6 +160,8 @@ export function BuildingUnitMatrixView({
 
   // An allow-list (`CENSUS_WRITE_ROLES`), never a list of who may not: a role added later starts read-only.
   const canWrite = hasRole(CENSUS_WRITE_ROLES, role);
+  // D-5 (D8c): a census writer outside these roles reports a vacancy; these confirm one.
+  const confirmsVacancy = hasRole(VACANCY_CONFIRMER_ROLES, role);
 
   const [building, setBuilding] = useState<BuildingDetail | null>(null);
   const [damage, setDamage] = useState<{
@@ -428,8 +392,8 @@ export function BuildingUnitMatrixView({
     server applies the same rules.
   */
   const vacancyBlocked = useMemo(
-    () => (selectedUnit ? vacancyBlocker(selectedUnit, en) : null),
-    [selectedUnit, en],
+    () => (selectedUnit ? vacancyBlocker(selectedUnit, en, confirmsVacancy) : null),
+    [selectedUnit, en, confirmsVacancy],
   );
 
   const [addingFloor, setAddingFloor] = useState<number | null>(null);
@@ -479,36 +443,9 @@ export function BuildingUnitMatrixView({
     question: HouseGrowthQuestion;
   } | null>(null);
   const tLevels = useTranslations('unitLevels');
-  const tArea = useTranslations('unitArea');
 
-  /** One write at a time through `run`, whatever `busy` has caught up with. */
-  const runRef = useRef(false);
-  const run = useCallback(
-    async (task: () => Promise<WriteOutcome>, failure: string) => {
-      // Checked and set before the busy state, which lands a render later: a double-click passed it (SUBMIT-02, the drawer's fix).
-      if (!token || runRef.current) return;
-      runRef.current = true;
-      setBusy(true);
-      setActionError(null);
-      try {
-        // A record an earlier press already wrote is a warning, never the fresh-success toast (SUBMIT-09).
-        const { tone, message } = outcomeToast(await task());
-        await load();
-        setAction(null);
-        if (tone === 'warning') toast.warning(message);
-        else toast.success(message);
-      } catch (caught) {
-        logApiError(caught);
-        const message = caught instanceof ApiRequestError ? caught.message : failure;
-        setActionError(message);
-        toast.error(failure, { description: message });
-      } finally {
-        setBusy(false);
-        runRef.current = false;
-      }
-    },
-    [load, toast, token],
-  );
+  const { run, removeUnit, saveVacancy, liftVacancy, closeSpell, linkOwner, saveSeasonal, saveLevels, saveArea, saveFeeExemption, saveOwnerBilling } =
+    useUnitWrites({ tenant, token, locale, load, confirmsVacancy, setAction, setBusy, setActionError, setSelectedUnitId });
 
   const addOnFloor = async (floor: number, unitType: string, acknowledged = false, houseGrowth?: HouseGrowth) => {
     // `unitType` here is the select's value (see `addingType`); what is sent is what it stands for.
@@ -561,199 +498,51 @@ export function BuildingUnitMatrixView({
     }
   };
 
-  const removeUnit = (unit: UnitWithOccupants) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await deleteUnit(tenant, token, unit.id);
-        setSelectedUnitId(null);
-        return en ? `Unit ${unit.unitCode} removed` : `تم حذف الوحدة ${unit.unitCode}`;
-      },
-      en ? 'Could not remove the unit.' : 'تعذّر حذف الوحدة.',
-    );
-
-  /*
-    «تأكيد الشغور» is a form under the unit now, like «كشف ضرر», so it goes
-    through `run`: a refusal lands in the error line under the form, which
-    stays open. The drawer does the same.
-  */
-  const saveVacancy = (
-    unit: UnitWithOccupants,
-    input: { basis: VacancyBasis; observedAt?: string; notes: string },
-  ) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        const result = await confirmVacancy(tenant, token, unit.id, {
-          basis: input.basis,
-          ...(input.observedAt ? { observedAt: input.observedAt } : {}),
-          ...(input.notes ? { notes: input.notes } : {}),
-        });
-        return [
-          en ? `Unit ${unit.unitCode} confirmed vacant` : `تم تأكيد شغور الوحدة ${unit.unitCode}`,
-          result.casesResolved > 0
-            ? en
-              ? `${result.casesResolved} case(s) closed`
-              : `أُغلقت ${result.casesResolved} حالة`
-            : null,
-        ]
-          .filter(Boolean)
-          .join('، ');
-      },
-      en ? 'Could not confirm the vacancy.' : 'تعذّر تأكيد الشغور.',
-    );
-
-  /*
-    Lifting a vacancy is still a dialog (`EndVacancyDialog`), so it does not go
-    through `run`: a refusal belongs in the dialog the officer is looking at,
-    and this rethrows for the dialog to show.
-  */
-  const liftVacancy = async (
-    unit: UnitWithOccupants,
-    input: { reason: VacancyEndReason; endedAt?: string; notes: string },
-  ) => {
-    if (!token) throw new Error('unauthenticated');
-    try {
-      await endVacancy(tenant, token, unit.id, {
-        reason: input.reason,
-        ...(input.endedAt ? { endedAt: input.endedAt } : {}),
-        ...(input.notes ? { notes: input.notes } : {}),
-      });
-    } catch (caught) {
-      logApiError(caught);
-      throw new Error(
-        caught instanceof ApiRequestError
-          ? caught.message
-          : en
-            ? 'Could not lift the vacancy.'
-            : 'تعذّر إلغاء تأكيد الشغور.',
-      );
-    }
-    await load();
-    // «لم تعد شاغرة» leaves somebody unrecorded in the flat; the form for
-    // recording them opens rather than being looked for.
-    if (input.reason === 'NO_LONGER_VACANT') setAction('occupant');
-    toast.success(
-      input.reason === 'NO_LONGER_VACANT'
-        ? en
-          ? 'Vacancy lifted — record whoever lives there now'
-          : 'أُلغي تأكيد الشغور — سجّل من يسكنها الآن'
-        : en
-          ? 'Vacancy lifted and the unit restored'
-          : 'أُلغي تأكيد الشغور وعادت الوحدة إلى حالتها السابقة',
-    );
-  };
-
-  /*
-    Ending a spell, after `EndOccupancyDialog` has asked why.
-
-    Not routed through `run`: a refusal belongs in the dialog the officer is
-    looking at, not in a toast behind it, so the error is rethrown for the
-    dialog to show and the dialog stays open.
-  */
-  const closeSpell = async (occupant: UnitOccupant, input: EndOccupancyAnswer) => {
-    if (!token) throw new Error('unauthenticated');
-    let result: Awaited<ReturnType<typeof endOccupancy>>;
-    try {
-      result = await endOccupancy(tenant, token, occupant.id, input);
-    } catch (caught) {
-      logApiError(caught);
-      throw new Error(
-        caught instanceof ApiRequestError
-          ? caught.message
-          : en
-            ? 'Could not end the occupancy.'
-            : 'تعذّر إنهاء الإشغال.',
-      );
-    }
-    await load();
-    toast.success(endTenancyMessage(result, locale));
-  };
-
-  /** «ربط بالمالك» — a refusal is rethrown for the dialog to show, as `closeSpell`'s is. */
-  const linkOwner = async (occupant: UnitOccupant, ownerId: string, confirmRecordedAfter: boolean) => {
-    if (!token) throw new Error('unauthenticated');
-    let result: Awaited<ReturnType<typeof linkOccupancyOwner>>;
-    try {
-      result = await linkOccupancyOwner(tenant, token, occupant.id, ownerId, confirmRecordedAfter);
-    } catch (caught) {
-      logApiError(caught);
-      throw new Error(
-        caught instanceof ApiRequestError
-          ? caught.message
-          : en
-            ? 'Could not link the owner.'
-            : 'تعذّر الربط بالمالك.',
-      );
-    }
-    await load();
-    toast.success(ownerLinkMessage(result, en));
-  };
-
-  const saveSeasonal = (
-    unit: UnitWithOccupants,
-    values: { presenceMonths: number[]; ownerLastStayAt: string | null; vacancyDeclaredAt: string | null },
-  ) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await updateUnit(tenant, token, unit.id, values);
-        return en ? 'Seasonal details saved' : 'تم حفظ بيانات السكن الموسمي';
-      },
-      en ? 'Could not save the seasonal details.' : 'تعذّر حفظ بيانات السكن الموسمي.',
-    );
-
-  /** «عدد طوابق المسكن» — a flat or house on several levels (0095, D28). */
-  const saveLevels = (unit: UnitWithOccupants, levels: number) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await updateUnit(tenant, token, unit.id, { levels });
-        return tLevels('field.saved', {
-          unitCode: unit.unitCode,
-          levels: unitLevelsLabel(levels, locale) ?? tLevels('field.one'),
-        });
-      },
-      tLevels('field.failed'),
-    );
-
-  /** «مساحة الوحدة» — the census area billing reads before any card's. */
-  const saveArea = (unit: UnitWithOccupants, unitArea: number) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await updateUnit(tenant, token, unit.id, { unitArea });
-        return tArea('saved', { unitCode: unit.unitCode, area: unitArea });
-      },
-      tArea('failed'),
-    );
-
-  /** «معفاة من الرسوم» — granted or lifted by a SUPER_ADMIN (0077). */
-  const saveFeeExemption = (unit: UnitWithOccupants, input: SetUnitFeeExemptionInput) =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await setUnitFeeExemption(tenant, token, unit.id, input);
-        return input.reason ? tFeeExemption('granted') : tFeeExemption('lifted');
-      },
-      tFeeExemption('failed'),
-    );
-
-  /** «توزيع الرسم على المالكين» — the officer's choice for a co-owned flat (0075). */
-  const saveOwnerBilling = (unit: UnitWithOccupants, input: SetOwnerBillingInput, kind: 'save' | 'withdraw') =>
-    run(
-      async () => {
-        if (!token) throw new Error('unauthenticated');
-        await setOwnerBilling(tenant, token, unit.id, input);
-        return kind === 'withdraw' ? tOwnerBilling('withdrawn') : tOwnerBilling('saved');
-      },
-      tOwnerBilling('failed'),
-    );
-
   const cancelHref = `${base}/buildings`;
 
+  /** The selected unit's panel: beside the matrix from `lg`, in a sheet below it (FX-20). */
+  const unitPanel = (inSheet: boolean): React.JSX.Element | null =>
+    building && selectedUnit ? (
+      <UnitActionPanel
+                tenant={tenant}
+                locale={locale}
+                base={base}
+                token={token}
+                role={role}
+                viewerId={viewerId}
+                canWrite={canWrite}
+                casesShown={casesShown}
+                feesShown={feesShown}
+                building={building}
+                selectedUnit={selectedUnit}
+                resize={{ selectedSpan, activeDraft, buildingCols: buildingWidth(floors), setSpanDraft, setPendingResize }}
+                damage={damage}
+                action={action}
+                setAction={setAction}
+                actionError={actionError}
+                setActionError={setActionError}
+                busy={busy}
+                run={run}
+                load={load}
+                vacancyBlocked={vacancyBlocked}
+                typeName={typeName}
+                setSelectedUnitId={setSelectedUnitId}
+                removeUnit={removeUnit}
+                saveVacancy={saveVacancy}
+                liftVacancy={liftVacancy}
+                closeSpell={closeSpell}
+                linkOwner={linkOwner}
+                saveSeasonal={saveSeasonal}
+                saveLevels={saveLevels}
+                saveArea={saveArea}
+                saveFeeExemption={saveFeeExemption}
+                saveOwnerBilling={saveOwnerBilling}
+          inSheet={inSheet}
+      />
+    ) : null;
+
   return (
-    <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       {/*
         Wraps rather than overflows. On a phone this row can carry «رجوع», the
         section, a building code and the current step at once — more than 343px
@@ -874,6 +663,8 @@ export function BuildingUnitMatrixView({
             />
           </div>
 
+          <div className={cn('space-y-6', selectedUnit && isDesktop && 'lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-6')}>
+          <div className="min-w-0 space-y-6">
           {/* ── The matrix, painted the way it was drawn ─────────────── */}
           {/* Keyed on the units rather than on `floors`, which now also carries
               a row for each declared-but-empty basement — a building with no
@@ -1427,440 +1218,33 @@ export function BuildingUnitMatrixView({
             </div>
           ) : null}
 
+          </div>
           {/* ── The selected unit, and what can be done with it ─ */}
-          {selectedUnit ? (
-            /*
-              Laid out the way the building above it is: the code, then what can
-              be done, then what is known — so the form a button opens lands
-              directly under that button rather than under a list of occupants.
-            */
-            <div className="space-y-4 rounded-lg border border-primary/40 bg-primary/[0.03] p-4">
-              <p className="text-base font-bold">
+          {selectedUnit && isDesktop ? (
+            <aside className="min-w-0 lg:sticky lg:top-4" aria-label={en ? 'Selected unit' : 'الوحدة المحددة'}>
+              {unitPanel(false)}
+            </aside>
+          ) : null}
+          {selectedUnit && !isDesktop ? (
+            <Sheet
+              open
+              onClose={() => {
+                setSelectedUnitId(null);
+                setActionError(null);
+                setAction(null);
+              }}
+              title={
                 <span dir="ltr" className="font-mono">
                   {building.code}-{selectedUnit.unitCode}
                 </span>
-              </p>
-
-              {/*
-                One width for every action: a stack on a phone, where «إضافة
-                شخص إلى الوحدة» does not fit half a screen, and even columns from
-                `sm` up.
-              */}
-              {canWrite ? (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {/*
-                      The survey — people, visits, vacancy, damage, cases — is about a unit
-                      somebody could live or work in. A «طابق أعمدة» or «طابق فارغ» is
-                      structure: nothing to visit or declare empty, and no occupancy the
-                      server would accept (`assertOccupiableUnit`). So only the edits stay.
-                    */}
-                    {!isStructuralUnitType(selectedUnit.unitType) ? (
-                      <>
-                        <Button
-                          size="sm"
-                          className="w-full"
-                          variant={action === 'occupant' ? 'default' : 'outline'}
-                          disabled={busy}
-                          onClick={() => {
-                            setActionError(null);
-                            setAction(action === 'occupant' ? null : 'occupant');
-                          }}
-                        >
-                          <UserPlus className="size-4" aria-hidden />
-                          {en ? 'Add a person to this unit' : 'إضافة شخص إلى الوحدة'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          className="w-full"
-                          variant={action === 'visit' ? 'default' : 'outline'}
-                          disabled={busy}
-                          onClick={() => {
-                            setActionError(null);
-                            setAction(action === 'visit' ? null : 'visit');
-                          }}
-                        >
-                          <Footprints className="size-4" aria-hidden />
-                          {en ? 'Log a visit' : 'تسجيل زيارة'}
-                        </Button>
-                        {/*
-                          Hidden once a confirmation is standing: the panel above
-                          carries it and the control that lifts it, and a greyed-out
-                          «تأكيد الشغور» beside it would read as unavailable rather
-                          than already done.
-                        */}
-                        {activeVacancy(selectedUnit) ? null : (
-                          <Button
-                            size="sm"
-                            className="w-full"
-                            variant={action === 'vacancy' ? 'default' : 'outline'}
-                            disabled={busy || vacancyBlocked !== null}
-                            title={vacancyBlocked ?? undefined}
-                            onClick={() => {
-                              setActionError(null);
-                              setAction(action === 'vacancy' ? null : 'vacancy');
-                            }}
-                          >
-                            <DoorClosed className="size-4" aria-hidden />
-                            {en ? 'Confirm vacant' : 'تأكيد الشغور'}
-                          </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          className="w-full"
-                          variant={action === 'damage' ? 'default' : 'outline'}
-                          disabled={busy}
-                          onClick={() => {
-                            setActionError(null);
-                            setAction(action === 'damage' ? null : 'damage');
-                          }}
-                        >
-                          <ShieldAlert className="size-4" aria-hidden />
-                          {en ? 'Assess this unit' : 'كشف ضرر على الوحدة'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          className="w-full"
-                          variant={action === 'case' ? 'default' : 'outline'}
-                          disabled={busy}
-                          onClick={() => {
-                            setActionError(null);
-                            setAction(action === 'case' ? null : 'case');
-                          }}
-                        >
-                          <ClipboardList className="size-4" aria-hidden />
-                          {en ? 'Open a follow-up case' : 'فتح حالة متابعة'}
-                        </Button>
-                      </>
-                    ) : null}
-                    <Button
-                      size="sm"
-                      className="w-full"
-                      variant={action === 'resize' ? 'default' : 'outline'}
-                      disabled={busy || !selectedSpan}
-                      onClick={() => {
-                        setActionError(null);
-                        if (action === 'resize' || !selectedSpan) {
-                          setAction(null);
-                          return;
-                        }
-                        setSpanDraft({
-                          unitId: selectedUnit.id,
-                          startCol: selectedSpan.block.startCol,
-                          endCol: selectedSpan.block.endCol,
-                        });
-                        setAction('resize');
-                      }}
-                    >
-                      <MoveHorizontal className="size-4" aria-hidden />
-                      {en ? 'Adjust width' : 'تعديل عرض الوحدة'}
-                    </Button>
-                  </div>
-                  {/*
-                    Out of the grid on purpose. It deletes on a single tap, with no
-                    dialog behind it, so it does not get a cell the same size as
-                    «تسجيل زيارة» right beside the thumb that meant to press that.
-                  */}
-                  {/*
-                    SUPER_ADMIN gets «حذف تصحيحي…» instead: a previewed, audited
-                    delete that also works on a unit the ordinary one refuses.
-                  */}
-                  {/* «دمج كدوبلكس» (D28): a flat and the one above it that are one home. */}
-                  {token ? (
-                    <DuplexMergeButton
-                      tenant={tenant}
-                      token={token}
-                      unitId={selectedUnit.id}
-                      hasUpper={upperFlatOf(building.units, selectedUnit) !== null}
-                      locale={locale}
-                      disabled={busy}
-                      onMerged={() => {
-                        setAction(null);
-                        void load();
-                      }}
-                    />
-                  ) : null}
-                  {role === 'SUPER_ADMIN' && token ? (
-                    <UnitCorrectionDeleteButton
-                      tenant={tenant}
-                      token={token}
-                      unit={selectedUnit}
-                      locale={locale}
-                      disabled={busy}
-                      onDeleted={() => {
-                        setSelectedUnitId(null);
-                        setAction(null);
-                        void load();
-                      }}
-                    />
-                  ) : selectedUnit.occupants.length === 0 && selectedUnit.visitCount === 0 ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => void removeUnit(selectedUnit)}
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                      {en ? 'Delete unit' : 'حذف الوحدة'}
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {activeDraft && selectedSpan ? (
-                <SpanEditor
-                  en={en}
-                  busy={busy}
-                  draft={activeDraft}
-                  saved={selectedSpan.block}
-                  limits={selectedSpan.limits}
-                  buildingCols={buildingWidth(floors)}
-                  onChange={(span) => setSpanDraft({ unitId: selectedUnit.id, ...span })}
-                  onCancel={() => setAction(null)}
-                  // The same confirmation a drag asks for — one change, asked about one way (DES-5).
-                  onSave={() =>
-                    setPendingResize({
-                      unit: selectedUnit,
-                      from: { startCol: selectedSpan.block.startCol, endCol: selectedSpan.block.endCol },
-                      to: { startCol: activeDraft.startCol, endCol: activeDraft.endCol },
-                    })
-                  }
-                />
-              ) : null}
-
-              {action === 'occupant' && token ? (
-                <AddPersonForm
-                  tenant={tenant}
-                  token={token}
-                  busy={busy}
-                  locale={locale}
-                  newFileHref={(residence) =>
-                    `${base}/citizens/new?buildingId=${encodeURIComponent(building.id)}&unitId=${encodeURIComponent(selectedUnit.id)}&residence=${residence}`
-                  }
-                  vacancy={activeVacancy(selectedUnit)}
-                  owners={unitOwners(selectedUnit)}
-                  // Opens «مساحة الوحدة» when the census holds none — a matrix
-                  // painted from the street records that a flat exists, not
-                  // that anyone has measured it.
-                  unitArea={selectedUnit.unitArea}
-                  unitType={selectedUnit.unitType}
-                  onSubmit={({ citizen, role: occRole, endsVacancy, ...rest }) =>
-                    void run(
-                      async () => {
-                        if (!token) throw new Error('unauthenticated');
-                        const result = await recordOccupancy(tenant, token, {
-                          unitId: selectedUnit.id,
-                          citizenId: citizen.id,
-                          role: occRole,
-                          ...rest,
-                          ...(endsVacancy ? { endsVacancy } : {}),
-                        });
-                        return occupancyMessage(
-                          citizen.fullName,
-                          selectedUnit.unitCode,
-                          result,
-                          en,
-                          unitOwners(selectedUnit).find((owner) => owner.citizenId === rest.landlordCitizenId)
-                            ?.citizenName,
-                        );
-                      },
-                      en ? 'Could not record the occupancy.' : 'تعذّر تسجيل الإشغال.',
-                    )
-                  }
-                />
-              ) : null}
-
-              {action === 'case' ? (
-                <CaseForm
-                  busy={busy}
-                  locale={locale}
-                  onSubmit={(values) =>
-                    void run(
-                      async () => {
-                        if (!token) throw new Error('unauthenticated');
-                        const opened = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.unitCase(selectedUnit.id), (clientRequestId) =>
-                          createCase(tenant, token, {
-                            notes: values.notes,
-                            caseType: values.caseType,
-                            buildingId: building.id,
-                            unitId: selectedUnit.id,
-                            propertyNumber: building.parcelNumber,
-                            buildingName: building.name ?? undefined,
-                            scheduledRevisitAt: values.revisitAt || undefined,
-                            clientRequestId,
-                          }),
-                        );
-                        if (opened.replayed) return { message: replayWords(locale)('caseOpened'), replayed: true };
-                        return en ? 'Follow-up case opened' : 'تم فتح حالة المتابعة';
-                      },
-                      en ? 'Could not open the case.' : 'تعذّر فتح الحالة.',
-                    )
-                  }
-                />
-              ) : null}
-
-              {action === 'visit' ? (
-                <VisitForm
-                  busy={busy}
-                  locale={locale}
-                  attempts={selectedUnit.visitCount}
-                  viewerId={viewerId}
-                  visits={selectedUnit.visits}
-                  onSubmit={(values) =>
-                    void run(
-                      async () => {
-                        if (!token) throw new Error('unauthenticated');
-                        return logVisitWithFollowUp(
-                          tenant,
-                          token,
-                          {
-                            unitId: selectedUnit.id,
-                            buildingId: building.id,
-                            parcelNumber: building.parcelNumber,
-                            buildingName: building.name,
-                          },
-                          values,
-                          en,
-                        );
-                      },
-                      en ? 'Could not log the visit.' : 'تعذّر تسجيل الزيارة.',
-                    )
-                  }
-                />
-              ) : null}
-
-              {action === 'vacancy' ? (
-                <ConfirmVacancyForm
-                  key={selectedUnit.id}
-                  unit={selectedUnit}
-                  locale={locale}
-                  busy={busy}
-                  onSubmit={(values) => void saveVacancy(selectedUnit, values)}
-                />
-              ) : null}
-
-              {action === 'damage' ? (
-                <DamageForm
-                  busy={busy}
-                  locale={locale}
-                  target={{ kind: 'unit', code: selectedUnit.unitCode }}
-                  onSubmit={(values) =>
-                    void run(
-                      async () => {
-                        if (!token) throw new Error('unauthenticated');
-                        const target = { unitId: selectedUnit.id };
-                        const reading = await sendWithRetryKey(tenant, CENSUS_KEY_SCOPES.damage(target), (clientRequestId) =>
-                          recordDamage(tenant, token, { ...damageInput(values, target), clientRequestId }),
-                        );
-                        if (reading.replayed) return { message: replayWords(locale)('damageRecorded'), replayed: true };
-                        return en ? 'Assessment recorded' : 'تم تسجيل الكشف';
-                      },
-                      en ? 'Could not record the assessment.' : 'تعذّر تسجيل الكشف.',
-                    )
-                  }
-                />
-              ) : null}
-
-              {actionError ? (
-                <Alert variant="destructive" live="alert">
-                  {actionError}
-                </Alert>
-              ) : null}
-
-              <SummaryList>
-                <SummaryRow label={en ? 'Floor' : 'الطابق'}>
-                  {floorLabel(selectedUnit.floor, en)}
-                </SummaryRow>
-                <SummaryRow label={en ? 'Unit type' : 'نوع الوحدة'}>
-                  {typeName(selectedUnit)}
-                </SummaryRow>
-                <SummaryRow
-                  label={en ? 'Survey status' : 'حالة المسح'}
-                  className={
-                    selectedUnit.surveyStatus === 'COMPLETE'
-                      ? 'text-success'
-                      : undefined
-                  }
-                >
-                  {labels.surveyStatus[selectedUnit.surveyStatus]}
-                </SummaryRow>
-              </SummaryList>
-
-              <ReinspectNotice history={damage?.history ?? []} target={{ unitId: selectedUnit.id }} />
-
-              <OccupantList
-                unit={selectedUnit}
-                locale={locale}
-                canWrite={canWrite}
-                busy={busy}
-                citizenHref={(citizenId) => `${base}/citizens/${citizenId}`}
-                onEnd={closeSpell}
-                onLinkOwner={linkOwner}
-                session={token ? { tenant, token } : undefined}
-                onOwnershipEnded={() => void load()}
-              />
-
-              {/* Why the flat reads «شاغرة», and the control that lifts it. */}
-              <VacancyPanel
-                unit={selectedUnit}
-                unitCode={`${building.code}-${selectedUnit.unitCode}`}
-                locale={locale}
-                busy={busy}
-                canWrite={canWrite}
-                onEnd={(values) => liftVacancy(selectedUnit, values)}
-              />
-
-              {/* «مساحة الوحدة» — corrected here, never on a card (a linked card shows it locked). */}
-              <UnitAreaPanel
-                unit={selectedUnit}
-                busy={busy}
-                canEdit={canWrite}
-                onSave={(unitArea) => void saveArea(selectedUnit, unitArea)}
-              />
-
-              {/* «عدد طوابق المسكن» — a home on several levels (0095, D28). */}
-              <UnitLevelsPanel
-                unit={selectedUnit}
-                locale={locale}
-                busy={busy}
-                canEdit={canWrite}
-                onSave={(levels) => void saveLevels(selectedUnit, levels)}
-              />
-
-              {/* «معفاة من الرسوم» — shown to all; granted and lifted by a SUPER_ADMIN. */}
-              <FeeExemptionPanel
-                unit={selectedUnit}
-                locale={locale}
-                busy={busy}
-                canGrant={hasRole(FEE_EXEMPTION_GRANT_ROLES, role)}
-                whitelistHref={hasRole(FEE_EXEMPTION_READ_ROLES, role) ? `${base}/fees/exemptions` : undefined}
-                onSave={(input) => void saveFeeExemption(selectedUnit, input)}
-              />
-
-              {/* «توزيع الرسم على المالكين» — a flat several people own. */}
-              {showsOwnerBilling(selectedUnit) ? (
-                <OwnerBillingPanel
-                  unit={selectedUnit}
-                  locale={locale}
-                  busy={busy}
-                  canWrite={canWrite}
-                  uninhabitable={isUninhabitableNow(damage?.history ?? [], { unitId: selectedUnit.id })}
-                  onSave={(input, kind) => void saveOwnerBilling(selectedUnit, input, kind)}
-                />
-              ) : null}
-
-              {effectiveUnitStatus(selectedUnit) === 'SEASONAL' ? (
-                <SeasonalHomePanel
-                  unit={selectedUnit}
-                  locale={locale}
-                  busy={busy}
-                  canWrite={canWrite}
-                  onSave={(values) => void saveSeasonal(selectedUnit, values)}
-                />
-              ) : null}
-            </div>
+              }
+              description={[typeName(selectedUnit), floorLabel(selectedUnit.floor, en), surveyStatusLabel(selectedUnit, labels, en)].join(' · ')}
+              closeLabel={en ? 'Close' : 'إغلاق'}
+            >
+              <div className="p-4">{unitPanel(true)}</div>
+            </Sheet>
           ) : null}
+          </div>
 
           {!selectedUnit && action === 'damage' && canWrite ? (
             <div className="space-y-3 rounded-lg border border-primary/40 bg-primary/[0.03] p-4">
@@ -1929,138 +1313,6 @@ export function BuildingUnitMatrixView({
           className="mt-4"
         />
       ) : null}
-    </div>
-  );
-}
-
-/**
- * «تعديل عرض الوحدة» — moves the selected unit's two edges, one column at a
- * time or straight to the nearest neighbour.
- *
- * Laid out left to right whatever the locale, as the matrix above it is
- * (`dir="ltr"`): «◀» moves an edge towards the left of the screen in Arabic
- * too, which is the only reading that survives an officer looking from the
- * buttons to the grid and back. Each edge stops at the nearest block on its
- * side, so a gap — at the start of a row, in its middle, beside a setback — is
- * filled exactly and never drawn over; the server refuses the same overlap.
- */
-function SpanEditor({
-  en,
-  busy,
-  draft,
-  saved,
-  limits,
-  buildingCols,
-  onChange,
-  onCancel,
-  onSave,
-}: {
-  en: boolean;
-  busy: boolean;
-  draft: { startCol: number; endCol: number };
-  saved: { startCol: number; endCol: number };
-  limits: { minStart: number; maxEnd: number };
-  /** The building's widest floor — where «fill right» stops when nothing is to the right. */
-  buildingCols: number;
-  onChange: (span: { startCol: number; endCol: number }) => void;
-  onCancel: () => void;
-  onSave: () => void;
-}) {
-  const { startCol, endCol } = draft;
-  const changed = startCol !== saved.startCol || endCol !== saved.endCol;
-  const columns = endCol - startCol + 1;
-  /*
-    «Fill right» with no neighbour on that side runs to the building's own last
-    column, not the grid's hard limit: a gap at the end of a row is the columns
-    the floors below have and this one does not.
-  */
-  const fillEnd = limits.maxEnd === MAX_UNIT_COLUMN ? Math.max(buildingCols, endCol) : limits.maxEnd;
-
-  const edge = (
-    label: string,
-    controls: Array<{ icon: typeof ChevronLeft; title: string; disabled: boolean; next: { startCol: number; endCol: number } }>,
-  ) => (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <div dir="ltr" className="flex items-center gap-1">
-        {controls.map(({ icon: Icon, title, disabled, next }) => (
-          <Button
-            key={title}
-            type="button"
-            size="sm"
-            variant="outline"
-            className="size-9 p-0"
-            title={title}
-            aria-label={title}
-            disabled={busy || disabled}
-            onClick={() => onChange(next)}
-          >
-            <Icon className="size-4" aria-hidden />
-          </Button>
-        ))}
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {en
-          ? `Columns ${startCol}–${endCol} (${columns} wide). Each edge stops at the next unit on its side, so a gap can be filled but nothing is covered.`
-          : `الأعمدة ${startCol}–${endCol} (${columns} ${columns === 1 ? 'عمود' : 'أعمدة'}). كل حافة تتوقف عند الوحدة المجاورة، فيُملأ الفراغ دون تغطية أي وحدة.`}
-      </p>
-
-      {edge(en ? 'Left edge' : 'الحافة اليسرى', [
-        {
-          icon: ArrowLeftToLine,
-          title: en ? 'Extend left to the next unit' : 'توسيع لليسار حتى الوحدة المجاورة',
-          disabled: startCol <= limits.minStart,
-          next: { startCol: limits.minStart, endCol },
-        },
-        {
-          icon: ChevronLeft,
-          title: en ? 'Extend left by one column' : 'توسيع لليسار عموداً واحداً',
-          disabled: startCol <= limits.minStart,
-          next: { startCol: startCol - 1, endCol },
-        },
-        {
-          icon: ChevronRight,
-          title: en ? 'Shrink from the left' : 'تقليص من اليسار',
-          disabled: startCol >= endCol,
-          next: { startCol: startCol + 1, endCol },
-        },
-      ])}
-
-      {edge(en ? 'Right edge' : 'الحافة اليمنى', [
-        {
-          icon: ChevronLeft,
-          title: en ? 'Shrink from the right' : 'تقليص من اليمين',
-          disabled: endCol <= startCol,
-          next: { startCol, endCol: endCol - 1 },
-        },
-        {
-          icon: ChevronRight,
-          title: en ? 'Extend right by one column' : 'توسيع لليمين عموداً واحداً',
-          disabled: endCol >= limits.maxEnd,
-          next: { startCol, endCol: endCol + 1 },
-        },
-        {
-          icon: ArrowRightToLine,
-          title: en ? 'Extend right to the next unit' : 'توسيع لليمين حتى الوحدة المجاورة',
-          disabled: endCol >= fillEnd,
-          next: { startCol, endCol: fillEnd },
-        },
-      ])}
-
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-          {en ? 'Cancel' : 'إلغاء'}
-        </Button>
-        <Button type="button" size="sm" disabled={busy || !changed} onClick={onSave}>
-          {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-          {en ? 'Save width' : 'حفظ العرض'}
-        </Button>
-      </div>
     </div>
   );
 }

@@ -60,6 +60,7 @@ import type { SessionClaims } from '../../application/features/identity/identity
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { queryLimit, queryOffset } from './query-params';
 import { APP_CONFIG } from '../../application/common/app.config';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * The building census.
@@ -87,6 +88,7 @@ import { APP_CONFIG } from '../../application/common/app.config';
  * `@mechanization/shared-schemas` (`role-sets.ts`), mirrored by the dashboard.
  */
 
+@Feature('buildings')
 @Controller('t/:tenantSlug/buildings')
 export class BuildingsController {
   constructor(
@@ -169,6 +171,21 @@ export class BuildingsController {
     @CurrentActor() actor: StaffActor,
   ) {
     return this.buildings.reinspections(query, actor);
+  }
+
+  /**
+   * «شغور بحاجة إلى تأكيد» (BF-2A) — flats that read «شاغرة» or «قيد الإنجاز»
+   * with no «تأكيد الشغور» this calendar year, whose occupancy fee is held until
+   * one is made. The officer of a lapsed confirmation, or of the building, sees
+   * it; admins see everyone's.
+   */
+  @Roles(...CENSUS_WORKLIST_ROLES)
+  @Get('vacancies-to-confirm')
+  async vacanciesToConfirm(
+    @Query(new ZodValidationPipe(worklistQuerySchema)) query: WorklistQuery,
+    @CurrentActor() actor: StaffActor,
+  ) {
+    return this.buildings.vacanciesToConfirm(query, actor);
   }
 
   /** One building with its whole unit matrix and each unit's occupants. */
@@ -379,6 +396,7 @@ export class BuildingsController {
    * nothing. `mode: null` withdraws a choice, back to the equal split.
    */
   @Roles(...REGISTER_WRITE_ROLES)
+  @Feature('fees')
   @Put('units/:unitId/owner-billing')
   async setOwnerBilling(
     @Param('unitId', new UuidPipe()) unitId: string,
@@ -398,6 +416,7 @@ export class BuildingsController {
    * period (`unit_fee_exemptions`). Answers the unit as the whitelist shows it.
    */
   @Roles(...FEE_EXEMPTION_GRANT_ROLES)
+  @Feature('fees')
   @Put('units/:unitId/fee-exemption')
   async setFeeExemption(
     @Param('unitId', new UuidPipe()) unitId: string,

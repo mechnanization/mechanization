@@ -1,15 +1,21 @@
+import type { Day3atiRoleOption } from '@mechanization/shared-schemas';
+
 /**
  * Day3ati's `/api/v1/integration` calls: the ones the system itself makes with
  * its client token, not on a user's behalf. Today that is the staff accounts
- * Day3ati keeps for the users who manage a municipality's News or handle its
- * complaints.
+ * Day3ati keeps for the users an administrator gave a Day3ati role, and the
+ * roles this client may give.
  *
  * Application code asks this port and never sees the token or the URL.
  */
 export const DAY3ATI_INTEGRATION = Symbol('DAY3ATI_INTEGRATION');
 
-/** The roles this backend gives a staff account on Day3ati. A user there has exactly one. */
-export type Day3atiStaffRole = 'news_editor' | 'complaints_officer';
+/**
+ * The key of a role this backend gives a staff account on Day3ati
+ * (`news_editor`, `complaints_officer`, or one a village made). A user there has
+ * exactly one; which keys are allowed is Day3ati's list (`listRoles`).
+ */
+type Day3atiStaffRole = string;
 
 /** Languages Day3ati speaks. Arabic is the required one. */
 export type Day3atiLanguage = 'ar' | 'en' | 'fr';
@@ -51,6 +57,13 @@ export interface Day3atiIntegration {
 
   /** Every village this client may use, with the municipality each one belongs to. */
   listVillages(): Promise<Day3atiVillage[]>;
+
+  /**
+   * The roles this client may give in the municipality's village
+   * (`GET …/tenants/{tenant}/roles`), in Day3ati's order (by key). An entry that
+   * cannot be read (no key, no Arabic name) is left out.
+   */
+  listRoles(tenantSlug: string): Promise<Day3atiRoleOption[]>;
 
   /**
    * Removes one user from a village (`DELETE …/tenants/{tenant}/staff/{userId}`).

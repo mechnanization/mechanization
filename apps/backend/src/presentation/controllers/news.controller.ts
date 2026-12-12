@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
   NEWS_EDITOR_ROLES,
   NEWS_LANGUAGE,
@@ -18,19 +18,23 @@ import { NewsAvailabilityService } from '../../application/features/news/news-av
 import { NewsCatalogService, type NewsActor } from '../../application/features/news/news-catalog.service';
 import { CurrentTenant, CurrentUser } from '../decorators/current-user.decorator';
 import { Roles } from '../decorators/roles.decorator';
+import { NewsEditorGuard } from '../guards/news-editor.guard';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { optionalOneOf } from './query-params';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «الأخبار» on Day3ati: the categories an article is filed under and the
  * publishers it is published as.
  *
- * Only the staff who manage News (`NEWS_EDITOR_ROLES`) call these, and each
- * call is made on Day3ati as the person who is signed in: their own account
+ * Only the staff who manage News call these — a working role
+ * (`NEWS_EDITOR_ROLES`) whose Day3ati role writes News (`NewsEditorGuard`) — and
+ * each call is made on Day3ati as the person who is signed in: their own account
  * there, in their own municipality's village. Nothing is stored here and no
  * route takes a village or a tenant from the client. `?lang=` is the language
  * Day3ati writes its own messages in (Arabic by default).
  */
+@Feature('news_complaints')
 @Controller('t/:tenantSlug/news')
 export class NewsController {
   constructor(
@@ -39,9 +43,8 @@ export class NewsController {
   ) {}
 
   /**
-   * Whether News is on for the signed-in editor: the municipality's Day3ati village
-   * lists the module, and the account was not made a complaints officer there.
-   * What hides the screens.
+   * Whether News is on for the signed-in account: its Day3ati role writes News, and
+   * the municipality's Day3ati village lists the module. What hides the screens.
    */
   @Roles(...NEWS_EDITOR_ROLES)
   @Get('availability')
@@ -50,6 +53,7 @@ export class NewsController {
   }
 
   @Roles(...NEWS_EDITOR_ROLES)
+  @UseGuards(NewsEditorGuard)
   @Get('categories')
   listCategories(
     @CurrentTenant('slug') tenantSlug: string,
@@ -60,6 +64,7 @@ export class NewsController {
   }
 
   @Roles(...NEWS_EDITOR_ROLES)
+  @UseGuards(NewsEditorGuard)
   @Post('categories')
   createCategory(
     @CurrentTenant('slug') tenantSlug: string,
@@ -71,6 +76,7 @@ export class NewsController {
   }
 
   @Roles(...NEWS_EDITOR_ROLES)
+  @UseGuards(NewsEditorGuard)
   @Put('categories/:id')
   updateCategory(
     @CurrentTenant('slug') tenantSlug: string,
@@ -83,6 +89,7 @@ export class NewsController {
   }
 
   @Roles(...NEWS_EDITOR_ROLES)
+  @UseGuards(NewsEditorGuard)
   @Get('publishers')
   listPublishers(
     @CurrentTenant('slug') tenantSlug: string,
@@ -93,6 +100,7 @@ export class NewsController {
   }
 
   @Roles(...NEWS_EDITOR_ROLES)
+  @UseGuards(NewsEditorGuard)
   @Post('publishers')
   createPublisher(
     @CurrentTenant('slug') tenantSlug: string,
@@ -104,6 +112,7 @@ export class NewsController {
   }
 
   @Roles(...NEWS_EDITOR_ROLES)
+  @UseGuards(NewsEditorGuard)
   @Put('publishers/:id')
   updatePublisher(
     @CurrentTenant('slug') tenantSlug: string,

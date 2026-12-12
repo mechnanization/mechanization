@@ -5,7 +5,8 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { BadgeCheck, Building2, FileQuestion, LogOut, MessageSquareWarning, Wallet } from 'lucide-react';
+import { BadgeCheck, Building2, FileQuestion, History, LogOut, MessageSquareWarning, Wallet } from 'lucide-react';
+import { usePortalFeatureShown } from '@/lib/portal-features';
 import { ApiRequestError, getMyPayments, getMySummary, logApiError, startWhishCheckout } from '@/lib/api-client';
 import type { CitizenPaymentItem, MyCitizenSummary } from '@/lib/api-client';
 import { useCitizenSession } from '@/lib/use-citizen-session';
@@ -23,6 +24,8 @@ import { MyRequests } from '@/components/citizen/my-requests';
 import { PaymentList } from '@/components/citizen/my-file/payment-list';
 import { ProfileCard } from '@/components/citizen/my-file/profile-card';
 import { PropertyRow } from '@/components/citizen/my-file/property-row';
+import { MyCredits } from '@/components/citizen/my-file/my-credits';
+import { PriorHolderDebtList } from '@/components/prior-holder-debts';
 import { signOutCitizen } from '@/lib/citizen-sign-out';
 
 /**
@@ -51,9 +54,13 @@ export default function MyFilePage({
   const router = useRouter();
   const base = `/${tenant}/${locale}`;
   const t = useTranslations('myFile.page');
+  // What the platform has switched off is not drawn (D3-201): bills and what is owed follow Fees, «طلباتي» Requests.
+  const feesShown = usePortalFeatureShown('fees');
+  const requestsShown = usePortalFeatureShown('requests');
   const tPay = useTranslations('onlinePayment');
 
   const tProfile = useTranslations('myFile.profile');
+  const tPrior = useTranslations('priorHolderDebts');
 
   /**
    * The way in is the landing page, not this one.
@@ -194,28 +201,30 @@ export default function MyFilePage({
       <ProfileCard summary={summary} locale={locale} copied={copied} copyReference={copyReference} signOut={signOut} />
 
       {/* ── What is owed, at a glance ── */}
-      <StatStrip>
-        <StatItem
-          label={t('amountDue')}
-          value={formatLbp(totals.outstanding, locale)}
-          className={totals.outstanding > 0 ? 'text-destructive' : 'text-success'}
-        />
-        <StatItem
-          label={t('settled')}
-          value={formatLbp(totals.paid, locale)}
-          className="text-success"
-        />
-        <StatItem
-          label={t('overdue')}
-          value={formatLbp(summary?.fees.overdueTotal ?? 0, locale)}
-          hint={
-            (summary?.fees.overdueCount ?? 0) > 0
-              ? t('overdueCount', { count: summary?.fees.overdueCount ?? 0 })
-              : t('noOverdueClaims')
-          }
-          className={(summary?.fees.overdueTotal ?? 0) > 0 ? 'text-destructive' : undefined}
-        />
-      </StatStrip>
+      {feesShown ? (
+        <StatStrip>
+          <StatItem
+            label={t('amountDue')}
+            value={formatLbp(totals.outstanding, locale)}
+            className={totals.outstanding > 0 ? 'text-destructive' : 'text-success'}
+          />
+          <StatItem
+            label={t('settled')}
+            value={formatLbp(totals.paid, locale)}
+            className="text-success"
+          />
+          <StatItem
+            label={t('overdue')}
+            value={formatLbp(summary?.fees.overdueTotal ?? 0, locale)}
+            hint={
+              (summary?.fees.overdueCount ?? 0) > 0
+                ? t('overdueCount', { count: summary?.fees.overdueCount ?? 0 })
+                : t('noOverdueClaims')
+            }
+            className={(summary?.fees.overdueTotal ?? 0) > 0 ? 'text-destructive' : undefined}
+          />
+        </StatStrip>
+      ) : null}
 
       {/*
         ── What the municipality could not establish ──
@@ -258,7 +267,7 @@ export default function MyFilePage({
       ) : null}
 
       {/* ── Notes from the municipality ── */}
-      {notes.length > 0 ? (
+      {feesShown && notes.length > 0 ? (
         <Card className="border-warning/50 ring-1 ring-warning/20">
           <CardHeader className="border-b">
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -280,40 +289,66 @@ export default function MyFilePage({
       ) : null}
 
       {/* ── Requests and certificates: what they asked the municipality for ── */}
-      <MyRequests tenant={tenant} locale={locale} token={token} base={base} onSignedOut={endIfSignedOut} />
+      {requestsShown ? <MyRequests tenant={tenant} locale={locale} token={token} base={base} onSignedOut={endIfSignedOut} /> : null}
 
-      {/* ── Bills still open ── */}
-      <PaymentList
-        title={t('outstandingTitle')}
-        icon={Wallet}
-        items={outstanding}
-        empty={t('outstandingEmpty')}
-        onPay={ONLINE_PAYMENT_OPEN ? payWithWhish : undefined}
-        payingId={payingId}
-        locale={locale}
-        footer={
-          ONLINE_PAYMENT_OPEN ? undefined : (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t p-4">
-              <p className="text-sm text-muted-foreground">{tPay('paused')}</p>
-              <Button asChild variant="outline" size="sm">
-                <Link href={`${base}/payments`}>
-                  <Wallet className="size-4" aria-hidden />
-                  {tPay('howToPay')}
-                </Link>
-              </Button>
-            </div>
-          )
-        }
-      />
+      {feesShown ? (
+        <>
+          {/* ── Bills still open ── */}
+          <PaymentList
+            title={t('outstandingTitle')}
+            icon={Wallet}
+            items={outstanding}
+            empty={t('outstandingEmpty')}
+            onPay={ONLINE_PAYMENT_OPEN ? payWithWhish : undefined}
+            payingId={payingId}
+            locale={locale}
+            footer={
+              ONLINE_PAYMENT_OPEN ? undefined : (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t p-4">
+                  <p className="text-sm text-muted-foreground">{tPay('paused')}</p>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`${base}/payments`}>
+                      <Wallet className="size-4" aria-hidden />
+                      {tPay('howToPay')}
+                    </Link>
+                  </Button>
+                </div>
+              )
+            }
+          />
 
-      {/* ── Bills settled ── */}
-      <PaymentList
-        title={t('settledTitle')}
-        icon={BadgeCheck}
-        items={settled}
-        empty={t('settledEmpty')}
-        locale={locale}
-      />
+          {/*
+            ── «ديون على الوحدة من مالك سابق» (D15, BF-14): owed on their flats by whoever held
+            them before. Not theirs and not in the totals above; the API names nobody here (O2). ──
+          */}
+          {summary?.priorHolderDebts && summary.priorHolderDebts.length > 0 ? (
+            <Card>
+              <CardHeader className="border-b">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <History className="size-5" aria-hidden />
+                  {tPrior('title')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1 p-4">
+                <p className="text-sm text-muted-foreground">{tPrior('portalHint')}</p>
+                <PriorHolderDebtList debts={summary.priorHolderDebts} />
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {/* ── «رصيدك الدائن» (0131, BF-74): what the municipality holds for them after a paid charge was lowered. ── */}
+          <MyCredits tenant={tenant} token={token} onSignedOut={endIfSignedOut} />
+
+          {/* ── Bills settled ── */}
+          <PaymentList
+            title={t('settledTitle')}
+            icon={BadgeCheck}
+            items={settled}
+            empty={t('settledEmpty')}
+            locale={locale}
+          />
+        </>
+      ) : null}
 
       {/* ── What is registered in their name ── */}
       <Card>

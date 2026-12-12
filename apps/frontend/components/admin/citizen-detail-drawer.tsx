@@ -216,7 +216,7 @@ export function CitizenDetailDrawer({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('search')}
-            className="h-8.5 ps-8 text-xs bg-muted/40 rounded-lg border-border/80"
+            className="h-8.5 coarse:h-12 ps-8 text-base sm:text-xs bg-muted/40 rounded-lg border-border/80"
           />
         </div>
 

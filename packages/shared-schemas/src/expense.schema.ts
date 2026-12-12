@@ -44,6 +44,7 @@ export const EXPENSE_CATEGORY_KEYS = [
   'FIELD_COMMISSIONS',
   'SOCIAL_AID',
   'TRANSFER_FEES',
+  'CREDIT_REFUNDS',
   'MISC',
 ] as const;
 export type ExpenseCategoryKey = (typeof EXPENSE_CATEGORY_KEYS)[number];
@@ -59,10 +60,14 @@ export type ExpenseCategoryKey = (typeof EXPENSE_CATEGORY_KEYS)[number];
  * the payout dialog would pay it again. So the form, a request and an order
  * refuse it (`EXPENSE_CATEGORY_RESERVED`), and the form does not offer it.
  *
+ * «ردّ رصيد دائن» (`CREDIT_REFUNDS`, 0131) is «صرف رصيد دائن»'s (`CitizenCreditsService.refund`): a credit's
+ * balance is read from the uses that path writes beside its voucher, so a refund filed through the form would leave
+ * the credit owed and pay it twice.
+ *
  * «رواتب وأجور» is not here: a salary has no balance owed to fall out of step
  * with, and the full form is how a back-dated one is paid (§5.8).
  */
-export const RESERVED_EXPENSE_CATEGORY_KEYS = ['FIELD_COMMISSIONS'] as const satisfies readonly ExpenseCategoryKey[];
+export const RESERVED_EXPENSE_CATEGORY_KEYS = ['FIELD_COMMISSIONS', 'CREDIT_REFUNDS'] as const satisfies readonly ExpenseCategoryKey[];
 
 /** Whether only a dedicated path may file under this category (`RESERVED_EXPENSE_CATEGORY_KEYS`). */
 export function isReservedExpenseCategory(key: ExpenseCategoryKey | null | undefined): boolean {

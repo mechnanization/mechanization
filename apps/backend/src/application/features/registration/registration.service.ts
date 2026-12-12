@@ -25,6 +25,10 @@ import {
 import { RegistrationRepository } from '../../../domain/interfaces/registration-repository.interface';
 import { ConflictError } from '../../common/exceptions';
 import { TenantService } from '../tenant/tenant.service';
+import { CarryForwardService } from '../citizens/carry-forward.service';
+import { resolveCardUnitTypes } from '../citizens/card-unit-types';
+import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
+import type { Prisma } from '../../../generated/tenant-client';
 import { EVENTS, publish } from '../../common/events';
 
 /** How many alternative parcel numbers to offer when a number is not found. */
@@ -87,6 +91,8 @@ export class RegistrationService {
     @Inject(PARCEL_REPOSITORY) private readonly parcels: ParcelRepository,
     private readonly tenants: TenantService,
     private readonly events: EventEmitter2,
+    private readonly carryForward: CarryForwardService,
+    private readonly tenantContext: TenantContextService,
   ) {}
 
   async submit(input: {
@@ -138,7 +144,12 @@ export class RegistrationService {
     // script or a future CSV import gets the same guarantees as an HTTP request.
     // The waiver set is per card and never wider than the fields the officer
     // actually named.
-    const properties = input.payload.properties.map((entry, index) => {
+    // «نوع الوحدة» from the list, as the census writes it: the type decides the base (BF-23).
+    const cards = await resolveCardUnitTypes(
+      this.tenantContext.prisma,
+      input.payload.properties as unknown as Array<Record<string, unknown>>,
+    );
+    const properties = (cards as unknown as typeof input.payload.properties).map((entry, index) => {
       const parcel = entry.propertyNumber
         ? cadastre.get(parcelNumberKey(entry.propertyNumber))
         : undefined;
@@ -238,6 +249,9 @@ export class RegistrationService {
       notes: input.payload.notes,
       createdById: input.createdById,
       clientSubmissionId: input.payload.clientSubmissionId,
+      // BF-62: a filing attached to an existing file carries the earlier filings' open cards onto itself.
+      onAttached: (transaction, attached) =>
+        this.carryForward.onAttached(transaction as Prisma.TransactionClient, attached, input.createdById ?? null),
     });
 
     // Published only after the transaction committed — nothing is announced

@@ -21,6 +21,10 @@ import {
   REQUEST_HANDLE_ROLES as SHARED_REQUEST_HANDLE_ROLES,
   BUILDING_TYPE_ADMIN_ROLES as SHARED_BUILDING_TYPE_ADMIN_ROLES,
   UNIT_TYPE_ADMIN_ROLES as SHARED_UNIT_TYPE_ADMIN_ROLES,
+  FEE_TYPE_ADMIN_ROLES as SHARED_FEE_TYPE_ADMIN_ROLES,
+  VIOLATION_FINE_MANAGE_ROLES as SHARED_VIOLATION_FINE_MANAGE_ROLES,
+  VIOLATION_FINE_READ_ROLES as SHARED_VIOLATION_FINE_READ_ROLES,
+  VIOLATION_TYPE_ADMIN_ROLES as SHARED_VIOLATION_TYPE_ADMIN_ROLES,
   NEWS_EDITOR_ROLES as SHARED_NEWS_EDITOR_ROLES,
   COMPLAINTS_OFFICER_ROLES as SHARED_COMPLAINTS_OFFICER_ROLES,
   FEE_EXEMPTION_GRANT_ROLES as SHARED_FEE_EXEMPTION_GRANT_ROLES,
@@ -30,6 +34,7 @@ import {
   AUDIT_READ_ROLES as SHARED_AUDIT_READ_ROLES,
   FEE_READ_ROLES as SHARED_FEE_READ_ROLES,
   FEE_ADMIN_ROLES as SHARED_FEE_ADMIN_ROLES,
+  VACANCY_CONFIRM_ROLES as SHARED_VACANCY_CONFIRM_ROLES,
 } from '@mechanization/shared-schemas';
 
 /**
@@ -79,6 +84,13 @@ export const CITIZEN_EDITOR_ROLES = [
 
 /** Write the census — buildings, units, occupancies, damage, visits. `REGISTER_WRITE_ROLES`. */
 export const CENSUS_WRITE_ROLES: readonly string[] = REGISTER_WRITE_ROLES;
+
+/**
+ * «تأكيد الشغور» proper (D-5, D8c): SUPER_ADMIN, ADMINISTRATIVE_OFFICER and COLLECTOR. Anyone else who
+ * writes the census (the field inspector) writes the same row as a report awaiting the office's
+ * confirmation — the server decides it from the token (`confirmsVacancy`); this only words the screen.
+ */
+export const VACANCY_CONFIRMER_ROLES: readonly string[] = SHARED_VACANCY_CONFIRM_ROLES;
 
 /** Open or update a case. `REGISTER_WRITE_ROLES`, as `CasesController` writes. */
 export const CASE_WRITE_ROLES: readonly string[] = REGISTER_WRITE_ROLES;
@@ -208,6 +220,16 @@ export const BUILDING_TYPE_ADMIN_ROLES: readonly string[] = SHARED_BUILDING_TYPE
 
 /** «أنواع الوحدات» (0109): add, edit, switch off or on a unit type — the manager's. */
 export const UNIT_TYPE_ADMIN_ROLES: readonly string[] = SHARED_UNIT_TYPE_ADMIN_ROLES;
+
+/** «أنواع الرسوم» (0127, BF-28): add, edit, switch off or on a fee type — the manager's. */
+export const FEE_TYPE_ADMIN_ROLES: readonly string[] = SHARED_FEE_TYPE_ADMIN_ROLES;
+
+/** «غرامات المخالفات» (0130, BF-41): read the queue and the register — the manager, the administrative officer, the accountant, the auditor. */
+export const VIOLATION_FINE_READ_ROLES: readonly string[] = SHARED_VIOLATION_FINE_READ_ROLES;
+/** Approve and cancel a fine: the manager's alone. */
+export const VIOLATION_FINE_MANAGE_ROLES: readonly string[] = SHARED_VIOLATION_FINE_MANAGE_ROLES;
+/** «أنواع المخالفات»: add, edit, switch off or on — the manager's. */
+export const VIOLATION_TYPE_ADMIN_ROLES: readonly string[] = SHARED_VIOLATION_TYPE_ADMIN_ROLES;
 
 /**
  * Old debts, «متأخرات سنوات سابقة» (0108, docs/old-debts-plan.md): export the template,

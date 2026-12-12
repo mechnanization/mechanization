@@ -16,7 +16,6 @@ import {
 import { ApiRequestError, isTotpRequired, loginStaff, logApiError } from '@/lib/api-client';
 import { openedAfterPasswordChange, secondFactorNoticeOf } from '@/lib/password-change';
 import { loadSession, saveSession } from '@/lib/session';
-import { defaultPathFor } from '@/components/admin/nav';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { LoadingState } from '@/components/ui/states';
@@ -55,7 +54,8 @@ export default function StaffLogin({
   useEffect(() => {
     const session = loadSession(tenant);
     if (session && session.user.kind === 'STAFF') {
-      router.replace(`/${tenant}/${locale}/${adminPath}${defaultPathFor(session.user.role)}`);
+      // The admin index picks the landing page: it knows which features the platform has enabled, this page does not.
+      router.replace(`/${tenant}/${locale}/${adminPath}`);
       return;
     }
     setPasswordChanged(openedAfterPasswordChange(window.location.search));
@@ -85,9 +85,7 @@ export default function StaffLogin({
       }
 
       saveSession(tenant, result, rememberMe);
-      router.replace(
-        `/${tenant}/${locale}/${adminPath}${defaultPathFor(result.user.role)}`,
-      );
+      router.replace(`/${tenant}/${locale}/${adminPath}`);
     } catch (caught) {
       logApiError(caught);
       if (caught instanceof ApiRequestError) {
@@ -347,7 +345,7 @@ export default function StaffLogin({
                       autoFocus
                       required
                       placeholder="name@example.com"
-                      className="h-11 ps-10 pe-4 text-start text-sm"
+                      className="h-11 ps-10 pe-4 text-start text-base sm:text-sm"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                     />
@@ -372,7 +370,7 @@ export default function StaffLogin({
                       autoComplete="current-password"
                       required
                       placeholder="••••••••"
-                      className="h-11 ps-10 pe-11 text-start text-sm"
+                      className="h-11 ps-10 pe-11 text-start text-base sm:text-sm"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                     />

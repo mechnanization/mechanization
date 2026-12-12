@@ -26,6 +26,7 @@ import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
 import { UuidPipe } from '../pipes/uuid.pipe';
 import { complaintsActor, day3atiLanguage } from './complaints-query';
 import { optionalOneOf } from './query-params';
+import { Feature } from '../decorators/feature.decorator';
 
 /**
  * «الشكاوى»: what reports are set up with on Day3ati — the problem types, the
@@ -37,6 +38,7 @@ import { optionalOneOf } from './query-params';
  * a tenant from the client. A team member is named by their Day3ati id
  * (`GET complaints/officers`). `?lang=` is the language of Day3ati's messages.
  */
+@Feature('news_complaints')
 @Controller('t/:tenantSlug/complaints')
 @Roles(...COMPLAINTS_OFFICER_ROLES)
 @UseGuards(ComplaintsOfficerGuard)

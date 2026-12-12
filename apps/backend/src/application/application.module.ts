@@ -3,8 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { SESSION_TOKEN_ALGORITHM } from './features/identity/session-token';
 import { OtpCleanupJob } from './background-jobs/otp-cleanup.job';
+import { LatePenaltyJob } from './background-jobs/late-penalty.job';
 import { RecurringBillingJob } from './background-jobs/recurring-billing.job';
 import { StaffRefreshTokenCleanupJob } from './background-jobs/staff-refresh-token-cleanup.job';
+import { ProvisioningJob } from './background-jobs/provisioning.job';
 import { AuditService } from './features/audit/audit.service';
 import { CadastreAssetsService } from './features/cadastre/cadastre-assets.service';
 import { CadastreImportService } from './features/cadastre/cadastre-import.service';
@@ -22,6 +24,10 @@ import { ArrearsReportService } from './features/arrears/arrears-report.service'
 import { ArrearsService } from './features/arrears/arrears.service';
 import { BuildingTypesService } from './features/buildings/building-types.service';
 import { UnitTypesService } from './features/buildings/unit-types.service';
+import { FeeTypesService } from './features/fees/fee-types.service';
+import { PublicHolidaysService } from './features/fees/public-holidays.service';
+import { ViolationFinesService } from './features/fees/violation-fines.service';
+import { ViolationTypesService } from './features/fees/violation-types.service';
 import { UnitCorrectionService } from './features/corrections/unit-correction.service';
 import { CasesService } from './features/cases/cases.service';
 import { CitizensService } from './features/citizens/citizens.service';
@@ -39,14 +45,26 @@ import { OtpService } from './features/identity/otp.service';
 import { SessionRevocationService } from './features/identity/session-revocation.service';
 import { StaffPresenceService } from './features/identity/staff-presence.service';
 import { StaffRefreshTokenService } from './features/identity/staff-refresh-token.service';
+import { PlatformAuthService } from './features/platform/platform-auth.service';
+import { PlatformRefreshTokenService } from './features/platform/platform-refresh-token.service';
+import { PlatformTenantsService } from './features/platform/platform-tenants.service';
+import { PlatformAuditService } from './features/platform/platform-audit.service';
+import { TenantProvisioningService } from './features/platform/tenant-provisioning.service';
+import { PlatformFeaturesService } from './features/platform/platform-features.service';
+import { OpenWorkReader } from './features/platform/open-work';
+import { PlatformSubscriptionsService } from './features/platform/platform-subscriptions.service';
+import { PLATFORM_JWT, createPlatformJwt } from './features/platform/platform-session-token';
 import { RegistrationService } from './features/registration/registration.service';
+import { CarryForwardService } from './features/citizens/carry-forward.service';
 import { ReportingService } from './features/reporting/reporting.service';
 import { CitizenProfileService } from './features/reporting/citizen-profile.service';
 import { TenantService } from './features/tenant/tenant.service';
 import { FeesService } from './features/fees/fees.service';
 import { FeeNoticesService } from './features/fees/fee-notices.service';
 import { RecurringBillingService } from './features/fees/recurring-billing.service';
+import { LatePenaltyService } from './features/fees/late-penalty.service';
 import { BillLifecycleService } from './features/fees/bill-lifecycle.service';
+import { CitizenCreditsService } from './features/fees/citizen-credits.service';
 import { WhishCheckoutService } from './features/fees/whish-checkout.service';
 import { CorrectionBillsService } from './features/fees/correction-bills.service';
 import { ParcelDuesService } from './features/fees/parcel-dues.service';
@@ -65,6 +83,7 @@ import { DayClosureService } from './features/treasury/day-closure.service';
 import { DailyCountService } from './features/treasury/daily-count.service';
 import { DailyCashReportService } from './features/treasury/daily-cash-report.service';
 import { Day3atiStaffSyncService } from './features/day3ati/day3ati-staff-sync.service';
+import { Day3atiRolesService } from './features/day3ati/day3ati-roles.service';
 import { NewsArticlesService } from './features/news/news-articles.service';
 import { NewsAvailabilityService } from './features/news/news-availability.service';
 import { NewsCatalogService } from './features/news/news-catalog.service';
@@ -106,7 +125,23 @@ import { RecordReviewService } from './features/quality/record-review.service';
     SessionRevocationService,
     StaffPresenceService,
     StaffRefreshTokenService,
+    // The platform operator realm. Its JwtService is its own, built for PLATFORM_JWT_SECRET and never the
+    // module's: null while the realm is not configured (platform-session-token.ts).
+    {
+      provide: PLATFORM_JWT,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => createPlatformJwt(config.get<string>('PLATFORM_JWT_SECRET')),
+    },
+    PlatformRefreshTokenService,
+    PlatformAuthService,
+    PlatformTenantsService,
+    PlatformAuditService,
+    TenantProvisioningService,
+    PlatformFeaturesService,
+    OpenWorkReader,
+    PlatformSubscriptionsService,
     RegistrationService,
+    CarryForwardService,
     DocumentService,
     AuditService,
     ReportingService,
@@ -125,7 +160,9 @@ import { RecordReviewService } from './features/quality/record-review.service';
     FeesService,
     FeeNoticesService,
     RecurringBillingService,
+    LatePenaltyService,
     BillLifecycleService,
+    CitizenCreditsService,
     WhishCheckoutService,
     CorrectionBillsService,
     ParcelDuesService,
@@ -145,6 +182,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     DailyCashReportService,
     StaffService,
     Day3atiStaffSyncService,
+    Day3atiRolesService,
     NewsCatalogService,
     NewsArticlesService,
     NewsMediaService,
@@ -169,14 +207,26 @@ import { RecordReviewService } from './features/quality/record-review.service';
     ArrearsReportService,
     BuildingTypesService,
     UnitTypesService,
+    FeeTypesService,
+    PublicHolidaysService,
+    ViolationTypesService,
+    ViolationFinesService,
     UnitCorrectionService,
     RecordReviewService,
     DataQualityService,
     OtpCleanupJob,
     RecurringBillingJob,
+    LatePenaltyJob,
     StaffRefreshTokenCleanupJob,
+    ProvisioningJob,
   ],
   exports: [
+    PlatformAuthService,
+    PlatformTenantsService,
+    PlatformAuditService,
+    TenantProvisioningService,
+    PlatformFeaturesService,
+    PlatformSubscriptionsService,
     TenantService,
     CadastreAssetsService,
     IdentityService,
@@ -184,6 +234,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     SessionRevocationService,
     StaffPresenceService,
     RegistrationService,
+    CarryForwardService,
     DocumentService,
     AuditService,
     ReportingService,
@@ -202,7 +253,9 @@ import { RecordReviewService } from './features/quality/record-review.service';
     FeesService,
     FeeNoticesService,
     RecurringBillingService,
+    LatePenaltyService,
     BillLifecycleService,
+    CitizenCreditsService,
     WhishCheckoutService,
     CorrectionBillsService,
     ParcelDuesService,
@@ -222,6 +275,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     DailyCashReportService,
     StaffService,
     Day3atiStaffSyncService,
+    Day3atiRolesService,
     NewsCatalogService,
     NewsArticlesService,
     NewsMediaService,
@@ -246,12 +300,18 @@ import { RecordReviewService } from './features/quality/record-review.service';
     ArrearsReportService,
     BuildingTypesService,
     UnitTypesService,
+    FeeTypesService,
+    PublicHolidaysService,
+    ViolationTypesService,
+    ViolationFinesService,
     UnitCorrectionService,
     RecordReviewService,
     DataQualityService,
     OtpCleanupJob,
     RecurringBillingJob,
+    LatePenaltyJob,
     StaffRefreshTokenCleanupJob,
+    ProvisioningJob,
     JwtModule,
   ],
 })

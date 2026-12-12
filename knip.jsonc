@@ -26,7 +26,13 @@
       ]
     },
     "apps/frontend": {
-      "project": ["**/*.{ts,tsx,mjs,mts}"]
+      "project": ["**/*.{ts,tsx,mjs,mts}"],
+      "ignoreDependencies": [
+        // Installed for the DOM tests that click and type (D3-686). The one test
+        // moved to Testing Library so far only renders; the first interaction
+        // test (the forms-ux tickets) imports it, and this entry goes then.
+        "@testing-library/user-event"
+      ]
     },
     "packages/shared-schemas": {
       "entry": ["src/index.ts"],

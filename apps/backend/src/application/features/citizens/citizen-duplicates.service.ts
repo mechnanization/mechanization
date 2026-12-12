@@ -15,6 +15,7 @@ import {
 import { normalizeSearchText } from '../../../domain/value-objects/search-terms';
 import { APP_CONFIG } from '../../common/app.config';
 import { StaffActor } from '../../common/actor';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * Is this person already on file? The screen a new file and an import go
@@ -209,7 +210,7 @@ export class CitizenDuplicatesService {
         residence: true,
         unitOccupancies: { where: { toDate: null }, select: { unitId: true } },
         registrations: {
-          orderBy: { submittedAt: 'desc' },
+          orderBy: NEWEST_FILING_FIRST,
           select: {
             submittedAt: true,
             createdById: true,

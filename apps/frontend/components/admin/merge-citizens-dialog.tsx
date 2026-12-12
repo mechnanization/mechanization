@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Money } from '@/components/ui/money';
 import { Textarea } from '@/components/ui/textarea';
 
 /**
@@ -425,6 +426,20 @@ function WhatHappens({ preview }: { preview: CitizenMergePreview }) {
                   <span key={bill.paymentId}>
                     {index > 0 ? separator : ''}
                     {bill.title} ({bill.periodKey}) {bill.amount.toLocaleString('en-US')} {bill.currency}
+                  </span>
+                )),
+            })}
+          </Line>
+        ) : null}
+        {preview.creditsCarried.length > 0 ? (
+          <Line>
+            {t.rich('what.creditsCarried', {
+              count: preview.creditsCarried.reduce((sum, line) => sum + line.credits, 0),
+              list: () =>
+                preview.creditsCarried.map((line, index) => (
+                  <span key={line.currency}>
+                    {index > 0 ? separator : ''}
+                    <Money amount={line.balance} currency={line.currency} exact />
                   </span>
                 )),
             })}

@@ -115,7 +115,8 @@ describe('the old addresses forward (NAV-03, NAV-04)', () => {
         tab: 'reinspections',
       },
     });
-    expect(WORKLIST_TABS).toEqual(['unsurveyed', 'reinspections']);
+    // «شغور بحاجة إلى تأكيد» joined them as the third (BF-2A); it has no old address to forward.
+    expect(WORKLIST_TABS).toEqual(['unsurveyed', 'reinspections', 'vacancies']);
   });
 
   it('the pages are server components, with no client effect', () => {

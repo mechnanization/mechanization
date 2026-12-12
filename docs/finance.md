@@ -1,7 +1,11 @@
 # Finance (الخزينة والمالية) — design draft
 
 Status: **DESIGN, with stages 1 to 5 built, settling several bills at once (§3.7), «شطب» a bill's
-remainder (§3.8, 2026-11-21), and one
+remainder (§3.8, 2026-11-21), payments settling unit charges and «شطب» of one charge (§3.8, §3.9, BF-13,
+2026-12-05, `feat/billing-payments-settle`), the art. 109 late penalty as a charge on its fee's bill (§3.10, BF-42,
+2026-12-06, `feat/billing-late-penalty`), credits on a file (§3.11, BF-74 part 1, and part 2's screens on
+`feat/billing-credits-screens`, 2026-12-06, `feat/billing-credits`, migration 0131; carried by «دمج ملفين», BF-83,
+2026-12-08, `feat/billing-merge-carries-credits`, migration 0133), and one
 register for income and expenses with its own recording page (§4.6, 2026-10-12) (see section 14).** It records the design agreed in discussion, 2026-10-06. The §7.2 adjustment
 entry, an opening balance for a wallet added after go-live, and transfer write-offs are not
 built, and every table, column, enum value and error code for them is a *proposal* until its
@@ -554,8 +558,85 @@ that was real, and a part-paid bill keeps its receipts.
   and the reason (`writeOff` on the bill's views, `BillWriteOffView`). The portal shows it «مشطوبة»,
   struck through, owing nothing.
 - **Not built:** writing off many bills at once (open-decisions §23.5); undoing a write-off.
+- **Charges** (BF-13, 2026-12-05, `feat/billing-payments-settle`; [billing-charges-plan.md](billing-charges-plan.md)
+  §2.3). A bill raised as unit charges (0129) has its open charges WRITTEN_OFF with it; a paid one stays paid.
+  «شطب» of **one** charge is `POST fees/charges/:chargeId/write-off` (`BillLifecycleService.writeOffCharge`, the same
+  roles, body and bill-level refusals, then `FEE_CHARGE_NOT_FOUND` / `FEE_CHARGE_NOT_OPEN`): while another charge
+  on the bill still owes, the bill's `amount` is lowered by what the charge owed (the 0108 CHECKs keep
+  `writeOffAmount` for a WRITTEN_OFF bill) and a Tier 1 `FEE_CHARGE_WRITTEN_OFF` row records it; when it is the last
+  one owing, the bill's rest is written off as above. A receipt that paid part of a charge written off since is not
+  reversed (`PAYMENT_REVERSAL_CHARGE_WRITTEN_OFF`). The cash page offers it as «شطب البند» on each open line while
+  two or more still owe (BF-79, 2026-12-06).
+
+### 3.9 Payments settle charges (BF-13, 2026-12-05, `feat/billing-payments-settle`)
+
+A payment on a bill raised as unit charges (0129) is spread over them in `payment_allocations`, in the transaction
+and behind the bill row lock of the movement itself (`PaymentLedgerService.append` → `allocateReceipt`,
+`fees/charge-allocation.ts`): every fee before every penalty, the oldest period first (decision S3), in cents. A
+reversal opposes the receipt's allocations row by row and reopens the charges. So on every path — the counter, a
+collector's round, a settlement of several bills, a confirmed claim, Whish — a bill's allocations add up to its
+`paidAmount`. Cash with change allocates the credit. A bill with no charges takes no allocation. Someone other than
+the bill's citizen may pay it (D15): `paidByCitizenId` names them, an open citizen file other than the bill's own
+(`PAYMENT_PAYER_IS_BILL_CITIZEN`, `CITIZEN_NOT_FOUND`), and the charge stays the liable person's. Design:
+[billing-charges-plan.md](billing-charges-plan.md) §2.1, §2.3.
+
+### 3.10 The late penalty is a charge, not money (BF-42, 2026-12-06, `feat/billing-late-penalty`)
+
+Art. 109's 2% a month is kept by a nightly job (`LatePenaltyJob` → `LatePenaltyService`) as one `LATE_PENALTY` charge
+per overdue fee, on the fee's own bill, whose `amount` moves with it. It posts nothing: no `payment_transactions`
+row, no allocation, no `treasury_entries`, so it never touches a wallet and a closed treasury day does not stop it.
+The money arrives as for any charge, by a receipt, which settles the fee before its penalty (`allocationOrder`, S3).
+
+What is unpaid each month is read by the receipts' own `occurredAt`, so a receipt dated on an earlier day (a
+collector's round entered late, `BACKDATE_WINDOW_DAYS`) counts from the day it is dated, and may **lower** a penalty
+already raised. A bill that such a lowering leaves fully paid becomes PAID with no money moving that night:
+`PaymentLedgerService.settleIfCovered`, the ledger's own rule (the currency's tolerance, `paidAt` the last receipt
+that still stands, so the bill reads as paid on the day its money arrived). The night's acts are Tier 1 audit rows
+(`FEE_LATE_PENALTY_RAISED` / `_GROWN` / `_LOWERED`, `FEE_LATE_PENALTIES_RUN`), actor SYSTEM. Rules and limits:
+[billing-charges-plan.md](billing-charges-plan.md) §8.
+
+### 3.11 Credits on a file (BF-74, 2026-12-06, `feat/billing-credits`, migration 0131)
+
+A paid charge lowered by the manager («تخفيض البند») moves what it was paid above its new amount **off the bill** into
+a credit on the person's file (the product owner's choice of 2026-12-06): the charge, the bill's `amount` and its
+`paidAmount` drop together, and a negative allocation tied to the credit keeps the allocations equal to `paidAmount`.
+**No money moves and no treasury entry is written**: the cash stays in the safe, owed back to the person. The credit
+leaves in one of two ways. Used on a later charge («استعمال الرصيد الدائن», the counter's roles): an APPLIED use and an
+allocation, no receipt, no wallet entry — the money already sits in the safe from the first receipt. Paid out
+(«صرف رصيد دائن», the manager): a «PV-» voucher under the reserved category `CREDIT_REFUNDS` «ردّ رصيد دائن» from a
+wallet of the credit's currency, the wallet debited like any voucher, and a REFUNDED use beside it in one
+transaction; cancelling the voucher puts the money back in the wallet and the credit back on the file (an opposing
+use). A receipt that paid a charge lowered into a credit since cannot be reversed
+(`PAYMENT_REVERSAL_CHARGE_CREDITED`). «دمج ملفين» carries the absorbed file's credits to the kept one and its undo
+carries them back (0133, BF-83): no money moves, the credit is owed to the same person. Rules and figures:
+[billing-charges-plan.md](billing-charges-plan.md) §2.4.
+
+The screens (BF-74 part 2, `feat/billing-credits-screens`): «صرف رصيد دائن» is a button on each credit of the
+person's file, for the manager alone (`RefundCreditDialog`): a wallet in the credit's currency, its balance on each
+option and the balance after under it, the amount up to what the credit holds, and a retry key per credit
+(`credit:refund:<creditId>`). The credit is used at the counter (the cash and settle pages) and in
+«تسديد الفواتير المحددة» before the notes are counted, so the cash taken is what is left after it.
 
 ---
+
+### 3.9 «غرامة مخالفة» — a fine's bill (built 2026-12-06, BF-41, server half)
+
+A violation fine ([billing-charges-plan.md](billing-charges-plan.md) §7) is a decided amount on a «محضر ضبط» or a decision,
+not a fee. Recorded by a clerk it owes **nothing**; the manager's approval raises its bill, one `FINE` charge, in one
+transaction, and a Tier 1 row.
+
+- **The bill.** A `citizen_payments` row like any other: `invoiceNumber` its «FIN-YYMM-NNNN» (its own book, never «INV-»;
+  S4), `periodKey` `ONCE`, due the day it is approved, no notice, no period. It is settled, part-paid, reversed and
+  written off at the counter by the same services as every bill (`settleInPerson`, bulk settlement, `reverseTransaction`,
+  `writeOffBill`); a receipt is the ordinary «RCP-».
+- **Revenue apart from fees.** Its own line: `GET violation-fines/summary` answers what is waiting, approved, cancelled, and
+  what the approved fines have brought in and still owe. The fee figures' own lines count the bill like any bill; the
+  fines' line is the one that names them. The type's `revenueArticle` is the budget code it reports under. **Not built:** a
+  fines line in the treasury's own reports (`TreasuryMovementsService`, the daily report), which read vouchers, not bills.
+- **Cancelling.** Only with a reason, by cancelling the bill (`billCancelRefusal`: a bill with money on it is not cancelled;
+  the receipt is reversed first, as for any bill). A cancelled fine keeps its record and owes nothing.
+- **Never penalised.** `lateFeeApplies` is false for a fine; the art. 109 job (BF-42) skips a `FINE` charge, and the
+  database refuses a penalty on one (`fee_charges_penalty_guard`).
 
 ## 4. Income — manual vouchers (Step 2)
 
@@ -830,6 +911,8 @@ so is the one amount limit, the ceiling on the accountant's urgent path.)
 8. مساعدات اجتماعية وإغاثية (social and emergency relief)
 9. نفقات متفرقة (miscellaneous)
 10. رسوم تحويل ومصرفية (transfer and bank fees — used by transfer fees, Section 6)
+11. ردّ رصيد دائن (credit refunds, seeded by `0131` at sort order 95 — reserved to «صرف رصيد دائن», §3.11, like
+    «تعويضات المسح والجباية» to «صرف عمولة»)
 
 Managed by `SUPER_ADMIN`; deactivated, never deleted. Salaries are only a category
 here. A payroll module with a line per employee is **out of scope**; paying one
@@ -2458,3 +2541,8 @@ no migration removes them.
 
 **Where they came from is unknown.** If another tool or session is building
 finance in parallel, that work and this will collide again.
+
+
+### The late penalty on screen (BF-44, 2026-12-06)
+
+A bill's late penalty is read, never stored, as «N months at 2%»: `BillChargeLine.penalty` is worked out when the bill is read by the same rule the nightly job runs (docs/billing-charges-plan.md §8). It shows on the citizen file, the portal, the counter, bulk settle, the bill page and the printed receipt, **growing** while the penalised charge is unpaid and **frozen** once it is paid, written off or cancelled. The portal says in one sentence that it is 2% for each month under art. 109. «شطب» of a penalty alone is the manager's, on a council decision (`POST fees/charges/:chargeId/write-off`). `GET fees/summary` names `penaltyOwedTotal` and `penaltyOwedCount`: part of `unpaidTotal`, never added to it.

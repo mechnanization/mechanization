@@ -15,6 +15,27 @@ interface MemoryCacheEntry {
  */
 const L1_REFILL_MAX_MS = 30_000;
 
+/** How an entry may be kept in this process's own memory. */
+export interface CacheEntryOptions {
+  /**
+   * The most this process keeps the entry in memory, whatever its Redis TTL.
+   *
+   * The memory tier is per process and nothing clears it in another one:
+   * `delete` and `invalidatePrefix` reach this process and Redis only. Without
+   * a cap, the process that `set` an entry serves it from memory for its whole
+   * TTL, and one that read it from Redis for up to 30 s, so a key deleted
+   * elsewhere goes on being served that long. With it, every process reads
+   * Redis (or, with no Redis, the source) again within this many seconds.
+   * Pass the same value to `get` and to `set` for the key.
+   */
+  localMaxSeconds?: number;
+}
+
+/** The memory tier's lifetime for an entry with `ttlMs` left, under `options`. */
+function localLifetimeMs(ttlMs: number, options: CacheEntryOptions): number {
+  return options.localMaxSeconds === undefined ? ttlMs : Math.min(ttlMs, options.localMaxSeconds * 1000);
+}
+
 /**
  * What actually went wrong, for the case where ioredis hands over an error that
  * does not say.
@@ -136,7 +157,7 @@ export class RedisCacheService implements OnModuleDestroy {
     }
   }
 
-  async get<T>(key: string): Promise<T | null> {
+  async get<T>(key: string, options: CacheEntryOptions = {}): Promise<T | null> {
     const now = Date.now();
     const mem = this.memoryCache.get(key);
     if (mem) {
@@ -159,12 +180,16 @@ export class RedisCacheService implements OnModuleDestroy {
       /*
         PTTL: -1 is a key with no expiry (kept the usual 30 s), -2 a key that
         expired between the two commands (served once, not kept), and anything
-        else the milliseconds it has left, which caps L1.
+        else the milliseconds it has left, which caps L1. The caller's
+        `localMaxSeconds` caps it further.
       */
       if (remaining === -1) {
-        this.memoryCache.set(key, { value: parsed, expiresAt: now + L1_REFILL_MAX_MS });
+        this.memoryCache.set(key, { value: parsed, expiresAt: now + localLifetimeMs(L1_REFILL_MAX_MS, options) });
       } else if (remaining > 0) {
-        this.memoryCache.set(key, { value: parsed, expiresAt: now + Math.min(L1_REFILL_MAX_MS, remaining) });
+        this.memoryCache.set(key, {
+          value: parsed,
+          expiresAt: now + localLifetimeMs(Math.min(L1_REFILL_MAX_MS, remaining), options),
+        });
       }
       return parsed;
     } catch (error) {
@@ -173,8 +198,8 @@ export class RedisCacheService implements OnModuleDestroy {
     }
   }
 
-  async set(key: string, value: unknown, ttlSeconds: number): Promise<void> {
-    const expiresAt = Date.now() + ttlSeconds * 1000;
+  async set(key: string, value: unknown, ttlSeconds: number, options: CacheEntryOptions = {}): Promise<void> {
+    const expiresAt = Date.now() + localLifetimeMs(ttlSeconds * 1000, options);
     this.memoryCache.set(key, { value, expiresAt });
 
     if (!this.client || this.offline) return;
@@ -219,6 +244,31 @@ export class RedisCacheService implements OnModuleDestroy {
   connectedClient(): Redis | null {
     if (!this.client || this.offline || this.client.status !== 'ready') return null;
     return this.client;
+  }
+
+  /**
+   * Drops one key, here and in Redis: exactly that key, where `invalidatePrefix`
+   * would also take every key that merely starts with it (`tenant:resolve:abc`
+   * is a prefix of `tenant:resolve:abc-def`).
+   *
+   * Other processes' memory still holds it until it expires there, which is why
+   * a key that must be seen to change everywhere is written with
+   * `localMaxSeconds`. With Redis offline the Redis copy stays until its TTL,
+   * and the log says so.
+   */
+  async delete(key: string): Promise<void> {
+    this.memoryCache.delete(key);
+
+    if (!this.client) return;
+    if (this.offline) {
+      this.logger.warn(`DEL ${key} skipped: Redis is unreachable, so its copy stays until it expires`);
+      return;
+    }
+    try {
+      await this.client.del(key);
+    } catch (error) {
+      this.logger.warn(`DEL ${key} failed: ${describeRedisError(error as Error)}`);
+    }
   }
 
   /**

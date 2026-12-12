@@ -1,11 +1,19 @@
 import {
   billRemaining,
   citizenDisplayName,
+  dueDayStart,
+  hasMeasuredArea,
+  isOverdueOn,
   DEFAULT_EXCHANGE_TOLERANCE_PERCENT,
   DEFAULT_LARGE_EXCHANGE_THRESHOLD,
-  defaultUnitStates,
+  LATE_PENALTY_PERCENT_DEFAULT,
+  chargedUnitStates,
+  claimsVacancyRelief,
   feeNoticeScopeSchema,
   feeUnitState,
+  type FeeCitizenUnit,
+  payerRoleOfCard,
+  unitPayer,
   isFeeExemptOn,
   judgeExchange,
   NON_PERSON_RESIDENCE,
@@ -16,6 +24,8 @@ import { Prisma, type $Enums } from '../../../generated/tenant-client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   BillArrearsView,
+  BillChargeLine,
+  BillFineView,
   DeclarePayment,
   FeeAssessment,
   FeeBasis,
@@ -31,7 +41,6 @@ import {
   BACKDATE_WINDOW_DAYS,
   canOverrideCashRules,
   daysBetween,
-  isOccupiedByOthers,
   municipalToday,
   ownerShareOf,
   readLevelFactors,
@@ -44,6 +53,7 @@ import {
 import {
   billableUnits,
   isUnsurveyed,
+  parcelOf,
   type BillablePropertyEntry,
   type BillableUnit,
 } from '../../../domain/entities/billable-unit';
@@ -59,6 +69,9 @@ import { assertNotMergedAway } from '../citizens/merged-away';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../common/exceptions';
 import { exchangeRuleChangeAllowed } from '../treasury/transfers.plan';
 import { raiseOneOffBill } from './one-off-bill';
+import { latePenaltyTermsOf } from './late-penalty-terms';
+import { chooseableUnitIds, flatBearing, unitChosen, type ChargeHolder } from './charge-plan';
+import { inPlace, parcelSpellings, placeOf, type Place } from './place-targets';
 import { billsOwedBy, responsibleDebtorId, SHARED_BILL_INCLUDE, sharedUnitView } from './shared-bill-view';
 import {
   priceTieredUnits,
@@ -80,9 +93,13 @@ import { assertLiveCollector } from './live-collector';
 import { AuditService, type AuditEntryInput } from '../audit/audit.service';
 import { writeOffView } from './bill-write-off';
 import { ARREARS_LINE_SELECT, arrearsView } from './bill-arrears';
+import { BILL_CHARGES_SELECT, billChargeLines, readPublicHolidays } from './bill-charges';
+import { VIOLATION_FINE_SELECT, fineView } from './bill-fine';
 import { APP_CONFIG } from '../../common/app.config';
 import { StaffActor } from '../../common/actor';
 import { EVENTS, publish } from '../../common/events';
+import { indexTypeTargets, isUnitTypeId, NO_UNIT_TYPES, unitHasType, type UnitTypeTargets } from './unit-type-targets';
+import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
 
 /**
  * A shared unit bill (0099) is paid at the office, by any of its debtors, named
@@ -167,8 +184,15 @@ export interface OutOfScopeUnit {
  * behaviour before them — every category the target type names, the statuses
  * the bearer has always charged, every kind of file.
  */
-export interface NoticeScope {
+interface NoticeScope {
   categories?: readonly string[];
+  /** «نوع الوحدة» by id (BF-24), beside `categories`. */
+  unitTypeIds?: readonly string[];
+  /** The units one person is charged for (BF-25), on a notice to one citizen. */
+  unitIds?: readonly string[];
+  /** The place (BF-26): sectors and/or pasted أرقام عقارات, which intersect the categories and types. */
+  zoneIds?: readonly string[];
+  propertyNumbers?: readonly string[];
   unitStates?: readonly string[];
   residences?: readonly string[];
 }
@@ -176,24 +200,84 @@ export interface NoticeScope {
 /**
  * A stored notice's scope: its one `targetCategory` or its list, and the
  * filters kept in `fee_notices.scope`, read back through the schema that let
- * them in. A stored scope that no longer parses fails that notice's read,
- * named, rather than billing it unfiltered.
+ * them in. A stored scope that does not parse — a key this build does not know,
+ * written by a newer one (BF-02), or a value out of shape — fails that notice's
+ * read with `FEE_NOTICE_SCOPE_UNREADABLE`, naming the notice, rather than
+ * billing it unfiltered. The recurring run records it FAILED under that code.
  */
-export function scopeOf(notice: { targetCategory: string | null; scope: unknown }): NoticeScope & {
-  acknowledgedWarnings?: readonly string[];
-} {
-  const stored: FeeNoticeScope = notice.scope == null ? {} : feeNoticeScopeSchema.parse(notice.scope);
+export function scopeOf(notice: StoredNoticeScope): ReadNoticeScope {
+  const stored: FeeNoticeScope = notice.scope == null ? {} : readStoredScope(notice.id, notice.scope);
+  return scopeFrom(notice, stored);
+}
+
+/** What `scopeOf` reads a notice from. */
+export interface StoredNoticeScope {
+  id: string;
+  targetCategory: string | null;
+  scope: unknown;
+}
+
+/** A notice's scope as `scopeOf` answers it. */
+export type ReadNoticeScope = NoticeScope & { acknowledgedWarnings?: readonly string[] };
+
+/**
+ * `scopeOf` for the readers that list notices rather than bill by them (BF-73):
+ * `null` where `scopeOf` refuses, so one notice a newer build stored cannot
+ * fail «إشعارات الرسوم», the duplicate check of every similar notice, or
+ * «فواتير تأثّرت بتصحيحات». Each caller says what `null` means to it; none may
+ * read it as «no filter». Whatever bills (the issue, the preview's own scope,
+ * the recurring run) keeps the strict `scopeOf`.
+ */
+export function readableScopeOf(notice: StoredNoticeScope): ReadNoticeScope | null {
+  if (notice.scope == null) return scopeFrom(notice, {});
+  const parsed = feeNoticeScopeSchema.safeParse(notice.scope);
+  return parsed.success ? scopeFrom(notice, parsed.data) : null;
+}
+
+function scopeFrom(notice: StoredNoticeScope, stored: FeeNoticeScope): ReadNoticeScope {
   return {
     categories: stored.categories ?? (notice.targetCategory ? [notice.targetCategory] : undefined),
+    unitTypeIds: stored.unitTypeIds,
+    unitIds: stored.unitIds,
+    zoneIds: stored.zoneIds,
+    propertyNumbers: stored.propertyNumbers,
     unitStates: stored.unitStates,
     residences: stored.residences,
     acknowledgedWarnings: stored.acknowledgedWarnings,
   };
 }
 
-/** The categories a notice sent: its list, or its one `targetCategory`, or none for every category. */
-export function categoriesOf(input: { targetCategory?: string; targetCategories?: readonly string[] }) {
-  return input.targetCategories ?? (input.targetCategory ? [input.targetCategory] : undefined);
+/**
+ * `fee_notices.scope` through the strict schema, or a coded refusal. The keys
+ * and the issue codes go in the message (they are column names and zod codes,
+ * never row content); the values never do.
+ */
+function readStoredScope(noticeId: string, scope: unknown): FeeNoticeScope {
+  const parsed = feeNoticeScopeSchema.safeParse(scope);
+  if (parsed.success) return parsed.data;
+  const unknownKeys = parsed.error.issues.flatMap((issue) => (issue.code === 'unrecognized_keys' ? issue.keys : []));
+  const issues = parsed.error.issues.map((issue) => `${issue.path.map(String).join('.') || '(scope)'}:${issue.code}`);
+  throw new ConflictError({
+    code: 'FEE_NOTICE_SCOPE_UNREADABLE',
+    message: `Fee notice ${noticeId}: its stored scope cannot be read by this build (${issues.join(', ')}); nobody is billed by it`,
+    params: { noticeId, keys: unknownKeys.join(', ') },
+  });
+}
+
+/**
+ * What a notice aims at: its list of categories, or its one `targetCategory`, and, since BF-24, the unit types it names by id
+ * (a uuid, never a category value, so one list holds both and every reader of it that only asks «is it aimed at anything»
+ * keeps working); none at all for every unit.
+ */
+export function categoriesOf(input: { targetCategory?: string; targetCategories?: readonly string[]; unitTypeIds?: readonly string[] }) {
+  const categories = input.targetCategories ?? (input.targetCategory ? [input.targetCategory] : undefined);
+  if (!input.unitTypeIds?.length) return categories;
+  return [...(categories ?? []), ...input.unitTypeIds.map((id) => id.toLowerCase())];
+}
+
+/** A stored scope's targets, as `categoriesOf` lists a request's: its categories and its unit types by id. */
+export function scopeTargets(scope: Pick<NoticeScope, 'categories' | 'unitTypeIds'>): readonly string[] | undefined {
+  return categoriesOf({ targetCategories: scope.categories, unitTypeIds: scope.unitTypeIds });
 }
 
 /** What one citizen holds today, as billing reads it. See `FeesService.holdingsOf`. */
@@ -225,10 +309,14 @@ export interface UnassessableCitizen {
  * charges for everything the citizen holds. A notice with several (0100)
  * charges a unit any one of them names.
  */
-function unitMatches(unit: BillableUnit, categories?: readonly string[]): boolean {
+function unitMatches(unit: BillableUnit, categories?: readonly string[], types: UnitTypeTargets = NO_UNIT_TYPES): boolean {
   if (!categories) return true;
   return categories.some((category) =>
-    PROPERTY_TYPE_CATEGORIES.has(category) ? unit.propertyType === category : unit.unitType === category,
+    isUnitTypeId(category)
+      ? unitHasType(unit, category, types)
+      : PROPERTY_TYPE_CATEGORIES.has(category)
+        ? unit.propertyType === category
+        : unit.unitType === category,
   );
 }
 
@@ -258,7 +346,11 @@ function unitMatches(unit: BillableUnit, categories?: readonly string[]): boolea
  * occupancy fee leaves them out unless the clerk ticked them and confirmed the
  * warning, and then the owner — the only person there is — bears it.
  *
- * The owner's exemption reads `isOccupiedByOthers`, not `!== 'RENTED'`, and the
+ * The rule is the payer table's (`unitPayer`, BF-20), shared with the wizard and
+ * the preview: a card bears the unit when its holder's role
+ * (`payerRoleOfCard`) is the payer of the unit's state (`feeUnitState`).
+ *
+ * The owner's exemption reads both occupied-by-others states, not `!== 'RENTED'`, and the
  * difference is not cosmetic. The register has three ways to be the شاغل and
  * had only two ways to say so, so a شاغل بتسامح fell through the comparison:
  * their owner answered «مشغولة من المالك» — the only value left — and paid the
@@ -273,12 +365,7 @@ function unitMatches(unit: BillableUnit, categories?: readonly string[]): boolea
  * the column existed.
  */
 function bearsFee(unit: BillableUnit, bearer: FeeBearer): boolean {
-  if (bearer === 'OWNER') return unit.occupancyType === 'OWNER';
-
-  // A non-owner card is the occupant's own, and carries no status to consult.
-  if (unit.occupancyType !== 'OWNER') return true;
-
-  return !isOccupiedByOthers(unit.unitStatus);
+  return unitPayer(feeUnitState(unit), bearer) === payerRoleOfCard(unit.occupancyType);
 }
 
 /**
@@ -318,6 +405,8 @@ function unsurveyedCanMatter(categories?: readonly string[]): boolean {
 }
 
 function unsurveyedCanMatterFor(category: string): boolean {
+  // A type by id could name any unit a building holds (BF-24).
+  if (isUnitTypeId(category)) return true;
   if (PROPERTY_TYPE_CATEGORIES.has(category)) return category === 'BUILDING';
   /*
     A منزل مستقل is the one unit type a building cannot contain.
@@ -370,8 +459,14 @@ export function assessCitizen(
     amount: number;
     basis: FeeBasis;
     targetCategory?: string;
-    /** Several categories (0100), in place of `targetCategory`. */
+    /** Several categories (0100), in place of `targetCategory`; unit types by id (BF-24) ride in the same list. */
     targetCategories?: readonly string[];
+    /** What a unit type id in `targetCategories` means (`loadUnitTypeTargets`); unread without one. */
+    unitTypes?: UnitTypeTargets;
+    /** The units one person is charged for (BF-25): of what they hold, these and no others. */
+    unitIds?: readonly string[];
+    /** The place the notice is aimed at, read by the caller (`resolvePlace`; BF-26). */
+    places?: Place;
     /** Who owes it. Absent means `OCCUPANT` — see `FEE_BEARER`. */
     bearer?: FeeBearer;
     /** The حالة الوحدة values it charges (0100). Absent is the bearer's own (`defaultUnitStates`). */
@@ -441,7 +536,7 @@ export function assessCitizen(
 
   const categories = categoriesOf(notice);
   const unsurveyed = unsurveyedCanMatter(categories)
-    ? entries.find(isUnsurveyed)
+    ? entries.find((entry) => isUnsurveyed(entry) && inPlace(notice.places, parcelOf(entry)))
     : undefined;
   const unsurveyedDetail: UnassessableDetail | null = unsurveyed
     ? {
@@ -463,7 +558,12 @@ export function assessCitizen(
 
   const matching = entries
     .flatMap(billableUnits)
-    .filter((unit) => unitMatches(unit, categories));
+    .filter(
+      (unit) =>
+        unitMatches(unit, categories, notice.unitTypes) &&
+        unitChosen(unit, notice.unitIds) &&
+        inPlace(notice.places, unit.parcelNumber),
+    );
   /*
     «معفاة من الرسوم» comes off first, under every notice and whoever bears it
     (migration 0077; the user's decision, 2026-10-07): the mosque on a waqf
@@ -506,9 +606,18 @@ export function assessCitizen(
     marked «مؤجرة» with nobody in it is exactly the guess under review, so
     counting it as an exemption would report as settled what is not.
   */
-  const reviewing = bearer === 'OCCUPANT' ? held.filter((unit) => unit.underReview) : [];
+  const states = chargedUnitStates({ bearer, unitStates: notice.unitStates });
+  /*
+    Vacancy relief nobody has proven for the year (BF-2A, D8): a «شاغرة» or
+    «قيد الإنجاز» flat with no «تأكيد الشغور» observed that year, or a card
+    with no census unit to carry one. Held, not let off — but only where this
+    notice would let it off: a notice that charges empty flats gives no relief,
+    so there is nothing to prove.
+  */
+  const reliefHeld = (unit: BillableUnit) => Boolean(unit.reliefUnproven) && !inScope(unit, states);
   /** Held under review for this notice — the occupancy fee only, as above. */
-  const inReview = (unit: BillableUnit) => bearer === 'OCCUPANT' && unit.underReview;
+  const inReview = (unit: BillableUnit) => bearer === 'OCCUPANT' && (unit.underReview || reliefHeld(unit));
+  const reviewing = held.filter(inReview);
   /*
     A flat nobody can live in is charged nothing — to anybody, under any
     rate-based notice — until a re-inspection reads it habitable (the user's
@@ -536,7 +645,6 @@ export function assessCitizen(
     from the bearer rule's exclusions, with each unit's state, so the preview
     can say «12 شاغرة» rather than one number for every reason.
   */
-  const states = notice.unitStates ?? defaultUnitStates(bearer);
   const scoped = decided.filter((unit) => inScope(unit, states));
   const outOfScope = decided.filter((unit) => !inScope(unit, states));
   const outOfScopeUnits = outOfScope.map((unit) => ({ unitId: unit.unitId ?? null, state: feeUnitState(unit) }));
@@ -564,7 +672,7 @@ export function assessCitizen(
     if (!notice.matrixBrackets) {
       throw new Error('assessCitizen: a TIERED_AREA notice reached assessment without its bracket table');
     }
-    const priced = priceTieredUnits(owed, notice.matrixBrackets);
+    const priced = priceTieredUnits(owed, notice.matrixBrackets, notice.unitTypes);
     // The own bill is withheld; the priced units go to the run for the units this citizen shares (D10).
     const withheld = unsurveyedDetail ?? priced.unassessable;
     if (withheld) return { kind: 'unassessable', ...withheld, tieredUnits: priced.units };
@@ -631,8 +739,11 @@ export function assessCitizen(
       contributes nothing to it either way — so refusing the whole citizen over
       a missing مساحة there would strand a household for a measurement that
       could not change what they owe by a pound.
+
+      An area of 0 is no measurement either (`hasMeasuredArea`, BF-61): it billed
+      the unit nothing instead of refusing it.
     */
-    const missing = units.find((unit) => unit.unitArea === null);
+    const missing = units.find((unit) => !hasMeasuredArea(unit.unitArea));
     if (missing) {
       return {
         kind: 'unassessable',
@@ -733,33 +844,38 @@ export function assessCitizen(
 
 /**
  * A FLAT notice aimed at a category («رسم المحلات», one amount per shop
- * holder), for one holder.
+ * holder), for one holder (BF-21, D5 of 2026-12-01).
  *
- * The notice's own amount, as every FLAT notice charges — per holder, whatever
- * they hold of it — except a holder every one of whose units of that category
- * is charged nothing: «معفاة من الرسوم» (0077), «غير صالحة للسكن», or paid by
- * another co-owner under «مالك مسؤول» (this owner's part is 0). The waqf whose
- * one office is the mosque is not a holder of offices for this notice, a family
- * whose one shop is a ruin is not a shop holder (the user's decisions of
- * 2026-10-07: «not habitable → exempt», and the mosque exempt), and of four
- * brothers whose one shop the eldest pays for, only the eldest is (the user's
- * decision, 2026-10-08). Under «بالتساوي» and «حسب الأسهم» every co-owner is
- * still a holder and pays the amount once: a flat amount is not divided.
+ * The notice's own amount, once, to a person who **bears at least one unit in
+ * scope by the payer table** (`flatBearing`): a unit of the category, not
+ * «معفاة من الرسوم» (0077) nor «غير صالحة للسكن», in a state the notice
+ * charges, whose payer under the bearer is this card's role, and whose part
+ * this owner pays (under «مالك مسؤول» only the responsible owner does; under
+ * «بالتساوي» and «حسب الأسهم» every co-owner owes the amount once, the user's
+ * decision of 2026-10-08). So the owner and the tenant of one shop no longer
+ * each pay «رسم المحلات» (audit finding 3b), and a holder with no unit of the
+ * category at all owes nothing (finding 3c; `resolveTargets` is a superset).
  *
- * Only that. The review hold and the bearer rule stay out of FLAT, as they
- * always have: a flat amount is a person's charge, not a flat's. A notice to
- * every citizen names no category and never reaches here. A holder with no
- * matching unit at all — `resolveTargets` is a superset — is charged, as
- * before: this decides exemption, not targeting.
- *
- * Counted when it lets someone off, so the issue summary says how many units
- * the notice was not charged for; a unit without a register row has no id to
- * count once by, so the assessment carries the counts too.
+ * The rule the charge planner reads (`planCharges`), and «فواتير تأثّرت
+ * بتصحيحات» with it, so today's figure is the run's. Counted when it lets
+ * someone off, so the bill and the summary say how many units were not charged.
  */
 export function flatCategoryCharge(
   entries: readonly BillablePropertyEntry[],
   /** One category, or several (0100): a holder of any of them is a holder. */
-  notice: { amount: number; targetCategory?: string; targetCategories?: readonly string[] },
+  notice: {
+    amount: number;
+    targetCategory?: string;
+    targetCategories?: readonly string[];
+    /** What a unit type id among `targetCategories` means (BF-24). */
+    unitTypes?: UnitTypeTargets;
+    /** The units one person is charged for (BF-25). */
+    unitIds?: readonly string[];
+    /** The place the notice is aimed at (BF-26). */
+    places?: Place;
+    bearer?: FeeBearer;
+    unitStates?: readonly string[];
+  },
 ): {
   amount: number;
   assessment: FeeAssessment | null;
@@ -767,20 +883,15 @@ export function flatCategoryCharge(
   exemptUnitIds?: string[];
   coOwnerPaidUnitIds?: string[];
 } {
-  const matching = entries
-    .flatMap(billableUnits)
-    .filter((unit) => unitMatches(unit, categoriesOf(notice)));
-  const exempt = matching.filter((unit) => unit.exempt);
-  const unlivable = matching.filter((unit) => !unit.exempt && unit.uninhabitable);
-  // In the order `assessCitizen` reports them: exempt, then uninhabitable, then another owner's to pay.
-  const paidByCoOwner = matching.filter((unit) => !unit.exempt && !unit.uninhabitable && ownerWeight(unit) === 0);
+  const { bearing, letOff } = flatBearing(entries, notice);
+  if (bearing.length > 0) return { amount: notice.amount, assessment: null };
 
-  if (matching.length === 0 || exempt.length + unlivable.length + paidByCoOwner.length < matching.length) {
-    return { amount: notice.amount, assessment: null };
-  }
-
+  const of = (reason: string) => letOff.filter((left) => left.reason === reason).map((left) => left.unit);
   const ids = (units: readonly BillableUnit[]) =>
     units.map((unit) => unit.unitId).filter((id): id is string => Boolean(id));
+  const exempt = of('exempt');
+  const unlivable = of('uninhabitable');
+  const paidByCoOwner = of('coOwnerPaid');
   return {
     amount: 0,
     uninhabitableUnitIds: ids(unlivable),
@@ -791,13 +902,13 @@ export function flatCategoryCharge(
       rate: notice.amount,
       unitCount: 0,
       totalArea: 0,
-      excludedUnitCount: 0,
-      heldUnitCount: 0,
+      excludedUnitCount: of('notBorne').length,
+      heldUnitCount: of('underReview').length,
       uninhabitableUnitCount: unlivable.length,
       sharedUnitCount: 0,
       coOwnerPaidUnitCount: paidByCoOwner.length,
       exemptUnitCount: exempt.length,
-      outOfScopeUnitCount: 0,
+      outOfScopeUnitCount: of('outOfScope').length,
       lines: [],
     },
   };
@@ -820,6 +931,8 @@ const FINANCE_SETTING_KEYS = [
   'salaryUrgentCeilingUsd',
   'exchangeRateTolerancePercent',
   'largeExchangeThreshold',
+  // Art. 109's rate a new billing starts from (0134): a bill keeps its own, so only later bills read a change.
+  'latePenaltyPercent',
 ] as const;
 
 /**
@@ -934,6 +1047,28 @@ export function dueDateInCurrentPeriod(original: Date, frequency: string, now: D
   );
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A supplementary bill's due date (BF-76, decided by the product owner 2026-12-06): the same grace the
+ * period's own bills had, counted from the day it is raised — `raisedOn` plus (the period's due date
+ * minus the period's first day) — and never before the period's due date. A unit found billable in
+ * November of a year whose bills fell due on 31 March is due 89 days after it is raised (90 in a leap year), not on a
+ * 31 March already past, which read «متأخرة» the day it was raised and would have drawn the art. 109
+ * late penalty at once (art. 107's two months run from notification, plan §8).
+ *
+ * Equivalently, the period's due date moved on by the days between the period's first day and
+ * `raisedOn`, which keeps its time of day (a due date is a calendar day at 00:00 UTC, BF-43). Pure;
+ * `raisedOn` is a municipal day, `YYYY-MM-DD`.
+ */
+export function supplementaryDueDate(periodDue: Date, periodKey: string, raisedOn: string): Date {
+  const start = Date.parse(`${billingDayOfPeriod(periodKey, raisedOn)}T00:00:00.000Z`);
+  const raised = Date.parse(`${raisedOn}T00:00:00.000Z`);
+  if (Number.isNaN(start) || Number.isNaN(raised)) return new Date(periodDue);
+  const days = Math.max(0, Math.round((raised - start) / DAY_MS));
+  return new Date(periodDue.getTime() + days * DAY_MS);
+}
+
 export interface PaymentSummary {
   id: string;
   title: string;
@@ -968,6 +1103,10 @@ export interface PaymentSummary {
   invoiceNumber: string | null;
   /** The year, the fee and the رقم العقار of an old debt, without the old books' reference; null on any other bill. */
   arrears: BillArrearsView | null;
+  /** The bill's charges (0129, BF-14): its units, parts and what each still owes; empty on a bill with none. */
+  charges: BillChargeLine[];
+  /** «غرامة مخالفة» (BF-41): the fine behind the bill, or null. */
+  fine: BillFineView | null;
 }
 
 /**
@@ -1067,14 +1206,19 @@ export function attachOccupancies<T extends OccupancyClaimable, U>(
  *
  * Exported for its own tests: the rule is one line of `where`, invisible in an
  * integration suite that has to reach a database to see it at all.
+ *
+ * The boundary is the start of the municipal day `now` falls on, as a due day is
+ * stored (`dueDayStart`), never `now` itself: a bill due today is not overdue
+ * today (`isOverdueOn`, BF-43).
  */
 export function paymentStatusWhere(
   status: string | undefined,
   now: Date,
 ): Record<string, unknown> {
   if (!status) return {};
-  if (status === 'OVERDUE') return { paymentStatus: 'UNPAID', dueDate: { lt: now } };
-  if (status === 'UNPAID') return { paymentStatus: 'UNPAID', dueDate: { gte: now } };
+  const today = dueDayStart(municipalToday(now));
+  if (status === 'OVERDUE') return { paymentStatus: 'UNPAID', dueDate: { lt: today } };
+  if (status === 'UNPAID') return { paymentStatus: 'UNPAID', dueDate: { gte: today } };
   return { paymentStatus: status };
 }
 
@@ -1182,6 +1326,8 @@ export class FeesService {
       salaryUrgentCeilingUsd: row?.salaryUrgentCeilingUsd == null ? null : Number(row.salaryUrgentCeilingUsd),
       exchangeRateTolerancePercent: row ? Number(row.exchangeRateTolerancePercent) : DEFAULT_EXCHANGE_TOLERANCE_PERCENT,
       largeExchangeThreshold: row ? Number(row.largeExchangeThreshold) : DEFAULT_LARGE_EXCHANGE_THRESHOLD,
+      // «نسبة غرامة التأخير الشهرية» (0134): what a new billing's rate starts from.
+      latePenaltyPercent: row ? Number(row.latePenaltyPercent) : LATE_PENALTY_PERCENT_DEFAULT,
 
       // «معامل السقوف» (0095). The column default where the row predates it.
       levelFactors: readLevelFactors(row ? row.levelFactors : DEFAULT_LEVEL_FACTORS),
@@ -1234,6 +1380,7 @@ export class FeesService {
           salaryUrgentCeilingUsd: true,
           exchangeRateTolerancePercent: true,
           largeExchangeThreshold: true,
+          latePenaltyPercent: true,
           levelFactors: true,
         },
       });
@@ -1317,6 +1464,17 @@ export class FeesService {
         });
       }
 
+      /*
+        Art. 109's rate (0134) decides what every bill issued after it draws a month late, so it is the manager's, as
+        the exchange rule is; the same value sent back by an accountant's save is not a change and is not written.
+      */
+      if (!manager && valueChanged(input.latePenaltyPercent, previous?.latePenaltyPercent)) {
+        throw new ForbiddenError({
+          code: 'LATE_PENALTY_RATE_MANAGER_ONLY',
+          message: 'Only the manager changes the late-penalty rate.',
+        });
+      }
+
       const data = {
         whishMoneyNumber: blankToNull(input.whishMoneyNumber),
         cashOfficeHours: blankToNull(input.cashOfficeHours),
@@ -1354,6 +1512,7 @@ export class FeesService {
         // The exchange rule, likewise: checked above, and written only by the manager.
         exchangeRateTolerancePercent: manager ? input.exchangeRateTolerancePercent : undefined,
         largeExchangeThreshold: manager ? input.largeExchangeThreshold : undefined,
+        latePenaltyPercent: manager ? input.latePenaltyPercent : undefined,
 
         // Replaced whole: a level count left out of the table is no longer priced.
         levelFactors: input.levelFactors,
@@ -1428,10 +1587,67 @@ export class FeesService {
    * register, but whether the citizen is on it at all does. The same query a
    * notice is issued with, so the answer cannot drift from it.
    */
-  async categoryHolders(categories: readonly string[], residences?: readonly string[]): Promise<Set<string>> {
+  async categoryHolders(
+    categories: readonly string[] | undefined,
+    residences?: readonly string[],
+    /** The place the notice is aimed at (BF-26): who holds anything in it. */
+    place?: { zoneIds?: readonly string[]; propertyNumbers?: readonly string[] },
+  ): Promise<Set<string>> {
     return new Set(
-      await this.resolveTargets({ targetType: 'BUILDING_CATEGORY', targetCategories: categories, residences }),
+      await this.resolveTargets({
+        targetType: 'BUILDING_CATEGORY',
+        targetCategories: categories,
+        residences,
+        zoneIds: place?.zoneIds,
+        propertyNumbers: place?.propertyNumbers,
+      }),
     );
+  }
+
+  /**
+   * The place a notice is aimed at, as a set of parcels (BF-26; `place-targets.ts`): its sectors' lists as they stand now, so
+   * a sector that gains a parcel is billed for it from the next period, plus the pasted أرقام عقارات. Undefined when it names
+   * none: everywhere. A sector that does not exist is refused `ZONE_NOT_FOUND`, so a recurring notice on a sector since
+   * deleted fails its run by that code instead of billing nobody in silence. `lenient` skips the sector instead, for the
+   * duplicate guard, which only compares.
+   */
+  async resolvePlace(
+    input: { zoneIds?: readonly string[]; propertyNumbers?: readonly string[] },
+    options: { lenient?: boolean } = {},
+  ): Promise<Place | undefined> {
+    const zoneIds = [...new Set((input.zoneIds ?? []).map((id) => id.toLowerCase()))];
+    const pasted = input.propertyNumbers ?? [];
+    if (zoneIds.length === 0 && pasted.length === 0) return undefined;
+    const zones = zoneIds.length
+      ? await this.db.zone.findMany({ where: { id: { in: zoneIds } }, select: { parcelNumbers: true } })
+      : [];
+    if (!options.lenient && zones.length !== zoneIds.length) {
+      throw new NotFoundError({ code: 'ZONE_NOT_FOUND', message: 'A sector the notice names does not exist.' });
+    }
+    return placeOf(pasted, ...zones.map((zone) => zone.parcelNumbers));
+  }
+
+  /**
+   * Who holds a unit in a place (BF-26): a card on one of its parcels, or a card on a building there, or an occupancy of a flat
+   * of a building there. A superset, as the category branches are; the planner makes the exact call.
+   */
+  private placeHolderWhere(place: Place): Prisma.UserWhereInput[] {
+    const spellings = parcelSpellings(place);
+    return [
+      {
+        registrations: {
+          some: {
+            properties: {
+              some: {
+                endedAt: null,
+                OR: [{ propertyNumber: { in: spellings } }, { building: { parcelNumber: { in: spellings } } }],
+              },
+            },
+          },
+        },
+      },
+      { unitOccupancies: { some: { toDate: null, unit: { building: { parcelNumber: { in: spellings } } } } } },
+    ];
   }
 
   /**
@@ -1446,6 +1662,11 @@ export class FeesService {
     targetCategory?: string;
     /** Several categories (0100), in place of `targetCategory`. */
     targetCategories?: readonly string[];
+    /** «نوع الوحدة» by id (BF-24), beside the categories. */
+    unitTypeIds?: readonly string[];
+    /** The place (BF-26): sectors and/or pasted أرقام عقارات; intersects the categories. */
+    zoneIds?: readonly string[];
+    propertyNumbers?: readonly string[];
     targetCitizenId?: string;
     /** The kinds of file the notice reaches (0100); absent is every kind. Not read for one named citizen. */
     residences?: readonly string[];
@@ -1501,20 +1722,61 @@ export class FeesService {
     */
     // Several categories (0100): a holder of any one of them.
     const categories = categoriesOf(input) ?? [];
+    const place = await this.resolvePlace(input);
+    // The types are read only for a notice that names one: a handful of rows, once.
+    const types = categories.some(isUnitTypeId) ? await this.loadUnitTypeTargets() : NO_UNIT_TYPES;
     const rows = await this.db.user.findMany({
       where: {
         kind: 'CITIZEN',
         isActive: true,
-        AND: residenceWhere,
-        OR: categories.flatMap((category) => this.categoryHolderWhere(category)),
+        // The place intersects the categories (BF-26): a holder in it, and a holder of the kind.
+        AND: [...residenceWhere, ...(place ? [{ OR: this.placeHolderWhere(place) }] : [])],
+        // No category is every unit of the place; an empty OR would match nobody.
+        ...(categories.length > 0 ? { OR: categories.flatMap((category) => this.categoryHolderWhere(category, types)) } : {}),
       },
       select: { id: true },
     });
     return rows.map((row) => row.id);
   }
 
+  /** The municipality's unit types as targeting reads them (BF-24): a handful of rows. */
+  async loadUnitTypeTargets(): Promise<UnitTypeTargets> {
+    return indexTypeTargets(await this.db.unitTypeEntry.findMany({ select: { id: true, baseType: true, isSystem: true } }));
+  }
+
+  /**
+   * Who holds a unit of one type by id (BF-24): its own type on a card, a card line or the census unit, and the units nobody
+   * gave a type whose base it is. For a system type those are charged — a notice on «محل» still reaches a card-only shop;
+   * for a custom type they are only reached, and the planner leaves them out as «نوع غير مؤكد» (BF-33): the clerk is told
+   * that units on that base were never typed, instead of the notice seeming to know nobody. A superset, as the category
+   * branches are: the planner makes the exact call.
+   */
+  private typeHolderWhere(typeId: string, types: UnitTypeTargets): Prisma.UserWhereInput[] {
+    const base = types.baseById.get(typeId);
+    // An id that names no type has no base to read untyped units by: it reaches nothing of them.
+    const withUntyped = base !== undefined;
+    const untyped = { unitTypeId: null, unitType: base as never };
+    const card = {
+      endedAt: null,
+      OR: [
+        { unitTypeId: typeId },
+        { units: { some: { endedAt: null, OR: [{ unitTypeId: typeId }, { unit: { unitTypeId: typeId } }] } } },
+        ...(withUntyped
+          ? [
+              untyped,
+              { units: { some: { endedAt: null, ...untyped } } },
+              { units: { some: { endedAt: null, unit: untyped } } },
+            ]
+          : []),
+      ],
+    };
+    const occupancy = { some: { toDate: null, unit: withUntyped ? { OR: [{ unitTypeId: typeId }, untyped] } : { unitTypeId: typeId } } };
+    return [{ registrations: { some: { properties: { some: card } } } }, { unitOccupancies: occupancy }];
+  }
+
   /** Who holds one category, on a card or through an occupancy — one `OR` branch each of `resolveTargets`. */
-  private categoryHolderWhere(category: string): Prisma.UserWhereInput[] {
+  private categoryHolderWhere(category: string, types: UnitTypeTargets): Prisma.UserWhereInput[] {
+    if (isUnitTypeId(category)) return this.typeHolderWhere(category, types);
     // A tenancy that ended (migration 0046) holds nothing to charge for.
     const propertyWhere = PROPERTY_TYPE_CATEGORIES.has(category)
       ? { propertyType: category as never, endedAt: null }
@@ -1564,6 +1826,84 @@ export class FeesService {
   }
 
   /**
+   * The units a person holds that a notice to them may choose (BF-25, BF-32), one row each, as the step «على من» lists them:
+   * read through `holdingsOf` like every charge, so a unit shown is a unit that can be charged. A citizen whose file takes no
+   * new fees is refused as the notice itself would be (`chargeableCitizen`).
+   */
+  async chargeableUnitsOf(citizenId: string, exemptOn: string): Promise<FeeCitizenUnit[]> {
+    const id = await this.chargeableCitizen(citizenId);
+    const rows = new Map<string, FeeCitizenUnit>();
+    for await (const batch of this.holdingsOf([id], { exemptOn })) {
+      for (const holding of batch) {
+        for (const unit of holding.entries.flatMap(billableUnits)) {
+          const key = unit.unitId ?? unit.buildingUnitId ?? unit.propertyEntryId;
+          if (!key || rows.has(key)) continue;
+          rows.set(key, {
+            id: key,
+            unitCode: unit.unitCode ?? null,
+            propertyNumber: unit.parcelNumber ?? unit.propertyNumber,
+            propertyType: unit.propertyType,
+            unitType: unit.unitType,
+            unitTypeId: unit.unitTypeId ?? null,
+            area: unit.unitArea,
+            capacity: unit.occupancyType,
+            state: feeUnitState(unit),
+          });
+        }
+      }
+    }
+    return [...rows.values()];
+  }
+
+  /**
+   * Every id a notice to this person could choose a unit by (BF-25): the units he holds a current claim on today, read as
+   * billing reads them (`holdingsOf`), by the census unit's id, the card line's and a bare card's. Lower case.
+   */
+  async unitIdsHeldBy(citizenId: string, exemptOn: string): Promise<Set<string>> {
+    const held = new Set<string>();
+    for await (const batch of this.holdingsOf([citizenId], { exemptOn })) {
+      for (const holding of batch) {
+        for (const id of chooseableUnitIds(holding.entries.flatMap(billableUnits))) held.add(id);
+      }
+    }
+    return held;
+  }
+
+  /**
+   * Who a notice reaches, as the charge planner reads them (BF-12): each
+   * target's holdings through `holdingsOf`, the one reading every billing path
+   * makes, and their names for «تعذّر احتساب رسمهم». FLAT with no category reads
+   * nothing: it charges people, not units, everyone the targets name.
+   */
+  async chargeHolders(
+    citizenIds: readonly string[],
+    notice: {
+      basis: FeeBasis;
+      targetCategory?: string;
+      targetCategories?: readonly string[];
+      unitTypeIds?: readonly string[];
+      unitIds?: readonly string[];
+      /** The place (BF-26): a FLAT notice aimed at one reads the register, as one aimed at a category does. */
+      places?: Place;
+    },
+    /** The first day of the period billed: a unit's exemption is judged on it (0104). */
+    exemptOn: string,
+  ): Promise<{ holders: ChargeHolder[]; names: Map<string, string> }> {
+    if (notice.basis === 'FLAT' && !categoriesOf(notice) && !notice.unitIds?.length && !notice.places) {
+      return { holders: citizenIds.map((citizenId) => ({ citizenId, entries: [] })), names: new Map() };
+    }
+    const holders: ChargeHolder[] = [];
+    const names = new Map<string, string>();
+    for await (const batch of this.holdingsOf(citizenIds, { exemptOn })) {
+      for (const holding of batch) {
+        holders.push({ citizenId: holding.citizenId, entries: holding.entries });
+        names.set(holding.citizenId, holding.name);
+      }
+    }
+    return { holders, names };
+  }
+
+  /**
    * What each targeted citizen owes, and who could not be assessed at all.
    *
    * Under `FLAT` this is the behaviour that has always existed, spelled out:
@@ -1585,6 +1925,10 @@ export class FeesService {
       basis: FeeBasis;
       targetCategory?: string;
       targetCategories?: readonly string[];
+      /** The units one person is charged for (BF-25). */
+      unitIds?: readonly string[];
+      /** The place the notice is aimed at (BF-26). */
+      places?: Place;
       bearer?: FeeBearer;
       /** The حالة الوحدة values it charges (0100); unread under FLAT. */
       unitStates?: readonly string[];
@@ -1603,7 +1947,7 @@ export class FeesService {
     withheld: TieredCitizen[];
   }> {
     const categories = categoriesOf(notice);
-    if (notice.basis === 'FLAT' && !categories) {
+    if (notice.basis === 'FLAT' && !categories && !notice.unitIds?.length && !notice.places) {
       return {
         assessed: citizenIds.map((citizenId) => ({
           citizenId,
@@ -1622,7 +1966,12 @@ export class FeesService {
       for await (const batch of this.holdingsOf(citizenIds, { exemptOn })) {
         for (const holding of batch) {
           seen.add(holding.citizenId);
-          const charge = flatCategoryCharge(holding.entries, { amount: notice.amount, targetCategories: categories });
+          const charge = flatCategoryCharge(holding.entries, {
+            amount: notice.amount,
+            targetCategories: categories,
+            unitIds: notice.unitIds,
+            places: notice.places,
+          });
           assessed.push({ citizenId: holding.citizenId, ...charge });
         }
       }
@@ -1731,7 +2080,7 @@ export class FeesService {
             lastName: true,
             residence: true,
             registrations: {
-              orderBy: { submittedAt: 'desc' },
+              orderBy: NEWEST_FILING_FIRST,
               take: 1,
               select: {
                 properties: {
@@ -1744,9 +2093,13 @@ export class FeesService {
                   */
                   where: { endedAt: null },
                   select: {
+                    // The card and its lines key a unit no census row backs (BF-11, S6).
+                    id: true,
                     propertyType: true,
                     propertyNumber: true,
                     unitType: true,
+                    // «نوع الوحدة» of a card that itemises no lines: a منزل, an أرض, a خيمة (0128, BF-24).
+                    unitTypeId: true,
                     unitArea: true,
                     /*
                       Both halves of the bearer rule, read here rather than
@@ -1783,16 +2136,21 @@ export class FeesService {
                       answer. See `heldThroughOccupancy`.
                     */
                     buildingId: true,
+                    // The building's رقم العقار: the parcel its units are in, for a notice aimed at a place (BF-26).
+                    building: { select: { parcelNumber: true } },
                     units: {
                       where: { endedAt: null },
                       select: {
+                        id: true,
                         unitType: true,
+                        unitTypeId: true,
                         unitArea: true,
                         unitStatus: true,
                         unit: {
                           select: {
                             id: true,
                             unitType: true,
+                            unitTypeId: true,
                             unitArea: true,
                             unitStatus: true,
                             unitCode: true,
@@ -1833,6 +2191,7 @@ export class FeesService {
                     id: true,
                     buildingId: true,
                     unitType: true,
+                    unitTypeId: true,
                     unitArea: true,
                     unitStatus: true,
                     unitCode: true,
@@ -1868,6 +2227,9 @@ export class FeesService {
         string,
         {
           id: string;
+          unitType: string | null;
+          unitTypeId: string | null;
+          unitArea: unknown;
           unitStatus: string | null;
           unitCode: string;
           feeExemption: string | null;
@@ -1891,6 +2253,10 @@ export class FeesService {
             select: {
               id: true,
               buildingId: true,
+              // The flat's own type and area win over the card's (audit finding 9, BF-24).
+              unitType: true,
+              unitTypeId: true,
+              unitArea: true,
               unitStatus: true,
               unitCode: true,
               feeExemption: true,
@@ -1909,10 +2275,12 @@ export class FeesService {
       const review: Awaited<ReturnType<typeof unitsUnderReview>> =
         heldHere.size === 0
           ? new Map()
-          : await withConnectionRetry(() => unitsUnderReview(this.db, [...heldHere]));
+          : await withConnectionRetry(() => unitsUnderReview(this.db, [...heldHere], { judgedOn: options.exemptOn }));
       /** Held: the flat's records disagree in a way the rule cannot settle. */
       const underReview = (unitId: string | undefined | null) =>
         Boolean(unitId && (review.get(unitId)?.conflicts.length ?? 0) > 0);
+      /** Its vacancy relief is not proven for the billing day's year (BF-2A); `assessCitizen` decides whether that holds it. */
+      const reliefUnproven = (unitId: string | undefined | null) => Boolean(unitId && review.get(unitId)?.unprovenVacancy);
       /*
         The flats nobody can live in, by the same reading the screens show
         (`isUninhabitableReading`): recomputed from the damage log every run,
@@ -1973,9 +2341,11 @@ export class FeesService {
         const occupanciesByBuilding = new Map<string, Array<{
           role: string;
           unitType: string | null;
+          unitTypeId: string | null;
           unitArea: unknown;
           unitStatus: string | null;
           underReview: boolean;
+          reliefUnproven: boolean;
           uninhabitable: boolean;
           unitId: string;
           unitCode: string;
@@ -1990,10 +2360,12 @@ export class FeesService {
           list.push({
             role: occupancy.role,
             unitType: occupancy.unit.unitType,
+            unitTypeId: occupancy.unit.unitTypeId,
             unitArea: occupancy.unit.unitArea,
             unitId: occupancy.unit.id,
             unitStatus: settledStatus(occupancy.unit.id, occupancy.unit.unitStatus),
             underReview: underReview(occupancy.unit.id),
+            reliefUnproven: reliefUnproven(occupancy.unit.id),
             uninhabitable: uninhabitable(occupancy.unit.id),
             unitCode: occupancy.unit.unitCode,
             exempt: isFeeExemptOn(occupancy.unit, options.exemptOn),
@@ -2033,17 +2405,28 @@ export class FeesService {
               card.propertyType === 'HOUSE' &&
               card.units.length === 0 &&
               Boolean(card.buildingId && reviewedSoleUnit.has(card.buildingId)),
+            /*
+              A card with no census unit that states «شاغرة» or «قيد الإنجاز»
+              claims relief nothing can prove: a «تأكيد الشغور» sits on a census
+              unit (BF-2A; the user's decision of 2026-12-03). A منزل on a census
+              flat is replaced just below by that flat's own answer.
+            */
+            reliefUnproven: claimsVacancyRelief(card.unitStatus),
             ...(card.propertyType === 'HOUSE' && card.units.length === 0 && card.buildingId && soleUnits.has(card.buildingId)
               ? (() => {
                   const sole = soleUnits.get(card.buildingId!)!;
                   return {
                     soleUnitId: sole.id,
                     soleUnitCode: sole.unitCode,
+                    soleUnitType: sole.unitType,
+                    soleUnitTypeId: sole.unitTypeId,
+                    soleUnitArea: sole.unitArea,
                     exempt: isFeeExemptOn(sole, options.exemptOn),
                     // A house on several storeys is that many roofs (D28).
                     levels: sole.levels,
                     ...(card.occupancyType === 'OWNER' ? ownerShareFor(sole.id, row.id) : {}),
                     uninhabitable: uninhabitable(sole.id),
+                    reliefUnproven: reliefUnproven(sole.id),
                     /*
                       A منزل card that states nothing bills by its flat's answer —
                       «مؤجرة» with a tenant registered in it, «شاغرة» under a
@@ -2057,11 +2440,14 @@ export class FeesService {
               : {}),
             units: card.units.map((line) => ({
               ...line,
+              // A line with no census unit: the same unprovable claim as a card's.
+              reliefUnproven: !line.unit && claimsVacancyRelief(line.unitStatus),
               unit: line.unit
                 ? {
                     ...line.unit,
                     unitStatus: settledStatus(line.unit.id, line.unit.unitStatus) as never,
                     underReview: underReview(line.unit.id),
+                    reliefUnproven: reliefUnproven(line.unit.id),
                     uninhabitable: uninhabitable(line.unit.id),
                     exempt: isFeeExemptOn(line.unit, options.exemptOn),
                     ...(card.occupancyType === 'OWNER' ? ownerShareFor(line.unit.id, row.id) : {}),
@@ -2118,11 +2504,18 @@ export class FeesService {
 
   /** What one citizen owes: their own bills and the shared unit bills they are a debtor on, newest obligation first. */
   async listForCitizen(citizenId: string): Promise<PaymentSummary[]> {
+    const holidays = await withConnectionRetry(() => readPublicHolidays(this.db));
     const rows = await withConnectionRetry(() =>
       this.db.citizenPayment.findMany({
         where: billsOwedBy(citizenId),
         orderBy: [{ paymentStatus: 'asc' }, { dueDate: 'asc' }],
-        include: { feeNotice: { select: { frequency: true } }, arrearsLine: ARREARS_LINE_SELECT, ...SHARED_BILL_INCLUDE },
+        include: {
+          feeNotice: { select: { frequency: true } },
+          arrearsLine: ARREARS_LINE_SELECT,
+          violationFine: VIOLATION_FINE_SELECT,
+          ...SHARED_BILL_INCLUDE,
+          ...BILL_CHARGES_SELECT,
+        },
       }),
     );
 
@@ -2141,7 +2534,7 @@ export class FeesService {
       // stored status would be wrong for every hour between the due date
       // passing and the job next running.
       paymentStatus:
-        row.paymentStatus === 'UNPAID' && row.dueDate < now ? 'OVERDUE' : row.paymentStatus,
+        row.paymentStatus === 'UNPAID' && isOverdueOn(row.dueDate, municipalToday(now)) ? 'OVERDUE' : row.paymentStatus,
       paymentMethod: row.paymentMethod,
       whishTransactionRef: row.whishTransactionRef,
       paidAt: row.paidAt?.toISOString() ?? null,
@@ -2151,6 +2544,10 @@ export class FeesService {
       sharedUnit: sharedUnitView(row),
       // The portal's own list: the old books' reference stays with the municipality.
       arrears: arrearsView(row, 'CITIZEN'),
+      // The citizen's own charges: their units, parts and what each owes (BF-14).
+      charges: billChargeLines(row, new Date(), holidays),
+      // «غرامة مخالفة» (BF-41): its type and reference, the property it is tied to.
+      fine: fineView(row),
     }));
   }
 
@@ -2559,7 +2956,8 @@ export class FeesService {
    * promises («لا رسوم جديدة»), and the biller and every notice for a group
    * already skip it. Each refusal says which it is.
    */
-  private async chargeableCitizen(citizenId: string | undefined): Promise<string> {
+  /** The person a fee may be raised on: a citizen whose file is open and not folded into another (the notice's, the charge's and a fine's rule). */
+  async chargeableCitizen(citizenId: string | undefined): Promise<string> {
     const citizen = await this.db.user.findFirst({
       where: { id: citizenId, kind: 'CITIZEN' },
       select: { id: true, isActive: true },
@@ -2585,6 +2983,9 @@ export class FeesService {
     dueDate: string;
     /** One id per press of «تكليف» (0102); a retry is answered with the first bill. */
     clientRequestId?: string;
+    /** Art. 109 on this bill (0134): absent, it applies at the municipality's rate. */
+    lateFeeApplies?: boolean;
+    latePenaltyPercent?: number;
     actor: StaffActor;
   }) {
     /*
@@ -2601,6 +3002,8 @@ export class FeesService {
 
     // An archived file takes no new fees (develop, 0a5f6db); `raiseOneOffBill` refuses it too.
     await this.chargeableCitizen(input.citizenId);
+    // A charge has no fee type: the penalty applies unless the clerk unticked it, at the setting's rate unless typed.
+    const latePenalty = await latePenaltyTermsOf(this.db as Prisma.TransactionClient, input, null);
 
     /*
       One bill, so the number goes straight into the row rather than through
@@ -2635,6 +3038,7 @@ export class FeesService {
         dueDate: new Date(input.dueDate),
         issuedById: input.actor.id,
         clientRequestId: input.clientRequestId ?? null,
+        latePenalty,
       });
       await this.auditTrail.recordInTransaction({
         actorId: input.actor.id,
@@ -2650,6 +3054,8 @@ export class FeesService {
           amount: input.amount,
           currency: bill.currency,
           dueDate: input.dueDate,
+          // Art. 109 as fixed on the bill (0134).
+          ...latePenalty,
         },
       });
       return { id: bill.id, invoiceNumber: bill.invoiceNumber, raced: null };
@@ -2688,19 +3094,41 @@ export class FeesService {
    */
   private async replayCharge(
     tx: Prisma.TransactionClient,
-    input: { clientRequestId?: string; citizenId: string; title: string; amount: number; dueDate: string },
+    input: {
+      clientRequestId?: string;
+      citizenId: string;
+      title: string;
+      amount: number;
+      dueDate: string;
+      lateFeeApplies?: boolean;
+      latePenaltyPercent?: number;
+    },
   ): Promise<{ id: string; invoiceNumber: string | null; replayed: true } | null> {
     if (!input.clientRequestId) return null;
     const bill = await tx.citizenPayment.findUnique({
       where: { clientRequestId: input.clientRequestId },
-      select: { id: true, citizenId: true, title: true, amount: true, dueDate: true, invoiceNumber: true },
+      select: {
+        id: true,
+        citizenId: true,
+        title: true,
+        amount: true,
+        dueDate: true,
+        invoiceNumber: true,
+        lateFeeApplies: true,
+        latePenaltyPercent: true,
+      },
     });
     if (!bill) return null;
     const same =
       bill.citizenId?.toLowerCase() === input.citizenId.toLowerCase() &&
       bill.title === input.title &&
       Number(bill.amount) === input.amount &&
-      bill.dueDate.getTime() === new Date(input.dueDate).getTime();
+      bill.dueDate.getTime() === new Date(input.dueDate).getTime() &&
+      // Art. 109 (0134), compared as sent: an absent choice took its default at the first press.
+      (input.lateFeeApplies === undefined || input.lateFeeApplies === bill.lateFeeApplies) &&
+      (input.latePenaltyPercent === undefined ||
+        !bill.lateFeeApplies ||
+        Number(bill.latePenaltyPercent) === input.latePenaltyPercent);
     if (!same) {
       throw new ConflictError({
         code: 'FEE_CHARGE_REQUEST_REUSED',
@@ -2721,6 +3149,8 @@ export class FeesService {
     feeNotice: { select: { frequency: true } },
     // An old debt's line (task 10): its year, fee and old ledger reference.
     arrearsLine: ARREARS_LINE_SELECT,
+    // «غرامة مخالفة» (BF-41).
+    violationFine: VIOLATION_FINE_SELECT,
     ...SHARED_BILL_INCLUDE,
     // On a shared unit bill (0099): the debtor who last paid on it, whose file the receipt is reprinted from.
     transactions: {
@@ -2750,7 +3180,7 @@ export class FeesService {
       /** When the bill was raised — the tie-break of «oldest first» in a bulk settlement. */
       createdAt: row.createdAt.toISOString(),
       paymentStatus:
-        row.paymentStatus === 'UNPAID' && row.dueDate < now ? 'OVERDUE' : row.paymentStatus,
+        row.paymentStatus === 'UNPAID' && isOverdueOn(row.dueDate, municipalToday(now)) ? 'OVERDUE' : row.paymentStatus,
       paymentMethod: row.paymentMethod,
       whishTransactionRef: row.whishTransactionRef,
       paidAt: row.paidAt?.toISOString() ?? null,
@@ -2761,6 +3191,8 @@ export class FeesService {
       writeOff: writeOffView(row),
       /** «متأخرات سنوات سابقة» (task 10): the line behind an «ARR-» bill, with the old ledger reference; null on any other bill. */
       arrears: arrearsView(row, 'STAFF'),
+      /** «غرامة مخالفة» (BF-41): the fine behind the bill; null on any other. */
+      fine: fineView(row),
       /**
        * Exposed because `paidAt` is not the whole answer.
        *
@@ -2809,6 +3241,8 @@ export class FeesService {
         where: { id },
         include: {
           ...this.ADMIN_PAYMENT_INCLUDE,
+          // This one bill's charges (BF-14); the paged lists carry none.
+          ...BILL_CHARGES_SELECT,
           // The unit's co-owner method too, for the responsible owner the counter offers first (`responsibleDebtorId`).
           unit: {
             select: { ...SHARED_BILL_INCLUDE.unit.select, ownerBillingMode: true, responsibleOwnerId: true },
@@ -2840,6 +3274,7 @@ export class FeesService {
     const responsible = responsibleDebtorId(row.unit);
     return {
       ...this.toAdminPaymentItem(row, new Date()),
+      charges: billChargeLines(row, new Date(), await withConnectionRetry(() => readPublicHolidays(this.db))),
       sharedDebtors: row.debtors.map((debtor) => ({
         citizenId: debtor.citizenId,
         name: citizenDisplayName(debtor.citizen, { middleName: true }),
@@ -2925,16 +3360,12 @@ export class FeesService {
         orderBy: { paymentStatus: 'asc' },
       }),
     );
-    // Split the stored UNPAID bucket the way the list and the status cell do.
+    // Split the stored UNPAID bucket the way the list and the status cell do, by the same rule.
     const overdue = await withConnectionRetry(() =>
-      this.db.citizenPayment.count({
-        where: { paymentStatus: 'UNPAID', dueDate: { lt: now } },
-      }),
+      this.db.citizenPayment.count({ where: paymentStatusWhere('OVERDUE', now) }),
     );
     const notYetDue = await withConnectionRetry(() =>
-      this.db.citizenPayment.count({
-        where: { paymentStatus: 'UNPAID', dueDate: { gte: now } },
-      }),
+      this.db.citizenPayment.count({ where: paymentStatusWhere('UNPAID', now) }),
     );
     const storedStatuses = stored.map((row) => String(row.paymentStatus));
     const statuses = [
@@ -3146,7 +3577,9 @@ export class FeesService {
             : [{ paymentStatus: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }],
           take,
           skip,
-          include: this.ADMIN_PAYMENT_INCLUDE,
+          // The page's bills with their charges (BF-14): a row opens onto them. Only this page's, so a register of
+          // thousands reads no more than its page.
+          include: { ...this.ADMIN_PAYMENT_INCLUDE, ...BILL_CHARGES_SELECT },
         }),
         await this.db.citizenPayment.count({ where: scoped(where) }),
         /**
@@ -3175,7 +3608,8 @@ export class FeesService {
     );
 
     // The same `now` the tab predicate used — see the note above `where`.
-    const items = rows.map((row) => this.toAdminPaymentItem(row, now));
+    const holidays = await withConnectionRetry(() => readPublicHolidays(this.db));
+    const items = rows.map((row) => ({ ...this.toAdminPaymentItem(row, now), charges: billChargeLines(row, now, holidays) }));
 
     const methodCount = (method: string) =>
       byMethod.find((group) => group.paymentMethod === method)?._count._all ?? 0;
@@ -3507,10 +3941,16 @@ export class FeesService {
       pendingReviewCount: number;
       paidTotal: number;
       paidCount: number;
+      penaltyOwedTotal: number;
+      penaltyOwedCount: number;
     }>(key);
     if (cached) return cached;
 
-    const [unpaid, pending, collected, settledCount] = await Promise.all([
+    // Art. 109's penalties still owed, on their own line (BF-44): an OPEN «غرامة تأخير» charge on an unpaid bill,
+    // less what its allocations have taken. They are already inside `unpaidTotal` (the nightly job raises the bill's
+    // amount), so this is the part of it, never an addition.
+    const openPenalties = { kind: 'LATE_PENALTY', status: 'OPEN', bill: { paymentStatus: 'UNPAID' } } as const;
+    const [unpaid, pending, collected, settledCount, penalties, penaltiesTaken] = await Promise.all([
       this.db.citizenPayment.aggregate({
         where: { paymentStatus: 'UNPAID' },
         // Both sums, because a part-paid invoice owes its *balance*, not its
@@ -3525,6 +3965,8 @@ export class FeesService {
       // it out of "collected" entirely.
       this.db.citizenPayment.aggregate({ _sum: { paidAmount: true } }),
       this.db.citizenPayment.count({ where: { paymentStatus: 'PAID' } }),
+      this.db.feeCharge.aggregate({ where: openPenalties, _sum: { amount: true }, _count: { _all: true } }),
+      this.db.paymentAllocation.aggregate({ where: { charge: openPenalties }, _sum: { amount: true } }),
     ]);
 
     const result = {
@@ -3534,6 +3976,8 @@ export class FeesService {
       pendingReviewCount: pending,
       paidTotal: Number(collected._sum.paidAmount ?? 0),
       paidCount: settledCount,
+      penaltyOwedTotal: Math.max(Number(penalties._sum.amount ?? 0) - Number(penaltiesTaken._sum.amount ?? 0), 0),
+      penaltyOwedCount: penalties._count._all,
     };
     await this.cache.set(key, result, APP_CONFIG.cache.feeSummaryTtlSeconds);
     return result;

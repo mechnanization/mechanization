@@ -33,6 +33,7 @@ import {
   type EditDraftFields,
 } from '@/lib/building-draft';
 import { clearSession } from '@/lib/session';
+import { useFeatureShown } from '@/lib/tenant-features';
 import {
   loadParcelLabelPoints,
   loadParcelOutlines,
@@ -293,6 +294,7 @@ export function useBuildingLoad({
               endCol: draft.endCol,
               unitType: draft.unitType,
               unitTypeId: draft.unitTypeId,
+              levels: draft.levels ?? 1,
             },
           ]),
       );
@@ -394,7 +396,11 @@ export function useBuildingLoad({
     list the sector select is simply not offered. Neither is a reason to stop
     somebody recording a building.
   */
+  // D3-201: the sectors and the cadastre layers are Cadastre's API; without it the editor has no sector step, no outlines
+  // and asks for none (Buildings does not require Cadastre).
+  const cadastreShown = useFeatureShown('cadastre');
   useEffect(() => {
+    if (!cadastreShown) return;
     let cancelled = false;
 
     void loadParcelOutlines(tenant, token).then((collection) => {
@@ -422,7 +428,7 @@ export function useBuildingLoad({
     return () => {
       cancelled = true;
     };
-  }, [setParcelLabelPoints, setParcelOutlines, setZoneIndex, setZones, tenant, token]);
+  }, [cadastreShown, setParcelLabelPoints, setParcelOutlines, setZoneIndex, setZones, tenant, token]);
 
   return {
     loadedUpdatedAtRef,

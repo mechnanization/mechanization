@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { CornerDownRight, Layers, LayoutList, Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { MAX_UNIT_LEVELS, unitLevelsLabel } from '@mechanization/shared-schemas';
+import { MAX_UNIT_LEVELS, unitLevelsLabel, type UnitTypeView } from '@mechanization/shared-schemas';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CurrencyInput } from '@/components/ui/currency-input';
@@ -23,6 +23,7 @@ import {
   nextExtensionLevels,
   standardBrackets,
   wholeMetres,
+  typeNamesOf,
   withExtensions,
   type BracketDraft,
   type BracketField,
@@ -81,11 +82,14 @@ export function TieredMatrixEditor({
   value,
   onChange,
   locale,
+  unitTypes = [],
   showErrors = false,
 }: {
   value: readonly BracketDraft[];
   onChange: (next: BracketDraft[]) => void;
   locale: string;
+  /** The municipality's unit types, every one (per-type brackets): a bracket may price a type by itself. Read by the step that mounts the editor. */
+  unitTypes?: readonly UnitTypeView[];
   /** «التالي» was pressed: the problems across the table show, an empty table's included. */
   showErrors?: boolean;
 }) {
@@ -219,7 +223,7 @@ export function TieredMatrixEditor({
                 const extended = !base && extensionsOf(value, draft.key).length > 0;
                 const removeLabel = extended ? t('removeWithExtensions', { code: name }) : t('remove', { code: name });
                 // Its base's types as the base names them; only the dwellings among them are priced at more levels.
-                const typesText = typesSummary(draft.unitTypes, locale, t);
+                const typesText = typesSummary(draft.unitTypes, locale, t, typeNamesOf(draft, locale));
                 return (
                   <TableRow
                     key={draft.key}
@@ -357,7 +361,8 @@ export function TieredMatrixEditor({
                             invalid={Boolean(errors.unitTypes)}
                             describedBy={describedBy('unitTypes')}
                             locale={locale}
-                            onChange={(unitTypes) => update(index, { unitTypes, touched: true })}
+                            types={unitTypes}
+                            onChange={(next) => update(index, { ...next, touched: true })}
                           />
                           {cellError('unitTypes')}
                         </TableCell>

@@ -44,6 +44,9 @@ import type {
 import { getOpenReturn, type OpenReturn } from '@/lib/quality-api';
 import { clearSession } from '@/lib/session';
 import { useStaffSession } from '@/lib/use-staff-session';
+import { useUnitTypes } from '@/lib/unit-types';
+import { CardUnitTypesProvider } from '@/components/citizen/card-unit-types';
+import type { UnitTypeView } from '@mechanization/shared-schemas';
 import { formatRelative } from '@/lib/dates';
 import { namesAnotherRelative } from '@/lib/citizen-contact';
 import { CITIZEN_EDITOR_ROLES, LANDLORD_LINK_ANSWER_ROLES, hasRole } from '@/lib/staff-roles';
@@ -99,6 +102,11 @@ import {
   type CitizenResidence,
 } from '@mechanization/shared-schemas';
 import { mintId, type LockedCensusTarget } from './building-unit-picker';
+import { CensusOriginChip } from './census-origin-chip';
+import { censusOriginOf, type CensusOrigin } from '@/lib/census-origin';
+
+/** One empty list, so the cards' pickers do not recompute on every render while the list loads. */
+const NO_UNIT_TYPES: readonly UnitTypeView[] = [];
 
 /** `null`/`undefined` → absent; a number → the string an `<input>` holds. */
 function text(value: unknown): string | undefined {
@@ -558,6 +566,7 @@ function censusDraft(
       {
         unitId: unit.id,
         unitType: unit.unitType,
+        unitTypeId: unit.unitTypeId ?? undefined,
         floor: floorLabel(unit.floor, en),
         side: unit.side ?? undefined,
         unitArea: unit.unitArea != null ? String(unit.unitArea) : undefined,
@@ -756,6 +765,8 @@ function toDraft(property: Record<string, unknown>): PropertyDraft {
     // string — «not recorded» is a state the control renders, and one that
     // means something different from any of its four options.
     unitStatus: (property.unitStatus ?? undefined) as PropertyDraft['unitStatus'],
+    // A منزل's type from the list (BF-23); a مبنى's are on its lines.
+    unitTypeId: text(property.unitTypeId),
     // Only a building carries units; leaving an empty array on the others
     // would make `PropertyCard` render a units editor the schema rejects.
     ...(units.length > 0
@@ -770,6 +781,7 @@ function toDraft(property: Record<string, unknown>): PropertyDraft {
               // and a re-save orphans every row that named a surveyed flat.
               unitId: text((unit as Record<string, unknown>).unitId),
               unitType: (unit as Record<string, unknown>).unitType as UnitDraft['unitType'],
+              unitTypeId: text((unit as Record<string, unknown>).unitTypeId),
               floor: text((unit as Record<string, unknown>).floor),
               side: text((unit as Record<string, unknown>).side),
               unitArea: text((unit as Record<string, unknown>).unitArea),
@@ -915,6 +927,14 @@ export function CitizenEditor({
   const [deliveredAs, setDeliveredAs] = useState<string | null>(null);
   const tQueue = useTranslations('offlineQueue');
   const tPrefill = useTranslations('citizenForm.prefillFailed');
+  const tUnitTypes = useTranslations('unitTypes');
+  /*
+    «أنواع الوحدات» for the cards' «نوع الوحدة» pickers (BF-23), kept on the device for an inspector
+    with no network. A failed read is not said here: the pickers offer the bases, which the server
+    files under their system types.
+  */
+  const unitTypesRead = useUnitTypes(tenant, base, token, { errorMessage: tUnitTypes('loadError') });
+  const unitTypeList = unitTypesRead.data ?? NO_UNIT_TYPES;
   const [submitting, setSubmitting] = useState(false);
   /**
    * One save at a time, decided synchronously.
@@ -1013,6 +1033,12 @@ export function CitizenEditor({
   const [restoredAt, setRestoredAt] = useState<Date | null>(null);
   /** The case or building this registration was opened from could not be read, so the form opened blank (ERR-02). */
   const [unreadSources, setUnreadSources] = useState<Array<'case' | 'building'>>([]);
+  /**
+   * The building, and the tapped flat, behind `?buildingId=&unitId=`, kept as the server sent
+   * their numbers (FX-08). Set only where the building was read: no chip on a plain arrival, an
+   * edit, a queued record, or a failed fetch (which `unreadSources` says instead).
+   */
+  const [censusOrigin, setCensusOrigin] = useState<CensusOrigin | null>(null);
 
   /**
    * Whether this screen keeps a draft at all.
@@ -1074,6 +1100,7 @@ export function CitizenEditor({
 
         setConfig(tenantConfig);
         setUnreadSources(unread);
+        setCensusOrigin(censusBuilding ? censusOriginOf(censusBuilding, lockedCensusTarget?.unitId) : null);
 
         if (queueId) {
           if (!queued) {
@@ -1949,7 +1976,7 @@ export function CitizenEditor({
 
   if (loadError) {
     return (
-      <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <ErrorState
           compact
           description={loadError}
@@ -1977,7 +2004,7 @@ export function CitizenEditor({
   return (
     // At least as tall as the scrolling area, so the form below can stretch
     // and put its save bar at the bottom of the screen on a short step.
-    <div className="flex min-h-full w-full flex-col space-y-3.5 sm:space-y-6 px-3 py-3 sm:px-6 sm:py-6 lg:px-8 pb-20 sm:pb-8">
+    <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col space-y-3.5 sm:space-y-6 px-3 py-3 sm:px-6 sm:py-6 lg:px-8 pb-20 sm:pb-8">
       <ShellLink
         href={cancelHref}
         onClick={(event) => {
@@ -2002,15 +2029,19 @@ export function CitizenEditor({
           >
             <Icon className="size-4 sm:size-5" />
           </span>
-          <div className="min-w-0 space-y-0.5">
-            <h1 className="truncate text-base sm:text-2xl font-bold tracking-tight text-foreground">
+          {/*
+            The census chip (FX-08) sits under the title on a phone, above the steps, and beside
+            it from `sm`. Both shrink: the title truncates, and so does a long code in the chip.
+          */}
+          <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+            <h1 className="min-w-0 truncate text-base sm:text-2xl font-bold tracking-tight text-foreground">
               {isQueuedEdit
                 ? (locale === 'en' ? 'Correct Unsent Record' : 'تصحيح سجل غير مُرسَل')
                 : editing
                   ? (locale === 'en' ? 'Edit Citizen Information' : 'تعديل بيانات مواطن')
                   : (locale === 'en' ? 'Register New Citizen' : 'تسجيل مواطن جديد')}
             </h1>
-
+            <CensusOriginChip origin={censusOrigin} />
           </div>
         </div>
 
@@ -2171,7 +2202,7 @@ export function CitizenEditor({
                 value={duplicateClearedReason}
                 onChange={(event) => setDuplicateClearedReason(event.target.value)}
                 maxLength={300}
-                className="min-h-[56px] text-sm"
+                className="min-h-[56px] text-base sm:text-sm"
               />
             </div>
           ) : null}
@@ -2192,46 +2223,48 @@ export function CitizenEditor({
         </Alert>
       ) : null}
 
-      <CitizenForm
-        tenant={tenant}
-        token={token}
-        citizenId={citizenId}
-        config={config}
-        mode={editing || isQueuedEdit ? 'edit' : 'create'}
-        initial={initial}
-        submitting={submitting}
-        error={error}
-        // A queued-edit always writes back to the queue, whatever the current
-        // connection is — the "will this be sent or stored?" framing belongs
-        // to a brand-new record's very first save, not to correcting one
-        // that already lives on this device either way.
-        offline={isQueuedEdit ? false : willQueue}
-        onSubmit={(values) => void submit(values)}
-        onCancel={() => {
-          // «إلغاء» is the officer saying the draft should not survive —
-          // the one exit from this form that means that. Navigating away by
-          // any other route deliberately keeps it.
-          forgetDraft();
-          leaveTo(cancelHref);
-        }}
-        onValuesChange={rememberDraft}
-        locale={locale}
-        lockedCensusTarget={lockedCensusTarget}
-        onDeactivated={() => {
-          forgetDraft();
-          toast.success(locale === 'en' ? 'File deactivated. It is kept and can be reactivated.' : 'عُطِّل الملف. يبقى محفوظاً ويمكن إعادة تفعيله.');
-          leaveTo(`${base}/citizens/${citizenId}`);
-        }}
-        canMerge={canMerge && editing && !isQueuedEdit}
-        canAnswerLandlord={canAnswerLinks}
-        canOverrideDuplicates={canMerge}
-        onMerged={(result) => {
-          forgetDraft();
-          toast.success(locale === 'en' ? 'The two files were merged.' : 'دُمج الملفان.');
-          // Whichever side this form was, the file that stays is the one to read now.
-          leaveTo(`${base}/citizens/${encodeURIComponent(result.keepId)}`);
-        }}
-      />
+      <CardUnitTypesProvider value={unitTypeList}>
+        <CitizenForm
+          tenant={tenant}
+          token={token}
+          citizenId={citizenId}
+          config={config}
+          mode={editing || isQueuedEdit ? 'edit' : 'create'}
+          initial={initial}
+          submitting={submitting}
+          error={error}
+          // A queued-edit always writes back to the queue, whatever the current
+          // connection is — the "will this be sent or stored?" framing belongs
+          // to a brand-new record's very first save, not to correcting one
+          // that already lives on this device either way.
+          offline={isQueuedEdit ? false : willQueue}
+          onSubmit={(values) => void submit(values)}
+          onCancel={() => {
+            // «إلغاء» is the officer saying the draft should not survive —
+            // the one exit from this form that means that. Navigating away by
+            // any other route deliberately keeps it.
+            forgetDraft();
+            leaveTo(cancelHref);
+          }}
+          onValuesChange={rememberDraft}
+          locale={locale}
+          lockedCensusTarget={lockedCensusTarget}
+          onDeactivated={() => {
+            forgetDraft();
+            toast.success(locale === 'en' ? 'File deactivated. It is kept and can be reactivated.' : 'عُطِّل الملف. يبقى محفوظاً ويمكن إعادة تفعيله.');
+            leaveTo(`${base}/citizens/${citizenId}`);
+          }}
+          canMerge={canMerge && editing && !isQueuedEdit}
+          canAnswerLandlord={canAnswerLinks}
+          canOverrideDuplicates={canMerge}
+          onMerged={(result) => {
+            forgetDraft();
+            toast.success(locale === 'en' ? 'The two files were merged.' : 'دُمج الملفان.');
+            // Whichever side this form was, the file that stays is the one to read now.
+            leaveTo(`${base}/citizens/${encodeURIComponent(result.keepId)}`);
+          }}
+        />
+      </CardUnitTypesProvider>
 
       {/*
         Not destructive, and not a refusal.

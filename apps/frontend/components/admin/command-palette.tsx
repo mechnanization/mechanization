@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { CornerDownLeft, Loader2, Search, User, X } from 'lucide-react';
+import { enabledFeaturesOf, useTenantFeatures } from '@/lib/tenant-features';
 import type { CitizenListItem } from '@/lib/api-client';
 import { useCitizenSearch } from '@/lib/use-citizen-search';
 import { localizedLabel, paletteOnlyItems, visibleGroups, type NavItem } from '@/components/admin/nav';
@@ -36,9 +37,12 @@ export function CommandPalette({
   const [highlight, setHighlight] = React.useState(0);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
+  // The palette offers no page of a feature the platform has switched off (D3-201).
+  const features = enabledFeaturesOf(useTenantFeatures());
+
   const sections = React.useMemo(() => {
-    const shown = visibleGroups(role, { newsEnabled, complaintsEnabled });
-    const all = [...shown.flatMap((group) => group.items), ...paletteOnlyItems(role)];
+    const shown = visibleGroups(role, { newsEnabled, complaintsEnabled, features });
+    const all = [...shown.flatMap((group) => group.items), ...paletteOnlyItems(role, features)];
     const term = query.trim();
     if (!term) return all;
     return all.filter(
@@ -48,7 +52,7 @@ export function CommandPalette({
         localizedLabel(item, 'en').toLowerCase().includes(term.toLowerCase()) ||
         (item.keywords ?? []).some((keyword) => keyword.includes(term)),
     );
-  }, [query, role, newsEnabled, complaintsEnabled]);
+  }, [query, role, newsEnabled, complaintsEnabled, features]);
 
   // Reset on every open so the palette never re-opens showing the previous
   // search — a clerk pressing Ctrl+K expects an empty box.
@@ -174,7 +178,7 @@ export function CommandPalette({
               : 'ابحث عن قسم أو مواطن — بالاسم أو الهاتف أو الرقم المرجعي'}
             aria-label={locale === 'en' ? 'Search section or citizen' : 'ابحث عن قسم أو مواطن'}
             style={{ outline: 'none', boxShadow: 'none', border: 'none' }}
-            className="h-12 min-w-0 flex-1 border-0 bg-transparent text-sm shadow-none outline-none ring-0 focus:border-0 focus:outline-none focus:ring-0 focus-visible:border-0 focus-visible:outline-none focus-visible:ring-0 placeholder:text-muted-foreground"
+            className="h-12 min-w-0 flex-1 border-0 bg-transparent text-base shadow-none sm:text-sm outline-none ring-0 focus:border-0 focus:outline-none focus:ring-0 focus-visible:border-0 focus-visible:outline-none focus-visible:ring-0 placeholder:text-muted-foreground"
           />
           {searching ? (
             <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />

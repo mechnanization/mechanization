@@ -29,7 +29,7 @@ describe('blockText (ERR-05)', () => {
   };
 
   it('words a block from its refusal in the language asked, whatever the server said', () => {
-    expect(blockText(vacant, 'ar')).toMatch(/^الوحدة مؤكَّد شغورها/);
+    expect(blockText(vacant, 'ar')).toMatch(/^الوحدة مسجَّل شغورها/);
     const english = blockText(vacant, 'en');
     expect(english).not.toMatch(ARABIC);
     expect(english).not.toBe(vacant.message);

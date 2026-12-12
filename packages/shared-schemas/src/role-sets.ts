@@ -41,6 +41,21 @@ export const REGISTER_WRITE_ROLES = [
   'ADMINISTRATIVE_OFFICER',
 ] as const satisfies readonly StaffRole[];
 
+/**
+ * The roles whose «تأكيد الشغور» is relief (D-5, the user's decision of
+ * 2026-12-10; docs/open-decisions.md §32 D8c). Any other role that writes the
+ * register — today the field inspector — only reports a vacancy: the row stands,
+ * the flat reads «شاغرة», and its occupancy fee is held «بانتظار تأكيد البلدية»
+ * until one of these confirms it (`unprovenVacancy`). A subset of
+ * `REGISTER_WRITE_ROLES`, so the vacancy routes keep that set: the server decides
+ * report or confirmation by the actor, not by the route.
+ */
+export const VACANCY_CONFIRM_ROLES = [
+  'SUPER_ADMIN',
+  'ADMINISTRATIVE_OFFICER',
+  'COLLECTOR',
+] as const satisfies readonly (typeof REGISTER_WRITE_ROLES)[number][];
+
 /** Answer a landlord-link proposal: «ربط», «ليس هو», undo, unlink. */
 export const LANDLORD_LINK_ANSWER_ROLES = [
   'SUPER_ADMIN',
@@ -84,6 +99,19 @@ export const UNIT_TYPE_READ_ROLES: readonly StaffRole[] = EVERY_STAFF_ROLE;
  * shows its controls by it.
  */
 export const UNIT_TYPE_ADMIN_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
+/**
+ * Read «أنواع الرسوم» (`GET fee-types`, 0127): every staff role — a notice, a
+ * bill and the citizen file name the fee by its type, and the list names no person.
+ */
+export const FEE_TYPE_READ_ROLES: readonly StaffRole[] = EVERY_STAFF_ROLE;
+
+/**
+ * Add, edit, switch off or on a fee type (`POST`/`PATCH fee-types`): the manager's,
+ * as the unit types and the income categories are. A named set because the screen
+ * shows its controls by it.
+ */
+export const FEE_TYPE_ADMIN_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
 
 /** The register's own administration: zones. */
 export const REGISTER_ADMIN_ROLES = [
@@ -185,6 +213,25 @@ export const FEE_EXEMPTION_GRANT_ROLES = ['SUPER_ADMIN'] as const satisfies read
 export const FEE_ADMIN_ROLES = ['SUPER_ADMIN', 'ACCOUNTANT'] as const satisfies readonly StaffRole[];
 
 /**
+ * «غرامات المخالفات» (migration 0130, BF-41). Read the register and the queue: the manager, the administrative officer, the
+ * accountant and the auditor, since a fine names a person (as the fee-exemption list does). Record one: those who raise a bill
+ * (`FEE_ISSUE_ROLES`, no set of its own). Approve and cancel: the manager alone, so the person who recorded a fine is not the only one who made it
+ * owed.
+ */
+export const VIOLATION_FINE_READ_ROLES = [
+  'SUPER_ADMIN',
+  'ADMINISTRATIVE_OFFICER',
+  'ACCOUNTANT',
+  'AUDITOR',
+] as const satisfies readonly StaffRole[];
+export const VIOLATION_FINE_MANAGE_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
+/** Read «أنواع المخالفات» (`GET violation-types`): every staff role, since the list names no person. */
+export const VIOLATION_TYPE_READ_ROLES: readonly StaffRole[] = EVERY_STAFF_ROLE;
+/** Add, edit, switch off or on a violation type: the manager's, as the fee types are. */
+export const VIOLATION_TYPE_ADMIN_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
+/**
  * «إلغاء الفاتورة» (finance audit B3): withdrawing a bill nothing was paid on.
  * The manager's alone, like reversing a receipt — a debt struck off the register
  * is a decision, not counter work.
@@ -197,6 +244,14 @@ export const BILL_CANCEL_ROLES = ['SUPER_ADMIN'] as const satisfies readonly Sta
  * a debt forgiven is a decision, not counter work.
  */
 export const BILL_WRITE_OFF_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+
+/**
+ * Credits on a file (BF-74, S7; the product owner's choice of 2026-12-06). «تخفيض البند» on a paid charge, which
+ * raises a credit, and «صرف رصيد دائن», which pays one out from the treasury, are the manager's; using a credit on a
+ * bill is the counter's, `FEE_SETTLE_ROLES` itself; reading them is whoever reads a citizen's bills.
+ */
+export const CHARGE_LOWER_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
+export const CREDIT_REFUND_ROLES = ['SUPER_ADMIN'] as const satisfies readonly StaffRole[];
 
 /**
  * Old debts, «متأخرات سنوات سابقة» (0108): export the template, import it, submit
@@ -319,30 +374,22 @@ export const MAP_READ_ROLES = [
 export const INSPECTOR_PROFILE_ROLES = ['SUPER_ADMIN', 'FIELD_INSPECTOR'] as const satisfies readonly StaffRole[];
 
 /**
- * Who manages the municipality's News on Day3ati (decided 2026-11-20: the
- * administrator and the administrative officer). These are the roles the server
- * creates a Day3ati staff account for (`news_editor`); every other role has no
- * account there, so no News call can be made on its behalf. A role added here is
- * provisioned the next time its account changes or the backfill runs. An account
- * switched on for complaints (below) is a `complaints_officer` instead.
+ * The roles that may reach the News routes at all: every role that works the
+ * system. Which of those accounts manage News is their Day3ati role's to say
+ * (`isNewsEditor` in `day3ati-staff.schema.ts`: its permissions include
+ * `news.write`), asked of the account's row on every call. Until 2026-12-02 this
+ * set was the administrator and the administrative officer, and it decided who
+ * was a `news_editor`; the role is now chosen in the staff form.
  */
-export const NEWS_EDITOR_ROLES = ['SUPER_ADMIN', 'ADMINISTRATIVE_OFFICER'] as const satisfies readonly StaffRole[];
+export const NEWS_EDITOR_ROLES: readonly StaffRole[] = [...WORKING_STAFF_ROLES];
 
 /**
- * The roles an account may be switched on to handle the municipality's
- * complaints with: every role that works the system, so never «مشاهد فقط», who
- * writes nothing. A switched-on account (`users.handlesComplaints`) is provisioned
- * on Day3ati as `complaints_officer`, which replaces `news_editor`: Day3ati gives
- * a user one role, so that account stops managing News (decided 2026-11-30).
- * Every complaints route takes this set and then asks the switch itself
- * (`isComplaintsOfficer`).
+ * The roles that may reach the complaints routes at all: every role that works
+ * the system. Which of those accounts handle complaints is their Day3ati role's
+ * to say (`isComplaintsOfficer` in `day3ati-staff.schema.ts`: its permissions
+ * include `complaints.manage`), asked of the account's row on every call.
  */
 export const COMPLAINTS_OFFICER_ROLES: readonly StaffRole[] = [...WORKING_STAFF_ROLES];
-
-/** Whether this account handles complaints: switched on, and in a role that may be. */
-export function isComplaintsOfficer(account: { role?: string | null; handlesComplaints?: boolean | null }): boolean {
-  return account.handlesComplaints === true && hasStaffRole(COMPLAINTS_OFFICER_ROLES, account.role);
-}
 
 /** Whether `role` is one of `roles`. Null and unknown roles are not. */
 export function hasStaffRole(roles: readonly string[], role: string | null | undefined): boolean {

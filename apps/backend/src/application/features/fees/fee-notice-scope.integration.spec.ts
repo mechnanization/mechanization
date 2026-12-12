@@ -147,6 +147,10 @@ describeIfDb('the notice scope (0100)', () => {
     const shop = await unit('0001', 1, 'SHOP', 'OWNER_OCCUPIED');
     const warehouse = await unit('0002', 2, 'WAREHOUSE', 'OWNER_OCCUPIED');
     const empty = await unit('0101', 3, 'APARTMENT', 'VACANT');
+    // Confirmed empty in the notices' year: its relief is proven, so the scope alone leaves it out (BF-2A).
+    await db.unitVacancyConfirmation.create({
+      data: { unitId: empty.id, observedAt: new Date('2026-02-01T10:00:00.000Z'), previousUnitStatus: 'VACANT' as never },
+    });
     const let_ = await unit('0102', 4, 'APARTMENT', 'RENTED');
 
     await owning(resident, 'RESIDENT', building.id, [
@@ -241,6 +245,65 @@ describeIfDb('the notice scope (0100)', () => {
     // And the notice with no scope as it always billed: both owners, one unit each.
     const plainNextYear = await db.citizenPayment.count({ where: { feeNoticeId: plain.noticeId, periodKey: '2027' } });
     expect(plainNextYear).toBe(2);
+  });
+
+  describe('a FLAT notice aimed at units keeps «حالة الوحدة» (BF-77)', () => {
+    const flat: FeeNoticePreviewInput = {
+      ...notice,
+      title: 'رسم ثابت',
+      basis: 'FLAT',
+      bearer: 'OWNER',
+      targetType: 'BUILDING_CATEGORY',
+      targetCategories: ['APARTMENT', 'WAREHOUSE'],
+    };
+
+    it('previews by the states ticked: only who bears a vacant flat is charged', async () => {
+      // Every state to the owner: the resident (his flats) and the absentee (his warehouse) each pay once.
+      expect(await within(() => feeNotices.previewNotice(flat))).toMatchObject({ billedCitizens: 2 });
+      // Only a vacant unit: the resident bears one; the absentee's warehouse is occupied, so he pays nothing.
+      expect(await within(() => feeNotices.previewNotice({ ...flat, unitStates: ['VACANT'] }))).toMatchObject({ billedCitizens: 1 });
+    });
+
+    it('stores the states, the recurring run bills by them, and a retry key does not answer for other states', async () => {
+      const scoped = {
+        ...flat,
+        title: `رسم ثابت ${randomUUID().slice(0, 8)}`,
+        unitStates: ['VACANT' as const],
+        acknowledgedWarnings: ['STATE_LEFT_OUT' as const],
+      };
+      const key = randomUUID();
+      const issued = await issue(scoped, key);
+
+      const stored = await db.feeNotice.findUniqueOrThrow({ where: { id: issued.noticeId }, select: { scope: true } });
+      expect(stored.scope).toMatchObject({ unitStates: ['VACANT'] });
+
+      await within(() => recurringBilling.runRecurringBilling(new Date('2027-04-10T09:00:00.000Z')));
+      const nextYear = await db.citizenPayment.findMany({
+        where: { feeNoticeId: issued.noticeId, periodKey: '2027' },
+        select: { citizenId: true },
+      });
+      expect(nextYear).toEqual([{ citizenId: resident }]);
+
+      await expect(issue({ ...scoped, unitStates: ['VACANT', 'RENTED'] }, key)).rejects.toMatchObject({
+        code: 'FEE_NOTICE_REQUEST_REUSED',
+      });
+      await expect(issue(scoped, key)).resolves.toMatchObject({ replayed: true });
+    });
+
+    it('still ignores the states for a FLAT notice to everyone: nothing stored, the retry key unchanged', async () => {
+      const everyone = {
+        ...notice,
+        title: `رسم ثابت للجميع ${randomUUID().slice(0, 8)}`,
+        basis: 'FLAT' as const,
+        bearer: 'OWNER' as const,
+        unitStates: ['VACANT' as const],
+      };
+      const key = randomUUID();
+      const issued = await issue(everyone, key);
+      const stored = await db.feeNotice.findUniqueOrThrow({ where: { id: issued.noticeId }, select: { scope: true } });
+      expect(stored.scope).toBeNull();
+      await expect(issue({ ...everyone, unitStates: undefined }, key)).resolves.toMatchObject({ replayed: true });
+    });
   });
 
   it('refuses a retry key reused for the same notice with another scope', async () => {

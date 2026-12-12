@@ -1,3 +1,5 @@
+import { municipalToday } from './cash-policy';
+
 /**
  * What a flat's «حالة الوحدة» is, decided in one place.
  *
@@ -21,7 +23,9 @@
  * ## The rule
  *
  *  1. A standing «تأكيد الشغور» makes the flat «شاغرة». It is a finding with a
- *     basis, a date and somebody's name on it.
+ *     basis, a date and somebody's name on it. So does a standing report that
+ *     awaits the office's confirmation (D-5): the flat reads empty either way,
+ *     and `unprovenVacancy` holds a report's relief.
  *  2. Otherwise a registered مستأجر makes it «مؤجرة», and failing that a
  *     registered شاغل بتسامح makes it «مشغولة بتسامح». The person living there
  *     beats any statement that nobody does, or that the owner does — a running
@@ -45,6 +49,12 @@
  *  - **VACANCY_WITH_OCCUPANT** — a standing vacancy with someone registered
  *    inside. Every door that records an occupant closes the vacancy first, so
  *    this should not happen; if it does, it is shown rather than rewritten.
+ *  - **SEVERAL_OCCUPANTS** — two or more current مستأجر or شاغل بتسامح spells on
+ *    one flat (BF-60, audit finding 8b). A flat has one occupant-fee bearer, and
+ *    each spell's own card would be charged the whole fee. Two files in one flat
+ *    are one occupancy (a household lives on one file: a couple, or flatmates who
+ *    share the rent), so a person ends the spell that is not the occupancy, rather
+ *    than the rule choosing whose it is (docs/billing-charges-plan.md §4).
  *
  * A flat with a conflict is under review, and its occupancy fee is held until
  * the conflict is gone (the user's decision, 2026-09-30).
@@ -61,13 +71,27 @@ const EMPTY = new Set(['VACANT', 'UNDER_CONSTRUCTION']);
 type UnitStatusConflict =
   | { kind: 'LET_WITHOUT_OCCUPANT'; status: string }
   | { kind: 'OWNER_STATEMENT_DIFFERS'; stated: string; status: string }
-  | { kind: 'VACANCY_WITH_OCCUPANT' };
+  | { kind: 'VACANCY_WITH_OCCUPANT' }
+  | { kind: 'SEVERAL_OCCUPANTS'; count: number };
 
 export interface UnitStatusFacts {
   /** `Unit.unitStatus` as stored now. */
   current: string | null;
   /** Whether a «تأكيد الشغور» is standing on the unit. */
   standingVacancy: boolean;
+  /**
+   * The municipal day (`YYYY-MM-DD`, Beirut) the standing confirmation was
+   * observed on, for `unprovenVacancy`: it counts for that calendar year only
+   * (BF-2A). Absent or null with no confirmation standing.
+   */
+  vacancyObservedOn?: string | null;
+  /**
+   * Whether the standing vacancy is a report awaiting the office's confirmation
+   * (D-5): written by a role outside `VACANCY_CONFIRM_ROLES`. It settles the
+   * flat as «شاغرة» like a confirmation, and proves no relief in any year.
+   * Absent reads as false: a confirmation, as every row before D-5 was.
+   */
+  vacancyAwaitingConfirmation?: boolean;
   /** The role of every current spell on the unit — OWNER, TENANT, FREE_OCCUPANT. */
   liveRoles: readonly string[];
   /**
@@ -94,6 +118,11 @@ export function feeBearerClass(status: string | null | undefined): 'OWNER' | 'OT
   return 'OWNER';
 }
 
+/** How many current spells on the flat are someone other than an owner. */
+function occupantCount(liveRoles: readonly string[]): number {
+  return liveRoles.filter((role) => role === 'TENANT' || role === 'FREE_OCCUPANT').length;
+}
+
 /** The status a live occupant implies, or null when only owners are recorded. */
 function occupantImpliedStatus(liveRoles: readonly string[]): string | null {
   if (liveRoles.includes('TENANT')) return 'RENTED';
@@ -114,6 +143,10 @@ export function settleUnitStatus(facts: UnitStatusFacts): SettledUnitStatus {
   } else {
     status = facts.current;
   }
+
+  // Two مستأجر, or a مستأجر and a شاغل بتسامح: one flat, one occupant who pays (BF-60).
+  const occupants = occupantCount(facts.liveRoles);
+  if (occupants > 1) conflicts.push({ kind: 'SEVERAL_OCCUPANTS', count: occupants });
 
   /*
     «مؤجرة» / «مشغولة بتسامح» with nobody of that kind registered — read from
@@ -151,6 +184,80 @@ export function settleUnitStatus(facts: UnitStatusFacts): SettledUnitStatus {
   return { status, conflicts };
 }
 
+/**
+ * «الشغور غير مؤكَّد» — vacancy relief nobody has proven for this year (BF-2A,
+ * decision D8 of 2026-12-01; docs/billing-charges-plan.md §3.4).
+ *
+ * An occupancy fee lets off a flat nobody lives in: «شاغرة», and «قيد الإنجاز»,
+ * which needs the same proof (the user's decision of 2026-12-03). The relief
+ * rests on a «تأكيد الشغور» — an officer's finding with a basis and a date —
+ * and that finding counts for the calendar year it was observed in: it lapses
+ * on 31 December (Law 60/1988 art. 14, the yearly declaration), so the next
+ * year's period finds the flat unproven until it is confirmed again.
+ *
+ * Judged on `judgedOn` (a municipal day: the billing day for a bill, today for
+ * the worklist), so it is a question about a day, not a conflict the records
+ * hold; the «تعارض» cases never open for it. Answers the state whose relief is
+ * unproven, and the year of the standing confirmation when one stands but
+ * lapsed, or null when the relief is proven or no relief is claimed.
+ *
+ * The state read is the settled one (`settleUnitStatus`), or, while the unit
+ * has no answer, an owner's card: billing reads the card then.
+ *
+ * A standing report (`vacancyAwaitingConfirmation`, D-5) proves nothing in any
+ * year: it answers `awaitingConfirmation: true` and no `confirmedYear`, since
+ * nothing was confirmed, so a bill and the worklist can say «بانتظار التأكيد»
+ * rather than «انتهت صلاحيته».
+ */
+export function unprovenVacancy(
+  facts: Pick<
+    UnitStatusFacts,
+    'current' | 'standingVacancy' | 'vacancyObservedOn' | 'vacancyAwaitingConfirmation' | 'liveRoles' | 'ownerStatements'
+  >,
+  judgedOn: string,
+): { status: string; confirmedYear: number | null; awaitingConfirmation: boolean } | null {
+  const settled = settleUnitStatus({ ...facts, vacancyObservedOn: facts.vacancyObservedOn ?? null });
+  const status =
+    settled.status !== null
+      ? settled.status
+      : (facts.ownerStatements.find((stated): stated is string => stated != null && EMPTY.has(stated)) ?? null);
+  if (status === null || !EMPTY.has(status)) return null;
+  const awaitingConfirmation = facts.standingVacancy && facts.vacancyAwaitingConfirmation === true;
+  const confirmedOn = facts.standingVacancy && !awaitingConfirmation ? (facts.vacancyObservedOn ?? null) : null;
+  return vacancyProvenFor(confirmedOn, judgedOn)
+    ? null
+    : { status, confirmedYear: confirmedOn ? yearOf(confirmedOn) : null, awaitingConfirmation };
+}
+
+/**
+ * Whether a confirmation observed on `observedOn` proves vacancy on `judgedOn`:
+ * the same calendar year, both municipal days. A holding with no census unit
+ * (`observedOn` null) can carry no confirmation, so its stated «شاغرة» is never
+ * proven (the user's decision of 2026-12-03).
+ */
+export function vacancyProvenFor(observedOn: string | null, judgedOn: string): boolean {
+  return observedOn !== null && yearOf(observedOn) === yearOf(judgedOn);
+}
+
+/**
+ * Whether a standing confirmation observed at `observedAt` has lapsed by `today`
+ * (both read on Beirut's calendar): it was made in an earlier calendar year, so
+ * the flat's occupancy fee is held until an officer confirms it again, which
+ * renews it (`confirmVacancy`, `RENEWED`; BF-2A).
+ */
+export function vacancyConfirmationLapsed(observedAt: string | Date, today: string = municipalToday()): boolean {
+  return !vacancyProvenFor(municipalToday(new Date(observedAt)), today);
+}
+
+/** Whether a stated حالة الوحدة claims the relief: «شاغرة» or «قيد الإنجاز». */
+export function claimsVacancyRelief(status: string | null | undefined): boolean {
+  return status != null && EMPTY.has(status);
+}
+
+function yearOf(day: string): number {
+  return Number(day.slice(0, 4));
+}
+
 /** Arabic text for a conflict, for the case note and the drawer. */
 export function describeUnitStatusConflict(
   conflict: UnitStatusConflict,
@@ -167,5 +274,7 @@ export function describeUnitStatusConflict(
       )}» — تحقّق وصحِّح أحدهما`;
     case 'VACANCY_WITH_OCCUPANT':
       return 'الوحدة مؤكَّد شغورها وفيها مستأجر أو شاغل مسجَّل — أنهِ أحدهما';
+    case 'SEVERAL_OCCUPANTS':
+      return `في الوحدة ${conflict.count} شاغلين مسجَّلين (مستأجر أو شاغل بتسامح)، ولها شاغل واحد يدفع رسم الإشغال — أنهِ الإشغال الذي ليس هو`;
   }
 }

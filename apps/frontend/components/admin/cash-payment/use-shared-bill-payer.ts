@@ -9,6 +9,7 @@ import {
   getPaymentById,
 } from '@/lib/api-client';
 import { defaultPayer } from '@/lib/shared-bill-payer';
+import { thirdPartyPayerId } from '@/lib/third-party-payer';
 import { useStaffQuery } from '@/lib/use-staff-query';
 
 /** Who pays a shared unit bill, and whose file the receipt prints. Moved out of the cash page unchanged (PAGE-08). */
@@ -20,6 +21,7 @@ export function useSharedBillPayer({
   token,
   citizenId,
   citizen,
+  payerParam = null,
 }: {
   payment: CitizenProfilePayment | null;
   tenant: string;
@@ -28,6 +30,8 @@ export function useSharedBillPayer({
   token: string | null;
   citizenId: string;
   citizen: CitizenProfile | null;
+  /** `?payer=`: a previous holder's debt paid by the owner who holds the unit today (D15), opened from the owner's file. */
+  payerParam?: string | null;
 }) {
   const t = useTranslations('counterPayment');
   /*
@@ -66,9 +70,24 @@ export function useSharedBillPayer({
   /** Whose file the receipt prints: the payer's, never another debtor's. Null while that file is being read. */
   const receiptCitizen = otherPayer ? (payerFile.data ?? null) : citizen;
   /** «سجّل الدفعة» waits for a payer, and for the file the receipt will name. */
-  const payerBlocked = shared && (paidBy === '' || receiptCitizen === null);
+  /*
+    A previous holder's debt on this bill's unit, paid by the owner (D15): not a shared bill, so nobody chooses. The payer is the
+    file the address names, read so the screen and the receipt can say who he is; the debtor stays the bill's citizen and the
+    receipt stays under his file. «سجّل الدفعة» waits for that file, as for a shared bill's payer.
+  */
+  const thirdPartyId = shared ? null : thirdPartyPayerId(payerParam, citizenId);
+  const thirdPartyFile = useStaffQuery({
+    queryKey: ['citizen-profile', tenant, thirdPartyId],
+    queryFn: (tok) => getCitizenProfile(tenant, tok, thirdPartyId!),
+    tenant,
+    base,
+    token: thirdPartyId ? token : null,
+    errorMessage: t('payerFileFailed'),
+  });
+  const thirdParty = thirdPartyId ? { id: thirdPartyId, file: thirdPartyFile, debtorName: citizen?.fullName ?? '' } : null;
+  const payerBlocked = (shared && (paidBy === '' || receiptCitizen === null)) || (thirdParty !== null && !thirdPartyFile.data);
 
-  return { shared, bill, debtors, paidBy, setPaidBy, otherPayer, payerFile, receiptCitizen, payerBlocked };
+  return { shared, bill, debtors, paidBy, setPaidBy, otherPayer, payerFile, receiptCitizen, payerBlocked, thirdParty };
 }
 
 export type SharedBillPayer = ReturnType<typeof useSharedBillPayer>;
