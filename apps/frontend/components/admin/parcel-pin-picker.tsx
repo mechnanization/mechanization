@@ -82,6 +82,9 @@ export const outlineCache = new Map<string, Promise<FeatureCollection | null>>()
 /** The parcel label points, cached the same way. */
 export const labelPointCache = new Map<string, Promise<FeatureCollection | null>>();
 
+/** Asks sent before the session was read: an empty answer from one is not the API's. */
+const askedSignedOut = new WeakSet<Promise<FeatureCollection | null>>();
+
 function loadCadastreAsset(
   cache: Map<string, Promise<FeatureCollection | null>>,
   tenant: string,
@@ -89,17 +92,21 @@ function loadCadastreAsset(
   file: CadastreAssetName,
 ): Promise<FeatureCollection | null> {
   const cached = cache.get(tenant);
-  if (cached) return cached;
+  if (cached && !(token && askedSignedOut.has(cached))) return cached;
 
   // The portal's static copy, then the API's, signed in (`fetchCadastreAsset`).
   // Nothing found is not remembered: the first ask can come before the session
-  // is read, and asked again with a token the API may still answer.
-  const request: Promise<FeatureCollection | null> = fetchCadastreAsset(tenant, token, file).then(
-    (collection) => {
-      if (!collection && cache.get(tenant) === request) cache.delete(tenant);
-      return collection;
-    },
-  );
+  // is read, and asked again with a token the API may still answer. That holds
+  // while the first ask is still on its way, too: the token waits for it, then
+  // asks for what it did not find.
+  const ask = () => fetchCadastreAsset(tenant, token, file);
+  const request: Promise<FeatureCollection | null> = (
+    cached ? cached.then((collection) => collection ?? ask()) : ask()
+  ).then((collection) => {
+    if (!collection && cache.get(tenant) === request) cache.delete(tenant);
+    return collection;
+  });
+  if (!token) askedSignedOut.add(request);
 
   cache.set(tenant, request);
   return request;
