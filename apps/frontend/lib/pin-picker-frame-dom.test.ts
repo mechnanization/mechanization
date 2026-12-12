@@ -3,6 +3,8 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Geometry } from 'geojson';
+import { NextIntlClientProvider } from 'next-intl';
+import en from '@/messages/en.json';
 
 /**
  * FX-11 (D-3): the entrance map opens on the town it is in, once that is known, and on nothing it was not asked to.
@@ -37,6 +39,9 @@ vi.mock('mapbox-gl', () => {
             };
           }
           if (name === 'isStyleLoaded') return () => false;
+          if (name === 'getZoom') return () => 15;
+          if (name === 'getContainer') return () => ({ clientWidth: 360, clientHeight: 640 });
+          if (name === 'project') return () => ({ x: 0, y: 0 });
           return (...args: unknown[]) => {
             fake.calls.push({ name, args });
             return undefined;
@@ -48,6 +53,7 @@ vi.mock('mapbox-gl', () => {
   class FakeMarker {
     on() {}
     setLngLat() { return this; }
+    setRotation() { return this; }
     addTo() { return this; }
     remove() {}
   }
@@ -74,7 +80,7 @@ let root: Root;
 async function mount(props: Partial<Parameters<typeof ParcelPinPicker>[0]> = {}) {
   await act(async () => {
     root.render(
-      createElement(ParcelPinPicker, {
+      createElement(NextIntlClientProvider, { locale: 'en', messages: en } as never, createElement(ParcelPinPicker, {
         tenant: 'zahle',
         sessionToken: 'tok',
         outline: null,
@@ -84,7 +90,7 @@ async function mount(props: Partial<Parameters<typeof ParcelPinPicker>[0]> = {})
         onPick: () => true,
         locale: 'en',
         ...props,
-      }),
+      })),
     );
   });
   // The map is built after a dynamic import, and the frame arrives after that.
@@ -244,5 +250,54 @@ describe('the pin picker on a phone (FX-14)', () => {
     });
     const button = [...host.querySelectorAll('button')].find((b) => /Recentre/.test(b.textContent ?? ''));
     expect(button?.className).toContain('coarse:min-h-touch');
+  });
+});
+
+describe('«موقعي» on the entrance map', () => {
+  const phone = { coords: { longitude: 35.21, latitude: 33.21, accuracy: 8 } } as GeolocationPosition;
+  let answer: PositionCallback;
+  const cleared: number[] = [];
+
+  const locate = async (onPick: () => boolean) => {
+    (window as { matchMedia?: unknown }).matchMedia = () => ({ matches: false });
+    vi.stubGlobal('isSecureContext', true);
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { watchPosition: (ok: PositionCallback) => { answer = ok; return 7; }, clearWatch: (id: number) => cleared.push(id) },
+    });
+    cleared.length = 0;
+    await mount({ onPick });
+    await act(async () => {
+      for (const handler of fake.handlers.load ?? []) handler({});
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('button[aria-label="My location"]')!.click();
+    });
+  };
+
+  afterEach(() => {
+    delete (window as { matchMedia?: unknown }).matchMedia;
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the officer where they stand and sets no pin', async () => {
+    const onPick = vi.fn(() => true);
+    await locate(onPick);
+    fake.calls = [];
+    await act(async () => answer(phone));
+    expect(called('flyTo').map((call) => call.args[0])).toEqual([expect.objectContaining({ center: [35.21, 33.21] })]);
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it('stops before its map is destroyed, when the map is rebuilt and when the form is left', async () => {
+    await locate(() => true);
+    await act(async () => answer(phone));
+    fake.calls = [];
+    // `cooperative` is read when the map is built, so changing it builds another.
+    await mount({ cooperative: false });
+    expect(cleared).toEqual([7]);
+    const order = fake.calls.map((call) => call.name);
+    expect(order.indexOf('off')).toBeGreaterThanOrEqual(0);
+    expect(order.lastIndexOf('off')).toBeLessThan(order.indexOf('remove'));
   });
 });
