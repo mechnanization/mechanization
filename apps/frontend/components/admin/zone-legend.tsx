@@ -1,203 +1,164 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Eye, EyeOff, Info, Layers, Type } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { ChevronDown, Eye, EyeOff, Info, Layers, Type, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { ZoneSummary } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 
 /**
- * Static, non-draggable Sector Legend aligned at the top level with the search bar.
- * Staff can collapse and expand it with arrow buttons (▲ / ▼) without hiding the zones from the map.
+ * The sectors panel on the map: what is drawn (the sectors, their names) and which sector the map is cut to.
+ *
+ * From `sm` up it is always in its corner and folds to its heading; on a phone it is opened from the map's
+ * tools and closed with ✕, so it never stands over the map unasked. Folding or closing it changes nothing on
+ * the map.
  */
 export function ZoneLegend({
   zones,
   visible,
   onVisibleChange,
-  labelsVisible = true,
+  labelsVisible,
   onLabelsVisibleChange,
   activeZoneId,
   onSelectZone,
   onOpenZoneInfo,
-  locale = 'ar',
+  onClose,
 }: {
   zones: ZoneSummary[];
   visible: boolean;
   onVisibleChange: (visible: boolean) => void;
-  /** Whether the sector text labels are shown on the map. */
-  labelsVisible?: boolean;
-  onLabelsVisibleChange?: (visible: boolean) => void;
-  /** Highlighted row, when the map is filtered to one sector. */
-  activeZoneId?: string | null;
-  onSelectZone?: (zoneId: string | null) => void;
-  onOpenZoneInfo?: (zone: ZoneSummary) => void;
-  locale?: string;
+  /** Whether the sector names are written on the map. */
+  labelsVisible: boolean;
+  onLabelsVisibleChange: (visible: boolean) => void;
+  /** The sector the map is cut to, `null` for all of them. */
+  activeZoneId: string | null;
+  onSelectZone: (zoneId: string | null) => void;
+  onOpenZoneInfo: (zone: ZoneSummary) => void;
+  /** The phone's ✕. */
+  onClose: () => void;
 }) {
-  const isEnglish = locale === 'en';
-  const [collapsed, setCollapsed] = useState(false);
-  const hasZones = zones.length > 0;
+  const t = useTranslations('mapScreen.sectors');
+  /** Folded to start with on a screen too short for it: a phone on its side, where it would reach the bottom bar. */
+  const [collapsed, setCollapsed] = useState(() => window.matchMedia('(min-width: 640px) and (max-height: 599px)').matches);
+
+  const row = 'flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs coarse:min-h-touch';
+  const toggle = 'h-8 flex-1 gap-1.5 px-2 text-xs';
+  const on = 'bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary';
+  const off = 'text-muted-foreground';
+
+  const heading = (
+    <>
+      <Layers className="size-4 shrink-0 text-primary" aria-hidden />
+      <span className="truncate">{t('title')}</span>
+      <span className="font-normal tabular-nums text-muted-foreground">{zones.length}</span>
+    </>
+  );
 
   return (
-    <div
-      className={cn(
-        'w-full overflow-hidden rounded-xl border border-border/80 bg-card/95 shadow-md backdrop-blur select-none transition-colors duration-200',
-      )}
+    <section
+      aria-label={t('title')}
+      className="w-full select-none overflow-hidden rounded-xl border border-border/80 bg-card/95 shadow-lg backdrop-blur-md sm:shadow-md"
     >
-      {/* Header aligned at top-3 */}
-      <div className="flex items-center justify-between gap-1.5 border-b border-border/60 px-2.5 py-1.5 bg-muted/30">
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <span className="flex items-center gap-1 text-xs font-bold text-foreground truncate">
-            <Layers className="size-3.5 text-primary shrink-0" aria-hidden />
-            <span>{isEnglish ? 'Sectors' : 'القطاعات'}</span>
-            <span className="text-xs text-muted-foreground font-normal">({zones.length})</span>
-          </span>
-        </div>
-
-        {/* Action Controls: Arrow Collapse / Expand + Toggle Names + Map Layer Visibility */}
-        <div className="flex items-center gap-0.5 shrink-0">
-          {/* Arrow Collapse Button (Collapses the UI list without hiding zones on the map) */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setCollapsed((c) => !c)}
-            aria-label={
-              collapsed
-                ? (isEnglish ? 'Expand sectors list' : 'توسيع قائمة القطاعات')
-                : (isEnglish ? 'Collapse sectors list' : 'طي قائمة القطاعات')
-            }
-            title={
-              collapsed
-                ? (isEnglish ? 'Expand sectors list' : 'توسيع قائمة القطاعات')
-                : (isEnglish ? 'Collapse sectors list' : 'طي قائمة القطاعات')
-            }
-            className="size-7 text-muted-foreground hover:text-foreground cursor-pointer sm:size-6"
-          >
-            {collapsed ? (
-              <ChevronDown className="size-3.5" aria-hidden />
-            ) : (
-              <ChevronUp className="size-3.5" aria-hidden />
-            )}
-          </Button>
-
-          {/* Toggle Sector Names / Labels Visibility on Map */}
-          {onLabelsVisibleChange ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              disabled={!hasZones}
-              onClick={() => onLabelsVisibleChange(!labelsVisible)}
-              aria-label={
-                labelsVisible
-                  ? (isEnglish ? 'Hide sector names' : 'إخفاء أسماء القطاعات')
-                  : (isEnglish ? 'Show sector names' : 'إظهار أسماء القطاعات')
-              }
-              title={
-                labelsVisible
-                  ? (isEnglish ? 'Hide sector names' : 'إخفاء أسماء القطاعات')
-                  : (isEnglish ? 'Show sector names' : 'إظهار أسماء القطاعات')
-              }
-              className={cn(
-                'size-7 cursor-pointer transition-colors sm:size-6',
-                labelsVisible
-                  ? 'text-primary hover:text-primary/80 font-bold'
-                  : 'text-muted-foreground/40 hover:text-foreground',
-              )}
-            >
-              <Type className="size-3.5" aria-hidden />
-            </Button>
-          ) : null}
-
-          {/* Toggle Layer Visibility on Map */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={!hasZones}
-            onClick={() => onVisibleChange(!visible)}
-            aria-label={
-              visible
-                ? (isEnglish ? 'Hide sectors from map' : 'إخفاء طبقة القطاعات')
-                : (isEnglish ? 'Show sectors on map' : 'إظهار طبقة القطاعات')
-            }
-            title={
-              visible
-                ? (isEnglish ? 'Hide sectors from map' : 'إخفاء طبقة القطاعات')
-                : (isEnglish ? 'Show sectors on map' : 'إظهار طبقة القطاعات')
-            }
-            className="size-7 text-muted-foreground hover:text-foreground cursor-pointer sm:size-6"
-          >
-            {visible ? (
-              <Eye className="size-3.5" aria-hidden />
-            ) : (
-              <EyeOff className="size-3.5 text-muted-foreground/60" aria-hidden />
-            )}
-          </Button>
-        </div>
+      <div className="flex items-center justify-between gap-1 ps-3 text-sm font-semibold sm:hidden">
+        <span className="flex min-w-0 items-center gap-2">{heading}</span>
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('close')} className="text-muted-foreground">
+          <X className="size-4" aria-hidden />
+        </Button>
       </div>
+      <button
+        type="button"
+        onClick={() => setCollapsed((folded) => !folded)}
+        aria-expanded={!collapsed}
+        title={collapsed ? t('expand') : t('collapse')}
+        className="hidden w-full cursor-pointer items-center gap-2 px-3 py-2 text-sm font-semibold transition-colors hover:bg-accent/60 coarse:min-h-touch sm:flex"
+      >
+        {heading}
+        <ChevronDown className={cn('ms-auto size-4 text-muted-foreground', collapsed ? '' : 'rotate-180')} aria-hidden />
+      </button>
 
-      {/* Sector List (hidden when collapsed, but zones remain visible on the map) */}
-      {!collapsed && !hasZones ? (
-        <p className="px-3 py-3 text-center text-xs text-muted-foreground">
-          {isEnglish ? 'No sectors created yet' : 'لا توجد قطاعات بعد'}
-        </p>
-      ) : null}
-
-      {!collapsed && hasZones ? (
-        <ul className="max-h-40 overflow-y-auto p-1 space-y-0.5 sm:max-h-56">
-          {zones.map((zone) => {
-            const active = activeZoneId === zone.id;
-            return (
-              <li
-                key={zone.id}
-                className={cn(
-                  'group/item flex items-center justify-between gap-1 rounded-lg px-1 transition-colors',
-                  active ? 'bg-accent font-semibold' : 'hover:bg-accent/60',
-                )}
+      <div className={cn('border-t border-border/60', collapsed && 'sm:hidden')}>
+        {zones.length === 0 ? (
+          <p className="px-3 py-3 text-center text-xs text-muted-foreground">{t('empty')}</p>
+        ) : (
+          <>
+            <div className="flex gap-1 border-b border-border/60 p-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={visible}
+                onClick={() => onVisibleChange(!visible)}
+                className={cn(toggle, visible ? on : off)}
               >
+                {visible ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}
+                {t('onMap')}
+              </Button>
+              {/* Names are drawn only with their sectors. */}
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={visible && labelsVisible}
+                disabled={!visible}
+                onClick={() => onLabelsVisibleChange(!labelsVisible)}
+                className={cn(toggle, visible && labelsVisible ? on : off)}
+              >
+                <Type className="size-3.5" aria-hidden />
+                {t('names')}
+              </Button>
+            </div>
+
+            <ul className="max-h-[min(15rem,35dvh)] space-y-0.5 overflow-y-auto p-1">
+              <li>
                 <button
                   type="button"
-                  onClick={() => onSelectZone?.(active ? null : zone.id)}
-                  disabled={!onSelectZone}
-                  className={cn(
-                    'flex min-w-0 flex-1 items-center gap-2 py-1.5 ps-1 text-start text-xs transition-colors',
-                    active ? 'font-bold text-foreground' : 'text-muted-foreground group-hover/item:text-foreground',
-                    onSelectZone ? 'cursor-pointer' : 'cursor-default',
-                  )}
+                  aria-pressed={activeZoneId === null}
+                  onClick={() => onSelectZone(null)}
+                  className={cn(row, 'w-full', activeZoneId === null ? 'bg-accent font-semibold' : 'hover:bg-accent/60')}
                 >
-                  <span
-                    className="size-3 shrink-0 rounded-sm border border-black/20 shadow-2xs"
-                    style={{ backgroundColor: zone.color }}
-                    aria-hidden
-                  />
-                  <span className="min-w-0 flex-1 truncate">{zone.name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground font-mono" dir="ltr">
-                    {zone.parcelCount}
-                  </span>
+                  {t('all')}
                 </button>
-
-                {onOpenZoneInfo ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenZoneInfo(zone);
-                    }}
-                    title={isEnglish ? `View ${zone.name} info` : `معلومات ومساحة ${zone.name}`}
-                    aria-label={isEnglish ? `View ${zone.name} info` : `معلومات ${zone.name}`}
-                    className="size-7 text-muted-foreground/60 hover:text-primary hover:bg-background/80 shrink-0 cursor-pointer sm:size-6"
-                  >
-                    <Info className="size-3.5" />
-                  </Button>
-                ) : null}
               </li>
-            );
-          })}
-        </ul>
-      ) : null}
-    </div>
+              {zones.map((zone) => {
+                const active = activeZoneId === zone.id;
+                return (
+                  <li
+                    key={zone.id}
+                    className={cn('flex items-center rounded-lg', active ? 'bg-accent font-semibold' : 'hover:bg-accent/60')}
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onSelectZone(active ? null : zone.id)}
+                      title={zone.name}
+                      className={row}
+                    >
+                      <span
+                        className="size-3 shrink-0 rounded-sm border border-foreground/20"
+                        style={{ backgroundColor: zone.color }}
+                        aria-hidden
+                      />
+                      <span className="min-w-0 flex-1 truncate">{zone.name}</span>
+                      <span className="shrink-0 font-normal tabular-nums text-muted-foreground">
+                        {t('parcels', { n: zone.parcelCount, count: zone.parcelCount.toLocaleString('en-US') })}
+                      </span>
+                    </button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => onOpenZoneInfo(zone)}
+                      title={t('info', { name: zone.name })}
+                      aria-label={t('info', { name: zone.name })}
+                      className="shrink-0 text-muted-foreground hover:text-primary"
+                    >
+                      <Info className="size-3.5" aria-hidden />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </div>
+    </section>
   );
 }

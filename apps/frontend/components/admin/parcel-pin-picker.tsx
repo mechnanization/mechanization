@@ -12,6 +12,10 @@ import { geometryBounds, pointInGeometry } from '@/lib/map-geometry';
 import { FALLBACK_CENTRE, municipalityFrame } from '@/lib/municipality-frame';
 import { MAPBOX_ACCESS_TOKEN } from '@/lib/public-config';
 import { HUE } from '@/components/admin/map/map-palette';
+import type { MapHandle } from '@/components/admin/map/location-dot';
+import { LocateButton } from '@/components/admin/map/locate-button';
+import { KEEPS_FOLLOWING, useLiveLocation } from '@/components/admin/map/use-live-location';
+import { cn } from '@/lib/utils';
 
 export const SATELLITE_STYLE = 'mapbox://styles/mapbox/satellite-v9';
 export const PIN_COLOR = HUE.amber500;
@@ -78,6 +82,9 @@ export const outlineCache = new Map<string, Promise<FeatureCollection | null>>()
 /** The parcel label points, cached the same way. */
 export const labelPointCache = new Map<string, Promise<FeatureCollection | null>>();
 
+/** Asks sent before the session was read: an empty answer from one is not the API's. */
+const askedSignedOut = new WeakSet<Promise<FeatureCollection | null>>();
+
 function loadCadastreAsset(
   cache: Map<string, Promise<FeatureCollection | null>>,
   tenant: string,
@@ -85,17 +92,21 @@ function loadCadastreAsset(
   file: CadastreAssetName,
 ): Promise<FeatureCollection | null> {
   const cached = cache.get(tenant);
-  if (cached) return cached;
+  if (cached && !(token && askedSignedOut.has(cached))) return cached;
 
   // The portal's static copy, then the API's, signed in (`fetchCadastreAsset`).
   // Nothing found is not remembered: the first ask can come before the session
-  // is read, and asked again with a token the API may still answer.
-  const request: Promise<FeatureCollection | null> = fetchCadastreAsset(tenant, token, file).then(
-    (collection) => {
-      if (!collection && cache.get(tenant) === request) cache.delete(tenant);
-      return collection;
-    },
-  );
+  // is read, and asked again with a token the API may still answer. That holds
+  // while the first ask is still on its way, too: the token waits for it, then
+  // asks for what it did not find.
+  const ask = () => fetchCadastreAsset(tenant, token, file);
+  const request: Promise<FeatureCollection | null> = (
+    cached ? cached.then((collection) => collection ?? ask()) : ask()
+  ).then((collection) => {
+    if (!collection && cache.get(tenant) === request) cache.delete(tenant);
+    return collection;
+  });
+  if (!token) askedSignedOut.add(request);
 
   cache.set(tenant, request);
   return request;
@@ -343,6 +354,7 @@ export function ParcelPinPicker({
   const mapRef = useRef<{
     map: mapboxgl.Map;
     marker: mapboxgl.Marker;
+    Marker: MapHandle['Marker'];
     /** The last position the form accepted — where a refused drag snaps back to. */
     lastAccepted?: [number, number];
     /** Whether the view has been framed on the pin; see the effect below. */
@@ -381,6 +393,10 @@ export function ParcelPinPicker({
   const [attempt, setAttempt] = useState(0);
 
   const token = MAPBOX_ACCESS_TOKEN;
+
+  // «موقعي»: where the officer stands, to aim by. It never becomes the pin — they tap the entrance, as before.
+  const liveLocation = useLiveLocation(() => mapRef.current);
+  const { activeRef: locationActiveRef, stop: stopLocation } = liveLocation;
 
   useEffect(() => {
     if (!token) {
@@ -433,7 +449,7 @@ export function ParcelPinPicker({
         if ((event as { originalEvent?: unknown }).originalEvent) moved = true;
       });
       void municipalityFrame(tenantRef.current.tenant, tenantRef.current.sessionToken).then((frame) => {
-        if (cancelled || moved || hasTargetRef.current) return;
+        if (cancelled || moved || hasTargetRef.current || locationActiveRef.current) return;
         if (frame.bounds) map.fitBounds(frame.bounds, { padding: 24, duration: 0 });
         else map.jumpTo({ center: frame.centre });
       });
@@ -471,14 +487,15 @@ export function ParcelPinPicker({
 
       // Keep Mapbox pixel-sized to the element
       const observer = new ResizeObserver(() => {
-        map.resize();
+        map.resize(KEEPS_FOLLOWING);
       });
       observer.observe(containerRef.current);
 
-      mapRef.current = { map, marker };
+      mapRef.current = { map, marker, Marker: mapboxgl.Marker };
       cleanup = () => {
         clearTimeout(timer);
         observer.disconnect();
+        stopLocation();
         marker.remove();
         map.remove();
         mapRef.current = null;
@@ -489,7 +506,7 @@ export function ParcelPinPicker({
       cancelled = true;
       cleanup?.();
     };
-  }, [token, en, attempt, cooperative]);
+  }, [token, en, attempt, cooperative, locationActiveRef, stopLocation]);
 
   /*
     The sector: its dissolved outline, and the parcels inside it.
@@ -545,7 +562,7 @@ export function ParcelPinPicker({
         id: 'town-parcels-line',
         type: 'line',
         source: 'town-parcels',
-        paint: { 'line-color': HUE.white, 'line-width': 0.5, 'line-opacity': 0.22 },
+        paint: { 'line-color': HUE.white, 'line-width': 1, 'line-opacity': 0.35 },
       });
     }
 
@@ -555,7 +572,12 @@ export function ParcelPinPicker({
         id: 'zone-parcels-line',
         type: 'line',
         source: 'zone-parcels',
-        paint: { 'line-color': colour, 'line-width': 0.8, 'line-opacity': 0.7 },
+        // Thin while the whole town is in view, clear once a plot is being aimed at, under the chosen one's 3.5.
+        paint: {
+          'line-color': colour,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 0.7, 17, 1.8, 19, 2.4],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.6, 17, 0.95],
+        },
       });
     }
   }, [zoneOutline, zoneParcels, dimmedParcels, zoneColor, ready]);
@@ -585,7 +607,7 @@ export function ParcelPinPicker({
         id: 'parcel-outline-line',
         type: 'line',
         source: 'parcel-outline',
-        paint: { 'line-color': HUE.sky400, 'line-width': 2.5 },
+        paint: { 'line-color': HUE.sky400, 'line-width': 3.5 },
       });
     }
 
@@ -838,6 +860,15 @@ export function ParcelPinPicker({
               ? 'Recentre on sector'
               : 'إعادة التوسيط على القطاع'}
         </button>
+      ) : null}
+
+      {ready && !failure ? (
+        <LocateButton
+          status={liveLocation.status}
+          following={liveLocation.following}
+          toggle={liveLocation.toggle}
+          className={cn('z-10', outline || zoneOutline ? 'bottom-12 coarse:bottom-16' : 'bottom-2')}
+        />
       ) : null}
     </div>
   );

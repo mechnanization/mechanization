@@ -8558,7 +8558,39 @@
   "mapScreen": {
     "loading": "Preparing the map…",
     "loadFailed": "Failed to load map data.",
-    "backToDashboard": "Back to Dashboard"
+    "backToDashboard": "Back to Dashboard",
+    "location": {
+      "start": "My location",
+      "stop": "Turn off my location",
+      "recentre": "Back to my location",
+      "locating": "Finding your location…",
+      "stale": "Updating your location. The grey dot is your last known place.",
+      "noSignal": "No GPS signal yet. Try an open spot outdoors.",
+      "denied": "Location is blocked. Allow it for this site in your browser or phone settings, then tap again.",
+      "unsupported": "This device or browser cannot share its location.",
+      "privacy": "Only you see your location, on this device. It is not saved or sent to the municipality, and it stops when you leave the map.",
+      "dismiss": "OK"
+    },
+    "tools": {
+      "open": "Map tools",
+      "close": "Close the map tools",
+      "back": "Back to the tools",
+      "points": "Points",
+      "sectors": "Sectors",
+      "fullView": "Full view"
+    },
+    "sectors": {
+      "title": "Sectors",
+      "expand": "Show the sectors list",
+      "collapse": "Fold the sectors list",
+      "close": "Close the sectors panel",
+      "onMap": "On the map",
+      "names": "Names",
+      "all": "All sectors",
+      "empty": "No sectors yet",
+      "parcels": "{n, plural, one {1 parcel} other {{count} parcels}}",
+      "info": "About {name}"
+    }
   },
   "qualityOfficers": {
     "loadFailed": "Could not load the figures.",

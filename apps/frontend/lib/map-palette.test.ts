@@ -39,6 +39,7 @@ const MAP_FILES = [
   'components/admin/parcel-pin-picker.tsx',
   'components/admin/map-export-dialog.tsx',
   'components/admin/map/map-layers.ts',
+  'components/admin/map/location-dot.ts',
 ];
 
 describe('the palette names every hue once (UX-04)', () => {
