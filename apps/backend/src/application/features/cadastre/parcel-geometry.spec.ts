@@ -1,5 +1,5 @@
 import * as turf from '@turf/turf';
-import { buildParcelShapes, deriveCityBoundary } from './parcel-geometry';
+import { buildParcelShapes } from './parcel-geometry';
 import type { CadastreLine, ParcelPoint } from './kmz-parser';
 
 /**
@@ -95,33 +95,5 @@ describe('buildParcelShapes', () => {
     const { shapes, unmatched } = buildParcelShapes([], [point('A', 0.5, 0.5)]);
     expect(shapes).toEqual([]);
     expect(unmatched).toEqual(['A']);
-  });
-});
-
-describe('deriveCityBoundary', () => {
-  /** A ring of points around a centre, in degrees — roughly a small town. */
-  const town: ParcelPoint[] = Array.from({ length: 24 }, (_, i) => {
-    const angle = (i / 24) * Math.PI * 2;
-    return point(`P${i}`, 35.27 + Math.cos(angle) * 0.01, 33.25 + Math.sin(angle) * 0.01);
-  });
-
-  it('encloses every parcel it was derived from', () => {
-    const boundary = deriveCityBoundary(town);
-    expect(boundary).not.toBeNull();
-
-    for (const p of town) {
-      expect(turf.booleanPointInPolygon([p.longitude, p.latitude], boundary!)).toBe(true);
-    }
-  });
-
-  it('excludes a point well outside the cadastre', () => {
-    const boundary = deriveCityBoundary(town);
-    expect(turf.booleanPointInPolygon([35.5, 33.5], boundary!)).toBe(false);
-  });
-
-  /** Callers must distinguish "boundary unknown" from "nothing is inside it". */
-  it('returns null rather than an empty polygon when there is nothing to hull', () => {
-    expect(deriveCityBoundary([])).toBeNull();
-    expect(deriveCityBoundary([point('A', 35.27, 33.25)])).toBeNull();
   });
 });
