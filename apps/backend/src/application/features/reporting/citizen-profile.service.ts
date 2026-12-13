@@ -494,6 +494,8 @@ export interface CitizenProfile {
   /** نوع الملف — a household, or «غير مقيم في البلدة» (stored as NON_RESIDENT_OWNER). */
   residence: string;
   residencePlace: string | null;
+  /** «مغترب»: lives outside Lebanon; null when not asked. */
+  livesAbroad: boolean | null;
   localContactName: string | null;
   localContactPhone: string | null;
   registeredAt: string;
@@ -597,6 +599,7 @@ export class CitizenProfileService {
         referenceNumber: true,
         residence: true,
         residencePlace: true,
+        livesAbroad: true,
         localContactName: true,
         localContactPhone: true,
         // The owner's side of every confirmed link — see `landlordOf`.
@@ -938,6 +941,7 @@ export class CitizenProfileService {
       referenceNumber: citizen.referenceNumber,
       residence: citizen.residence,
       residencePlace: citizen.residencePlace,
+      livesAbroad: citizen.livesAbroad,
       localContactName: citizen.localContactName,
       localContactPhone: citizen.localContactPhone,
       registeredAt: citizen.createdAt.toISOString(),

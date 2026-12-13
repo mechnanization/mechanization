@@ -69,6 +69,8 @@ export interface CitizenIdentityInput {
   residence?: 'RESIDENT' | 'NON_RESIDENT_OWNER' | 'ESTATE' | 'INSTITUTION';
   /** Where a non-resident owner lives. */
   residencePlace?: string;
+  /** «مغترب»: lives outside Lebanon. Absent means not asked. */
+  livesAbroad?: boolean;
   localContactName?: string;
   localContactPhone?: string;
 }

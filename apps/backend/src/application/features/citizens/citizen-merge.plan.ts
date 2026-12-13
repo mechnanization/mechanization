@@ -81,6 +81,7 @@ export interface PlanPerson {
   actualHouseholdMembers: number | null;
   residence: string;
   residencePlace: string | null;
+  livesAbroad: boolean | null;
   localContactName: string | null;
   localContactPhone: string | null;
 }
@@ -265,6 +266,7 @@ type FillableField =
   | 'identityDocType'
   | 'identityDocNumber'
   | 'residencePlace'
+  | 'livesAbroad'
   | 'localContactName'
   | 'localContactPhone';
 
@@ -293,7 +295,12 @@ const RESIDENT_FIELDS: readonly FillableField[] = [
   'maritalStatus',
   'bloodType',
 ];
-const NON_RESIDENT_FIELDS: readonly FillableField[] = ['residencePlace', 'localContactName', 'localContactPhone'];
+const NON_RESIDENT_FIELDS: readonly FillableField[] = [
+  'residencePlace',
+  'livesAbroad',
+  'localContactName',
+  'localContactPhone',
+];
 
 /** Compared for the dialog's «يختلفان» list; the kept file's answer stays. */
 const COMPARED_FIELDS = [
@@ -317,6 +324,7 @@ const COMPARED_FIELDS = [
   'totalRegisteredMembers',
   'actualHouseholdMembers',
   'residencePlace',
+  'livesAbroad',
   'localContactName',
   'localContactPhone',
 ] as const;
