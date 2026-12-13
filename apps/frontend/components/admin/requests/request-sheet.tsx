@@ -7,6 +7,8 @@ import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, FileText, Printer, ReceiptText } from 'lucide-react';
 import {
+  canCancelRequest,
+  canRejectRequest,
   getLabels,
   REQUEST_ATTACHMENT_TYPE,
   REQUEST_ATTACHMENTS_MAX,
@@ -51,16 +53,17 @@ type Dialog = 'approve' | 'reject' | 'complete' | 'cancel' | null;
  * A municipal request, opened from the queue: a side panel over it (`Sheet`,
  * the whole screen on a phone). Everything the clerk checks — who asked, in
  * what capacity, for which property, the fee and its bill, the papers — and,
- * in the footer, the one or two steps the request's status allows to the
- * reader's role:
+ * in the footer, the steps the request's status allows to the reader's role:
  *
  *   - awaiting its fee, unbilled: «تحصيل الرسم» raises the bill and goes to the
  *     counter's settle page (the cashier's roles), or names the invoice to
- *     take to the cashier; «إلغاء الطلب».
+ *     take to the cashier.
  *   - awaiting its fee, billed: «تسجيل الدفع» on the settle page.
- *   - in review: «جاهزة للاستلام» with the statement the paper certifies, or
- *     «رفض الطلب» with its reason.
+ *   - in review: «جاهزة للاستلام» with the statement the paper certifies.
  *   - ready: the paper to print, and «تسليم المعاملة».
+ *
+ * «رفض الطلب» (with its reason) and «إلغاء الطلب» are offered wherever
+ * `canRejectRequest` and `canCancelRequest` allow them, as the server decides.
  *
  * The papers open in a new tab through a five-minute link the server audits;
  * the content security policy refuses them inline, and the portal never sees
@@ -193,14 +196,14 @@ export function RequestSheet({
         </Button>
       ) : null}
       {request.status === 'IN_REVIEW' && canHandle ? (
-        <>
-          <Button type="button" onClick={() => setDialog('approve')}>
-            {t('approve')}
-          </Button>
-          <Button type="button" variant="outline" onClick={() => setDialog('reject')}>
-            {t('reject')}
-          </Button>
-        </>
+        <Button type="button" onClick={() => setDialog('approve')}>
+          {t('approve')}
+        </Button>
+      ) : null}
+      {canRejectRequest(request.status, bill !== null) && canHandle ? (
+        <Button type="button" variant="outline" onClick={() => setDialog('reject')}>
+          {t('reject')}
+        </Button>
       ) : null}
       {request.status === 'READY_FOR_PICKUP' || request.status === 'COMPLETED' ? (
         <Button asChild variant="outline">
@@ -215,7 +218,7 @@ export function RequestSheet({
           {t('complete')}
         </Button>
       ) : null}
-      {request.status === 'AWAITING_PAYMENT' && !bill && canHandle ? (
+      {canCancelRequest(request.status, bill !== null) && canHandle ? (
         <Button type="button" variant="ghost" className="ms-auto" onClick={() => setDialog('cancel')}>
           {t('cancel')}
         </Button>
