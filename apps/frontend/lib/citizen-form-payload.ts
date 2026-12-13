@@ -130,20 +130,29 @@ export function toSubmission(values: CitizenFormValues) {
 function submittedPersonal(values: CitizenFormValues): Record<string, unknown> {
   const personal = values.personal;
   if (values.residence === 'NON_RESIDENT_OWNER') {
-    const { firstName, middleName, lastName, residencePlace } = personal;
-    return { firstName, middleName, lastName, residencePlace };
+    const { firstName, middleName, lastName, residencePlace, livesAbroad } = personal;
+    // A boolean or nothing: a file never asked must not be saved as «no».
+    return {
+      firstName,
+      middleName,
+      lastName,
+      residencePlace,
+      ...(typeof livesAbroad === 'boolean' ? { livesAbroad } : {}),
+    };
   }
   if (values.residence === 'ESTATE') {
     const { firstName, middleName, lastName } = personal;
     return { firstName, middleName, lastName };
   }
   if (values.residence === 'INSTITUTION') return { firstName: personal.firstName };
-  if (personal.isLebanese !== false) {
+  // «مغترب» is asked of a non-resident only.
+  const { livesAbroad: _abroad, ...household } = personal;
+  if (household.isLebanese !== false) {
     const { identityDocType: _type, identityDocNumber: _number, residencyNumber: _residency, ...rest } =
-      personal;
+      household;
     return rest;
   }
-  return personal;
+  return household;
 }
 
 /**

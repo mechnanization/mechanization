@@ -10,6 +10,7 @@ import {
   MARITAL_STATUS,
   RESIDENT_STATUS,
 } from '@mechanization/shared-schemas';
+import { NonResidentResidenceFields } from '@/components/citizen/non-resident-residence-fields';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -729,6 +730,7 @@ export function OwnerPersonalStep({
   locale?: string;
 }) {
   const en = locale === 'en';
+  const tResidence = useTranslations('nonResidentResidence');
   const set = (patch: Values) => onChange({ ...value, ...patch });
 
   return (
@@ -778,21 +780,16 @@ export function OwnerPersonalStep({
         </Field>
       </div>
 
-      <Field
-        label={en ? 'Where they live' : 'مكان الإقامة'}
-        htmlFor="owner-residencePlace"
+      <NonResidentResidenceFields
+        label={tResidence('place')}
+        placeholder={tResidence('placeExample')}
         path="personal.residencePlace"
-        required
         error={errors['personal.residencePlace']}
-      >
-        <Input
-          id="owner-residencePlace"
-          placeholder={en ? 'e.g. Beirut, Ivory Coast' : 'مثال: بيروت، ساحل العاج'}
-          invalid={Boolean(errors['personal.residencePlace'])}
-          value={str(value.residencePlace)}
-          onChange={(e) => set({ residencePlace: e.target.value })}
-        />
-      </Field>
+        place={str(value.residencePlace)}
+        livesAbroad={value.livesAbroad === true}
+        onPlaceChange={(residencePlace) => set({ residencePlace })}
+        onLivesAbroadChange={(livesAbroad) => set({ livesAbroad })}
+      />
     </div>
   );
 }

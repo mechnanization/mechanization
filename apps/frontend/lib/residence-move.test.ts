@@ -49,10 +49,12 @@ describe('planResidenceMove — moving out of the town', () => {
       movedOn: '2026-09-01',
       reason: 'انتقل للسكن في بيروت',
       residencePlace: ' بيروت ',
+      livesAbroad: true,
       homeStatuses: { 'row:0:0': 'RENTED', 'card:1': 'SEASONAL' },
     });
     expect(next.residence).toBe('NON_RESIDENT_OWNER');
     expect(next.personal.residencePlace).toBe('بيروت');
+    expect(next.personal.livesAbroad).toBe(true);
     expect(next.properties[0]!.units!.map((unit) => unit.unitStatus)).toEqual(['RENTED', 'RENTED']);
     expect(next.properties[1]!.unitStatus).toBe('SEASONAL');
     expect(next.residenceMove).toEqual({ movedOn: '2026-09-01', reason: 'انتقل للسكن في بيروت' });
