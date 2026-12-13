@@ -4,45 +4,35 @@ import { use, useCallback, useEffect, useRef, useState, type ComponentProps } fr
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, CreditCard, FileText, Loader2 } from 'lucide-react';
-import {
-  getLabels,
-  REQUEST_ATTACHMENT_TYPE,
-  REQUEST_ATTACHMENTS_MAX,
-  REQUEST_STATUSES_TAKING_ATTACHMENTS,
-  type RequestAttachmentType,
-} from '@mechanization/shared-schemas';
+import { ArrowLeft, CreditCard, Loader2 } from 'lucide-react';
+import { canCancelRequest, getLabels } from '@mechanization/shared-schemas';
 import { PortalFeatureGuard } from '@/lib/portal-features';
 import { ApiRequestError, logApiError, startWhishCheckout } from '@/lib/api-client';
 import { formatDate } from '@/lib/dates';
-import { compressPaper } from '@/lib/image-compression';
-import { ONLINE_PAYMENT_OPEN, onlineCopy } from '@/lib/online-payment';
-import { attachmentProblem, REQUEST_ATTACHMENT_ACCEPT, REQUEST_ATTACHMENT_MAX_MB } from '@/lib/request-attachments';
+import { ONLINE_PAYMENT_OPEN } from '@/lib/online-payment';
 import { readView } from '@/lib/read-view';
 import { requestTitle } from '@/lib/request-title';
 import { requestStatusBadge } from '@/lib/request-status';
 import {
-  cancelMyRequest,
   getMyRequest,
   raiseMyRequestBill,
-  uploadMyRequestAttachment,
   type MyCitizenRequestView,
 } from '@/lib/requests-api';
 import { useCitizenSession } from '@/lib/use-citizen-session';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
+import { CancelRequestDialog } from '@/components/citizen/cancel-request-dialog';
+import { MyRequestPapers } from '@/components/citizen/my-request-papers';
+import { MyRequestStatusNote } from '@/components/citizen/my-request-status-note';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { FileInput } from '@/components/ui/file-input';
 import { Money } from '@/components/ui/money';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/states';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { formName } from '@/components/request-forms/form-renderer';
-import { answerText, questionName } from '@/lib/request-form-display';
+import { answerText } from '@/lib/request-form-display';
 
 /**
  * One of the citizen's requests, on its own page: where it stands and what is
@@ -79,7 +69,7 @@ function MyRequestPage({
   const [offline, setOffline] = useState(false);
   const [paying, setPaying] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   const payInFlight = useRef(false);
 
   const load = useCallback(
@@ -109,6 +99,7 @@ function MyRequestPage({
 
   const view = readView(data, loadError);
   const request = view.state === 'ready' ? view.data : undefined;
+  const refreshFailed = view.state === 'ready' ? view.refreshFailed : null;
 
   /**
    * «ادفع الآن»: the fee's bill, raised or answered, then Whish's checkout. Not
@@ -147,7 +138,7 @@ function MyRequestPage({
     request.missingPapers.length === 0 &&
     request.bill?.paymentStatus !== 'PENDING_REVIEW';
   /** «إلغاء الطلب», while no bill has been raised (D10). */
-  const canCancel = request?.status === 'AWAITING_PAYMENT' && !request.bill;
+  const canCancel = request && canCancelRequest(request.status, Boolean(request.bill));
 
   if (!token) return null;
 
@@ -163,24 +154,21 @@ function MyRequestPage({
 
       {view.state === 'failed' ? (
         <ErrorState description={view.error} offline={offline} onRetry={() => void load()} retryLabel={t('retry')} />
-      ) : view.state === 'loading' ? (
+      ) : !request ? (
         <div className="space-y-3" aria-busy="true">
           <Skeleton className="h-10 w-2/3" />
           <Skeleton className="h-40 w-full" />
         </div>
       ) : (
-        (() => {
-          const request = view.data;
-          return (
         <>
-          {view.refreshFailed ? <RefreshFailedAlert message={view.refreshFailed} onRetry={() => void load()} /> : null}
+          {refreshFailed ? <RefreshFailedAlert message={refreshFailed} onRetry={() => void load()} /> : null}
           <div className="space-y-2">
-            <h1 className="text-2xl font-bold">{requestTitle(request, locale, labels.requestType)}</h1>
+            <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold">{requestTitle(request, locale, labels.requestType)}</h1>
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <bdi dir="ltr" className="font-mono font-semibold">
                 {request.requestNumber}
               </bdi>
-              <Badge variant={requestStatusBadge(request.status)}>{labels.requestStatus[request.status]}</Badge>
+              <Badge role="status" variant={requestStatusBadge(request.status)}>{labels.requestStatus[request.status]}</Badge>
             </p>
           </div>
 
@@ -190,7 +178,7 @@ function MyRequestPage({
             </Alert>
           ) : null}
 
-          <StatusNote request={request} locale={locale} />
+          <MyRequestStatusNote request={request} locale={locale} />
 
           {actionError ? (
             <Alert variant="destructive" live="alert">
@@ -207,9 +195,15 @@ function MyRequestPage({
                 </Button>
               ) : null}
               {canCancel ? (
-                <Button type="button" variant="outline" onClick={() => setCancelling(true)} disabled={paying}>
-                  {t('cancel')}
-                </Button>
+                <CancelRequestDialog
+                  request={request}
+                  tenant={tenant}
+                  token={token}
+                  onCancelled={setData}
+                  onSignedOut={endIfSignedOut}
+                  returnFocus={heading}
+                  disabled={paying}
+                />
               ) : null}
             </div>
           ) : null}
@@ -291,7 +285,7 @@ function MyRequestPage({
             </CardContent>
           </Card>
 
-          <Papers
+          <MyRequestPapers
             request={request}
             tenant={tenant}
             token={token}
@@ -299,206 +293,9 @@ function MyRequestPage({
             onAdded={() => void load()}
             onSignedOut={endIfSignedOut}
           />
-
-          {cancelling ? (
-            <ConfirmDialog
-              open
-              onOpenChange={(open) => (open ? undefined : setCancelling(false))}
-              title={t('cancelTitle', { number: request.requestNumber })}
-              description={t('cancelBody')}
-              confirmLabel={t('cancelConfirm')}
-              cancelLabel={t('keep')}
-              busyLabel={t('cancelling')}
-              onConfirm={async () => {
-                try {
-                  setData(await cancelMyRequest(tenant, token, { id: request.id }));
-                  setCancelling(false);
-                } catch (caught) {
-                  logApiError(caught);
-                  if (endIfSignedOut(caught)) return;
-                  throw caught instanceof Error && caught.message ? caught : new Error(t('cancelFailed'));
-                }
-              }}
-            />
-          ) : null}
         </>
-          );
-        })()
       )}
     </div>
-  );
-}
-
-/** Where the request stands, in a sentence, and what is the citizen's to do. */
-function StatusNote({ request, locale }: { request: MyCitizenRequestView; locale: string }): React.JSX.Element | null {
-  const t = useTranslations('citizenRequests.detail.status');
-  switch (request.status) {
-    case 'AWAITING_PAYMENT':
-      if (request.needsIdentityCopy) return <Alert variant="warning">{t('needsIdentity', onlineCopy())}</Alert>;
-      if (request.missingPapers.length > 0) {
-        return (
-          <Alert variant="warning">
-            {t('needsPapers', { list: request.missingPapers.map((paper) => questionName(paper, locale)).join('، ') })}
-          </Alert>
-        );
-      }
-      if (request.bill?.paymentStatus === 'PENDING_REVIEW') return <Alert variant="info">{t('paymentPending')}</Alert>;
-      return <Alert variant="info">{t('awaitingPayment', onlineCopy())}</Alert>;
-    case 'IN_REVIEW':
-      return <Alert variant="info">{t('inReview')}</Alert>;
-    case 'READY_FOR_PICKUP':
-      return (
-        <Alert variant="success" title={t('readyTitle')}>
-          {t('ready')}
-        </Alert>
-      );
-    case 'COMPLETED':
-      return <Alert variant="success">{t('completed', { date: request.completedAt ? formatDate(request.completedAt) : '—' })}</Alert>;
-    case 'REJECTED':
-      return (
-        <Alert variant="destructive" title={t('rejectedTitle')}>
-          <p className="whitespace-pre-line">{request.rejectionReason ?? '—'}</p>
-          {request.bill?.paymentStatus === 'PAID' ? <p className="mt-1">{t('rejectedPaid')}</p> : null}
-        </Alert>
-      );
-    case 'CANCELLED':
-      return <Alert variant="info">{t('cancelled')}</Alert>;
-    default:
-      return null;
-  }
-}
-
-/**
- * The papers on the request, by type and date — never their content (D6) —
- * and, while the request is still being prepared or read, a way to add one:
- * the identity copy first when it is missing.
- */
-function Papers({
-  request,
-  tenant,
-  token,
-  locale,
-  onAdded,
-  onSignedOut,
-}: {
-  request: MyCitizenRequestView;
-  tenant: string;
-  token: string;
-  locale: string;
-  onAdded: () => void;
-  onSignedOut: (caught: unknown) => boolean;
-}): React.JSX.Element {
-  const t = useTranslations('citizenRequests.detail');
-  const labels = getLabels(locale);
-  // A target is `q:<key>` for a question of the form still holding no paper, `t:<TYPE>` for a kind of paper.
-  const firstTarget = (): string =>
-    request.needsIdentityCopy ? 't:IDENTITY' : request.missingPapers[0] ? `q:${request.missingPapers[0].fieldKey}` : 't:OTHER';
-  const [target, setTarget] = useState<string>(firstTarget);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const open = (REQUEST_STATUSES_TAKING_ATTACHMENTS as readonly string[]).includes(request.status);
-  const room = request.attachments.length < REQUEST_ATTACHMENTS_MAX;
-
-  // The identity copy is what the fee waits for: once it is missing, it is the paper offered.
-  useEffect(() => {
-    if (request.needsIdentityCopy) setTarget('t:IDENTITY');
-    else if (request.missingPapers[0]) setTarget(`q:${request.missingPapers[0].fieldKey}`);
-  }, [request.needsIdentityCopy, request.missingPapers]);
-
-  const add = async (files: File[]) => {
-    const picked = files[0];
-    if (!picked) return;
-    setError(null);
-    setUploading(true);
-    try {
-      const file = await compressPaper(picked);
-      const problem = attachmentProblem(file);
-      if (problem) {
-        setError(t(`fileProblem.${problem}`, { name: picked.name, max: REQUEST_ATTACHMENT_MAX_MB }));
-        return;
-      }
-      await uploadMyRequestAttachment(
-        tenant,
-        token,
-        target.startsWith('q:')
-          ? { id: request.id, fieldKey: target.slice(2), file, fileName: file.name }
-          : { id: request.id, type: target.slice(2) as RequestAttachmentType, file, fileName: file.name },
-      );
-      onAdded();
-    } catch (caught) {
-      logApiError(caught);
-      if (onSignedOut(caught)) return;
-      setError(
-        caught instanceof ApiRequestError && caught.status === 413
-          ? t('fileProblem.TOO_LARGE', { name: picked.name, max: REQUEST_ATTACHMENT_MAX_MB })
-          : caught instanceof Error && caught.message
-            ? caught.message
-            : t('uploadFailed'),
-      );
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  return (
-    <section className="space-y-3" aria-labelledby="my-request-papers">
-      <h2 id="my-request-papers" className="text-lg font-semibold">
-        {t('papers', { count: request.attachments.length })}
-      </h2>
-      {request.attachments.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('noPapers')}</p>
-      ) : (
-        <ul className="divide-y rounded-lg border">
-          {request.attachments.map((paper) => (
-            <li key={paper.id} className="flex items-center gap-3 px-3 py-2.5">
-              <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1 text-sm font-medium">
-                {paper.fieldLabelAr ? (locale === 'en' && paper.fieldLabelEn ? paper.fieldLabelEn : paper.fieldLabelAr) : labels.requestAttachmentType[paper.type]}
-              </span>
-              <span className="text-xs text-muted-foreground">{formatDate(paper.createdAt)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {open && room ? (
-        <div className="space-y-2 rounded-lg border border-dashed p-3">
-          <Select value={target} onValueChange={setTarget}>
-            <SelectTrigger aria-label={t('paperType')}>
-              <SelectValue>
-                {target.startsWith('q:')
-                  ? questionName(request.missingPapers.find((paper) => `q:${paper.fieldKey}` === target), locale)
-                  : labels.requestAttachmentType[target.slice(2) as RequestAttachmentType]}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {request.missingPapers.map((paper) => (
-                <SelectItem key={`q:${paper.fieldKey}`} value={`q:${paper.fieldKey}`}>
-                  {questionName(paper, locale)}
-                </SelectItem>
-              ))}
-              {REQUEST_ATTACHMENT_TYPE.map((value) => (
-                <SelectItem key={value} value={`t:${value}`}>
-                  {labels.requestAttachmentType[value]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FileInput
-            id={`my-request-paper-${request.id}`}
-            accept={REQUEST_ATTACHMENT_ACCEPT}
-            disabled={uploading}
-            onSelect={(files) => void add(files)}
-            label={uploading ? t('uploading') : t('addPaper')}
-            hint={t('fileHint', { max: REQUEST_ATTACHMENT_MAX_MB })}
-          />
-        </div>
-      ) : null}
-      {error ? (
-        <Alert variant="destructive" live="alert">
-          {error}
-        </Alert>
-      ) : null}
-    </section>
   );
 }
 

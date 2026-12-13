@@ -3170,6 +3170,7 @@
       "keep": "Keep it",
       "cancelling": "Cancelling…",
       "cancelFailed": "Could not cancel the request.",
+      "cancelUnavailable": "This request can no longer be cancelled.",
       "capacity": "Your capacity",
       "property": "Property",
       "noProperty": "Not about a property",

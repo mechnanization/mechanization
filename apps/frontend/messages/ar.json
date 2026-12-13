@@ -3170,6 +3170,7 @@
       "keep": "إبقاء الطلب",
       "cancelling": "جارٍ الإلغاء…",
       "cancelFailed": "تعذّر إلغاء الطلب.",
+      "cancelUnavailable": "لم يعد إلغاء هذا الطلب ممكناً.",
       "capacity": "صفتك",
       "property": "العقار",
       "noProperty": "لا يخصّ عقاراً",
