@@ -20,7 +20,7 @@
 > and screen are gone, and the dues check (براءة ذمة) is a setting of a form (F13, `0122`). What this plan says of types is history. The plan and the decisions: `request-forms-plan.md`,
 > [open-decisions.md §29](open-decisions.md).
 >
-> **Last verified against the code:** `feat/billing-bill-charge-lines` (on `feat/billing-owed-reads-charges`): a refused
+> **Last verified against the code:** `chore/migration-0137` (§3.4: the guard lets a free request in review be cancelled), 2026-12-13; `feat/billing-bill-charge-lines` (on `feat/billing-owed-reads-charges`): a refused
 > براءة ذمة names the bills in the way (`details.bills`, BF-14 part 2, §1), 2026-12-05.
 
 A citizen asks the municipality for a paper — a براءة ذمة, a إفادة سكن, a lease
@@ -276,11 +276,12 @@ name is not kept: it can hold a name or an ID number.
 | `AWAITING_PAYMENT` | `REJECTED` | staff | With a reason, while it has no bill (`REQUEST_BILL_OPEN` otherwise). |
 | `IN_REVIEW` | `READY_FOR_PICKUP` | staff (`REQUEST_HANDLE_ROLES`) | The paper is written; for a براءة ذمة the dues are judged now (D3). |
 | `IN_REVIEW` | `REJECTED` | staff | With a reason; what happens to the fee is D5. |
-| `IN_REVIEW` | `AWAITING_PAYMENT` | the system | The payment was reversed (`payment.reversed`); only a billed request. If the reversal's event was lost and the bill is then cancelled, this step is taken late, with its own row, and the request is cancelled straight after: there is no `IN_REVIEW` → `CANCELLED` step. |
+| `IN_REVIEW` | `AWAITING_PAYMENT` | the system | The payment was reversed (`payment.reversed`); only a billed request. If the reversal's event was lost and the bill is then cancelled, this step is taken late, with its own row, and the request is cancelled straight after: a billed request has no `IN_REVIEW` → `CANCELLED` step. |
+| `IN_REVIEW` | `CANCELLED` | the citizen or staff | Only a request with no bill, until the office approves or rejects it (decision of 2026-12-12). The database accepts it since `0137`; `cancel` does not yet (D3-710). |
 | `READY_FOR_PICKUP` | `COMPLETED` | staff | At the counter, against the original identity card. |
 
-These are the only transitions the database accepts: `0094_citizen_request_guard` refuses any
-other, any change once `COMPLETED`, `REJECTED` or `CANCELLED` (but the file a merge moves it to),
+These are the only transitions the database accepts: `guard_citizen_request()` (`0094`, last replaced by
+`0137_cancel_free_request_in_review`) refuses any other, any change once `COMPLETED`, `REJECTED` or `CANCELLED` (but the file a merge moves it to),
 each step's stamps written by another step, and any DELETE.
 
 Every transition writes a Tier 1 audit row in the same transaction
