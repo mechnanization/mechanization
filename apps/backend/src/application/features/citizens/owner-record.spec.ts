@@ -113,6 +113,28 @@ describe('«غير مقيم في البلدة»', () => {
     expect(result.data.contact.maritalStatus).toBeUndefined();
   });
 
+  it('carries «مغترب» as answered, and saves without it — an older client, an offline draft', () => {
+    const answered = (livesAbroad?: unknown) => {
+      const input = owner();
+      if (livesAbroad !== undefined) input.personal.livesAbroad = livesAbroad;
+      const result = adminCreateCitizenSubmissionSchema.safeParse(input);
+      if (!result.success) throw new Error(JSON.stringify(result.error.issues));
+      return result.data.personal.livesAbroad;
+    };
+
+    expect([answered(true), answered(false)]).toEqual([true, false]);
+    // Not answered is never "no".
+    expect([answered(), answered(null)]).toEqual([undefined, undefined]);
+  });
+
+  it('does not take «مغترب» on a household file', () => {
+    const input = household();
+    input.personal.livesAbroad = true;
+    const result = adminCreateCitizenSubmissionSchema.safeParse(input);
+    expect(result.success && 'livesAbroad' in result.data.personal).toBe(false);
+    expect(result.success).toBe(true);
+  });
+
   it('asks where the owner lives', () => {
     const input = owner();
     delete input.personal.residencePlace;
@@ -295,6 +317,19 @@ describe('editing — nothing the form stopped asking is erased', () => {
       identityDocType: 'PASSPORT',
       identityDocNumber: 'N123456',
     });
+  });
+
+  it('writes «مغترب» as answered, and leaves the stored answer alone when the edit does not carry it', () => {
+    const columns = (livesAbroad?: boolean | null) =>
+      citizenColumnsForEdit(parsed({ ...owner(), personal: { ...owner().personal, livesAbroad } }));
+
+    expect(columns(true).livesAbroad).toBe(true);
+    expect(columns(false).livesAbroad).toBe(false);
+    // undefined is what Prisma skips; null would erase the answer.
+    expect(columns().livesAbroad).toBeUndefined();
+    expect(columns(null).livesAbroad).toBeUndefined();
+    // Turned back into a household, the file keeps it.
+    expect(citizenColumnsForEdit(parsed(household()))).not.toHaveProperty('livesAbroad');
   });
 
   it('converting to an owner record does not blank the household columns', () => {

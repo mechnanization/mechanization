@@ -141,6 +141,7 @@ export class PrismaRegistrationRepository implements RegistrationRepository {
       bloodType: (input.citizen.bloodType ?? null) as never,
       residence: (input.citizen.residence ?? 'RESIDENT') as never,
       residencePlace: input.citizen.residencePlace ?? null,
+      livesAbroad: input.citizen.livesAbroad ?? null,
       localContactName: input.citizen.localContactName ?? null,
       localContactPhone: input.citizen.localContactPhone ?? null,
     };

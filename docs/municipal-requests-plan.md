@@ -20,7 +20,7 @@
 > and screen are gone, and the dues check (براءة ذمة) is a setting of a form (F13, `0122`). What this plan says of types is history. The plan and the decisions: `request-forms-plan.md`,
 > [open-decisions.md §29](open-decisions.md).
 >
-> **Last verified against the code:** `chore/migration-0137` (§3.4: the guard lets a free request in review be cancelled), 2026-12-13; `feat/billing-bill-charge-lines` (on `feat/billing-owed-reads-charges`): a refused
+> **Last verified against the code:** DR-04 (D3-712) adds portal cancellation and the rejection preview in §7, 2026-12-13; `feat/dr-03-staff-reject-cancel` (§7: the staff panel offers reject and cancel wherever the server takes them, D3-711), 2026-12-13; `feat/dr-02-cancel-free-request` (§3.4, §7: `cancel` takes a free request in review, D3-710), 2026-12-13; `chore/migration-0137` (§3.4: the guard lets it), 2026-12-13; `feat/billing-bill-charge-lines` (on `feat/billing-owed-reads-charges`): a refused
 > براءة ذمة names the bills in the way (`details.bills`, BF-14 part 2, §1), 2026-12-05.
 
 A citizen asks the municipality for a paper — a براءة ذمة, a إفادة سكن, a lease
@@ -277,7 +277,7 @@ name is not kept: it can hold a name or an ID number.
 | `IN_REVIEW` | `READY_FOR_PICKUP` | staff (`REQUEST_HANDLE_ROLES`) | The paper is written; for a براءة ذمة the dues are judged now (D3). |
 | `IN_REVIEW` | `REJECTED` | staff | With a reason; what happens to the fee is D5. |
 | `IN_REVIEW` | `AWAITING_PAYMENT` | the system | The payment was reversed (`payment.reversed`); only a billed request. If the reversal's event was lost and the bill is then cancelled, this step is taken late, with its own row, and the request is cancelled straight after: a billed request has no `IN_REVIEW` → `CANCELLED` step. |
-| `IN_REVIEW` | `CANCELLED` | the citizen or staff | Only a request with no bill, until the office approves or rejects it (decision of 2026-12-12). The database accepts it since `0137`; `cancel` does not yet (D3-710). |
+| `IN_REVIEW` | `CANCELLED` | the citizen or staff | Only a request with no bill, until the office approves or rejects it (decision of 2026-12-12). `cancel`, by the shared `canCancelRequest`; the database accepts it since `0137`. |
 | `READY_FOR_PICKUP` | `COMPLETED` | staff | At the counter, against the original identity card. |
 
 These are the only transitions the database accepts: `guard_citizen_request()` (`0094`, last replaced by
@@ -489,13 +489,16 @@ migration ahead of the code that needs it).
   on every read — which also sends an unbilled request to review once its type is made free
   (D1: the fee in force when the bill is raised); a bill the manager cancels cancels its waiting
   request in the same transaction (`BillLifecycleService.cancelBill` → `cancelRequestOfCancelledBill`,
-  decision of 2026-10-13, `0094`), and `reconcile` cancels any request still open on a cancelled bill — one a lost reversal left in review as well, which once went back to waiting on a bill nobody could pay; a request shows a fee only while it waits for its bill (the type's current fee), and `null` once it will never be billed; a request's fee is not raised on a file archived since it was filed (`FEE_CITIZEN_ARCHIVED`, as every fee since 2026-10-14; `raiseOneOffBill`); «دمج ملفين» moves a person's requests with them; a card or a
+  decision of 2026-10-13, `0094`); the citizen or a clerk cancels a request with no bill until the office decides, a free one in review included (decision of 2026-12-12, `0137`, D3-710), and when a request may be cancelled or rejected is written once, in `canCancelRequest` and `canRejectRequest` (`citizen-request.schema.ts`); `reconcile` cancels any request still open on a cancelled bill — one a lost reversal left in review as well, which once went back to waiting on a bill nobody could pay; a request shows a fee only while it waits for its bill (the type's current fee), and `null` once it will never be billed; a request's fee is not raised on a file archived since it was filed (`FEE_CITIZEN_ARCHIVED`, as every fee since 2026-10-14; `raiseOneOffBill`); «دمج ملفين» moves a person's requests with them; a card or a
   flat a request names is never deleted (`PROPERTY_NAMED_BY_REQUEST`, `HAS_REQUESTS`). Rules in
   [apps/backend/CLAUDE.md](../apps/backend/CLAUDE.md) and [security.md](security.md).
-- **Staff screens:** `requests` (the queue and the request's panel), `requests/new` (the
+- **Staff screens:** `requests` (the queue and the request's panel, which offers «رفض الطلب» and «إلغاء الطلب» by `canRejectRequest` and `canCancelRequest`, D3-711), `requests/new` (the
   counter), `requests/types` (the list and its fees), `requests/[requestId]/print` (the
   paper); a request with no fee to come shows «—» in the queue, the panel and the portal. **Portal:** «طلباتي» on `my-file`, `my-file/requests/new` (the wizard),
-  `my-file/requests/[requestId]`. Rules in [apps/frontend/CLAUDE.md](../apps/frontend/CLAUDE.md).
+  `my-file/requests/[requestId]`. The list and detail use `canCancelRequest` to offer «إلغاء الطلب»
+  while the request is unbilled and awaiting payment or in review. Both use the same confirmation and
+  update the badge from the server's response. The list shows up to two lines of a rejected request's
+  reason, and the detail shows the full text (DR-04, D3-712). Rules in [apps/frontend/CLAUDE.md](../apps/frontend/CLAUDE.md).
 - **Verified:** the backend's unit and integration suites (the request lifecycle, the
   payment hook, the race on one open request, a retry key edited after a lost answer, a type
   made free before billing, the merge), the frontend's tests, a rendered pass over every screen

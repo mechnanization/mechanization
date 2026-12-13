@@ -167,6 +167,8 @@ export interface ResidenceMoveAnswers {
   reason: string;
   /** Moving out: where they live now. */
   residencePlace?: string;
+  /** Moving out: «مغترب», lives outside Lebanon. */
+  livesAbroad?: boolean;
   /** Moving out: each home's new status, by `MoveHome.key`. */
   homeStatuses?: Record<string, UnitStatus>;
   /** Moving back: the home they live in now, or null for somewhere else in the town. */
@@ -207,7 +209,11 @@ export function applyResidenceMove(
     residence: plan.to,
     personal:
       plan.to === 'NON_RESIDENT_OWNER'
-        ? { ...values.personal, residencePlace: answers.residencePlace?.trim() ?? '' }
+        ? {
+            ...values.personal,
+            residencePlace: answers.residencePlace?.trim() ?? '',
+            livesAbroad: answers.livesAbroad ?? false,
+          }
         : values.personal,
     properties,
     residenceMove: { movedOn: answers.movedOn, reason: answers.reason.trim() },

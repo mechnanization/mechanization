@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
+  canCancelRequest,
+  canRejectRequest,
   citizenDisplayName,
   getLabels,
   isOverdueOn,
@@ -830,13 +832,7 @@ export class CitizenRequestsService {
     await runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Prisma.TransactionClient;
       const locked = await this.lock(tx, id);
-      this.expectStatus(locked.status, ['AWAITING_PAYMENT', 'IN_REVIEW']);
-      if (locked.status === 'AWAITING_PAYMENT' && locked.citizenPaymentId) {
-        throw new ConflictError({
-          code: 'REQUEST_BILL_OPEN',
-          message: 'The fee has been billed and is not paid; it cannot be cancelled yet.',
-        });
-      }
+      if (!canRejectRequest(locked.status, locked.citizenPaymentId !== null)) throw this.notWithdrawable(locked.status);
       await tx.citizenRequest.update({
         where: { id },
         data: { status: 'REJECTED', rejectionReason: reason, rejectedAt: new Date(), rejectedById: actor.id },
@@ -880,18 +876,12 @@ export class CitizenRequestsService {
     return this.get(id);
   }
 
-  /** Cancelled by the citizen or a clerk, while no bill has been raised (D10). */
+  /** Cancelled by the citizen or a clerk, while no bill has been raised and the office has not decided (D10). */
   async cancel(id: string, actor: RequestActor, scope: Scope = {}): Promise<void> {
     await runInTenantTransaction(this.tenantContext, async () => {
       const tx = this.db as Prisma.TransactionClient;
       const locked = await this.lock(tx, id, scope);
-      this.expectStatus(locked.status, ['AWAITING_PAYMENT']);
-      if (locked.citizenPaymentId) {
-        throw new ConflictError({
-          code: 'REQUEST_BILL_OPEN',
-          message: 'The fee has been billed; the request waits for it to be paid.',
-        });
-      }
+      if (!canCancelRequest(locked.status, locked.citizenPaymentId !== null)) throw this.notWithdrawable(locked.status);
       await tx.citizenRequest.update({
         where: { id },
         data: {
@@ -1074,13 +1064,24 @@ export class CitizenRequestsService {
   }
 
   private expectStatus(status: RequestStatus, allowed: readonly RequestStatus[]): void {
-    if (!allowed.includes(status)) {
-      throw new ConflictError({
-        code: 'REQUEST_STATE_CHANGED',
-        message: 'The request is no longer where this step starts.',
-        params: { status },
-      });
-    }
+    if (!allowed.includes(status)) throw this.stateChanged(status);
+  }
+
+  private stateChanged(status: RequestStatus): ConflictError {
+    return new ConflictError({
+      code: 'REQUEST_STATE_CHANGED',
+      message: 'The request is no longer where this step starts.',
+      params: { status },
+    });
+  }
+
+  /** Why a request can be neither cancelled nor rejected: only its bill holds one that awaits its fee. */
+  private notWithdrawable(status: RequestStatus): ConflictError {
+    if (status !== 'AWAITING_PAYMENT') return this.stateChanged(status);
+    return new ConflictError({
+      code: 'REQUEST_BILL_OPEN',
+      message: 'The fee has been billed and is not paid; the request cannot be cancelled or rejected yet.',
+    });
   }
 
   private actorEntry(actor: RequestActor): Pick<AuditEntryInput, 'actorId' | 'actorType' | 'actorRole'> {

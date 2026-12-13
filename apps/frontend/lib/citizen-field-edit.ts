@@ -69,7 +69,7 @@ const SECTION: Record<CitizenEditableField, 'personal' | 'contact'> = {
  * status, and sending those back would put fields the form never showed through
  * validation.
  */
-const NON_RESIDENT_PERSONAL = ['firstName', 'middleName', 'lastName', 'residencePlace'] as const;
+const NON_RESIDENT_PERSONAL = ['firstName', 'middleName', 'lastName', 'residencePlace', 'livesAbroad'] as const;
 /** «تركة» (0076): the deceased's name; «جهة أو وقف»: its name, on one line. Same contact as above. */
 const ESTATE_PERSONAL = ['firstName', 'middleName', 'lastName'] as const;
 const INSTITUTION_PERSONAL = ['firstName'] as const;

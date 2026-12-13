@@ -153,7 +153,10 @@
       "retainedTitle": "Kept from an Earlier Household File",
       "motherName": "Mother's Full Name",
       "fieldCount": "{count} fields",
-      "showAll": "Show all {count}"
+      "showAll": "Show all {count}",
+      "livesAbroad": "Expatriate",
+      "yes": "Yes",
+      "no": "No"
     },
     "landlordOf": {
       "capacity": "Capacity",
@@ -3170,6 +3173,7 @@
       "keep": "Keep it",
       "cancelling": "Cancelling…",
       "cancelFailed": "Could not cancel the request.",
+      "cancelUnavailable": "This request can no longer be cancelled.",
       "capacity": "Your capacity",
       "property": "Property",
       "noProperty": "Not about a property",
@@ -9436,5 +9440,12 @@
     "tag": "Violation fine",
     "summary": "{type} · report {reference}",
     "parcel": "Parcel {number}"
+  },
+  "nonResidentResidence": {
+    "place": "Where they live",
+    "placeExample": "e.g. Beirut, Ivory Coast",
+    "placeNow": "Where do they live now?",
+    "townOrCountry": "Town or country",
+    "livesAbroad": "Lives outside Lebanon (expatriate)"
   }
 }

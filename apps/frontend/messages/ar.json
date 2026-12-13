@@ -153,7 +153,10 @@
       "retainedTitle": "بيانات محفوظة من ملف أسرة سابق",
       "motherName": "اسم الأم وشهرتها",
       "fieldCount": "{count} حقلاً",
-      "showAll": "عرض الكل ({count})"
+      "showAll": "عرض الكل ({count})",
+      "livesAbroad": "مغترب",
+      "yes": "نعم",
+      "no": "لا"
     },
     "landlordOf": {
       "capacity": "صفة الإشغال",
@@ -3170,6 +3173,7 @@
       "keep": "إبقاء الطلب",
       "cancelling": "جارٍ الإلغاء…",
       "cancelFailed": "تعذّر إلغاء الطلب.",
+      "cancelUnavailable": "لم يعد إلغاء هذا الطلب ممكناً.",
       "capacity": "صفتك",
       "property": "العقار",
       "noProperty": "لا يخصّ عقاراً",
@@ -9436,5 +9440,12 @@
     "tag": "غرامة مخالفة",
     "summary": "{type} · محضر {reference}",
     "parcel": "عقار {number}"
+  },
+  "nonResidentResidence": {
+    "place": "مكان الإقامة",
+    "placeExample": "مثال: بيروت، ساحل العاج",
+    "placeNow": "أين يقيم الآن؟",
+    "townOrCountry": "مدينة أو بلد",
+    "livesAbroad": "مغترب (يقيم خارج لبنان)"
   }
 }

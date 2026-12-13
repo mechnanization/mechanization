@@ -390,6 +390,8 @@ export const nonResidentOwnerPersonalSchema = z.object({
     .trim()
     .min(2, 'مكان الإقامة قصير جداً')
     .max(80, 'مكان الإقامة طويل جداً'),
+  /** «مغترب»: lives outside Lebanon. false = elsewhere in Lebanon; absent = not answered, never read as "no". */
+  livesAbroad: z.boolean().optional(),
 });
 
 /** Same division of labour as `partialPersonalDetailsSchema`: shape, not rules. */

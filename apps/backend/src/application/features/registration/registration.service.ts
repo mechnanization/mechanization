@@ -237,6 +237,7 @@ export class RegistrationService {
         bloodType: input.payload.personal.bloodType,
         residence: input.payload.residence,
         residencePlace: input.payload.personal.residencePlace,
+        livesAbroad: input.payload.personal.livesAbroad,
         localContactName: input.payload.contact.localContactName,
         localContactPhone: input.payload.contact.localContactPhone,
       },

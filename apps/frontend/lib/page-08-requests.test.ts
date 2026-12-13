@@ -7,7 +7,15 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { NextIntlClientProvider } from 'next-intl';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { getCounterForms, getRequestForm, getRequestForms } from '@/lib/request-forms-api';
-import { getRequestQueue } from '@/lib/requests-api';
+import {
+  canCancelRequest,
+  canRejectRequest,
+  REQUEST_STATUS,
+  STAFF_ROLE,
+  type RequestStatus,
+} from '@mechanization/shared-schemas';
+import { getRequest, getRequestQueue, rejectRequest } from '@/lib/requests-api';
+import { REQUEST_HANDLE_ROLES } from '@/lib/staff-roles';
 import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import RequestsPage from '@/app/[tenant]/[locale]/[adminPath]/(protected)/requests/page';
@@ -59,6 +67,8 @@ vi.mock('@/lib/session', async (importOriginal) => ({
 vi.mock('@/lib/requests-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/requests-api')>()),
   getRequestQueue: vi.fn(),
+  getRequest: vi.fn(),
+  rejectRequest: vi.fn(),
 }));
 vi.mock('@/lib/request-forms-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/request-forms-api')>()),
@@ -305,5 +315,104 @@ describe('the requests pages (the contract)', () => {
     await render('en', PAGES.queue('en'));
     const links = [...document.body.querySelectorAll('a')].map((node) => node.textContent?.trim());
     expect(links.indexOf(en.requests.queue.new)).toBeLessThan(links.indexOf(en.requests.queue.forms));
+  });
+});
+
+/*
+  DR-03 (D3-711): the panel offers «رفض الطلب» and «إلغاء الطلب» exactly where the server takes them. The queue's cases
+  above stand the panel in; these load the real one.
+*/
+describe("the request panel's reject and cancel buttons", () => {
+  const view = (status: RequestStatus, billed: boolean) => ({
+    id: 'q1',
+    requestNumber: 'REQ-2611-0001',
+    status,
+    channel: 'COUNTER',
+    requestType: 'OTHER',
+    form: FORM_REF,
+    citizen: { id: 'c1', name: 'محمد أحمد خليل', referenceNumber: null, identityDocNumber: null },
+    applicantCapacity: null,
+    purpose: null,
+    answers: [],
+    attachments: [],
+    missingPapers: [],
+    property: null,
+    fee: billed ? 50_000 : 0,
+    bill: billed ? { citizenPaymentId: 'p1', invoiceNumber: 'INV-2611-0001', paymentStatus: 'UNPAID', paidAmount: 0 } : null,
+    requiresNoDues: false,
+    statement: null,
+    clearance: null,
+    rejectionReason: null,
+    createdAt: '2026-11-20T10:00:00.000Z',
+    createdByName: null,
+    paidAt: null,
+    readyAt: null,
+    completedAt: null,
+    rejectedAt: null,
+    cancelledAt: null,
+  });
+  const open = async (status: RequestStatus, billed: boolean, role: string): Promise<void> => {
+    const { RequestSheet } = await vi.importActual<typeof import('@/components/admin/requests/request-sheet')>(
+      '@/components/admin/requests/request-sheet',
+    );
+    vi.mocked(getRequest).mockReset().mockResolvedValue(view(status, billed) as never);
+    await render(
+      'en',
+      createElement(RequestSheet, {
+        open: true,
+        onClose: () => {},
+        tenant: 't',
+        base: '/t/en/a',
+        token: 'tok',
+        locale: 'en',
+        role,
+        requestId: 'q1',
+      }),
+    );
+  };
+  const button = (label: string): HTMLButtonElement | undefined =>
+    // The last of its name: a dialog opens after the panel, and both say «Reject».
+    [...document.body.querySelectorAll('button')].filter((node) => node.textContent?.trim() === label).at(-1);
+  const press = async (label: string): Promise<void> => {
+    await act(async () => button(label)?.click());
+    await settle();
+  };
+
+  it('offers each where the shared rule allows it, in every status, billed or not', async () => {
+    for (const status of REQUEST_STATUS) {
+      for (const billed of [false, true]) {
+        await open(status, billed, 'ADMINISTRATIVE_OFFICER');
+        expect(
+          { reject: Boolean(button(en.requests.sheet.reject)), cancel: Boolean(button(en.requests.sheet.cancel)) },
+          `${status}, ${billed ? 'billed' : 'unbilled'}`,
+        ).toEqual({ reject: canRejectRequest(status, billed), cancel: canCancelRequest(status, billed) });
+        remount();
+      }
+    }
+  });
+
+  it('offers neither to a role that does not handle requests', async () => {
+    for (const role of STAFF_ROLE.filter((value) => !REQUEST_HANDLE_ROLES.includes(value))) {
+      await open('IN_REVIEW', false, role);
+      expect(document.body.textContent, role).toContain('REQ-2611-0001');
+      expect(button(en.requests.sheet.reject), role).toBeUndefined();
+      expect(button(en.requests.sheet.cancel), role).toBeUndefined();
+      remount();
+    }
+  });
+
+  it("keeps a refusal in the dialog and reads the request again", async () => {
+    vi.mocked(rejectRequest).mockReset().mockRejectedValue(new Error('the request moved'));
+    await open('AWAITING_PAYMENT', false, 'SUPER_ADMIN');
+    await press(en.requests.sheet.reject);
+    const reason = document.body.querySelector('textarea') as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(reason, 'the copy is unreadable');
+      reason.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const reads = vi.mocked(getRequest).mock.calls.length;
+    await press(en.requests.dialogs.reject.confirm);
+    expect(document.body.textContent).toContain('the request moved');
+    expect(vi.mocked(getRequest).mock.calls.length).toBeGreaterThan(reads);
   });
 });

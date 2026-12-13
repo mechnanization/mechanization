@@ -2075,6 +2075,8 @@ export interface CitizenProfile {
   /** نوع الملف. Optional on the wire for cached responses from before 0040. */
   residence?: CitizenResidence;
   residencePlace?: string | null;
+  /** «مغترب»; null or absent means never asked. */
+  livesAbroad?: boolean | null;
   localContactName?: string | null;
   localContactPhone?: string | null;
   registeredAt: string;

@@ -146,6 +146,50 @@ describeIfDb('filing on a citizen file', () => {
     throw new Error('expected a refusal, but the call resolved');
   };
 
+  it('saves «مغترب» on a non-resident file and reads it back; a save that does not carry it changes nothing (0138)', async () => {
+    type Person = { firstName: string; lastName: string; phone: string };
+    const nonResident = ({ phone, ...name }: Person, livesAbroad?: boolean | null) => ({
+      residence: 'NON_RESIDENT_OWNER',
+      personal: { ...name, residencePlace: 'ساحل العاج', livesAbroad },
+      contact: { phone, whatsappSameAsPhone: true },
+      properties: [{ occupancyType: 'OWNER', propertyType: 'LAND', propertyNumber: '88', landType: 'AGRICULTURAL', unitArea: '300', shares: '2400' }],
+      flags: [],
+    });
+    const filed = async (who: Person, livesAbroad?: boolean) =>
+      (
+        await within(() =>
+          citizens.create({ tenantSlug: 'cf', payload: adminCreateCitizenSubmissionSchema.parse(nonResident(who, livesAbroad)), actor: actor() }),
+        )
+      ).citizenId;
+    const readBack = async (citizenId: string) => (await within(() => citizens.getEditable(citizenId))).personal.livesAbroad;
+    const save = async (citizenId: string, who: Person, livesAbroad?: boolean | null) => {
+      const cards = await db.propertyEntry.findMany({ where: { registration: { citizenId } }, select: { id: true } });
+      const edit = nonResident(who, livesAbroad);
+      await within(() =>
+        citizens.update({
+          tenantSlug: 'cf',
+          citizenId,
+          payload: adminUpdateCitizenSubmissionSchema.parse({ ...edit, properties: edit.properties.map((card, i) => ({ ...card, id: cards[i]!.id })) }),
+          actor: actor(),
+        }),
+      );
+      return readBack(citizenId);
+    };
+
+    const emigrant: Person = { firstName: 'نزار', lastName: 'الخياط', phone: '+225 07 12 34 56 78' };
+    const abroad = await filed(emigrant, true);
+    expect(await readBack(abroad)).toBe(true);
+    expect(await save(abroad, emigrant)).toBe(true);
+    expect(await save(abroad, emigrant, false)).toBe(false);
+
+    const other: Person = { firstName: 'وليد', lastName: 'المنصور', phone: '+49 1512 3456789' };
+    const neverAsked = await filed(other);
+    expect(await readBack(neverAsked)).toBeNull();
+    expect(await save(neverAsked, other)).toBeNull();
+    // The form sends back the null it was given.
+    expect(await save(neverAsked, other, null)).toBeNull();
+  });
+
   describe('the import’s dry run asks the duplicate question the import will', () => {
     /** A household with a house, as a register typed up from paper has it. */
     const houseRow = (over: Partial<ImportRow>): ImportRow => ({

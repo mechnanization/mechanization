@@ -231,6 +231,38 @@ describe('«تغيير الإقامة»', () => {
   });
 });
 
+describe('«مغترب»', () => {
+  const checkbox = (container: HTMLElement) =>
+    [...container.querySelectorAll('label')]
+      .find((label) => label.textContent?.includes('Lives outside Lebanon'))
+      ?.querySelector<HTMLButtonElement>('button[role="checkbox"]');
+
+  it('is asked of a non-resident only', async () => {
+    for (const residence of ['RESIDENT', 'ESTATE', 'INSTITUTION'] as const) {
+      const form = await mount(record({ residence }));
+      expect(checkbox(form.container), residence).toBeUndefined();
+    }
+  });
+
+  it('a new file says «no» until it is ticked', async () => {
+    const form = await mount(record({ residence: 'NON_RESIDENT_OWNER' }));
+    const box = checkbox(form.container)!;
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    expect(toSubmission(form.last()).personal.livesAbroad).toBe(false);
+    await click(box);
+    expect(toSubmission(form.last()).personal.livesAbroad).toBe(true);
+  });
+
+  it('a stored file never asked stays unasked after another answer changes', async () => {
+    const form = await mount(
+      record({ residence: 'NON_RESIDENT_OWNER', personal: { firstName: 'Amal', residencePlace: 'Beirut' } }),
+      { mode: 'edit', citizenId: 'c-1' },
+    );
+    await typeInto(field(form.container, 'personal.firstName'), 'Amale');
+    expect(toSubmission(form.last()).personal).not.toHaveProperty('livesAbroad');
+  });
+});
+
 describe('the wizard', () => {
   it('has three steps and opens the same dialog with the flag count from either bar', async () => {
     const form = await mount(filledRecord());
