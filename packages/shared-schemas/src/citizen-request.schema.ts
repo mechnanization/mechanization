@@ -49,6 +49,23 @@ export const REQUEST_STATUSES_TAKING_ATTACHMENTS = [
   'IN_REVIEW',
 ] as const satisfies readonly RequestStatus[];
 
+/**
+ * «إلغاء الطلب», by the citizen or a clerk: only while no bill was raised, and
+ * until the office decides (D10). A request on a bill is cancelled with its
+ * bill, or not at all.
+ */
+export function canCancelRequest(status: RequestStatus, hasBill: boolean): boolean {
+  return !hasBill && (status === 'AWAITING_PAYMENT' || status === 'IN_REVIEW');
+}
+
+/**
+ * «رفض الطلب», by a clerk: until the office decides. A paid fee stays recorded
+ * (D5), but a bill still waiting for its money holds the request.
+ */
+export function canRejectRequest(status: RequestStatus, hasBill: boolean): boolean {
+  return status === 'IN_REVIEW' || (status === 'AWAITING_PAYMENT' && !hasBill);
+}
+
 // ─── inputs ───
 
 const uuid = (message: string) => z.string(typeError({ required: message })).guid(message);

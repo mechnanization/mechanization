@@ -951,7 +951,8 @@ decided; a later answer from the municipality overrides it and is recorded here 
   owner on 2026-10-13, [§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13): no SMS or WhatsApp provider). The portal shows each request's
   status. Phase 5 waits until a provider is chosen.
 - **D10 — cancelling, expiry, duplicates.** The citizen (online) or the clerk may cancel a request
-  while no bill has been raised for it. The fee's bill is raised when the citizen goes to pay
+  while no bill has been raised for it, a free one in review included, until the office approves or
+  rejects it (decided 2026-12-12; `0137`, `canCancelRequest`). The fee's bill is raised when the citizen goes to pay
   («تحصيل الرسم» at the counter; online «ادفع الآن» once online payment reopens, [§21](#21-online-payment-citizen-sign-in-and-notifications-decided-2026-10-13)),
   not when the request is filed. Once a bill exists the request is paid or waits — unless the
   manager cancels that bill («إلغاء الفاتورة», only on a bill nothing was paid on, finance audit B3):

@@ -735,6 +735,120 @@ describeIfDb('CitizenRequestsService', () => {
       expect(row).toMatchObject({ status: 'CANCELLED', cancelledById: null });
     });
 
+    it('lets the citizen and the clerk each cancel a free request in review, and frees its place', async () => {
+      const citizen = await citizenWithCard();
+      const stranger = await citizenWithCard();
+      const free = () => fileOnline(citizen, { requestType: 'OTHER', propertyEntryId: undefined });
+
+      const first = await free();
+      expect(first.status).toBe('IN_REVIEW');
+      await expect(within(() => service.cancel(first.id, stranger.actor, { citizenId: stranger.id }))).rejects.toMatchObject({
+        code: 'REQUEST_NOT_FOUND',
+      });
+      await within(() => service.cancel(first.id, citizen.actor, { citizenId: citizen.id }));
+
+      const second = await free();
+      expect(second).toMatchObject({ status: 'IN_REVIEW', replayed: false });
+      await within(() => service.cancel(second.id, staffActor));
+      expect(await free()).toMatchObject({ status: 'IN_REVIEW', replayed: false });
+
+      const cancelled = (id: string) => db.citizenRequest.findUniqueOrThrow({ where: { id } });
+      expect(await cancelled(first.id)).toMatchObject({ status: 'CANCELLED', cancelledById: null });
+      expect(await cancelled(second.id)).toMatchObject({ status: 'CANCELLED', cancelledById: clerk.id });
+      const row = (id: string) => db.auditLogEntry.findFirstOrThrow({ where: { action: 'REQUEST_CANCELLED', entityId: id } });
+      expect(await row(first.id)).toMatchObject({ actorType: 'CITIZEN', before: { status: 'IN_REVIEW' } });
+      expect(await row(second.id)).toMatchObject({ actorType: 'STAFF', actorId: clerk.id, before: { status: 'IN_REVIEW' } });
+    });
+
+    it('refuses to cancel a paid request, a ready one and a closed one', async () => {
+      const refusedAs = async (id: string, status: string) => {
+        await expect(within(() => service.cancel(id, staffActor))).rejects.toMatchObject({
+          code: 'REQUEST_STATE_CHANGED',
+          params: { status },
+        });
+        expect((await db.citizenRequest.findUniqueOrThrow({ where: { id } })).status).toBe(status);
+      };
+      const { filed: paid } = await paidRequest('RESIDENCY');
+      await refusedAs(paid.id, 'IN_REVIEW');
+
+      const free = async () => fileOnline(await citizenWithCard(), { requestType: 'OTHER', propertyEntryId: undefined });
+      const decided = await free();
+      await within(() => service.approve(decided.id, 'يقيم في نطاق البلدية.', clerk));
+      await refusedAs(decided.id, 'READY_FOR_PICKUP');
+      await within(() => service.complete(decided.id, clerk));
+      await refusedAs(decided.id, 'COMPLETED');
+
+      const rejected = await free();
+      await within(() => service.reject(rejected.id, 'المستندات غير مكتملة', clerk));
+      await refusedAs(rejected.id, 'REJECTED');
+
+      const cancelled = await free();
+      await within(() => service.cancel(cancelled.id, staffActor));
+      await refusedAs(cancelled.id, 'CANCELLED');
+    });
+
+    it('rejects a request awaiting its fee until the fee is billed', async () => {
+      const unbilled = await fileOnline(await citizenWithCard());
+      expect(unbilled.status).toBe('AWAITING_PAYMENT');
+      expect(await within(() => service.reject(unbilled.id, 'المستندات غير مكتملة', clerk))).toMatchObject({ status: 'REJECTED' });
+
+      const citizen = await citizenWithCard();
+      const billed = await within(() =>
+        submitTyped(
+          { citizenId: citizen.id, requestType: 'RESIDENCY', applicantCapacity: 'OWNER', clientRequestId: randomUUID() },
+          staffActor,
+        ),
+      );
+      await within(() => service.raiseBill(billed.id, staffActor));
+      await expect(within(() => service.reject(billed.id, 'المستندات غير مكتملة', clerk))).rejects.toMatchObject({
+        code: 'REQUEST_BILL_OPEN',
+      });
+    });
+
+    it('lets one win when a free request is cancelled and approved at the same moment', async () => {
+      const citizen = await citizenWithCard();
+      const filed = await fileOnline(citizen, { requestType: 'OTHER', propertyEntryId: undefined });
+      // Both presses wait behind this lock on the row, so each has started before either is answered.
+      const holder = new Client({ connectionString: TEST_DATABASE_URL });
+      await holder.connect();
+      try {
+        await holder.query('BEGIN');
+        await holder.query(`SELECT 1 FROM "${SCHEMA}".citizen_requests WHERE "id"=$1 FOR UPDATE`, [filed.id]);
+        const both = Promise.allSettled([
+          within(() => service.cancel(filed.id, citizen.actor, { citizenId: citizen.id })),
+          within(() => service.approve(filed.id, 'يقيم في نطاق البلدية.', clerk)),
+        ]);
+        const { rows: self } = await holder.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+        const waiting = async () =>
+          // The first waits on the holder; the second may queue behind the first.
+          (
+            await ddl.query<{ n: number }>(
+              `WITH RECURSIVE blocked AS (
+                 SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+                 UNION
+                 SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid))
+               ) SELECT count(*)::int AS n FROM blocked`,
+              [self[0]!.pid],
+            )
+          ).rows[0]!.n;
+        for (let tries = 0; (await waiting()) < 2; tries += 1) {
+          if (tries === 100) throw new Error('both presses never reached the lock');
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        await holder.query('COMMIT');
+
+        const [cancelled, approved] = await both;
+        const winner = cancelled.status === 'fulfilled' ? 'CANCELLED' : 'READY_FOR_PICKUP';
+        const losers = [cancelled, approved].filter((result) => result.status === 'rejected');
+        expect(losers).toEqual([
+          { status: 'rejected', reason: expect.objectContaining({ code: 'REQUEST_STATE_CHANGED', params: { status: winner } }) },
+        ]);
+        expect((await db.citizenRequest.findUniqueOrThrow({ where: { id: filed.id } })).status).toBe(winner);
+      } finally {
+        await holder.end();
+      }
+    });
+
     /** What the database says to a cancellation, whatever the service would allow (0137). */
     const cancelRow = (id: string) =>
       raw(`UPDATE %s.citizen_requests SET "status"='CANCELLED',"cancelledAt"=now() WHERE "id"=$1`, [id]);
