@@ -35,6 +35,7 @@ const person: PlanPerson = {
   actualHouseholdMembers: null,
   residence: 'RESIDENT',
   residencePlace: null,
+  livesAbroad: null,
   localContactName: null,
   localContactPhone: null,
 };

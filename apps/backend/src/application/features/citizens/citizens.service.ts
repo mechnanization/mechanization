@@ -888,6 +888,7 @@ export class CitizensService {
           bloodType: true,
           residence: true,
           residencePlace: true,
+          livesAbroad: true,
           localContactName: true,
           localContactPhone: true,
           registrations: {
@@ -1113,6 +1114,8 @@ export class CitizensService {
         identityDocNumber: citizen.identityDocNumber ?? '',
         civilRecordNumber: citizen.civilRecordNumber ?? '',
         residencePlace: citizen.residencePlace ?? '',
+        // null = not asked: the form must not show it as a "no".
+        livesAbroad: citizen.livesAbroad,
       },
       contact: {
         phone: citizen.phone,
@@ -2994,8 +2997,10 @@ export class CitizensService {
  *  - A non-resident record's household columns. A person converted to «غير
  *    مقيم في البلدة» keeps whatever was filed for them as a household; the form stops
  *    asking and stops showing, and nothing is erased by the conversion. The
- *    reverse conversion keeps `residencePlace` and the local contact for the
- *    same reason.
+ *    reverse conversion keeps `residencePlace`, `livesAbroad` and the local
+ *    contact for the same reason.
+ *  - «مغترب» (`livesAbroad`) when the submission does not carry it: an older
+ *    client must not turn a stored answer back into "not asked".
  */
 export function citizenColumnsForEdit(
   payload: AdminCitizenUpdateSubmission,
@@ -3060,6 +3065,7 @@ export function citizenColumnsForEdit(
       ...(newPhone && stored.contactPhone === newPhone ? { contactPhone: null } : {}),
       residence: 'NON_RESIDENT_OWNER',
       residencePlace: personal.residencePlace ?? null,
+      livesAbroad: personal.livesAbroad,
       localContactName: contact.localContactName ?? null,
       localContactPhone: contact.localContactPhone ?? null,
     };

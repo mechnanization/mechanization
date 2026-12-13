@@ -823,7 +823,7 @@ function shapeSubmission(input: SubmissionInput) {
     */
     personal: schemas.partialPersonal.parse(
       withoutFlagged(input.personal, 'personal', paths),
-    ) as z.infer<typeof partialPersonalDetailsSchema> & { residencePlace?: string },
+    ) as z.infer<typeof partialPersonalDetailsSchema> & { residencePlace?: string; livesAbroad?: boolean },
     contact: schemas.partialContact.parse(
       withoutFlagged(input.contact, 'contact', paths),
     ) as z.infer<typeof partialContactDetailsSchema> & {

@@ -146,7 +146,9 @@ third-party card locked:
 - Fields the kept file lacks are filled from the other; fields both answer
   differently keep the kept file's answer (listed in the dialog, a yes-or-no and
   an enum said in the page's language — the preview carries them as a boolean
-  and a code). The identity document is unique, so it moves.
+  and a code). The identity document is unique, so it moves. «مغترب»
+  (`livesAbroad`, `0138`) is filled on a non-resident kept file that was never
+  asked; its own "no" is an answer and stays.
 - «غير مؤكَّد» flags are re-anchored to the card and row they named — read with
   the edit form's own query, and written at the positions that query returns
   after the move. Cards saved in one filing share `createdAt` to the

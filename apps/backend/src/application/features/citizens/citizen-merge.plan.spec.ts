@@ -44,6 +44,7 @@ const person = (over: Partial<PlanPerson> & { id: string }): PlanPerson => ({
   actualHouseholdMembers: null,
   residence: 'RESIDENT',
   residencePlace: null,
+  livesAbroad: null,
   localContactName: null,
   localContactPhone: null,
   ...over,
@@ -459,6 +460,23 @@ describe('planFields — the person afterwards', () => {
     const nonResident = planFields({ ...keep, residence: 'NON_RESIDENT_OWNER' }, absorb);
     expect(nonResident.fills.map((fill) => fill.field)).toEqual(['phone', 'residencePlace']);
     expect(nonResident.identityMoves).toBe(false);
+  });
+
+  it('fills «مغترب» only where the kept file was never asked — its own "no" is an answer', () => {
+    const nonResident = (livesAbroad: boolean | null) => person({ id: 'N', residence: 'NON_RESIDENT_OWNER', livesAbroad });
+    const abroad = nonResident(true);
+    const listed = (plan: ReturnType<typeof planFields>) => ({
+      fills: plan.fills.filter((fill) => fill.field === 'livesAbroad'),
+      conflicts: plan.conflicts.filter((conflict) => conflict.field === 'livesAbroad'),
+    });
+
+    expect(listed(planFields(nonResident(null), abroad))).toEqual({ fills: [{ field: 'livesAbroad', value: true }], conflicts: [] });
+    expect(listed(planFields(nonResident(null), nonResident(false))).fills).toEqual([{ field: 'livesAbroad', value: false }]);
+    expect(listed(planFields(nonResident(false), abroad))).toEqual({
+      fills: [],
+      conflicts: [{ field: 'livesAbroad', keep: false, absorb: true }],
+    });
+    expect(listed(planFields(person({ id: 'H' }), abroad)).fills).toEqual([]);
   });
 
   it('fills the household counts as a pair or not at all', () => {

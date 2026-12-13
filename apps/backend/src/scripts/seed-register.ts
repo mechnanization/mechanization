@@ -235,10 +235,10 @@ const NEIGHBOURHOODS: Record<SeedTenantProfile['region'], readonly string[]> = {
   ],
 };
 
-const RESIDENCE_PLACES = [
-  'بيروت', 'الضاحية الجنوبية', 'صور', 'صيدا', 'النبطية', 'عرمون', 'ألمانيا', 'ساحل العاج',
-  'السنغال', 'أستراليا', 'كندا', 'الولايات المتحدة', 'الكويت', 'الإمارات',
-] as const;
+const PLACES_ABROAD = [
+  'ألمانيا', 'ساحل العاج', 'السنغال', 'أستراليا', 'كندا', 'الولايات المتحدة', 'الكويت', 'الإمارات',
+];
+const RESIDENCE_PLACES = ['بيروت', 'الضاحية الجنوبية', 'صور', 'صيدا', 'النبطية', 'عرمون', ...PLACES_ABROAD];
 
 const SIDES = ['شمالي', 'جنوبي', 'شرقي', 'غربي', 'يمين', 'يسار'] as const;
 
@@ -555,6 +555,7 @@ export function generateRegister(tenant: SeedTenantProfile, options: SeedOptions
       bloodType: personal.bloodType ?? null,
       residence: submission.residence,
       residencePlace: personal.residencePlace ?? null,
+      livesAbroad: personal.livesAbroad ?? null,
       localContactName: contact.localContactName || null,
       localContactPhone: contact.localContactPhone || null,
       createdAt: submittedAt,
@@ -715,6 +716,7 @@ function drawPerson(
   if (d.chance(0.07)) {
     const { firstName, middleName, lastName } = uniqueName(d, tenant, 'MALE', false, usedNames, d.chance(0.5));
     const localContact = d.chance(0.6);
+    const residencePlace = d.pick(RESIDENCE_PLACES);
     return {
       residence: 'NON_RESIDENT_OWNER',
       residentStatus: null,
@@ -724,7 +726,8 @@ function drawPerson(
         firstName,
         middleName: middleName ?? '',
         lastName,
-        residencePlace: d.pick(RESIDENCE_PLACES),
+        residencePlace,
+        livesAbroad: PLACES_ABROAD.includes(residencePlace),
       },
       contact: {
         phone,
