@@ -235,7 +235,8 @@ export interface CitizenFormValues {
 export function emptyCitizen(): CitizenFormValues {
   return {
     residence: 'RESIDENT',
-    personal: { isLebanese: true },
+    // `livesAbroad`: a new file answers «no» unless ticked; a stored file that was never asked stays without it.
+    personal: { isLebanese: true, livesAbroad: false },
     contact: { whatsappSameAsPhone: true, hasNoPhone: false },
     // Empty, not one blank card — a citizen who owns nothing and only rents
     // has no property to file, and that is the common case this form should

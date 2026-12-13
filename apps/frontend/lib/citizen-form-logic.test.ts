@@ -30,7 +30,7 @@ describe('emptyCitizen', () => {
   it('is a household with no cards, Lebanese by default', () => {
     const empty = emptyCitizen();
     expect(empty.residence).toBe('RESIDENT');
-    expect(empty.personal).toEqual({ isLebanese: true });
+    expect(empty.personal).toEqual({ isLebanese: true, livesAbroad: false });
     expect(empty.contact).toEqual({ whatsappSameAsPhone: true, hasNoPhone: false });
     expect(empty.properties).toEqual([]);
   });
@@ -376,6 +376,26 @@ describe('what goes on the wire', () => {
         });
         expect(toSubmission(record({ residence: 'ESTATE', personal })).personal).toEqual({ firstName: 'A', middleName: 'B', lastName: 'C' });
         expect(toSubmission(record({ residence: 'INSTITUTION', personal })).personal).toEqual({ firstName: 'A' });
+      });
+    });
+
+    describe('«مغترب» on the wire', () => {
+      const sent = (residence: CitizenFormValues['residence'], personal: Record<string, unknown>) =>
+        toSubmission(record({ residence, personal })).personal;
+
+      it('goes with a non-resident file, ticked or not', () => {
+        expect(sent('NON_RESIDENT_OWNER', { livesAbroad: true }).livesAbroad).toBe(true);
+        expect(sent('NON_RESIDENT_OWNER', { livesAbroad: false }).livesAbroad).toBe(false);
+      });
+
+      it('is left out of a stored file that was never asked', () => {
+        expect(sent('NON_RESIDENT_OWNER', { residencePlace: 'Beirut' })).not.toHaveProperty('livesAbroad');
+      });
+
+      it('never goes with a household, an estate or an institution', () => {
+        for (const residence of ['RESIDENT', 'ESTATE', 'INSTITUTION'] as const) {
+          expect(sent(residence, { livesAbroad: true })).not.toHaveProperty('livesAbroad');
+        }
       });
     });
 

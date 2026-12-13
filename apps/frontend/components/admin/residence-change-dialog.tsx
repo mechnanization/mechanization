@@ -12,6 +12,7 @@ import {
 } from '@mechanization/shared-schemas';
 import type { CitizenFormValues } from '@/components/admin/citizen-form';
 import { EndTenancyDialog } from '@/components/admin/end-tenancy-dialog';
+import { NonResidentResidenceFields } from '@/components/citizen/non-resident-residence-fields';
 import { ApiRequestError, logApiError, setCitizenActive, type EndTenancyResult } from '@/lib/api-client';
 import {
   homeStatusesFor,
@@ -89,9 +90,10 @@ export function ResidenceChangeDialog({
 }) {
   const en = locale === 'en';
   const labels = getLabels(locale);
-  const ids = { date: useId(), place: useId(), reason: useId(), requestedBy: useId(), livesIn: useId() };
+  const ids = { date: useId(), reason: useId(), requestedBy: useId(), livesIn: useId() };
   const tArchive = useTranslations('citizenArchive');
   const tKind = useTranslations('citizenKind');
+  const tResidence = useTranslations('nonResidentResidence');
   /** Out of the household: a move away, or a death. */
   const leaving = isOwnerRecord(to);
   const death = to === 'ESTATE';
@@ -99,6 +101,7 @@ export function ResidenceChangeDialog({
 
   const [movedOn, setMovedOn] = useState(today());
   const [place, setPlace] = useState('');
+  const [livesAbroad, setLivesAbroad] = useState(false);
   const [statuses, setStatuses] = useState<Record<string, UnitStatus>>({});
   const [livesIn, setLivesIn] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -116,6 +119,7 @@ export function ResidenceChangeDialog({
     if (!open) return;
     setMovedOn(today());
     setPlace(typeof values.personal.residencePlace === 'string' ? values.personal.residencePlace : '');
+    setLivesAbroad(values.personal.livesAbroad === true);
     setStatuses({});
     setLivesIn(null);
     setReason('');
@@ -347,16 +351,15 @@ export function ResidenceChangeDialog({
             ) : null}
 
             {leaving && !death && !plan.nothingLeft ? (
-              <Field label={en ? 'Where do they live now?' : 'أين يقيم الآن؟'} htmlFor={ids.place} required>
-                <Input
-                  id={ids.place}
-                  value={place}
-                  maxLength={80}
-                  placeholder={en ? 'Town or country' : 'مدينة أو بلد'}
-                  onChange={(event) => setPlace(event.target.value)}
-                  className="h-10"
-                />
-              </Field>
+              <NonResidentResidenceFields
+                label={tResidence('placeNow')}
+                placeholder={tResidence('townOrCountry')}
+                maxLength={80}
+                place={place}
+                livesAbroad={livesAbroad}
+                onPlaceChange={setPlace}
+                onLivesAbroadChange={setLivesAbroad}
+              />
             ) : null}
 
             {/* ── Moving back: where they live ── */}
@@ -436,7 +439,7 @@ export function ResidenceChangeDialog({
                       ...(death
                         ? { homeStatuses: statuses }
                         : leaving
-                          ? { residencePlace: place, homeStatuses: statuses }
+                          ? { residencePlace: place, livesAbroad, homeStatuses: statuses }
                           : { livesIn: livesIn === ELSEWHERE ? null : livesIn }),
                     })
                   }
