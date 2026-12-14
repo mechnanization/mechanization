@@ -1,6 +1,6 @@
 # The dashboard's statistics: what each figure counts
 
-Last verified for the heat map's full view (DR-19), 2026-12-14; before that for the heat map card and its shared grid (DR-18), 2026-12-14; before that against the code: `feat/dr-17-heatmap-backend` (D3-725): the heat map in the API, 2026-12-14; `feat/dr-15-dashboard-batch-2b-cards` (on `feat/dr-13-dashboard-batch-2b-backend`, D3-723): the old-debt and treasury cards, 2026-12-14; `feat/dr-13-dashboard-batch-2b-backend` (on `feat/dr-14-dashboard-batch-2a-cards`, D3-721): batch 2's old debts and treasury in the API, 2026-12-14; `feat/dr-14-dashboard-batch-2a-cards` (on `feat/dr-12-dashboard-batch-2a-backend`, D3-722): batch 2's field-work cards, 2026-12-14; `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
+Last verified for the heat map held to the town (`fix/citizen-form-fields-heatmap-view`), 2026-12-14; before that for the heat map's full view (DR-19), 2026-12-14; before that for the heat map card and its shared grid (DR-18), 2026-12-14; before that against the code: `feat/dr-17-heatmap-backend` (D3-725): the heat map in the API, 2026-12-14; `feat/dr-15-dashboard-batch-2b-cards` (on `feat/dr-13-dashboard-batch-2b-backend`, D3-723): the old-debt and treasury cards, 2026-12-14; `feat/dr-13-dashboard-batch-2b-backend` (on `feat/dr-14-dashboard-batch-2a-cards`, D3-721): batch 2's old debts and treasury in the API, 2026-12-14; `feat/dr-14-dashboard-batch-2a-cards` (on `feat/dr-12-dashboard-batch-2a-backend`, D3-722): batch 2's field-work cards, 2026-12-14; `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
 **Built:** batch 1's figures in the API (DR-09) and its cards (DR-11); batch 2's field-work figures in the API (DR-12) and their cards (DR-14); batch 2's old debts and treasury in the API (DR-13) and their cards (DR-15).
 Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
 
@@ -92,7 +92,10 @@ layer, the unit types and the minimum (5 to 25) in the URL, and always states ho
 and how many have no location. Both views fill each
 square the server sent, on the server's own grid (`HEATMAP_LATITUDE_STEP`, `HEATMAP_LONGITUDE_STEP`), in four
 `--viz-step-*` bands against the highest square (the survey: against 100%), fades what is outside `city-boundary.geojson`
-(no file: nothing is faded), and never smooth, so no colour spreads over a dropped square. The shapes are in
+(no file: nothing is faded), and never smooth, so no colour spreads over a dropped square. Both open on the whole town
+and stay there: the opening view is as far out as they zoom, it does not drag, and a reader who zoomed in and left the
+town is brought back to its border (`backToTown`). With no border and no cadastre file there is no town to hold, and the
+map moves freely. On the dashboard the two unit cards share one column beside the map. The shapes are in
 `packages/shared-schemas/src/heatmap.schema.ts`, the code in `application/features/reporting/heatmap/`. Not cached.
 
 It answers squares of 150 m, highest value first. Each adds up the counted units in it, narrowed to the types chosen. A

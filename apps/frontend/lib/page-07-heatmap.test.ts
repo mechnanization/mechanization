@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextIntlClientProvider } from 'next-intl';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HEATMAP_LATITUDE_STEP, type Heatmap } from '@mechanization/shared-schemas';
-import { outsideTown, scaleMax, squareFeatures } from '@/components/admin/heatmap/heatmap-layers';
+import { backToTown, outsideTown, scaleMax, squareFeatures } from '@/components/admin/heatmap/heatmap-layers';
 import { HeatmapCard } from '@/components/admin/heatmap/heatmap-card';
 import { getDashboardHeatmap } from '@/lib/api-client';
 import ar from '../messages/ar.json';
@@ -155,5 +155,21 @@ describe('what the map is given', () => {
     expect((mask!.features[0]!.geometry as GeoJSON.Polygon).coordinates[1]).toEqual(town);
     expect(outsideTown(null)).toBeNull();
     expect(outsideTown({ type: 'FeatureCollection', features: [] })).toBeNull();
+  });
+
+  it('leaves a point inside the town where it is, and brings one outside back to the nearest border', () => {
+    const square = (x: number) => [[x, 33], [x + 1, 33], [x + 1, 34], [x, 34], [x, 33]];
+    const town = { type: 'FeatureCollection' as const, features: [{ type: 'Feature' as const, properties: {}, geometry: { type: 'MultiPolygon' as const, coordinates: [[square(35)], [square(37)]] } }] };
+    expect(backToTown(town, [35.5, 33.5])).toBeNull();
+    expect(backToTown(town, [37.5, 33.5]), 'the second piece is the town too').toBeNull();
+    const closeTo = (point: [number, number], want: [number, number]) => {
+      const back = backToTown(town, point)!;
+      expect(back[0]).toBeCloseTo(want[0], 6);
+      expect(back[1]).toBeCloseTo(want[1], 6);
+    };
+    closeTo([35.4, 35], [35.4, 34]);
+    closeTo([34, 32], [35, 33]);
+    closeTo([36.9, 33.2], [37, 33.2]);
+    expect(backToTown(null, [35.5, 33.5])).toBeNull();
   });
 });

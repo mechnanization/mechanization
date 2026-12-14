@@ -37,6 +37,7 @@ import { NotesSection } from './citizen-form/notes-section';
 import { PropertyCards } from './citizen-form/property-cards';
 import { useCitizenFormRecord } from './citizen-form/use-citizen-form-record';
 import { useCitizenFormWizard } from './citizen-form/use-citizen-form-wizard';
+import type { PendingKind } from './citizen-form/residence-chooser';
 import { useResidenceChange } from './citizen-form/use-residence-change';
 import { CitizenFormDialogs } from './citizen-form/citizen-form-dialogs';
 import { DesktopActionBar, MobileActionBar } from './citizen-form/action-bars';
@@ -211,6 +212,14 @@ export function CitizenForm({
   const ownerRecord = isOwnerRecord(values.residence);
   const tKind = useTranslations('citizenKind');
 
+  /** «صاحب الملف» answered and the question under it not yet: no save, or the file would be stored as what it was. */
+  const [pendingKind, setPendingKind] = useState<PendingKind | null>(null);
+  const changePendingKind = (next: PendingKind | null) => {
+    setPendingKind(next);
+    setFieldErrors(({ 'personal.residence': _answered, ...rest }) => rest);
+  };
+  const kindRefusal = () => ({ 'personal.residence': tKind('kindRequired') });
+
   const { residenceGuide, setResidenceGuide, chooseResidence, undoMove, correctResidence, applyMove } = useResidenceChange({
     values,
     setValues,
@@ -339,6 +348,12 @@ export function CitizenForm({
     isLastStep,
   } = useCitizenFormWizard({ locale, nonPerson, isNonResident, tKind, sectionInvalid });
 
+  function goOn() {
+    if (!pendingKind || step !== 'personal') return goToNextStep();
+    setFieldErrors((current) => ({ ...current, ...kindRefusal() }));
+    setShowErrors(true);
+  }
+
   function goToUnverifiedField(path: string) {
     const [, cardIndex] = /^properties\.(\d+)\./.exec(path) ?? [];
     if (cardIndex !== undefined) {
@@ -358,7 +373,8 @@ export function CitizenForm({
       ? { ...values, blanketFlagReason: withBlanketReason }
       : values;
 
-    const errors = validate(candidate);
+    // The other fields belong to the kind the file had, so their complaints wait for the answer too.
+    const errors: Record<string, string> = pendingKind ? kindRefusal() : validate(candidate);
     setFieldErrors(errors);
     setShowErrors(true);
 
@@ -452,6 +468,8 @@ export function CitizenForm({
             errors={shown}
             nonPerson={nonPerson}
             isNonResident={isNonResident}
+            pendingKind={pendingKind}
+            onPendingKindChange={changePendingKind}
             onChooseResidence={chooseResidence}
             onUndoMove={undoMove}
             onChange={update}
@@ -542,7 +560,7 @@ export function CitizenForm({
         refusedAsDuplicate={refusedAsDuplicate}
         refusedReason={refusedReason}
         onBack={goToPrevStep}
-        onNext={goToNextStep}
+        onNext={goOn}
         onCancel={onCancel}
         onOpenUnverified={() => setUnverifiedDialogOpen(true)}
         onQuickSave={() => setQuickSaveOpen(true)}
@@ -565,7 +583,7 @@ export function CitizenForm({
         refusedAsDuplicate={refusedAsDuplicate}
         refusedReason={refusedReason}
         onBack={goToPrevStep}
-        onNext={goToNextStep}
+        onNext={goOn}
         onCancel={onCancel}
         onOpenUnverified={() => setUnverifiedDialogOpen(true)}
         onQuickSave={() => setQuickSaveOpen(true)}
