@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 
 /**
@@ -212,6 +213,7 @@ export function ChartCard({
   children: React.ReactNode;
   className?: string;
 }) {
+  const t = useTranslations('dashboard.chartTable');
   return (
     <section
       className={cn(
@@ -254,12 +256,12 @@ export function ChartCard({
 
       <div className="min-w-0 flex-1">{children}</div>
 
-      <details className="group mt-4 border-t pt-3">
-        <summary className="cursor-pointer list-none text-xs text-muted-foreground transition-colors hover:text-foreground">
-          <span className="group-open:hidden">عرض البيانات كجدول</span>
-          <span className="hidden group-open:inline">إخفاء الجدول</span>
+      <details className="group mt-3 border-t">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center text-xs text-muted-foreground transition-colors hover:text-foreground">
+          <span className="group-open:hidden">{t('show')}</span>
+          <span className="hidden group-open:inline">{t('hide')}</span>
         </summary>
-        <div className="mt-3 max-h-56 overflow-auto">
+        <div className="max-h-56 overflow-auto">
           <table className="w-full text-xs">
             <caption className="sr-only">{title}</caption>
             <thead className="sticky top-0 bg-card">

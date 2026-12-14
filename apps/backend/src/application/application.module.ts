@@ -56,6 +56,7 @@ import { PlatformSubscriptionsService } from './features/platform/platform-subsc
 import { PLATFORM_JWT, createPlatformJwt } from './features/platform/platform-session-token';
 import { RegistrationService } from './features/registration/registration.service';
 import { CarryForwardService } from './features/citizens/carry-forward.service';
+import { DashboardStatsService } from './features/reporting/dashboard-stats/dashboard-stats.service';
 import { ReportingService } from './features/reporting/reporting.service';
 import { CitizenProfileService } from './features/reporting/citizen-profile.service';
 import { TenantService } from './features/tenant/tenant.service';
@@ -144,6 +145,7 @@ import { RecordReviewService } from './features/quality/record-review.service';
     CarryForwardService,
     DocumentService,
     AuditService,
+    DashboardStatsService,
     ReportingService,
     CitizenProfileService,
     CadastreImportService,

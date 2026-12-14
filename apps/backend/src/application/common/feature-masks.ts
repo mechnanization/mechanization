@@ -1,4 +1,9 @@
-import type { FeatureKey, QualityFindingKind } from '@mechanization/shared-schemas';
+import {
+  DASHBOARD_STATS_ROLES,
+  type DashboardManagerStats,
+  type FeatureKey,
+  type QualityFindingKind,
+} from '@mechanization/shared-schemas';
 
 /**
  * What a core reader leaves out of its answer for a feature the platform has switched
@@ -63,15 +68,37 @@ export function maskCitizenRegister<T extends { items: RegisterItem[]; totals: R
 
 const ANALYTICS_FEE_FIELDS = ['billedTotal', 'collectedTotal', 'outstandingTotal', 'overdueTotal', 'overdueCount', 'pendingReviewCount', 'monthly'] as const;
 
-/** The dashboard: the collection widgets go with fees, the census stock with the building census. */
-export function maskAnalytics<T extends Record<(typeof ANALYTICS_FEE_FIELDS)[number] | 'census', unknown>>(
+/** Whose each part of `manager` is. Typed over every part, so a new one does not compile until someone says. */
+const MANAGER_STATS_FEATURE: Record<keyof DashboardManagerStats, FeatureKey> = {
+  units: 'buildings',
+  collection: 'fees',
+  requests: 'requests',
+};
+
+type AnalyticsMasked = (typeof ANALYTICS_FEE_FIELDS)[number] | 'census' | 'manager';
+
+/**
+ * The dashboard: the collection widgets go with fees, the census stock with the building
+ * census. `manager` is for `DASHBOARD_STATS_ROLES` only, each part with its own feature,
+ * and absent when no part is left.
+ */
+export function maskAnalytics<T extends Record<Exclude<AnalyticsMasked, 'manager'>, unknown> & { manager: DashboardManagerStats }>(
   analytics: T,
   enabled: readonly string[],
+  role: string,
 ) {
   let masked: object = analytics;
   if (!on(enabled, 'fees')) masked = without(masked as T, ANALYTICS_FEE_FIELDS);
   if (!on(enabled, 'buildings')) masked = without(masked as T, ['census']);
-  return masked as Omit<T, (typeof ANALYTICS_FEE_FIELDS)[number] | 'census'> & Partial<Pick<T, (typeof ANALYTICS_FEE_FIELDS)[number] | 'census'>>;
+
+  const parts = Object.keys(MANAGER_STATS_FEATURE) as Array<keyof DashboardManagerStats>;
+  const hidden = parts.filter((part) => !on(enabled, MANAGER_STATS_FEATURE[part]));
+  const mayRead = (DASHBOARD_STATS_ROLES as readonly string[]).includes(role);
+  if (!mayRead || hidden.length === parts.length) masked = without(masked as T, ['manager']);
+  else if (hidden.length > 0) masked = { ...masked, manager: without(analytics.manager, hidden) };
+
+  return masked as Omit<T, AnalyticsMasked> &
+    Partial<Pick<T, Exclude<AnalyticsMasked, 'manager'>>> & { manager?: Partial<DashboardManagerStats> };
 }
 
 /**
