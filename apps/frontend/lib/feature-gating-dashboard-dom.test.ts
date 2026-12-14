@@ -97,7 +97,7 @@ const DATA = {
     buildingsByType: {},
   },
   manager: {
-    units: { byStatus: { OWNER_OCCUPIED: 1022, RENTED: 488, VACANT: 465, NOT_STATED: 12 }, vacancy: { confirmed: 279, awaiting: 6, neither: 180 } },
+    units: { byStatus: { OWNER_OCCUPIED: 1022, RENTED: 488, VACANT: 465, NOT_STATED: 12 }, vacancy: { confirmed: 279, awaiting: 6, neither: 180 }, feeExempt: 64, withoutArea: 112 },
     collection: {
       byYear: [
         { year: 2024, currency: 'LBP', billed: 0, collected: 0 },
@@ -109,6 +109,10 @@ const DATA = {
       ],
     },
     requests: { byStatus: { IN_REVIEW: 71, COMPLETED: 120 }, averageTurnaroundDays: 4.2, averageProcessingDays: 1, open: 71, oldestOpenDays: 23 },
+    damage: { byLevel: { NOT_AFFECTED: 300, SAFE_MINOR_DAMAGE: 94, RESTRICTED_USE: 58, UNSAFE_EVACUATE: 27, TOTAL_COLLAPSE: 7 }, neverAssessed: 227, uninhabitableUnits: 143 },
+    survey: { byZone: [{ code: 'Z1', name: 'Sector 1', units: 200, surveyed: 199 }, { code: 'Z2', name: 'Sector 2', units: 0, surveyed: 0 }], noZone: { units: 50, surveyed: 31 } },
+    visits: { weeks: [{ startsOn: '2026-12-07', days: [22, 31, 18, 27, 8, 0, null] }], visits: 100, noAnswer: 14, registrations: 40, averagePerInspectorWeek: 38 },
+    nonResidents: { abroad: 45, elsewhereInLebanon: 12, notAsked: 61 },
   },
   duplicateFilingsExcluded: { properties: 4, units: 6 },
   monthly: [
@@ -164,7 +168,7 @@ afterEach(() => {
 const known = (enabled: readonly FeatureKey[]): TenantFeatureState => ({ state: 'known', enabled });
 const without = (...off: FeatureKey[]) => known(FEATURE_KEYS.filter((key) => !off.includes(key)));
 const FEE_WORDS = [en.dashboard.kpiFees, en.dashboard.kpiOverdue, en.dashboard.kpiCollected, en.dashboard.analytics.monthlyTitle, en.dashboard.kpiUnpaid, en.dashboard.collection.title];
-const CENSUS_WORDS = [en.unitTypes.title, en.dashboard.units.title, en.dashboard.unitStatus.title];
+const CENSUS_WORDS = [en.unitTypes.title, en.dashboard.units.title, en.dashboard.unitStatus.title, en.dashboard.survey.title, en.dashboard.damage.title, en.dashboard.visits.title];
 
 describe('the dashboard hides what the platform has not enabled', () => {
   it('shows everything when every feature is on, and when the set is not known', async () => {
@@ -179,6 +183,7 @@ describe('the dashboard hides what the platform has not enabled', () => {
   it('draws no fee figure and no collections chart when Fees is off, and keeps the rest', async () => {
     await mount('en', without('fees', 'arrears', 'requests'));
     for (const word of FEE_WORDS) expect(text(), word).not.toContain(word);
+    expect(text()).not.toContain('Exempt from fees');
     for (const word of [en.dashboard.kpiPopulation, ...CENSUS_WORDS, en.dashboard.analytics.familyTitle]) expect(text(), word).toContain(word);
   });
 

@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { collectionYears, count, days, methodShares, unitStatusRows, familyBuckets, FAMILY_BUCKET_CAP, householdShape, moneyAxis, monthlyTrend } from './dashboard-figures';
+import {
+  collectionYears,
+  count,
+  days,
+  methodShares,
+  unitStatusRows,
+  familyBuckets,
+  FAMILY_BUCKET_CAP,
+  householdShape,
+  moneyAxis,
+  monthlyTrend,
+  dayAndMonth,
+  surveyProgress,
+  visitShade,
+  weekdayName,
+} from './dashboard-figures';
 
 /* PAGE-07 (2026-12-01): the dashboard's figure rules, moved out of its page so they can be read and tested alone. */
 
@@ -122,5 +137,32 @@ describe('methodShares', () => {
 describe('days', () => {
   it('keeps one decimal at most, and a dash when there is none', () => {
     expect([days(4.25), days(3), days(null)]).toEqual(['4.3', '3', '—']);
+  });
+});
+
+describe('surveyProgress', () => {
+  const zone = (code: string, units: number, surveyed: number) => ({ code, name: code, units, surveyed });
+
+  it('rounds down, leaves a zone with no units without a percentage, and counts the units in no zone', () => {
+    const progress = surveyProgress({ byZone: [zone('A', 200, 199), zone('B', 0, 0)], noZone: { units: 8, surveyed: 1 } });
+    expect(progress.rows.map((row) => row.percent)).toEqual([99, null, 12]);
+    expect(progress.rows.at(-1)?.name).toBeNull();
+    expect({ units: progress.units, surveyed: progress.surveyed }).toEqual({ units: 208, surveyed: 200 });
+  });
+
+  it('draws no «no zone» row when every unit has one', () => {
+    expect(surveyProgress({ byZone: [zone('A', 1, 1)], noZone: { units: 0, surveyed: 0 } }).rows).toHaveLength(1);
+  });
+});
+
+describe('visits', () => {
+  it('shades a day by the busiest one, and leaves a day with no visit plain', () => {
+    expect(visitShade(0, 30)).toBeUndefined();
+    expect([10, 20, 30].map((value) => visitShade(value, 30)?.match(/\d+%/)?.[0])).toEqual(['18%', '32%', '48%']);
+  });
+
+  it('names the weekdays from Monday, and writes a day as day/month', () => {
+    expect([weekdayName(0, 'en'), weekdayName(6, 'en')]).toEqual(['Monday', 'Sunday']);
+    expect(dayAndMonth('2026-11-03')).toBe('3/11');
   });
 });

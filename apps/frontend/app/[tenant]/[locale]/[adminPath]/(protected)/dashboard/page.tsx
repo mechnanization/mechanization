@@ -19,13 +19,16 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState } from '@/components/ui/states';
 import { BuildingsCard } from '@/components/admin/dashboard/buildings-card';
 import { CollectionByYearCard } from '@/components/admin/dashboard/collection-by-year-card';
+import { DamageCard } from '@/components/admin/dashboard/damage-card';
 import { HeadlineFigures } from '@/components/admin/dashboard/headline-figures';
 import { HouseholdsCard } from '@/components/admin/dashboard/households-card';
 import { InspectorActivity } from '@/components/admin/dashboard/inspector-activity';
 import { MonthlyCollectionCard } from '@/components/admin/dashboard/monthly-collection-card';
 import { RequestsCard } from '@/components/admin/dashboard/requests-card';
+import { SurveyCard } from '@/components/admin/dashboard/survey-card';
 import { UnitStatusCard } from '@/components/admin/dashboard/unit-status-card';
 import { UnitTypesCard } from '@/components/admin/dashboard/unit-types-card';
+import { VisitsCard } from '@/components/admin/dashboard/visits-card';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { navLabel } from '@/components/admin/nav';
 
@@ -114,12 +117,14 @@ export default function StaffDashboard({
           dashboard that flashes empty reads as broken, and the layout jump loses the reader's place.
         */
         <div className={cn('space-y-4 transition-opacity', query.fetching && data && 'opacity-60')}>
-          <HeadlineFigures data={data} base={base} locale={locale} feesShown={feesShown} buildingsShown={buildingsShown} />
+          <HeadlineFigures data={data} base={base} locale={locale} feesShown={feesShown} buildingsShown={buildingsShown}
+            nonResidents={statsReader ? manager?.nonResidents : undefined}
+          />
 
           <h2 className="sr-only">{t('analytics.title')}</h2>
           {/* An odd last card takes the whole row, so a hidden card leaves no hole. */}
           <div className="grid gap-4 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
-            {drawn(buildingsShown, manager?.units) ? <UnitStatusCard units={manager?.units} locale={locale} /> : null}
+            {drawn(buildingsShown, manager?.units) ? <UnitStatusCard units={manager?.units} locale={locale} feesShown={feesShown} /> : null}
             {buildingsShown ? (
               <UnitTypesCard
                 counts={data?.census?.unitsByTypeId}
@@ -131,6 +136,9 @@ export default function StaffDashboard({
             ) : null}
             {drawn(feesShown, manager?.collection) ? <CollectionByYearCard collection={manager?.collection} locale={locale} /> : null}
             {drawn(requestsShown, manager?.requests) ? <RequestsCard requests={manager?.requests} locale={locale} /> : null}
+            {drawn(buildingsShown, manager?.survey) ? <SurveyCard survey={manager?.survey} /> : null}
+            {drawn(buildingsShown, manager?.damage) ? <DamageCard damage={manager?.damage} locale={locale} /> : null}
+            {drawn(buildingsShown, manager?.visits) ? <VisitsCard visits={manager?.visits} locale={locale} /> : null}
             {buildingsShown ? <BuildingsCard data={data} types={buildingTypes.data} locale={locale} /> : null}
             <HouseholdsCard data={data} />
             {feesShown ? <MonthlyCollectionCard data={data} locale={locale} /> : null}

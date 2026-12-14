@@ -1,8 +1,8 @@
 # The dashboard's statistics: what each figure counts
 
-Last verified against the code: `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
-**Built:** batch 1's figures in the API (DR-09) and its cards (DR-11); batch 2's field-work figures in the API (DR-12).
-**Not built yet:** the old-debt and treasury figures (DR-13) and batch 2's cards (DR-14, DR-15). Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
+Last verified against the code: `feat/dr-14-dashboard-batch-2a-cards` (on `feat/dr-12-dashboard-batch-2a-backend`, D3-722): batch 2's field-work cards, 2026-12-14; `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
+**Built:** batch 1's figures in the API (DR-09) and its cards (DR-11); batch 2's field-work figures in the API (DR-12) and their cards (DR-14).
+**Not built yet:** the old-debt and treasury figures (DR-13) and their cards (DR-15). Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
 
 **Who sees them:** SUPER_ADMIN and VIEWER (decided 2026-12-12). AUDITOR keeps today's dashboard. Counts and totals
 only: no citizen, inspector, collector or payee is named.
@@ -44,8 +44,14 @@ before would otherwise serve the new part without knowing which feature hides it
 | Open requests, oldest | `OPEN_REQUEST_STATUSES`: awaiting payment, in review, ready for pickup. Oldest = days since the earliest of them was filed. | `requests` |
 
 **On the cards (DR-11):** the vacant units show as «confirmed» and «unconfirmed» (awaiting plus neither), with the awaiting
-count under them. The approved design's two other counts there, fee-exempt units and units with no area, are sent since
-DR-12 and not drawn yet. The collection columns are the latest five years per currency; the card's table has them all.
+count under them, then the fee-exempt units (not when Fees is off) and the units with no area (DR-14). The collection
+columns are the latest five years per currency; the card's table has them all.
+
+**Batch 2's cards (DR-14).** Survey progress is one bar per zone, rounded down; a zone with no units says «—», and the
+units in no zone come last. The damage card's heading counts restricted use and worse, as «مبانٍ متضررة» on the
+buildings page does (decided 2026-12-14); its bars start at minor damage, and the rest are said in words. The visits
+grid is a table of seven weekdays by five weeks. The «أسر مغتربة» line under the population figure is the files that
+live abroad, with the files nobody asked about.
 
 ## Batch 2 (DR-12 to DR-15)
 

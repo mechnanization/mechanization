@@ -99,7 +99,7 @@ const DATA = {
     buildingsByType: {},
   },
   manager: {
-    units: { byStatus: { OWNER_OCCUPIED: 1022, RENTED: 488, VACANT: 465, NOT_STATED: 12 }, vacancy: { confirmed: 279, awaiting: 6, neither: 180 } },
+    units: { byStatus: { OWNER_OCCUPIED: 1022, RENTED: 488, VACANT: 465, NOT_STATED: 12 }, vacancy: { confirmed: 279, awaiting: 6, neither: 180 }, feeExempt: 64, withoutArea: 112 },
     collection: {
       byYear: [
         { year: 2024, currency: 'LBP', billed: 0, collected: 0 },
@@ -111,6 +111,10 @@ const DATA = {
       ],
     },
     requests: { byStatus: { IN_REVIEW: 71, COMPLETED: 120 }, averageTurnaroundDays: 4.2, averageProcessingDays: 1, open: 71, oldestOpenDays: 23 },
+    damage: { byLevel: { NOT_AFFECTED: 300, SAFE_MINOR_DAMAGE: 94, RESTRICTED_USE: 58, UNSAFE_EVACUATE: 27, TOTAL_COLLAPSE: 7 }, neverAssessed: 227, uninhabitableUnits: 143 },
+    survey: { byZone: [{ code: 'Z1', name: 'Sector 1', units: 200, surveyed: 199 }, { code: 'Z2', name: 'Sector 2', units: 0, surveyed: 0 }], noZone: { units: 50, surveyed: 31 } },
+    visits: { weeks: [{ startsOn: '2026-12-07', days: [22, 31, 18, 27, 8, 0, null] }], visits: 100, noAnswer: 14, registrations: 40, averagePerInspectorWeek: 38 },
+    nonResidents: { abroad: 45, elsewhereInLebanon: 12, notAsked: 61 },
   },
   duplicateFilingsExcluded: { properties: 4, units: 6 },
   monthly: [
@@ -176,6 +180,10 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'غير مسدّد', 'قيد المراجعة', 'عقارات مسجّلة', 'وحدات مسجّلة',
         'حالة الوحدات', '1,987 وحدة', 'مشغولة من المالك', 'شاغرة مؤكدة', 'شاغرة غير مؤكدة', 'غير محددة الحالة', 'بانتظار تأكيد المكتب: 6',
         'نسبة التحصيل حسب السنة', 'السنة|المطلوب|المحصّل|النسبة', '53%', 'نقداً في البلدية 75%',
+        'معفاة من الرسوم: 64', 'بلا مساحة مسجّلة: 112', 'أسر مغتربة: 45 · ملفات لم يُسأل عنها: 61',
+        'تقدّم المسح حسب القطاع', '230 من 250 وحدة', 'Sector 1', '99%', 'بلا قطاع', '62%',
+        'الأضرار حسب المستوى', '92 مبنى متضرراً', 'وحدات غير صالحة للسكن: 143', 'لم يُكشف عليه: 227',
+        'الزيارات الميدانية', '7/12', 'الاثنين', 'لا يوجد جواب 14% (14 من 100)', 'أسر سُجّلت في الفترة نفسها: 40', 'متوسط زيارات المفتّش الواحد في الأسبوع: 38',
         'طلبات المعاملات', 'متوسط الإنجاز الكلي', '4.2 يوم', 'متوسط المعالجة بعد تسديد الرسم: يوم واحد', 'قيد المعالجة', 'الطلبات المفتوحة: 71', 'عمر أقدمها: 23 يوماً',
       ],
     ],
@@ -191,6 +199,10 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'Unpaid Balance', 'Pending Review', 'Registered Properties', 'Registered Units',
         'Unit status', '1,987 units', 'Owner-occupied', 'Vacant, confirmed', 'Vacant, unconfirmed', 'Status not stated', 'Awaiting office confirmation: 6',
         'Collection rate by year', 'Year|Billed|Collected|Rate', '53%', 'Cash at Municipality 75%',
+        'Exempt from fees: 64', 'No recorded area: 112', 'Expatriate households: 45 · Files not asked: 61',
+        'Survey progress by zone', '230 of 250 units', '99%', 'In no zone', '62%',
+        'Damage by level', '92 damaged buildings', 'Units not fit to live in: 143', 'Not assessed: 227',
+        'Field visits', '7/12', 'Monday', 'No answer 14% (14 of 100)', 'Households registered in the same weeks: 40', 'Visits per inspector per week: 38',
         'Requests', 'Average total turnaround', '4.2 days', 'Average processing after payment: 1 day', 'In review', 'Open requests: 71', 'Oldest: 23 days',
       ],
     ],
@@ -228,21 +240,32 @@ describe('the dashboard’s words, in both languages (the net)', () => {
     vi.mocked(getDashboardAnalytics).mockResolvedValue({
       ...(DATA as object),
       manager: {
-        units: { byStatus: {}, vacancy: { confirmed: 0, awaiting: 0, neither: 0 } },
+        units: { byStatus: {}, vacancy: { confirmed: 0, awaiting: 0, neither: 0 }, feeExempt: 0, withoutArea: 0 },
+        damage: { byLevel: {}, neverAssessed: 0, uninhabitableUnits: 0 },
+        survey: { byZone: [], noZone: { units: 0, surveyed: 0 } },
+        visits: { weeks: [], visits: 0, noAnswer: 0, registrations: 0, averagePerInspectorWeek: null },
+        nonResidents: { abroad: 0, elsewhereInLebanon: 0, notAsked: 0 },
         collection: { byYear: [], byMethod: [] },
         requests: { byStatus: {}, averageTurnaroundDays: null, averageProcessingDays: null, open: 0, oldestOpenDays: null },
       },
     } as never);
     await mount('en');
-    for (const key of ['unitStatus', 'collection', 'requests'] as const) expect(text()).toContain(en.dashboard[key].empty);
+    for (const key of ['unitStatus', 'collection', 'requests', 'survey', 'damage', 'visits'] as const) expect(text()).toContain(en.dashboard[key].empty);
+  });
+
+  it('draws each visit day as a cell of a table, and says a day still to come', async () => {
+    await mount('en');
+    const cells = [...container.querySelectorAll('table td')].map((cell) => cell.textContent);
+    expect(cells).toEqual(['22', '31', '18', '27', '8', '0', '—Still to come']);
   });
 
   it('gives an auditor the same cards, with no hole', async () => {
     session.role = 'AUDITOR';
     await mount('en');
     for (const word of [en.unitTypes.title, en.dashboard.units.title, en.dashboard.analytics.familyTitle, en.dashboard.analytics.monthlyTitle]) expect(text(), word).toContain(word);
-    // Not the manager's three, even if an answer carried them.
-    for (const key of ['unitStatus', 'collection', 'requests'] as const) expect(text()).not.toContain(en.dashboard[key].title);
+    // Not the manager's cards or line, even if an answer carried them.
+    for (const key of ['unitStatus', 'collection', 'requests', 'survey', 'damage', 'visits'] as const) expect(text()).not.toContain(en.dashboard[key].title);
+    expect(text()).not.toContain('Expatriate');
   });
 
   it.each([
