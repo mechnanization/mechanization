@@ -866,6 +866,48 @@
     "resetColumns": "Reset to default"
   },
   "dashboard": {
+    "heatmap": {
+      "title": "Heat map",
+      "description": "Counts per 150 m square inside the town, no names",
+      "layer": "Layer",
+      "layers": {
+        "people": "People",
+        "units": "Units",
+        "arrears": "Overdue",
+        "survey": "Survey"
+      },
+      "legend": {
+        "people": "People per square",
+        "units": "Units per square",
+        "arrears": "Overdue per square",
+        "survey": "Share of units surveyed"
+      },
+      "top": "Highest square",
+      "topUnits": "{shown} units",
+      "privacy": "A square with fewer than {min} units stays uncoloured, for privacy",
+      "hidden": "Units left uncoloured for privacy: {shown}",
+      "unlocated": "Units with no location: {shown}",
+      "noHome": "People with no home in the census: {shown}",
+      "noUnit": "Overdue on no counted unit:",
+      "otherCurrency": "Overdue in another currency, not on the map:",
+      "summary": "Heat map, {layer} layer: {squares} coloured squares holding {units} units. Uncoloured: {hidden}. No location: {unlocated}.",
+      "total": {
+        "people": "People in the coloured squares: {shown}",
+        "units": "Units in the coloured squares: {shown}",
+        "arrears": "Overdue in the coloured squares:",
+        "survey": "Surveyed share of the coloured squares: {shown}"
+      },
+      "empty": "No square reaches the minimum to be shown.",
+      "mapLabel": "Map of the municipality",
+      "noMap": "The map cannot be shown.",
+      "loading": "Loading the map…",
+      "loadFailed": "Could not load the heat map.",
+      "gesture": {
+        "ctrl": "Use Ctrl + scroll to zoom the map",
+        "cmd": "Use ⌘ + scroll to zoom the map",
+        "touch": "Use two fingers to move the map"
+      }
+    },
     "kpiPopulation": "Registered Population",
     "kpiCommonFamily": "Most Common Size",
     "kpiGrossRegistered": "Gross Civil Registrants",

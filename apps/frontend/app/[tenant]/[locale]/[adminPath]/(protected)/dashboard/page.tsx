@@ -22,6 +22,7 @@ import { BuildingsCard } from '@/components/admin/dashboard/buildings-card';
 import { CollectionByYearCard } from '@/components/admin/dashboard/collection-by-year-card';
 import { DamageCard } from '@/components/admin/dashboard/damage-card';
 import { HeadlineFigures } from '@/components/admin/dashboard/headline-figures';
+import { HeatmapCard } from '@/components/admin/heatmap/heatmap-card';
 import { HouseholdsCard } from '@/components/admin/dashboard/households-card';
 import { InspectorActivity } from '@/components/admin/dashboard/inspector-activity';
 import { MonthlyCollectionCard } from '@/components/admin/dashboard/monthly-collection-card';
@@ -55,6 +56,8 @@ export default function StaffDashboard({
   const requestsShown = useFeatureShown('requests');
   const arrearsShown = useFeatureShown('arrears');
   const treasuryShown = useFeatureShown('treasury');
+  const reportingShown = useFeatureShown('reporting');
+  const cadastreShown = useFeatureShown('cadastre');
   const t = useTranslations('dashboard');
   const tCommon = useTranslations('common');
   const tTypes = useTranslations('buildingTypes');
@@ -84,6 +87,8 @@ export default function StaffDashboard({
   const statsReader = hasRole(DASHBOARD_STATS_ROLES, role);
   const manager = data?.manager;
   const drawn = (shown: boolean, part: object | undefined) => statsReader && shown && (!data || part !== undefined);
+
+  const heatmapShown = statsReader && reportingShown && buildingsShown && cadastreShown;
 
   if (!token) return null;
 
@@ -128,6 +133,7 @@ export default function StaffDashboard({
           <h2 className="sr-only">{t('analytics.title')}</h2>
           {/* An odd last card takes the whole row, so a hidden card leaves no hole. */}
           <div className="grid gap-4 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
+            {heatmapShown ? <HeatmapCard tenant={tenant} base={base} token={token} locale={locale} feesShown={feesShown} /> : null}
             {drawn(buildingsShown, manager?.units) ? <UnitStatusCard units={manager?.units} locale={locale} feesShown={feesShown} /> : null}
             {buildingsShown ? (
               <UnitTypesCard

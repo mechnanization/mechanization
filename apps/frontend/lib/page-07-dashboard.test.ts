@@ -62,6 +62,11 @@ vi.mock('@/lib/unit-types', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/unit-types')>()),
   useUnitTypes: () => unitTypes,
 }));
+/** The heat map card has its own test (`page-07-heatmap.test.ts`); here only whether the page draws it. */
+vi.mock('@/components/admin/heatmap/heatmap-card', async () => {
+  const { createElement: h } = await import('react');
+  return { HeatmapCard: () => h('p', null, 'heatmap-card') };
+});
 vi.mock('@/components/admin/charts', async () => {
   const { createElement: h } = await import('react');
   return {

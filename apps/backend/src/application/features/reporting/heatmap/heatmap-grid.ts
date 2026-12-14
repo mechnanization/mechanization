@@ -1,4 +1,4 @@
-import { HEATMAP_SQUARE_METRES, isDwellingUnitType, type Heatmap, type HeatmapLayer } from '@mechanization/shared-schemas';
+import { HEATMAP_LATITUDE_STEP, HEATMAP_LONGITUDE_STEP, isDwellingUnitType, type Heatmap, type HeatmapLayer } from '@mechanization/shared-schemas';
 
 /**
  * The heat map's squares and its privacy rule, pure (DR-17). The rule: a square with too
@@ -13,16 +13,7 @@ export interface HeatmapUnit {
   value: number;
 }
 
-const METRES_PER_DEGREE = 111_320;
-/**
- * The middle of Lebanon. One latitude for the whole country keeps the columns straight, at
- * the cost of 1% of a square's width at either end of it. The grid is fixed: were it to
- * move with the filters, two answers laid over each other would narrow a square down.
- */
-const GRID_LATITUDE = 33.9;
-const LATITUDE_STEP = HEATMAP_SQUARE_METRES / METRES_PER_DEGREE;
-const LONGITUDE_STEP = LATITUDE_STEP / Math.cos((GRID_LATITUDE * Math.PI) / 180);
-
+// The grid is fixed: were it to move with the filters, two answers laid over each other would narrow a square down.
 /** Six decimals of a degree are 11 cm. */
 const degrees = (value: number) => Number(value.toFixed(6));
 /** Two decimals: a money sum must not show its floating-point tail. */
@@ -49,8 +40,8 @@ export function heatmapSquares(
       unlocatedUnits += 1;
       continue;
     }
-    const row = Math.round(latitude / LATITUDE_STEP);
-    const column = Math.round(longitude / LONGITUDE_STEP);
+    const row = Math.round(latitude / HEATMAP_LATITUDE_STEP);
+    const column = Math.round(longitude / HEATMAP_LONGITUDE_STEP);
     const key = `${row}:${column}`;
     const square = squares.get(key) ?? { row, column, total: 0, units: 0 };
     square.total += value;
@@ -63,8 +54,8 @@ export function heatmapSquares(
   return {
     squares: shown
       .map(({ row, column, total, units: count }) => ({
-        latitude: degrees(row * LATITUDE_STEP),
-        longitude: degrees(column * LONGITUDE_STEP),
+        latitude: degrees(row * HEATMAP_LATITUDE_STEP),
+        longitude: degrees(column * HEATMAP_LONGITUDE_STEP),
         value: roundedValue(layer === 'survey' ? total / count : total),
         units: count,
       }))

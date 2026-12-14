@@ -12,6 +12,14 @@ export type HeatmapLayer = (typeof HEATMAP_LAYERS)[number];
 /** The side of a square on the ground. */
 export const HEATMAP_SQUARE_METRES = 150;
 
+/**
+ * The grid the server counts on and the map draws: a square's centre is a whole multiple of
+ * these. One latitude, the middle of Lebanon, for the whole country keeps the columns
+ * straight, at the cost of 1% of a square's width at either end of it.
+ */
+export const HEATMAP_LATITUDE_STEP = HEATMAP_SQUARE_METRES / 111_320;
+export const HEATMAP_LONGITUDE_STEP = HEATMAP_LATITUDE_STEP / Math.cos((33.9 * Math.PI) / 180);
+
 /** A square with fewer units is dropped by the server. A reader may raise it, never lower it. */
 export const HEATMAP_MIN_UNITS = 5;
 

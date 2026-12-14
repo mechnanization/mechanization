@@ -9,6 +9,7 @@ import {
   withRefreshLock,
   type Session,
 } from './api/core';
+import type { Heatmap, HeatmapLayer } from '@mechanization/shared-schemas';
 
 export {
   caseResidents,
@@ -573,6 +574,11 @@ export interface DashboardAnalytics {
 
   /** For `DASHBOARD_STATS_ROLES` only, each part with its feature on (docs/dashboard-statistics.md). */
   manager?: Partial<DashboardManagerStats>;
+}
+
+/** The dashboard's heat map for one layer: squares and totals only. */
+export function getDashboardHeatmap(tenant: string, token: string, layer: HeatmapLayer, signal?: AbortSignal) {
+  return apiFetch<Heatmap>(tenant, `/dashboard/heatmap?layer=${layer}`, { token, signal });
 }
 
 /** The analytics dashboard's whole dataset. Cached server-side. */
