@@ -212,7 +212,7 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'الزيارات الميدانية', '7/12', 'الاثنين', 'لا يوجد جواب 14% (14 من 100)', 'أسر سُجّلت في الفترة نفسها: 40', 'متوسط زيارات المفتّش الواحد في الأسبوع: 38',
         'متأخرات سنوات سابقة', 'المجموع', 'ملغاة: 50,000', 'مشطوبة: 25,000', 'معتمدة دون فاتورة بعد: 80,000',
         'الخزينة', 'Main safe', 'بحوزة الجباة', 'طلبات صرف معلّقة', 'الشهر|إيرادات|نفقات', 'آخر جرد يومي', 'نقص', 'زيادة',
-        'طلبات المعاملات', 'متوسط الإنجاز الكلي', '4.2 يوم', 'متوسط المعالجة بعد تسديد الرسم: يوم واحد', 'قيد المعالجة', 'الطلبات المفتوحة: 71', 'عمر أقدمها: 23 يوماً',
+        'طلبات المعاملات', 'متوسط الإنجاز الكلي', '4.2 يوم', 'متوسط المعالجة دون انتظار الدفع: يوم واحد', 'قيد المعالجة', 'الطلبات المفتوحة: 71', 'عمر أقدمها: 23 يوماً',
       ],
     ],
     [
@@ -233,7 +233,7 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'Field visits', '7/12', 'Monday', 'No answer 14% (14 of 100)', 'Households registered in the same weeks: 40', 'Visits per inspector per week: 38',
         'Old debts from earlier years', 'Total', 'Cancelled: 50,000 LBP', 'Written off: 25,000 LBP', 'Approved, not billed yet: 80,000 LBP',
         'Treasury', 'Main safe', 'Dollar box', '4,150 $', 'Held by collectors', 'Pending expense requests', 'Month|Income|Expenses', 'Last daily count:', 'Short by −10,000 LBP', 'Over by +5 $',
-        'A negative income is not drawn', 'Requests', 'Average total turnaround', '4.2 days', 'Average processing after payment: 1 day', 'In review', 'Open requests: 71', 'Oldest: 23 days',
+        'A negative income is not drawn', 'Requests', 'Average total turnaround', '4.2 days', 'Average processing, not counting the wait for payment: 1 day', 'In review', 'Open requests: 71', 'Oldest: 23 days',
       ],
     ],
   ] as const)('the figures, cards and charts in %s', async (locale, words) => {

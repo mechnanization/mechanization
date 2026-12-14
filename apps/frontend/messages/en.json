@@ -971,7 +971,7 @@
       "title": "Requests",
       "description": "Days from filing a request to handing it over",
       "turnaround": "Average total turnaround",
-      "processing": "Average processing after payment: {duration}",
+      "processing": "Average processing, not counting the wait for payment: {duration}",
       "days": "{count, plural, one {{shown} day} other {{shown} days}}",
       "open": "Open requests: {shown}",
       "oldest": "Oldest: {duration}",
