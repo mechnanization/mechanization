@@ -968,7 +968,7 @@
       "title": "طلبات المعاملات",
       "description": "الأيام من تقديم الطلب حتى تسليمه",
       "turnaround": "متوسط الإنجاز الكلي",
-      "processing": "متوسط المعالجة بعد تسديد الرسم: {duration}",
+      "processing": "متوسط المعالجة دون انتظار الدفع: {duration}",
       "days": "{count, plural, one {يوم واحد} two {يومان} few {{shown} أيام} many {{shown} يوماً} other {{shown} يوم}}",
       "open": "الطلبات المفتوحة: {shown}",
       "oldest": "عمر أقدمها: {duration}",

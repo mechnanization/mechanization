@@ -176,7 +176,7 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'غير مسدّد', 'قيد المراجعة', 'عقارات مسجّلة', 'وحدات مسجّلة',
         'حالة الوحدات', '1,987 وحدة', 'مشغولة من المالك', 'شاغرة مؤكدة', 'شاغرة غير مؤكدة', 'غير محددة الحالة', 'بانتظار تأكيد المكتب: 6',
         'نسبة التحصيل حسب السنة', 'السنة|المطلوب|المحصّل|النسبة', '53%', 'نقداً في البلدية 75%',
-        'طلبات المعاملات', 'متوسط الإنجاز الكلي', '4.2 يوم', 'متوسط المعالجة بعد تسديد الرسم: يوم واحد', 'قيد المعالجة', 'الطلبات المفتوحة: 71', 'عمر أقدمها: 23 يوماً',
+        'طلبات المعاملات', 'متوسط الإنجاز الكلي', '4.2 يوم', 'متوسط المعالجة دون انتظار الدفع: يوم واحد', 'قيد المعالجة', 'الطلبات المفتوحة: 71', 'عمر أقدمها: 23 يوماً',
       ],
     ],
     [
@@ -191,7 +191,7 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'Unpaid Balance', 'Pending Review', 'Registered Properties', 'Registered Units',
         'Unit status', '1,987 units', 'Owner-occupied', 'Vacant, confirmed', 'Vacant, unconfirmed', 'Status not stated', 'Awaiting office confirmation: 6',
         'Collection rate by year', 'Year|Billed|Collected|Rate', '53%', 'Cash at Municipality 75%',
-        'Requests', 'Average total turnaround', '4.2 days', 'Average processing after payment: 1 day', 'In review', 'Open requests: 71', 'Oldest: 23 days',
+        'Requests', 'Average total turnaround', '4.2 days', 'Average processing, not counting the wait for payment: 1 day', 'In review', 'Open requests: 71', 'Oldest: 23 days',
       ],
     ],
   ] as const)('the figures, cards and charts in %s', async (locale, words) => {
