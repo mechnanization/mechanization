@@ -867,8 +867,6 @@
   },
   "dashboard": {
     "kpiPopulation": "Registered Population",
-    "kpiFamilies": "Registered Households",
-    "kpiAvgFamily": "Average Household Size",
     "kpiCommonFamily": "Most Common Size",
     "kpiGrossRegistered": "Gross Civil Registrants",
     "kpiFees": "Total Fees Billed",
@@ -882,17 +880,12 @@
     "recentActivity": "Recent Activity",
     "unitsDistribution": "Housing & Commercial Units Breakdown",
     "monthlyCollection": "Monthly Collection",
-    "citizensShortcut": "Open Citizens Registry",
-    "feesShortcut": "Open Fees & Billing",
     "mapShortcut": "Open Map",
     "loadFailed": "Could not load the dashboard.",
     "keyMetrics": "Key Metrics",
     "householdsWithoutSize": "{count, plural, one {{shown} household without registered size} other {{shown} households without registered size}}",
     "members": "{value} members",
     "householdsZeroNote": "Households without registered size count as zero; total population may be higher than displayed.",
-    "overdueInvoices": "Overdue Invoices",
-    "overdueShare": "Share of Total Fees",
-    "overdueOfBilled": "Total Billed",
     "trendCaption": "{current} vs {previous}",
     "inspector": {
       "label": "My Field Performance & Earnings",
@@ -911,24 +904,13 @@
     },
     "units": {
       "title": "Buildings & Units",
-      "loading": "Loading…",
       "summary": "{buildings} buildings · {units} units",
       "source": "Counted from the building census — the same figures as the Census Ledger. Column floors and empty floors are excluded, as are units in structures that cannot hold households.",
       "filings": "{filings} property filing(s) on {withFilings} of these buildings; {without} have none yet.",
-      "duplicates": "{properties} duplicate property filing(s) and {units} duplicate unit filing(s) already excluded from that figure — a unit rented from its registered owner is counted once, not twice.",
-      "cards": {
-        "APARTMENT": "Residential Apartments",
-        "INDEPENDENT_HOUSE": "Standalone Houses",
-        "SHOP": "Commercial Units & Shops",
-        "CLINIC": "Clinics & Dispensaries",
-        "WAREHOUSE": "Warehouses",
-        "GARAGE": "Garages",
-        "OFFICE": "Offices"
-      }
+      "duplicates": "{properties} duplicate property filing(s) and {units} duplicate unit filing(s) already excluded from that figure — a unit rented from its registered owner is counted once, not twice."
     },
     "analytics": {
       "title": "Analytics",
-      "summary": "Household size distribution and monthly collection",
       "familyTitle": "Household Size Distribution",
       "familyDescription": "Registered households by member count",
       "familySize": "Household Size",
@@ -948,20 +930,15 @@
       "thousand": "k LBP",
       "one": "LBP"
     },
-    "quickAccess": "Quick Access",
-    "shortcuts": {
-      "citizens": "Citizens",
-      "citizensDescription": "Full registry, search and edit",
-      "fees": "Fees & Billing",
-      "feesDescription": "Issue bills and verify payments",
-      "map": "Cadastral Map",
-      "mapDescription": "Properties mapped on cadastre",
-      "zones": "Zones",
-      "zonesDescription": "Municipal district zones"
+    "strip": {
+      "families": "{families} households",
+      "average": "{value} members on average",
+      "unitsInBuildings": "{units} units in {buildings} buildings",
+      "overdue": "{bills} bills · {percent}% of fees billed"
     },
-    "fold": {
-      "collapse": "Collapse the section",
-      "expand": "Expand the section"
+    "unitTypes": {
+      "description": "From the municipality’s own list",
+      "empty": "No units recorded yet"
     }
   },
   "payments": {

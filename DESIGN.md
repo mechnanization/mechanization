@@ -270,7 +270,7 @@ Meanings are binding in COL-2; summary:
   (collected against overdue on the dashboard).
 - **Ordinal ramp** (`viz-step-1` to `viz-step-4`): one blue hue, lightest first, for the
   review pipeline stages; dark steps are selected separately, not inverted. Only
-  `viz-step-1` and `viz-step-4` are read today (the dashboard).
+  only `viz-step-4` is read today (the dashboard's collection meter).
 - **Critical** (`viz-critical`): reserved for the refused outcome, outside the ramp, always
   with an icon and a label. No component reads it today.
 - Charts are hand-drawn SVG in `components/admin/charts.tsx` (`ChartCard`, `ColumnChart`,

@@ -14,9 +14,9 @@ import ar from '../messages/ar.json';
 import en from '../messages/en.json';
 
 /*
-  D3-201: the dashboard hides what the platform has not enabled — the fee cards and the monthly collections chart follow
-  Fees, the census section Buildings, the map and sector shortcuts Cadastre — and shows everything when the set is not
-  known. Mounted with the same stand-ins as `page-07-dashboard.test.ts`.
+  D3-201: the dashboard hides what the platform has not enabled — the fee figures and the monthly collections chart
+  follow Fees, the unit-type and building cards Buildings — and shows everything when the set is not known. Mounted with
+  the same stand-ins as `page-07-dashboard.test.ts`.
 */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.setConfig({ testTimeout: 30_000 });
@@ -26,6 +26,17 @@ vi.mock('react', async (importOriginal) => {
   return { ...actual, use: (resolved: { __value: unknown }) => resolved.__value };
 });
 const session = vi.hoisted(() => ({ role: 'SUPER_ADMIN' }));
+/** The municipality's own types: two system ones and one it added, which only the id can name. */
+const unitTypes = vi.hoisted(() => ({
+  data: [
+    { id: 'apt', nameAr: 'شقة', nameEn: 'Apartment' },
+    { id: 'shop', nameAr: 'محل', nameEn: 'Shop' },
+    { id: 'rest', nameAr: 'مطعم', nameEn: 'Restaurant' },
+    { id: 'none-yet', nameAr: 'كشك', nameEn: 'Kiosk' },
+  ] as Array<{ id: string; nameAr: string; nameEn: string }> | undefined,
+  error: null as string | null,
+  refetch: () => {},
+}));
 // Stable across renders, as Next's router is: the page's load callback depends on it.
 const router = vi.hoisted(() => ({ push: () => {}, replace: () => {}, back: () => {}, prefetch: () => {} }));
 vi.mock('next/navigation', () => ({
@@ -44,6 +55,10 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
 vi.mock('@/lib/building-types', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/building-types')>()),
   useBuildingTypes: () => ({ data: [], loading: false, error: null }),
+}));
+vi.mock('@/lib/unit-types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/unit-types')>()),
+  useUnitTypes: () => unitTypes,
 }));
 vi.mock('@/components/admin/charts', async () => {
   const { createElement: h } = await import('react');
@@ -78,6 +93,7 @@ const DATA = {
     unitsTotal: 1912,
     buildingsWithFilings: 600,
     unitsByType: { APARTMENT: 1200, INDEPENDENT_HOUSE: 300, SHOP: 200, CLINIC: 10, WAREHOUSE: 50, GARAGE: 40, OFFICE: 112 },
+    unitsByTypeId: { shop: 200, apt: 1200, rest: 38, 'none-yet': 0 },
     buildingsByType: {},
   },
   duplicateFilingsExcluded: { properties: 4, units: 6 },
@@ -88,6 +104,7 @@ const DATA = {
   ],
 } as never;
 
+const TYPES = unitTypes.data!;
 let container: HTMLDivElement;
 let root: Root;
 
@@ -114,8 +131,6 @@ async function mount(locale: 'ar' | 'en', features: TenantFeatureState = { state
 const text = () => container.textContent ?? '';
 
 beforeEach(() => {
-  // Both sections open, so the unit tiles and the charts are mounted.
-  localStorage.setItem('mechanization.dashboard.folds', '[]');
   session.role = 'SUPER_ADMIN';
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -127,47 +142,46 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = '';
-  localStorage.clear();
+  unitTypes.error = null;
+  unitTypes.data = [...TYPES];
 });
 
 
 const known = (enabled: readonly FeatureKey[]): TenantFeatureState => ({ state: 'known', enabled });
 const without = (...off: FeatureKey[]) => known(FEATURE_KEYS.filter((key) => !off.includes(key)));
-const FEE_WORDS = [en.dashboard.kpiFees, en.dashboard.kpiOverdue, en.dashboard.kpiCollected, en.dashboard.analytics.monthlyTitle, en.dashboard.shortcuts.fees];
+const FEE_WORDS = [en.dashboard.kpiFees, en.dashboard.kpiOverdue, en.dashboard.kpiCollected, en.dashboard.analytics.monthlyTitle, en.dashboard.kpiUnpaid];
+const CENSUS_WORDS = [en.unitTypes.title, en.dashboard.units.title];
 
 describe('the dashboard hides what the platform has not enabled', () => {
   it('shows everything when every feature is on, and when the set is not known', async () => {
     await mount('en', known(FEATURE_KEYS));
-    for (const word of [...FEE_WORDS, en.dashboard.units.title, en.dashboard.shortcuts.map, en.dashboard.shortcuts.zones, en.dashboard.kpiPopulation]) expect(text(), word).toContain(word);
+    for (const word of [...FEE_WORDS, ...CENSUS_WORDS, en.dashboard.kpiPopulation]) expect(text(), word).toContain(word);
     act(() => root.unmount());
     root = createRoot(container);
     await mount('en');
-    for (const word of FEE_WORDS) expect(text(), word).toContain(word);
+    for (const word of [...FEE_WORDS, ...CENSUS_WORDS]) expect(text(), word).toContain(word);
   });
 
-  it('draws no fee figure, no collections chart and no fees shortcut when Fees is off, and keeps the rest', async () => {
+  it('draws no fee figure and no collections chart when Fees is off, and keeps the rest', async () => {
     await mount('en', without('fees', 'arrears', 'requests'));
     for (const word of FEE_WORDS) expect(text(), word).not.toContain(word);
-    for (const word of [en.dashboard.kpiPopulation, en.dashboard.units.title, en.dashboard.shortcuts.citizens, en.dashboard.shortcuts.map]) expect(text(), word).toContain(word);
+    for (const word of [en.dashboard.kpiPopulation, ...CENSUS_WORDS, en.dashboard.analytics.familyTitle]) expect(text(), word).toContain(word);
   });
 
-  it('draws no census section when Buildings is off', async () => {
-    await mount('en', without('buildings', 'cadastre', 'cases', 'fees', 'arrears', 'requests'));
-    expect(text()).not.toContain(en.dashboard.units.title);
+  it('draws no census card when Buildings is off, on an answer that carries no census', async () => {
+    // `maskAnalytics` removes `census` with the feature, so the page must not read it.
+    const { census: _census, ...masked } = DATA as unknown as Record<string, unknown>;
+    vi.mocked(getDashboardAnalytics).mockResolvedValue(masked as never);
+    await mount('en', without('buildings', 'cadastre', 'cases'));
+    for (const word of CENSUS_WORDS) expect(text(), word).not.toContain(word);
+    expect(text()).not.toContain('units in');
     expect(text()).toContain(en.dashboard.kpiPopulation);
-  });
-
-  it('draws no map or sector shortcut when Cadastre is off, and keeps the fees one', async () => {
-    await mount('en', without('cadastre'));
-    expect(text()).not.toContain(en.dashboard.shortcuts.map);
-    expect(text()).not.toContain(en.dashboard.shortcuts.zones);
-    for (const word of FEE_WORDS) expect(text(), word).toContain(word);
+    expect(text()).toContain(en.dashboard.kpiFees);
   });
 
   it('draws only the register when nothing is enabled', async () => {
     await mount('en', known([]));
-    for (const word of [...FEE_WORDS, en.dashboard.units.title, en.dashboard.shortcuts.map]) expect(text(), word).not.toContain(word);
-    expect(text()).toContain(en.dashboard.kpiPopulation);
-    expect(text()).toContain(en.dashboard.shortcuts.citizens);
+    for (const word of [...FEE_WORDS, ...CENSUS_WORDS]) expect(text(), word).not.toContain(word);
+    for (const word of [en.dashboard.kpiPopulation, en.dashboard.analytics.familyTitle]) expect(text(), word).toContain(word);
   });
 });

@@ -528,7 +528,7 @@ export interface DashboardAnalytics {
    * «مبنى» cards and one structure. The dashboard's headline figures come
    * from here instead; the filing counts stay, named as what they are.
    */
-  census: {
+  census?: {
     /** Every structure on the register — matches «عدد المباني» on the ledger. */
     buildings: number;
     /** Units in structures that can hold households — the ledger's denominator. */

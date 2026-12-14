@@ -1635,7 +1635,7 @@ Sections: [Toolchain](#toolchain) · [Database and migrations](#database-and-mig
   ancestor below `<html>` and compare `document.scrollingElement.scrollHeight`
   with `innerHeight`.
 - **Where:** `apps/frontend/components/admin/admin-shell.tsx` (`<main>`), the
-  dashboard's `FoldSection`, `components/admin/charts.tsx` `ChartCard`.
+  dashboard's `FoldSection` (removed with the redesign, D3-718), `components/admin/charts.tsx` `ChartCard`.
 
 ### A labelled button in a `DataTable` phone card is a 36px square
 
