@@ -939,6 +939,40 @@
     "unitTypes": {
       "description": "From the municipality’s own list",
       "empty": "No units recorded yet"
+    },
+    "chartTable": {
+      "show": "Show the data as a table",
+      "hide": "Hide the table"
+    },
+    "unitStatus": {
+      "title": "Unit status",
+      "description": "Units by status",
+      "total": "{count, plural, one {# unit} other {{shown} units}}",
+      "vacantConfirmed": "Vacant, confirmed",
+      "vacantUnconfirmed": "Vacant, unconfirmed",
+      "notStated": "Status not stated",
+      "awaiting": "Awaiting office confirmation: {count}",
+      "empty": "No units registered yet"
+    },
+    "collection": {
+      "title": "Collection rate by year",
+      "description": "By the year a bill fell due",
+      "year": "Year",
+      "billed": "Billed",
+      "collected": "Collected",
+      "rate": "Rate",
+      "byMethod": "Receipts by payment method",
+      "empty": "No bills or receipts yet"
+    },
+    "requests": {
+      "title": "Requests",
+      "description": "Days from filing a request to handing it over",
+      "turnaround": "Average total turnaround",
+      "processing": "Average processing after payment: {duration}",
+      "days": "{count, plural, one {{shown} day} other {{shown} days}}",
+      "open": "Open requests: {shown}",
+      "oldest": "Oldest: {duration}",
+      "empty": "No requests yet"
     }
   },
   "payments": {

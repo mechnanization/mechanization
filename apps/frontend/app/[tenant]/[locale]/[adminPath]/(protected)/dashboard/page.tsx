@@ -3,6 +3,7 @@
 import { use } from 'react';
 import { useTranslations } from 'next-intl';
 import { Download, LayoutDashboard } from 'lucide-react';
+import { DASHBOARD_STATS_ROLES } from '@mechanization/shared-schemas';
 import { getDashboardAnalytics, type DashboardAnalytics } from '@/lib/api-client';
 import { useBuildingTypes } from '@/lib/building-types';
 import { readView } from '@/lib/read-view';
@@ -17,10 +18,13 @@ import { buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState } from '@/components/ui/states';
 import { BuildingsCard } from '@/components/admin/dashboard/buildings-card';
+import { CollectionByYearCard } from '@/components/admin/dashboard/collection-by-year-card';
 import { HeadlineFigures } from '@/components/admin/dashboard/headline-figures';
 import { HouseholdsCard } from '@/components/admin/dashboard/households-card';
 import { InspectorActivity } from '@/components/admin/dashboard/inspector-activity';
 import { MonthlyCollectionCard } from '@/components/admin/dashboard/monthly-collection-card';
+import { RequestsCard } from '@/components/admin/dashboard/requests-card';
+import { UnitStatusCard } from '@/components/admin/dashboard/unit-status-card';
 import { UnitTypesCard } from '@/components/admin/dashboard/unit-types-card';
 import { RefreshFailedAlert } from '@/components/admin/refresh-failed-alert';
 import { navLabel } from '@/components/admin/nav';
@@ -43,6 +47,7 @@ export default function StaffDashboard({
   // What the platform has switched off is not drawn (D3-201): the fee figures follow Fees, the census cards Buildings.
   const feesShown = useFeatureShown('fees');
   const buildingsShown = useFeatureShown('buildings');
+  const requestsShown = useFeatureShown('requests');
   const t = useTranslations('dashboard');
   const tCommon = useTranslations('common');
   const tTypes = useTranslations('buildingTypes');
@@ -67,6 +72,11 @@ export default function StaffDashboard({
   const censusToken = buildingsShown ? token : null;
   const buildingTypes = useBuildingTypes(tenant, base, censusToken, { includeInactive: true, errorMessage: tTypes('loadError') });
   const unitTypes = useUnitTypes(tenant, base, censusToken, { includeInactive: true, errorMessage: tUnitTypes('loadError') });
+
+  /** The manager's cards: for its roles only, and a part the API leaves out once loaded draws no card. */
+  const statsReader = hasRole(DASHBOARD_STATS_ROLES, role);
+  const manager = data?.manager;
+  const drawn = (shown: boolean, part: object | undefined) => statsReader && shown && (!data || part !== undefined);
 
   if (!token) return null;
 
@@ -109,18 +119,19 @@ export default function StaffDashboard({
           <h2 className="sr-only">{t('analytics.title')}</h2>
           {/* An odd last card takes the whole row, so a hidden card leaves no hole. */}
           <div className="grid gap-4 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
+            {drawn(buildingsShown, manager?.units) ? <UnitStatusCard units={manager?.units} locale={locale} /> : null}
             {buildingsShown ? (
-              <>
-                <UnitTypesCard
-                  counts={data?.census?.unitsByTypeId}
-                  types={unitTypes.data}
-                  error={unitTypes.error}
-                  onRetry={unitTypes.refetch}
-                  locale={locale}
-                />
-                <BuildingsCard data={data} types={buildingTypes.data} locale={locale} />
-              </>
+              <UnitTypesCard
+                counts={data?.census?.unitsByTypeId}
+                types={unitTypes.data}
+                error={unitTypes.error}
+                onRetry={unitTypes.refetch}
+                locale={locale}
+              />
             ) : null}
+            {drawn(feesShown, manager?.collection) ? <CollectionByYearCard collection={manager?.collection} locale={locale} /> : null}
+            {drawn(requestsShown, manager?.requests) ? <RequestsCard requests={manager?.requests} locale={locale} /> : null}
+            {buildingsShown ? <BuildingsCard data={data} types={buildingTypes.data} locale={locale} /> : null}
             <HouseholdsCard data={data} />
             {feesShown ? <MonthlyCollectionCard data={data} locale={locale} /> : null}
           </div>

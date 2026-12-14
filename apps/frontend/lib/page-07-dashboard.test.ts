@@ -98,6 +98,20 @@ const DATA = {
     unitsByTypeId: { shop: 200, apt: 1200, rest: 38, 'none-yet': 0 },
     buildingsByType: {},
   },
+  manager: {
+    units: { byStatus: { OWNER_OCCUPIED: 1022, RENTED: 488, VACANT: 465, NOT_STATED: 12 }, vacancy: { confirmed: 279, awaiting: 6, neither: 180 } },
+    collection: {
+      byYear: [
+        { year: 2024, currency: 'LBP', billed: 0, collected: 0 },
+        { year: 2025, currency: 'LBP', billed: 1_000_000, collected: 530_000 },
+      ],
+      byMethod: [
+        { method: 'CASH', currency: 'LBP', collected: 750_000 },
+        { method: 'WHISH_MONEY', currency: 'LBP', collected: 250_000 },
+      ],
+    },
+    requests: { byStatus: { IN_REVIEW: 71, COMPLETED: 120 }, averageTurnaroundDays: 4.2, averageProcessingDays: 1, open: 71, oldestOpenDays: 23 },
+  },
   duplicateFilingsExcluded: { properties: 4, units: 6 },
   monthly: [
     { month: '2026-09', collected: 200_000, overdue: 50_000 },
@@ -160,6 +174,9 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'توزيع أحجام الأسر', 'عدد الأسر المسجّلة حسب عدد أفرادها', 'عدد الأفراد|عدد الأسر', '4 أفراد', 'الأسر بلا عدد أفراد تُحتسب بصفر',
         'التحصيل والمتأخرات شهرياً', 'آخر ٦ أشهر حسب تاريخ الاستحقاق — بـألف ل.ل', 'الشهر|محصّل|متأخر', 'المبالغ بـألف ل.ل محصّل,متأخر',
         'غير مسدّد', 'قيد المراجعة', 'عقارات مسجّلة', 'وحدات مسجّلة',
+        'حالة الوحدات', '1,987 وحدة', 'مشغولة من المالك', 'شاغرة مؤكدة', 'شاغرة غير مؤكدة', 'غير محددة الحالة', 'بانتظار تأكيد المكتب: 6',
+        'نسبة التحصيل حسب السنة', 'السنة|المطلوب|المحصّل|النسبة', '53%', 'نقداً في البلدية 75%',
+        'طلبات المعاملات', 'متوسط الإنجاز الكلي', '4.2 يوم', 'متوسط المعالجة بعد تسديد الرسم: يوم واحد', 'قيد المعالجة', 'الطلبات المفتوحة: 71', 'عمر أقدمها: 23 يوماً',
       ],
     ],
     [
@@ -172,6 +189,9 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'Household Size Distribution', 'Registered households by member count', 'Household Size|Households', '4 members', 'Households without registered size count as zero',
         'Monthly Collection & Arrears', 'Past 6 months by due date — in k LBP', 'Month|Collected|Overdue', 'Amounts in k LBP Collected,Overdue',
         'Unpaid Balance', 'Pending Review', 'Registered Properties', 'Registered Units',
+        'Unit status', '1,987 units', 'Owner-occupied', 'Vacant, confirmed', 'Vacant, unconfirmed', 'Status not stated', 'Awaiting office confirmation: 6',
+        'Collection rate by year', 'Year|Billed|Collected|Rate', '53%', 'Cash at Municipality 75%',
+        'Requests', 'Average total turnaround', '4.2 days', 'Average processing after payment: 1 day', 'In review', 'Open requests: 71', 'Oldest: 23 days',
       ],
     ],
   ] as const)('the figures, cards and charts in %s', async (locale, words) => {
@@ -199,10 +219,30 @@ describe('the dashboard’s words, in both languages (the net)', () => {
     expect(text()).toContain('12,480');
   });
 
+  it('says «—», not 0%, for a year with nothing billed', async () => {
+    await mount('en');
+    expect(text()).toContain('2024|0 LBP|0 LBP|—');
+  });
+
+  it('gives each of the manager’s cards its own empty state', async () => {
+    vi.mocked(getDashboardAnalytics).mockResolvedValue({
+      ...(DATA as object),
+      manager: {
+        units: { byStatus: {}, vacancy: { confirmed: 0, awaiting: 0, neither: 0 } },
+        collection: { byYear: [], byMethod: [] },
+        requests: { byStatus: {}, averageTurnaroundDays: null, averageProcessingDays: null, open: 0, oldestOpenDays: null },
+      },
+    } as never);
+    await mount('en');
+    for (const key of ['unitStatus', 'collection', 'requests'] as const) expect(text()).toContain(en.dashboard[key].empty);
+  });
+
   it('gives an auditor the same cards, with no hole', async () => {
     session.role = 'AUDITOR';
     await mount('en');
     for (const word of [en.unitTypes.title, en.dashboard.units.title, en.dashboard.analytics.familyTitle, en.dashboard.analytics.monthlyTitle]) expect(text(), word).toContain(word);
+    // Not the manager's three, even if an answer carried them.
+    for (const key of ['unitStatus', 'collection', 'requests'] as const) expect(text()).not.toContain(en.dashboard[key].title);
   });
 
   it.each([

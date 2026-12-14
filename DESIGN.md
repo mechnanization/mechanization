@@ -1,7 +1,7 @@
 ---
 name: Mechanization
 description: Operate-mode municipal register, Arabic and RTL first, on warm neutrals with one blue accent and status colours that each mean one thing.
-# Last verified against the code: `chore/cleanup-decided-dead-13-page-03-cache-02-page-05-06` (on `refactor/cleanup-god-22-citizen-form-phase-2b`, cleanup sprint DEAD-13, PAGE-03, CACHE-02, PAGE-05, PAGE-06, the decisions U-15, U-21, U-3, U-22 and U-23 of 2026-11-24): the accent picker deleted, 2026-11-24; fix/pr104-review (uncommitted review fixes), 2026-10-10; components re-checked on fix/fees-page-ux (uncommitted), 2026-10-12; FileInput and the municipal request screens on the same branch (uncommitted), 2026-10-13. Source: apps/frontend/app/globals.css, apps/frontend/tailwind.config.ts.
+# Last verified against the code: `feat/dr-11-dashboard-batch-1-cards` (on `feat/dr-10-dashboard-layout`, D3-719): §Charts, the dashboard's bar list and year columns, 2026-12-14; `chore/cleanup-decided-dead-13-page-03-cache-02-page-05-06` (on `refactor/cleanup-god-22-citizen-form-phase-2b`, cleanup sprint DEAD-13, PAGE-03, CACHE-02, PAGE-05, PAGE-06, the decisions U-15, U-21, U-3, U-22 and U-23 of 2026-11-24): the accent picker deleted, 2026-11-24; fix/pr104-review (uncommitted review fixes), 2026-10-10; components re-checked on fix/fees-page-ux (uncommitted), 2026-10-12; FileInput and the municipal request screens on the same branch (uncommitted), 2026-10-13. Source: apps/frontend/app/globals.css, apps/frontend/tailwind.config.ts.
 colors:
   background: "hsl(40 20% 98%)"
   foreground: "hsl(0 0% 4%)"
@@ -274,7 +274,9 @@ Meanings are binding in COL-2; summary:
 - **Critical** (`viz-critical`): reserved for the refused outcome, outside the ramp, always
   with an icon and a label. No component reads it today.
 - Charts are hand-drawn SVG in `components/admin/charts.tsx` (`ChartCard`, `ColumnChart`,
-  `GroupedColumnChart`); there is no chart library. Measured failures of the ramp: UI §17.
+  `GroupedColumnChart`); there is no chart library. Two dashboard forms are HTML, under `components/admin/dashboard/`:
+  `BarList` (named counts, each with a bar against the largest) and the collection rate's year columns (a percentage over each,
+  «—» where nothing was billed, the latest five years, every year in the card's table). Measured failures of the ramp: UI §17.
 
 ## Typography
 

@@ -939,6 +939,40 @@
     "unitTypes": {
       "description": "من قائمة البلدية",
       "empty": "لا وحدات مسجّلة بعد"
+    },
+    "chartTable": {
+      "show": "عرض البيانات كجدول",
+      "hide": "إخفاء الجدول"
+    },
+    "unitStatus": {
+      "title": "حالة الوحدات",
+      "description": "الوحدات حسب حالتها",
+      "total": "{count, plural, one {وحدة واحدة} two {وحدتان} few {{shown} وحدات} other {{shown} وحدة}}",
+      "vacantConfirmed": "شاغرة مؤكدة",
+      "vacantUnconfirmed": "شاغرة غير مؤكدة",
+      "notStated": "غير محددة الحالة",
+      "awaiting": "بانتظار تأكيد المكتب: {count}",
+      "empty": "لا وحدات مسجّلة بعد"
+    },
+    "collection": {
+      "title": "نسبة التحصيل حسب السنة",
+      "description": "حسب سنة استحقاق الفاتورة",
+      "year": "السنة",
+      "billed": "المطلوب",
+      "collected": "المحصّل",
+      "rate": "النسبة",
+      "byMethod": "المقبوضات حسب طريقة الدفع",
+      "empty": "لا فواتير ولا مقبوضات بعد"
+    },
+    "requests": {
+      "title": "طلبات المعاملات",
+      "description": "الأيام من تقديم الطلب حتى تسليمه",
+      "turnaround": "متوسط الإنجاز الكلي",
+      "processing": "متوسط المعالجة بعد تسديد الرسم: {duration}",
+      "days": "{count, plural, one {يوم واحد} two {يومان} few {{shown} أيام} many {{shown} يوماً} other {{shown} يوم}}",
+      "open": "الطلبات المفتوحة: {shown}",
+      "oldest": "عمر أقدمها: {duration}",
+      "empty": "لا طلبات بعد"
     }
   },
   "payments": {

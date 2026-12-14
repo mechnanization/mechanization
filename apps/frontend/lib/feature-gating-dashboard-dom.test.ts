@@ -96,6 +96,20 @@ const DATA = {
     unitsByTypeId: { shop: 200, apt: 1200, rest: 38, 'none-yet': 0 },
     buildingsByType: {},
   },
+  manager: {
+    units: { byStatus: { OWNER_OCCUPIED: 1022, RENTED: 488, VACANT: 465, NOT_STATED: 12 }, vacancy: { confirmed: 279, awaiting: 6, neither: 180 } },
+    collection: {
+      byYear: [
+        { year: 2024, currency: 'LBP', billed: 0, collected: 0 },
+        { year: 2025, currency: 'LBP', billed: 1_000_000, collected: 530_000 },
+      ],
+      byMethod: [
+        { method: 'CASH', currency: 'LBP', collected: 750_000 },
+        { method: 'WHISH_MONEY', currency: 'LBP', collected: 250_000 },
+      ],
+    },
+    requests: { byStatus: { IN_REVIEW: 71, COMPLETED: 120 }, averageTurnaroundDays: 4.2, averageProcessingDays: 1, open: 71, oldestOpenDays: 23 },
+  },
   duplicateFilingsExcluded: { properties: 4, units: 6 },
   monthly: [
     { month: '2026-09', collected: 200_000, overdue: 50_000 },
@@ -149,8 +163,8 @@ afterEach(() => {
 
 const known = (enabled: readonly FeatureKey[]): TenantFeatureState => ({ state: 'known', enabled });
 const without = (...off: FeatureKey[]) => known(FEATURE_KEYS.filter((key) => !off.includes(key)));
-const FEE_WORDS = [en.dashboard.kpiFees, en.dashboard.kpiOverdue, en.dashboard.kpiCollected, en.dashboard.analytics.monthlyTitle, en.dashboard.kpiUnpaid];
-const CENSUS_WORDS = [en.unitTypes.title, en.dashboard.units.title];
+const FEE_WORDS = [en.dashboard.kpiFees, en.dashboard.kpiOverdue, en.dashboard.kpiCollected, en.dashboard.analytics.monthlyTitle, en.dashboard.kpiUnpaid, en.dashboard.collection.title];
+const CENSUS_WORDS = [en.unitTypes.title, en.dashboard.units.title, en.dashboard.unitStatus.title];
 
 describe('the dashboard hides what the platform has not enabled', () => {
   it('shows everything when every feature is on, and when the set is not known', async () => {
@@ -177,6 +191,12 @@ describe('the dashboard hides what the platform has not enabled', () => {
     expect(text()).not.toContain('units in');
     expect(text()).toContain(en.dashboard.kpiPopulation);
     expect(text()).toContain(en.dashboard.kpiFees);
+  });
+
+  it('draws no requests card when Requests is off', async () => {
+    await mount('en', without('requests'));
+    expect(text()).not.toContain(en.dashboard.requests.turnaround);
+    expect(text()).toContain(en.dashboard.collection.title);
   });
 
   it('draws only the register when nothing is enabled', async () => {

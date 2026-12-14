@@ -1,8 +1,8 @@
 # The dashboard's statistics: what each figure counts
 
-Last verified against the code: `feat/dr-09-dashboard-stats-backend` (on `docs/dr-08-dashboard-statistics`, D3-717), 2026-12-14.
-**Built:** batch 1's figures in the API (DR-09). **Not built yet:** batch 2's (DR-12, DR-13) and every card (DR-11,
-DR-14, DR-15). Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
+Last verified against the code: `feat/dr-11-dashboard-batch-1-cards` (on `feat/dr-10-dashboard-layout`, D3-719), 2026-12-14.
+**Built:** batch 1's figures in the API (DR-09) and its cards (DR-11). **Not built yet:** batch 2's figures (DR-12, DR-13)
+and cards (DR-14, DR-15). Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
 
 **Who sees them:** SUPER_ADMIN and VIEWER (decided 2026-12-12). AUDITOR keeps today's dashboard. Counts and totals
 only: no citizen, inspector, collector or payee is named.
@@ -37,6 +37,10 @@ null.
 | Total turnaround time (the headline) | Average days from filing (`createdAt`) to hand-over (`completedAt`), over completed requests. The wait for payment is included, and the label says «total» (decided 2026-12-14). | `requests` |
 | Processing time (secondary) | The same requests, from the moment nothing was left to pay: `paidAt`, or `createdAt` for a free request, which has no `paidAt`. Never shown without the headline. | `requests` |
 | Open requests, oldest | `OPEN_REQUEST_STATUSES`: awaiting payment, in review, ready for pickup. Oldest = days since the earliest of them was filed. | `requests` |
+
+**On the cards (DR-11):** the vacant units show as «confirmed» and «unconfirmed» (awaiting plus neither), with the awaiting
+count under them. The approved design's two other counts there, fee-exempt units and units with no area, are not sent by
+the API and are not drawn. The collection columns are the latest five years per currency; the card's table has them all.
 
 ## Batch 2 (DR-12 to DR-15)
 
