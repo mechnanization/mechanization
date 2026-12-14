@@ -1,8 +1,8 @@
 # The dashboard's statistics: what each figure counts
 
-Last verified against the code: `feat/dr-11-dashboard-batch-1-cards` (on `feat/dr-10-dashboard-layout`, D3-719), 2026-12-14.
-**Built:** batch 1's figures in the API (DR-09) and its cards (DR-11). **Not built yet:** batch 2's figures (DR-12, DR-13)
-and cards (DR-14, DR-15). Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
+Last verified against the code: `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
+**Built:** batch 1's figures in the API (DR-09) and its cards (DR-11); batch 2's field-work figures in the API (DR-12).
+**Not built yet:** the old-debt and treasury figures (DR-13) and batch 2's cards (DR-14, DR-15). Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
 
 **Who sees them:** SUPER_ADMIN and VIEWER (decided 2026-12-12). AUDITOR keeps today's dashboard. Counts and totals
 only: no citizen, inspector, collector or payee is named.
@@ -24,6 +24,9 @@ per domain in `application/features/reporting/dashboard-stats/`, read in the sam
 them. `maskAnalytics` removes the section by role and each part by feature **after** the cache; a part is absent, never
 null.
 
+**Raise the cache key's version when a part is added** (`analytics:v3` since DR-12). During a deploy a process of the build
+before would otherwise serve the new part without knowing which feature hides it.
+
 ## Batch 1 (DR-09, DR-11)
 
 | Figure | Definition | Needs |
@@ -31,6 +34,8 @@ null.
 | Units by status | Counted units by `units.unitStatus`; empty is «not stated». | `buildings` |
 | Vacant: confirmed, awaiting, neither | Counted units whose status is `VACANT`, by their standing vacancy record (`endedAt` null). **Confirmed:** observed this calendar year and not awaiting (`vacancyProvenFor`). **Awaiting:** an inspector's report the office has not confirmed. **Neither:** no standing record, or a confirmation from an earlier year. | `buildings` |
 | Units by type | Counted units by `units.unitTypeId`, named from `unit_types`. A unit with none counts under the system type of its base (`units.unitType`), the type it is given the next time it is saved (decided 2026-12-14). Every base a counted unit can have has a system type, so `NONE` should stay empty. | `buildings` |
+| Fee-exempt units | Counted units exempt today, by billing's rule (`feeExemptSql`): an exemption holds to the end of its last day. Added by DR-12. | `buildings` |
+| Units with no area | Counted units with no `unitArea`, unsurveyed ones included. Wider than the quality check `UNITS_WITHOUT_AREA`, which lists only occupied or surveyed units. Added by DR-12. | `buildings` |
 | Collection rate by year | By the year a bill fell due. **Billed:** bill amounts less what was written off, without cancelled bills. **Collected:** `paidAmount` on those bills, whenever it was paid. Rate = collected ÷ billed; no rate when nothing was billed. Old debts are in, under their own years. | `fees` |
 | Collected by method | Receipts (`payment_transactions.amount`) by method, all time. A reversal is a negative row, so the sum is net. | `fees` |
 | Requests by status | `citizen_requests` by status. | `requests` |
@@ -39,19 +44,21 @@ null.
 | Open requests, oldest | `OPEN_REQUEST_STATUSES`: awaiting payment, in review, ready for pickup. Oldest = days since the earliest of them was filed. | `requests` |
 
 **On the cards (DR-11):** the vacant units show as «confirmed» and «unconfirmed» (awaiting plus neither), with the awaiting
-count under them. The approved design's two other counts there, fee-exempt units and units with no area, are not sent by
-the API and are not drawn. The collection columns are the latest five years per currency; the card's table has them all.
+count under them. The approved design's two other counts there, fee-exempt units and units with no area, are sent since
+DR-12 and not drawn yet. The collection columns are the latest five years per currency; the card's table has them all.
 
 ## Batch 2 (DR-12 to DR-15)
 
 | Figure | Definition | Needs |
 |---|---|---|
 | Buildings by damage level | Every building by its current level: the newest assessment on it or on any of its units. Reuse `BuildingsService.currentDamageLevels`. A building with none is «never assessed». | `buildings` |
-| Survey progress by zone | Counted units, and those surveyed (`COMPLETE` or `VACANT_CONFIRMED`), by the zone holding the building's `parcelNumber`. `sharedParcelNumbers` is not read, so a building counts once. No zone is its own row. | `buildings` |
-| Field visits | `unit_visits` by month, and by weekday and week for five weeks (Monday first). | `buildings` |
-| No-answer rate | Door visits with outcome `VISITED_NO_ANSWER` ÷ all door visits of the period (point 3 below). | `buildings` |
-| Average per inspector | Door visits that name an officer ÷ the officers with at least one in the period. | `buildings` |
-| Expatriate files | Non-resident files (`NON_RESIDENT_OWNER`) by `users.livesAbroad`: abroad, elsewhere in Lebanon, not asked. Files, not people. | — |
+| Units not fit to live in | Counted units, not buildings, that billing charges nothing on: the reading that applies to the unit, its own or its building's, says so (`uninhabitableSql`). A later «غير مصنّف» with no answer does not release one. | `buildings` |
+| Survey progress by zone | Counted units, and those surveyed (`COMPLETE` or `VACANT_CONFIRMED`), by the zone holding the building's `parcelNumber`. `sharedParcelNumbers` is not read, so a building counts once. No zone is its own row; a zone with no units is listed with 0. | `buildings` |
+| Field visits | Door visits (point 3 below) by weekday and week: five weeks, Monday first, the current one last. A day still to come is null, not 0. | `buildings` |
+| No-answer rate | Door visits with outcome `VISITED_NO_ANSWER` ÷ all door visits of the same five weeks. The API sends the two counts. | `buildings` |
+| Average per inspector per week | Door visits that name an officer ÷ the weeks in which each officer made at least one, so a week away does not lower it (decided 2026-12-14). With one inspector at work it is that person's own average. | `buildings` |
+| Registrations | Households registered in the same five weeks, never added to the visits. Show it beside the no-answer rate (point 3 below). | `buildings` |
+| Expatriate files | Non-resident files (`NON_RESIDENT_OWNER`) by `users.livesAbroad`: abroad, elsewhere in Lebanon, not asked. Files, not people. | — (always sent) |
 | Old debts by year | Billed, collected, cancelled, written off, owed and waiting, summed over the fee types of `ArrearsReportService.report()`. | `arrears` |
 | Wallet balances | The sum of each wallet's entries, from `TreasuryService.overview()`. Collectors' custody is one total per currency: a custody wallet's name can identify its collector. | `treasury` |
 | Pending expense requests | `expense_requests` with no decision, from the same overview. | `treasury` |
@@ -68,9 +75,12 @@ Nothing was dropped from the two batches: every row has a working query.
 2. **The type fallback must be in the query.** In the seeded local town 27 of 44 units have no `unitTypeId`; a plain
    group by that column makes «no type» the largest row.
 3. **A registration is logged as a visit (DR-12).** Registering a household on a unit also writes a `COMPLETE` visit
-   (`census-sync.service.ts`), under whoever registered it, office staff included. The visit figures must leave these
-   out, or show them apart, so the no-answer rate and the average per inspector speak of door visits only (decided
-   2026-12-14). Their only mark is the fixed note «تسجيل أسرة عبر نموذج التسجيل»; DR-12 settles how to read it safely.
+   (`census-sync.service.ts`), under whoever registered it, office staff included. The visit figures count these
+   apart, so the no-answer rate and the average per inspector speak of door visits only (decided 2026-12-14). Their only
+   mark is a fixed note, kept in one constant (`REGISTRATION_VISIT_NOTE`, `registration-visit.ts`): a row is a
+   registration when it has that exact note and no retry key. **Never reword the note:** stored rows would turn into door
+   visits. The cost of the rule: an inspector who registers a family at the door often logs nothing else, while a closed
+   door is always logged, so the no-answer rate reads high. That is why the registrations are sent with it.
 4. **«Neither» is not the «شغور بحاجة إلى تأكيد» worklist.** The worklist also takes in units under construction and
    standing buildings outside the counted lifecycles, and leaves out flats with a current tenant.
 5. **An empty month has no row.** The chart needs the month list generated, as the analytics query does.
@@ -82,8 +92,7 @@ Nothing was dropped from the two batches: every row has a working query.
 
 ## Left out
 
-- **Possible later** (the data supports them; the approved design does not show them): co-owned, multi-level and
-  fee-exempt units; areas, and units with none; residency status; files with no phone; unverified fields; merges;
+- **Possible later** (the data supports them; the approved design does not show them): co-owned and multi-level units; areas; residency status; files with no phone; unverified fields; merges;
   registrations per month; late penalties; fines; credits; billing runs; open and overdue cases; requests by type;
   staff by role; quality checks; damaged units.
 - **Already on screen:** household sizes, duplicate suspects.

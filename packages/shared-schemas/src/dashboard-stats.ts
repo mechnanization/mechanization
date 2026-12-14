@@ -1,4 +1,4 @@
-import type { RequestStatus, UnitStatus } from './enums';
+import type { DamageLevel, RequestStatus, UnitStatus } from './enums';
 import type { PaymentMethod } from './fee.schema';
 
 /**
@@ -21,6 +21,10 @@ export interface DashboardUnitStats {
     /** Nothing on record, or a confirmation from an earlier year. */
     neither: number;
   };
+  /** «معفاة من الرسوم» today, the rule billing applies. */
+  feeExempt: number;
+  /** No area on record, unsurveyed units included. */
+  withoutArea: number;
 }
 
 export interface DashboardCollectionStats {
@@ -44,8 +48,46 @@ export interface DashboardRequestStats {
   oldestOpenDays: number | null;
 }
 
+export interface DashboardDamageStats {
+  /** Buildings by the level each is at now. With `neverAssessed`, sums to `census.buildings`. A level no building is at is absent. */
+  byLevel: Partial<Record<DamageLevel, number>>;
+  neverAssessed: number;
+  /** Counted units, not buildings: those whose current reading says nobody can live in them. */
+  uninhabitableUnits: number;
+}
+
+export interface DashboardSurveyStats {
+  /** Every zone by its code, one with no units included. With `noZone`, sums to `census.unitsTotal`. */
+  byZone: Array<{ code: string; name: string; units: number; surveyed: number }>;
+  noZone: { units: number; surveyed: number };
+}
+
+/** The last five municipal weeks, the current one included. `visits` are door visits; registrations are apart. */
+export interface DashboardVisitStats {
+  /** Oldest first. `startsOn` is a Monday (`YYYY-MM-DD`); `days` are its seven days, null for one still to come. */
+  weeks: Array<{ startsOn: string; days: Array<number | null> }>;
+  visits: number;
+  /** Of `visits`. The rate is `noAnswer / visits`; there is none when `visits` is 0. */
+  noAnswer: number;
+  /** Households registered in the same weeks. A door that opened is often only here, so show it beside the rate. */
+  registrations: number;
+  /** Door visits per inspector per week, over the weeks each made one. Null when there were none. */
+  averagePerInspectorWeek: number | null;
+}
+
+/** Non-resident files, not people. */
+export interface DashboardNonResidentStats {
+  abroad: number;
+  elsewhereInLebanon: number;
+  notAsked: number;
+}
+
 export interface DashboardManagerStats {
   units: DashboardUnitStats;
   collection: DashboardCollectionStats;
   requests: DashboardRequestStats;
+  damage: DashboardDamageStats;
+  survey: DashboardSurveyStats;
+  visits: DashboardVisitStats;
+  nonResidents: DashboardNonResidentStats;
 }

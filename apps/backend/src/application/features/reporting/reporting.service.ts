@@ -366,12 +366,11 @@ export class ReportingService {
    * clears it without a listener of its own. A request moving between statuses
    * publishes no event, so its figures wait for the TTL.
    *
-   * The key is `analytics:v2` since `manager` joined the answer: a process of the
-   * build before it, alive during a deploy, would serve a `manager` it does not
-   * know to remove.
+   * Raise the key's version whenever `manager` gains a part: a process of the build
+   * before, alive during a deploy, would serve one it does not know to remove.
    */
   async getAnalytics(): Promise<DashboardAnalytics> {
-    const key = this.cacheKey('analytics:v2');
+    const key = this.cacheKey('analytics:v3');
     const cached = await this.cache.get<DashboardAnalytics>(key);
     if (cached) return cached;
 

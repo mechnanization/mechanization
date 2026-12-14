@@ -146,7 +146,7 @@ describeIfDb('CensusSyncService', () => {
       events,
       { get: async () => null, set: async () => undefined } as never,
       { getOrThrow: () => 60 } as never,
-      new DashboardStatsService(context),
+      new DashboardStatsService(context, new BuildingsService(context, events)),
     );
 
     officerId = randomUUID();
@@ -333,6 +333,8 @@ describeIfDb('CensusSyncService', () => {
     expect(visits).toHaveLength(1);
     expect(visits[0]?.outcome).toBe('COMPLETE');
     expect(visits[0]?.officerId).toBe(officerId);
+    // Written out, not the constant: the dashboard tells stored registrations from door visits by this text (`registrationVisitSql`).
+    expect(visits[0]).toMatchObject({ notes: 'تسجيل أسرة عبر نموذج التسجيل', clientRequestId: null });
   });
 
   it('moves the building’s surveyed counter, which is what colours the map', async () => {

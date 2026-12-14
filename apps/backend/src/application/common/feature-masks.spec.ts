@@ -64,9 +64,13 @@ describe('maskCitizenRegister', () => {
 
 describe('maskAnalytics', () => {
   const manager = (): DashboardManagerStats => ({
-    units: { byStatus: { VACANT: 1 }, vacancy: { confirmed: 1, awaiting: 0, neither: 0 } },
+    units: { byStatus: { VACANT: 1 }, vacancy: { confirmed: 1, awaiting: 0, neither: 0 }, feeExempt: 0, withoutArea: 0 },
     collection: { byYear: [], byMethod: [] },
     requests: { byStatus: {}, averageTurnaroundDays: null, averageProcessingDays: null, open: 0, oldestOpenDays: null },
+    damage: { byLevel: {}, neverAssessed: 2, uninhabitableUnits: 0 },
+    survey: { byZone: [], noZone: { units: 1, surveyed: 0 } },
+    visits: { weeks: [], visits: 0, noAnswer: 0, registrations: 0, averagePerInspectorWeek: null },
+    nonResidents: { abroad: 1, elsewhereInLebanon: 0, notAsked: 0 },
   });
   const analytics = () => ({
     citizenRecords: 4,
@@ -96,16 +100,17 @@ describe('maskAnalytics', () => {
   });
 
   it.each([
-    ['buildings', 'units'],
-    ['fees', 'collection'],
-    ['requests', 'requests'],
-  ] as const)('with %s off, only manager.%s goes', (feature, part) => {
-    const { [part]: _hidden, ...kept } = manager();
+    ['buildings', ['units', 'damage', 'survey', 'visits']],
+    ['fees', ['collection']],
+    ['requests', ['requests']],
+  ] as const)('with %s off, only its parts of manager go: %j', (feature, parts) => {
+    const kept = Object.fromEntries(Object.entries(manager()).filter(([part]) => !(parts as readonly string[]).includes(part)));
     expect(maskAnalytics(analytics(), without(feature), 'SUPER_ADMIN').manager).toEqual(kept);
   });
 
-  it('drops the manager section when none of its parts is left', () => {
-    expect('manager' in maskAnalytics(analytics(), without('buildings', 'fees', 'requests'), 'SUPER_ADMIN')).toBe(false);
+  it('keeps what belongs to the register with every feature off', () => {
+    expect(maskAnalytics(analytics(), [], 'SUPER_ADMIN').manager).toEqual({ nonResidents: manager().nonResidents });
+    expect('manager' in maskAnalytics(analytics(), [], 'AUDITOR')).toBe(false);
   });
 
   it('does not change the object it was given, which is the cached one', () => {

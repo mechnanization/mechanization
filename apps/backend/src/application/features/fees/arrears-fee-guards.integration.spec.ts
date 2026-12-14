@@ -8,6 +8,7 @@ import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-cli
 import { PrismaAuditRepository } from '../../../infrastructure/repositories/audit.repository';
 import { AuditService } from '../audit/audit.service';
 import { CitizensService } from '../citizens/citizens.service';
+import { BuildingsService } from '../buildings/buildings.service';
 import { DashboardStatsService } from '../reporting/dashboard-stats/dashboard-stats.service';
 import { ReportingService } from '../reporting/reporting.service';
 import { CitizenProfileService } from '../reporting/citizen-profile.service';
@@ -96,7 +97,7 @@ describeIfDb('old debts and the fee system', () => {
       new EventEmitter2(),
       cache,
       { getOrThrow: () => 60 } as never,
-      new DashboardStatsService(context),
+      new DashboardStatsService(context, new BuildingsService(context, new EventEmitter2())),
     );
     profiles = new CitizenProfileService(context, cache, { getOrThrow: () => 60 } as never);
     citizens = new CitizensService(context, {} as never, {} as never, {} as never, {} as never, {} as never, new EventEmitter2(), audit, {} as never, {} as never, new CitizenDuplicatesService(context));

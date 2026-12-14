@@ -68,19 +68,22 @@ export function maskCitizenRegister<T extends { items: RegisterItem[]; totals: R
 
 const ANALYTICS_FEE_FIELDS = ['billedTotal', 'collectedTotal', 'outstandingTotal', 'overdueTotal', 'overdueCount', 'pendingReviewCount', 'monthly'] as const;
 
-/** Whose each part of `manager` is. Typed over every part, so a new one does not compile until someone says. */
-const MANAGER_STATS_FEATURE: Record<keyof DashboardManagerStats, FeatureKey> = {
+/** Whose each part of `manager` is, or `core`. Typed over every part, so a new one does not compile until someone says. */
+const MANAGER_STATS_FEATURE: Record<keyof DashboardManagerStats, FeatureKey | 'core'> = {
   units: 'buildings',
   collection: 'fees',
   requests: 'requests',
+  damage: 'buildings',
+  survey: 'buildings',
+  visits: 'buildings',
+  nonResidents: 'core',
 };
 
 type AnalyticsMasked = (typeof ANALYTICS_FEE_FIELDS)[number] | 'census' | 'manager';
 
 /**
  * The dashboard: the collection widgets go with fees, the census stock with the building
- * census. `manager` is for `DASHBOARD_STATS_ROLES` only, each part with its own feature,
- * and absent when no part is left.
+ * census. `manager` is for `DASHBOARD_STATS_ROLES` only, each part with its own feature.
  */
 export function maskAnalytics<T extends Record<Exclude<AnalyticsMasked, 'manager'>, unknown> & { manager: DashboardManagerStats }>(
   analytics: T,
@@ -92,9 +95,12 @@ export function maskAnalytics<T extends Record<Exclude<AnalyticsMasked, 'manager
   if (!on(enabled, 'buildings')) masked = without(masked as T, ['census']);
 
   const parts = Object.keys(MANAGER_STATS_FEATURE) as Array<keyof DashboardManagerStats>;
-  const hidden = parts.filter((part) => !on(enabled, MANAGER_STATS_FEATURE[part]));
+  const hidden = parts.filter((part) => {
+    const feature = MANAGER_STATS_FEATURE[part];
+    return feature !== 'core' && !on(enabled, feature);
+  });
   const mayRead = (DASHBOARD_STATS_ROLES as readonly string[]).includes(role);
-  if (!mayRead || hidden.length === parts.length) masked = without(masked as T, ['manager']);
+  if (!mayRead) masked = without(masked as T, ['manager']);
   else if (hidden.length > 0) masked = { ...masked, manager: without(analytics.manager, hidden) };
 
   return masked as Omit<T, AnalyticsMasked> &

@@ -77,6 +77,8 @@ describe('unitStatusRows', () => {
     const rows = unitStatusRows({
       byStatus: { RENTED: 4, VACANT: 6, OWNER_OCCUPIED: 9, NOT_STATED: 2 },
       vacancy: { confirmed: 1, awaiting: 2, neither: 3 },
+      feeExempt: 0,
+      withoutArea: 0,
     });
     expect(rows.map((row) => [row.key, row.value])).toEqual([
       ['OWNER_OCCUPIED', 9],

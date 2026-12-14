@@ -9,6 +9,7 @@ import { tenantTestClient } from '../../../../infrastructure/prisma/tenant-test-
 import { PrismaAuditRepository } from '../../../../infrastructure/repositories/audit.repository';
 import { AuditService } from '../../audit/audit.service';
 import { CitizenProfileService } from '../../reporting/citizen-profile.service';
+import { BuildingsService } from '../../buildings/buildings.service';
 import { DashboardStatsService } from '../../reporting/dashboard-stats/dashboard-stats.service';
 import { ReportingService } from '../../reporting/reporting.service';
 import { TreasuryLedgerService } from '../../treasury/treasury-ledger.service';
@@ -158,7 +159,7 @@ describeIfDb('what is owed, read every way, is the sum of the open charges (BF-1
       events,
       cache,
       { getOrThrow: () => 60 } as never,
-      new DashboardStatsService(context),
+      new DashboardStatsService(context, new BuildingsService(context, events)),
     );
     parcelDues = new ParcelDuesService(context);
     feeTypes = new FeeTypesService(context, auditService);
