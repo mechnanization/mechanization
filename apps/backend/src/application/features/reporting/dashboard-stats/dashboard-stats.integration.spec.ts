@@ -19,6 +19,7 @@ import { BuildingsService } from '../../buildings/buildings.service';
 import { ReportingService, type DashboardAnalytics } from '../reporting.service';
 import { DashboardFixture, FIXTURE_SECRETS } from './dashboard-fixture.testing';
 import { DashboardStatsService } from './dashboard-stats.service';
+import { dashboardStatsParts, dashboardStatsService } from './dashboard-stats-service.testing';
 import { visitGrid } from './visit-grid';
 
 /**
@@ -53,8 +54,7 @@ describeIfDb('the dashboard statistics', () => {
   const context = new TenantContextService();
   const prisma = new Map<string, ReturnType<typeof tenantTestClient>>();
 
-  const buildings = new BuildingsService(context, new EventEmitter2());
-  const reportingWith = (cache: ReturnType<typeof memoryCache>, stats = new DashboardStatsService(context, buildings)) =>
+  const reportingWith = (cache: ReturnType<typeof memoryCache>, stats = dashboardStatsService(context, new EventEmitter2())) =>
     new ReportingService(
       context,
       new EventEmitter2(),
@@ -164,6 +164,8 @@ describeIfDb('the dashboard statistics', () => {
       survey: { byZone: [], noZone: { units: 0, surveyed: 0 } },
       visits: { weeks: visitGrid(municipalToday(), new Map()), visits: 0, noAnswer: 0, registrations: 0, averagePerInspectorWeek: null },
       nonResidents: { abroad: 0, elsewhereInLebanon: 0, notAsked: 0 },
+      arrears: { byYear: [] },
+      treasury: { active: false },
     });
   });
 
@@ -177,7 +179,7 @@ describeIfDb('the dashboard statistics', () => {
         return super.read();
       }
     }
-    const read = () => within(EMPTY_SCHEMA, () => reportingWith(memoryCache(), new UnitAddedMidway(context, buildings)).getAnalytics());
+    const read = () => within(EMPTY_SCHEMA, () => reportingWith(memoryCache(), new UnitAddedMidway(...dashboardStatsParts(context, new EventEmitter2()))).getAnalytics());
     const first = await read();
     expect([first.census.unitsTotal, first.census.unitsByTypeId, first.manager.units.byStatus]).toEqual([0, {}, {}]);
     // The second read sees the first one's unit, so the write above did land.
@@ -194,15 +196,23 @@ describeIfDb('the dashboard statistics', () => {
       ...['survey', 'byZone', 'noZone', 'code', 'name', 'units', 'surveyed'],
       ...['visits', 'weeks', 'startsOn', 'days', 'noAnswer', 'registrations', 'averagePerInspectorWeek'],
       ...['nonResidents', 'abroad', 'elsewhereInLebanon', 'notAsked'],
+      ...['arrears', 'cancelled', 'writtenOff', 'owed', 'waiting'],
+      ...['treasury', 'active', 'wallets', 'type', 'balance', 'heldByCollectors', 'amount', 'pendingExpenseRequests'],
+      ...['byMonth', 'months', 'month', 'income', 'expenses', 'lastCount', 'date', 'expected', 'counted', 'difference'],
       ...DAMAGE_LEVEL,
       ...UNIT_STATUS,
       UNIT_STATUS_NOT_STATED,
       ...REQUEST_STATUS,
     ]);
+    /** Migration 0073's four, the only wallets the fixture has beside the collector's custody. */
+    const SEEDED_WALLETS = ['صندوق النقد — ليرة', 'صندوق النقد — دولار', 'حساب Whish — ليرة', 'حساب Whish — دولار'];
     const ALLOWED_TEXT = new Set<string>([
-      ...[...PAYMENT_METHOD, 'LBP', 'USD'],
+      ...[...PAYMENT_METHOD, 'LBP', 'USD', 'CASH_SAFE', 'WHISH_ACCOUNT'],
       ...visitGrid(municipalToday(), new Map()).map((week) => week.startsOn),
+      municipalToday(),
+      ...SEEDED_WALLETS,
     ]);
+    const MONTH = /^\d{4}-\d{2}$/;
 
     it('has only the keys and the words it is known to have', () => {
       const keys: string[] = [];
@@ -213,14 +223,12 @@ describeIfDb('the dashboard statistics', () => {
         return value;
       });
       expect(keys.filter((key) => !ALLOWED_KEYS.has(key))).toEqual([]);
-      expect(text.filter((word) => !ALLOWED_TEXT.has(word))).toEqual([]);
+      expect(text.filter((word) => !ALLOWED_TEXT.has(word) && !MONTH.test(word))).toEqual([]);
     });
 
     it('carries no person, number or wallet from the rows it counted', () => {
       const answer = JSON.stringify(analytics);
       for (const secret of Object.values(FIXTURE_SECRETS)) expect(answer).not.toContain(secret);
-      // The safe's opening balance and count: the treasury is not part of this section.
-      expect(JSON.stringify(analytics.manager)).not.toContain('987');
     });
   });
 

@@ -5,11 +5,10 @@ import { Client } from 'pg';
 import { DAMAGE_LEVEL, daysBetween, municipalToday } from '@mechanization/shared-schemas';
 import { TenantContextService } from '../../../../infrastructure/context/tenant-context.service';
 import { tenantTestClient } from '../../../../infrastructure/prisma/tenant-test-client';
-import { BuildingsService } from '../../buildings/buildings.service';
 import { REGISTRATION_VISIT_NOTE } from '../../buildings/registration-visit';
 import { ReportingService, type DashboardAnalytics } from '../reporting.service';
 import { DashboardFixture } from './dashboard-fixture.testing';
-import { DashboardStatsService } from './dashboard-stats.service';
+import { dashboardStatsService } from './dashboard-stats-service.testing';
 import { gridStart } from './visit-grid';
 
 /**
@@ -133,7 +132,7 @@ describeIfDb('the dashboard’s field-work statistics', () => {
       events,
       { get: async () => null, set: async () => undefined } as never,
       new ConfigService({ DASHBOARD_CACHE_TTL_SECONDS: 60 }),
-      new DashboardStatsService(context, new BuildingsService(context, events)),
+      dashboardStatsService(context, events),
     );
     analytics = await context.run({ tenantId: 't', tenantSlug: 't', schemaName: SCHEMA, prisma }, () => reporting.getAnalytics());
   });

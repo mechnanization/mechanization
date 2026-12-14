@@ -1,8 +1,8 @@
 # The dashboard's statistics: what each figure counts
 
-Last verified against the code: `feat/dr-14-dashboard-batch-2a-cards` (on `feat/dr-12-dashboard-batch-2a-backend`, D3-722): batch 2's field-work cards, 2026-12-14; `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
-**Built:** batch 1's figures in the API (DR-09) and its cards (DR-11); batch 2's field-work figures in the API (DR-12) and their cards (DR-14).
-**Not built yet:** the old-debt and treasury figures (DR-13) and their cards (DR-15). Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
+Last verified against the code: `feat/dr-13-dashboard-batch-2b-backend` (on `feat/dr-14-dashboard-batch-2a-cards`, D3-721): batch 2's old debts and treasury in the API, 2026-12-14; `feat/dr-14-dashboard-batch-2a-cards` (on `feat/dr-12-dashboard-batch-2a-backend`, D3-722): batch 2's field-work cards, 2026-12-14; `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
+**Built:** batch 1's figures in the API (DR-09) and its cards (DR-11); batch 2's field-work figures in the API (DR-12) and their cards (DR-14); batch 2's old debts and treasury in the API (DR-13).
+**Not built yet:** the old-debt and treasury cards (DR-15). Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
 
 **Who sees them:** SUPER_ADMIN and VIEWER (decided 2026-12-12). AUDITOR keeps today's dashboard. Counts and totals
 only: no citizen, inspector, collector or payee is named.
@@ -24,7 +24,7 @@ per domain in `application/features/reporting/dashboard-stats/`, read in the sam
 them. `maskAnalytics` removes the section by role and each part by feature **after** the cache; a part is absent, never
 null.
 
-**Raise the cache key's version when a part is added** (`analytics:v3` since DR-12). During a deploy a process of the build
+**Raise the cache key's version when a part is added** (`analytics:v4` since DR-13). During a deploy a process of the build
 before would otherwise serve the new part without knowing which feature hides it.
 
 ## Batch 1 (DR-09, DR-11)
@@ -65,11 +65,14 @@ live abroad, with the files nobody asked about.
 | Average per inspector per week | Door visits that name an officer ÷ the weeks in which each officer made at least one, so a week away does not lower it (decided 2026-12-14). With one inspector at work it is that person's own average. | `buildings` |
 | Registrations | Households registered in the same five weeks, never added to the visits. Show it beside the no-answer rate (point 3 below). | `buildings` |
 | Expatriate files | Non-resident files (`NON_RESIDENT_OWNER`) by `users.livesAbroad`: abroad, elsewhere in Lebanon, not asked. Files, not people. | — (always sent) |
-| Old debts by year | Billed, collected, cancelled, written off, owed and waiting, summed over the fee types of `ArrearsReportService.report()`. | `arrears` |
-| Wallet balances | The sum of each wallet's entries, from `TreasuryService.overview()`. Collectors' custody is one total per currency: a custody wallet's name can identify its collector. | `treasury` |
+| Old debts by year | Billed, collected, cancelled, written off, owed and waiting, summed over the fee types of `ArrearsReportService.report()`. In LBP, the only currency an old debt has. «Waiting» is not in «billed». | `arrears` |
+| Wallet balances | The sum of each wallet's entries, from `TreasuryService.overview()`, with the wallet's name, type and currency, never its owner (decided 2026-12-14). Collectors' custody is one total per currency: a custody wallet's name can identify its collector. | `treasury` |
 | Pending expense requests | `expense_requests` with no decision, from the same overview. | `treasury` |
-| Income and expenses by month | Six months of `treasury_entries` by `occurredAt`. **Income:** `CITIZEN_PAYMENT` and `INCOME_VOUCHER`. **Expenses:** `EXPENSE_VOUCHER`. Opening balances and transfers are left out. A reversal lowers the month it was made in. | `treasury` |
-| Last daily count | Every wallet counted on the latest counted day: expected, counted and the signed difference. | `treasury` |
+| Income and expenses by month | Six months of `treasury_entries` by `occurredAt`, the current one last, per currency that moved in them. A month that ended before the go-live is null, not 0 (decided 2026-12-14). **Income:** `CITIZEN_PAYMENT` and `INCOME_VOUCHER`. **Expenses:** `EXPENSE_VOUCHER`. Opening balances and transfers are left out, and so is `ADJUSTMENT`, which nothing writes yet (docs/finance.md §7.2). A reversal lowers the month it was made in. | `treasury` |
+| Last daily count | Every wallet counted on the latest counted day: expected, counted and the signed difference, as recorded. The reason and who counted are not sent. | `treasury` |
+
+**Before the treasury goes live** (`treasuryGoLiveAt` null) its part is `{ active: false }` and nothing else: the card says «not active»,
+not zero.
 
 Nothing was dropped from the two batches: every row has a working query.
 
@@ -91,10 +94,16 @@ Nothing was dropped from the two batches: every row has a working query.
    standing buildings outside the counted lifecycles, and leaves out flats with a current tenant.
 5. **An empty month has no row.** The chart needs the month list generated, as the analytics query does.
 6. **`billedTotal` adds every currency together**, so the years match it only when theirs are added the same way.
-7. **Request figures lag by up to the cache's life** (`DASHBOARD_CACHE_TTL_SECONDS`, 60 seconds by default). A request
-   changing status does not clear the dashboard's cache (accepted 2026-12-14).
+7. **Request and treasury figures lag by up to the cache's life** (`DASHBOARD_CACHE_TTL_SECONDS`, 60 seconds by default).
+   A request changing status, a voucher, a transfer and a count do not clear the dashboard's cache (accepted 2026-12-14).
+   A citizen's payment does.
 8. **Test on fixtures.** The local seed has no bills, requests or treasury entries. `dashboard-fixture.testing.ts` has
-   all three, the treasury's for DR-13.
+   all three and an approved old-debts batch.
+9. **A month's income can be negative.** A bill in LBP paid with a dollar note puts dollars in and takes the LBP change out,
+   as the wallets record it, and a month can reverse more than it received. The chart must draw below zero.
+10. **Old debts are in two parts.** «Collection by year» holds the same bills under the same years. Never add the two.
+11. **An old-debt year is the debt's own**, not the year it was collected in. The report's collections by calendar year are
+   not sent.
 
 ## Left out
 

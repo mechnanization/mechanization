@@ -77,6 +77,8 @@ const MANAGER_STATS_FEATURE: Record<keyof DashboardManagerStats, FeatureKey | 'c
   survey: 'buildings',
   visits: 'buildings',
   nonResidents: 'core',
+  arrears: 'arrears',
+  treasury: 'treasury',
 };
 
 type AnalyticsMasked = (typeof ANALYTICS_FEE_FIELDS)[number] | 'census' | 'manager';

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { migrateTenantSchema } from '../../../../infrastructure/prisma/tenant-migrator';
+import { addMonthsToDay } from '../../fees/late-penalty';
 
 /**
  * A small municipality with bills, requests and a treasury, which the local seed has none
@@ -12,7 +13,10 @@ import { migrateTenantSchema } from '../../../../infrastructure/prisma/tenant-mi
 export const FIXTURE_SECRETS = {
   citizenName: 'اسم-لا-يظهر',
   phone: '+96170000001',
+  staffName: 'موظف-لا-يظهر',
   walletName: 'عهدة-لا-تظهر',
+  payee: 'مستفيد-لا-يظهر',
+  countReason: 'سبب-لا-يظهر',
   requestNumber: 'REQ-HIDDEN-1',
   receiptNumber: 'RCPT-HIDDEN-1',
 } as const;
@@ -29,6 +33,11 @@ export class DashboardFixture {
 
   private get year() {
     return Number(this.today.slice(0, 4));
+  }
+
+  /** The first day of the month `months` before the current one. */
+  monthStart(months: number) {
+    return addMonthsToDay(`${this.today.slice(0, 7)}-01`, -months);
   }
 
   async migrate() {
@@ -62,7 +71,7 @@ export class DashboardFixture {
     await this.client.query('SET session_replication_role = replica');
     const person = (row: Row) =>
       this.put('users', { tenantSlug: 'x', firstName: FIXTURE_SECRETS.citizenName, lastName: 'تجريبي', ...row });
-    const staff = await person({ kind: 'STAFF', role: 'COLLECTOR', email: 'collector@example.test' });
+    const staff = await person({ firstName: FIXTURE_SECRETS.staffName, kind: 'STAFF', role: 'COLLECTOR', email: 'collector@example.test' });
     const citizen = await person({ kind: 'CITIZEN', phone: FIXTURE_SECRETS.phone });
 
     await this.seedUnits();
@@ -156,11 +165,50 @@ export class DashboardFixture {
     });
     await this.put('citizen_credit_uses', { creditId, kind: 'APPLIED', amount: 100, chargeId, recordedById: staffId });
 
-    const oldDebt = await bill(700, 100, '2020-12-31', 'UNPAID', { arrearsLineId: randomUUID() });
+    const batchId = await this.approvedArrearsBatch(staffId);
+    const oldDebt = await bill(700, 100, '2020-12-31', 'UNPAID', { arrearsLineId: await this.arrearsLine(batchId, 2020, 700) });
     await receipt(oldDebt, 100, 'CASH');
 
     const dollars = await bill(50, 20, '2026-06-30', 'UNPAID', { currency: 'USD' });
     await receipt(dollars, 20, 'CASH', { currency: 'USD' });
+  }
+
+  approvedArrearsBatch(staffId: string) {
+    return this.put('arrears_batches', {
+      status: 'APPROVED',
+      preparedById: staffId,
+      submittedById: staffId,
+      submittedAt: '2026-01-01',
+      controlTotal: 0,
+      approvedById: staffId,
+      approvedAt: '2026-01-02',
+    });
+  }
+
+  arrearsLine(batchId: string, year: number, amount: number, row: Row = {}) {
+    return this.put('arrears_lines', {
+      batchId,
+      year,
+      amount,
+      sourceName: FIXTURE_SECRETS.citizenName,
+      propertyNumber: '1',
+      feeType: 'CLEANING',
+      component: 'PRINCIPAL',
+      ...row,
+    });
+  }
+
+  treasuryEntry(accountId: string, amount: number, source: string, occurredAt: string, row: Row = {}) {
+    return this.put('treasury_entries', { accountId, currency: 'LBP', amount, source, occurredAt, ...row });
+  }
+
+  /** The wallet a migration gives every municipality. */
+  async seededWallet(type: 'CASH_SAFE' | 'WHISH_ACCOUNT', currency: 'LBP' | 'USD') {
+    const { rows } = await this.client.query<{ id: string }>(
+      'SELECT id FROM treasury_accounts WHERE type = $1::"TreasuryAccountType" AND currency = $2',
+      [type, currency],
+    );
+    return rows[0]!.id;
   }
 
   /** Two handed over (one paid, one free), one cancelled, two open. */
@@ -187,12 +235,11 @@ export class DashboardFixture {
     await request('AWAITING_PAYMENT', filed(4), { requestType: 'SIGNAGE' });
   }
 
-  /** Wallets, a collector's custody, vouchers and a daily count: the figures DR-13 will read and this section must not. */
+  /** Live since the first day of the month two months back. Everything else moved today. */
   private async seedTreasury(staffId: string) {
-    const { rows } = await this.client.query<{ id: string }>(
-      `SELECT id FROM treasury_accounts WHERE type = 'CASH_SAFE' AND currency = 'LBP'`,
-    );
-    const safe = rows[0]!.id;
+    const goLiveAt = `${this.monthStart(2)}T08:00:00Z`;
+    await this.put('system_settings', { treasuryGoLiveAt: goLiveAt });
+    const safe = await this.seededWallet('CASH_SAFE', 'LBP');
     const custody = await this.put('treasury_accounts', {
       name: FIXTURE_SECRETS.walletName,
       type: 'COLLECTOR_CUSTODY',
@@ -200,8 +247,8 @@ export class DashboardFixture {
       ownerId: staffId,
     });
     const entry = (accountId: string, amount: number, source: string) =>
-      this.put('treasury_entries', { accountId, currency: 'LBP', amount, source, occurredAt: '2026-11-10T08:00:00Z' });
-    await entry(safe, 987_654, 'OPENING_BALANCE');
+      this.treasuryEntry(accountId, amount, source, `${this.today}T08:00:00Z`);
+    await this.treasuryEntry(safe, 987_654, 'OPENING_BALANCE', goLiveAt);
     await entry(custody, 200, 'CITIZEN_PAYMENT');
     await entry(custody, -150, 'TRANSFER');
     await entry(safe, 150, 'TRANSFER');
@@ -210,11 +257,11 @@ export class DashboardFixture {
     await this.put('treasury_counts', {
       accountId: safe,
       currency: 'LBP',
-      businessDate: '2026-11-10',
+      businessDate: this.today,
       expectedAmount: 987_574,
       countedAmount: 987_500,
       difference: -74,
-      varianceReason: 'x',
+      varianceReason: FIXTURE_SECRETS.countReason,
       countedById: staffId,
     });
     await this.put('expense_requests', {
@@ -222,8 +269,8 @@ export class DashboardFixture {
       accountId: safe,
       currency: 'LBP',
       amount: 10,
-      payee: 'x',
-      description: 'x',
+      payee: FIXTURE_SECRETS.payee,
+      description: FIXTURE_SECRETS.payee,
       requestedById: staffId,
     });
   }

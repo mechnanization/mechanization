@@ -1,5 +1,6 @@
 import type { DamageLevel, RequestStatus, UnitStatus } from './enums';
 import type { PaymentMethod } from './fee.schema';
+import type { TreasuryAccountType } from './treasury.schema';
 
 /**
  * The dashboard's `manager` section, for `DASHBOARD_STATS_ROLES` only. What each
@@ -82,6 +83,47 @@ export interface DashboardNonResidentStats {
   notAsked: number;
 }
 
+/** «متأخرات سنوات سابقة», from the old-debts report. In LBP, the only currency an old debt may have. */
+export interface DashboardArrearsStats {
+  /** By the debt's own year, oldest first. Also in `collection.byYear`, under the same years: never add the two. */
+  byYear: Array<{
+    year: number;
+    billed: number;
+    collected: number;
+    cancelled: number;
+    writtenOff: number;
+    owed: number;
+    /** Approved lines with no bill yet. Not in `billed`. */
+    waiting: number;
+  }>;
+}
+
+/** A wallet other than a collector's custody. Its owner is never sent. */
+interface DashboardWallet {
+  name: string;
+  type: TreasuryAccountType;
+  currency: string;
+}
+
+/** Nothing but `active: false` before the treasury goes live: a zero would read as an empty safe. */
+export type DashboardTreasuryStats =
+  | { active: false }
+  | {
+      active: true;
+      wallets: Array<DashboardWallet & { balance: number }>;
+      /** One total per currency: a custody wallet's name can be its collector's. */
+      heldByCollectors: Array<{ currency: string; amount: number }>;
+      pendingExpenseRequests: number;
+      /**
+       * Six municipal months (`YYYY-MM`), oldest first, per currency that moved in them.
+       * Null for a month that ended before the go-live. `income` can be negative: a bill
+       * in ليرة paid with dollars puts dollars in and takes the ليرة change out.
+       */
+      byMonth: Array<{ currency: string; months: Array<{ month: string; income: number | null; expenses: number | null }> }>;
+      /** The wallets counted on the latest counted day, as recorded. `difference` is counted less expected. Null when none ever was. */
+      lastCount: { date: string; wallets: Array<DashboardWallet & { expected: number; counted: number; difference: number }> } | null;
+    };
+
 export interface DashboardManagerStats {
   units: DashboardUnitStats;
   collection: DashboardCollectionStats;
@@ -90,4 +132,6 @@ export interface DashboardManagerStats {
   survey: DashboardSurveyStats;
   visits: DashboardVisitStats;
   nonResidents: DashboardNonResidentStats;
+  arrears: DashboardArrearsStats;
+  treasury: DashboardTreasuryStats;
 }

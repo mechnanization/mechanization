@@ -71,6 +71,8 @@ describe('maskAnalytics', () => {
     survey: { byZone: [], noZone: { units: 1, surveyed: 0 } },
     visits: { weeks: [], visits: 0, noAnswer: 0, registrations: 0, averagePerInspectorWeek: null },
     nonResidents: { abroad: 1, elsewhereInLebanon: 0, notAsked: 0 },
+    arrears: { byYear: [] },
+    treasury: { active: false },
   });
   const analytics = () => ({
     citizenRecords: 4,
@@ -103,6 +105,8 @@ describe('maskAnalytics', () => {
     ['buildings', ['units', 'damage', 'survey', 'visits']],
     ['fees', ['collection']],
     ['requests', ['requests']],
+    ['arrears', ['arrears']],
+    ['treasury', ['treasury']],
   ] as const)('with %s off, only its parts of manager go: %j', (feature, parts) => {
     const kept = Object.fromEntries(Object.entries(manager()).filter(([part]) => !(parts as readonly string[]).includes(part)));
     expect(maskAnalytics(analytics(), without(feature), 'SUPER_ADMIN').manager).toEqual(kept);

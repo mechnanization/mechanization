@@ -364,13 +364,14 @@ export class ReportingService {
    * Shares the `dashboard:{tenant}:` namespace, so the existing event-driven
    * invalidation — registration, citizen and money events alike — already
    * clears it without a listener of its own. A request moving between statuses
-   * publishes no event, so its figures wait for the TTL.
+   * publishes no event, nor does a voucher, a transfer or a count, so their
+   * figures wait for the TTL.
    *
    * Raise the key's version whenever `manager` gains a part: a process of the build
    * before, alive during a deploy, would serve one it does not know to remove.
    */
   async getAnalytics(): Promise<DashboardAnalytics> {
-    const key = this.cacheKey('analytics:v3');
+    const key = this.cacheKey('analytics:v4');
     const cached = await this.cache.get<DashboardAnalytics>(key);
     if (cached) return cached;
 

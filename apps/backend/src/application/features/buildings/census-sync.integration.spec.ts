@@ -8,7 +8,7 @@ import { TenantContextService } from '../../../infrastructure/context/tenant-con
 import { inTenantScope } from '../../../infrastructure/context/in-tenant-scope.testing';
 import { CasesService } from '../cases/cases.service';
 import { PrismaCaseRepository } from '../../../infrastructure/repositories/case.repository';
-import { DashboardStatsService } from '../reporting/dashboard-stats/dashboard-stats.service';
+import { dashboardStatsService } from '../reporting/dashboard-stats/dashboard-stats-service.testing';
 import { ReportingService } from '../reporting/reporting.service';
 import { BuildingsService } from './buildings.service';
 import { CensusSyncService } from './census-sync.service';
@@ -146,7 +146,7 @@ describeIfDb('CensusSyncService', () => {
       events,
       { get: async () => null, set: async () => undefined } as never,
       { getOrThrow: () => 60 } as never,
-      new DashboardStatsService(context, new BuildingsService(context, events)),
+      dashboardStatsService(context, events),
     );
 
     officerId = randomUUID();
