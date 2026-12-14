@@ -1,3 +1,9 @@
+import {
+  UNIT_STATUS_NOT_STATED,
+  type DashboardCollectionStats,
+  type DashboardUnitStats,
+  type PaymentMethod,
+} from '@mechanization/shared-schemas';
 import type { DashboardAnalytics } from './api-client';
 import { formatMonth } from './dates';
 
@@ -103,4 +109,73 @@ export function monthlyTrend(
     current: monthLabels(current.month, locale).short,
     previous: monthLabels(previous.month, locale).short,
   };
+}
+
+/** A day count, to one decimal at most. */
+export function days(value: number | null): string {
+  return value?.toLocaleString('en-US', { maximumFractionDigits: 1 }) ?? '—';
+}
+
+export type UnitStatusRowKey = keyof DashboardUnitStats['byStatus'] | 'VACANT_CONFIRMED' | 'VACANT_UNCONFIRMED';
+
+/**
+ * «حالة الوحدات» in the card's order, the vacant ones split by whether the vacancy is confirmed. «Unconfirmed» is the
+ * reports awaiting the office and the units with nothing on record. A status no unit has is left out.
+ */
+export function unitStatusRows({ byStatus, vacancy }: DashboardUnitStats): Array<{ key: UnitStatusRowKey; value: number }> {
+  const counts: Partial<Record<UnitStatusRowKey, number>> = {
+    ...byStatus,
+    VACANT_CONFIRMED: vacancy.confirmed,
+    VACANT_UNCONFIRMED: vacancy.awaiting + vacancy.neither,
+  };
+  const order: UnitStatusRowKey[] = [
+    'OWNER_OCCUPIED',
+    'RENTED',
+    'FREE_OCCUPIED',
+    'VACANT_CONFIRMED',
+    'VACANT_UNCONFIRMED',
+    'SEASONAL',
+    'UNDER_CONSTRUCTION',
+    UNIT_STATUS_NOT_STATED,
+  ];
+  return order.flatMap((key) => (counts[key] ? [{ key, value: counts[key] }] : []));
+}
+
+export interface CollectionYear {
+  year: number;
+  billed: number;
+  collected: number;
+  /** Whole percent; null when nothing was billed that year. */
+  rate: number | null;
+}
+
+/** The years of each currency, oldest first. Currencies are never added together. */
+export function collectionYears(rows: DashboardCollectionStats['byYear']): Array<{ currency: string; years: CollectionYear[] }> {
+  const byCurrency = new Map<string, CollectionYear[]>();
+  for (const { currency, year, billed, collected } of rows) {
+    const years = byCurrency.get(currency) ?? [];
+    years.push({ year, billed, collected, rate: billed > 0 ? Math.round((collected / billed) * 100) : null });
+    byCurrency.set(currency, years);
+  }
+  return [...byCurrency].map(([currency, years]) => ({ currency, years: years.sort((a, b) => a.year - b.year) }));
+}
+
+/** Each method's share of one currency's receipts, largest first. A method that nets to nothing is left out. */
+export function methodShares(
+  rows: DashboardCollectionStats['byMethod'],
+): Array<{ currency: string; shares: Array<{ method: PaymentMethod; percent: number }> }> {
+  const byCurrency = new Map<string, DashboardCollectionStats['byMethod']>();
+  for (const row of rows) {
+    if (row.collected <= 0) continue;
+    byCurrency.set(row.currency, [...(byCurrency.get(row.currency) ?? []), row]);
+  }
+  return [...byCurrency].map(([currency, held]) => {
+    const total = held.reduce((sum, row) => sum + row.collected, 0);
+    return {
+      currency,
+      shares: held
+        .sort((a, b) => b.collected - a.collected)
+        .map((row) => ({ method: row.method, percent: Math.round((row.collected / total) * 100) })),
+    };
+  });
 }

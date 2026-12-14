@@ -8,6 +8,7 @@ import { tenantTestClient } from '../../../infrastructure/prisma/tenant-test-cli
 import { PrismaAuditRepository } from '../../../infrastructure/repositories/audit.repository';
 import { AuditService } from '../audit/audit.service';
 import { CitizensService } from '../citizens/citizens.service';
+import { DashboardStatsService } from '../reporting/dashboard-stats/dashboard-stats.service';
 import { ReportingService } from '../reporting/reporting.service';
 import { CitizenProfileService } from '../reporting/citizen-profile.service';
 import { TreasuryLedgerService } from '../treasury/treasury-ledger.service';
@@ -90,7 +91,13 @@ describeIfDb('old debts and the fee system', () => {
     } as never;
     const payments = new PaymentLedgerService(context, audit, new TreasuryLedgerService(context));
     ({ fees, feeNotices, recurringBilling } = feeServices(context, { emit: jest.fn() } as unknown as EventEmitter2, {} as never, cache, payments, audit));
-    reporting = new ReportingService(context, new EventEmitter2(), cache, { getOrThrow: () => 60 } as never);
+    reporting = new ReportingService(
+      context,
+      new EventEmitter2(),
+      cache,
+      { getOrThrow: () => 60 } as never,
+      new DashboardStatsService(context),
+    );
     profiles = new CitizenProfileService(context, cache, { getOrThrow: () => 60 } as never);
     citizens = new CitizensService(context, {} as never, {} as never, {} as never, {} as never, {} as never, new EventEmitter2(), audit, {} as never, {} as never, new CitizenDuplicatesService(context));
 

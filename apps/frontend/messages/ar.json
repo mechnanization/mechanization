@@ -867,8 +867,6 @@
   },
   "dashboard": {
     "kpiPopulation": "عدد السكان المسجّلين",
-    "kpiFamilies": "أسر مسجّلة",
-    "kpiAvgFamily": "متوسط حجم الأسرة",
     "kpiCommonFamily": "الحجم الأكثر شيوعاً",
     "kpiGrossRegistered": "إجمالي المسجلين في سجلات النفوس",
     "kpiFees": "إجمالي الرسوم",
@@ -882,17 +880,12 @@
     "recentActivity": "آخر النشاطات",
     "unitsDistribution": "توزيع الوحدات السكنية والتجارية",
     "monthlyCollection": "التحصيل الشهري",
-    "citizensShortcut": "فتح سجل المواطنين",
-    "feesShortcut": "فتح الرسوم والمدفوعات",
     "mapShortcut": "فتح الخريطة",
     "loadFailed": "تعذّر تحميل بيانات اللوحة.",
     "keyMetrics": "المؤشرات الرئيسية",
     "householdsWithoutSize": "{count, plural, other {{shown} أسرة بلا عدد أفراد مسجّل}}",
     "members": "{value} أفراد",
     "householdsZeroNote": "الأسر بلا عدد أفراد تُحتسب بصفر، فرقم السكان أعلاه أقل من الواقع. المتوسط والحجم الأكثر شيوعاً محسوبان من الأسر المصرّح بعددها فقط.",
-    "overdueInvoices": "فواتير تجاوزت الاستحقاق",
-    "overdueShare": "حصّتها من الرسوم",
-    "overdueOfBilled": "من إجمالي الرسوم",
     "trendCaption": "{current} مقابل {previous}",
     "inspector": {
       "label": "نشاطي الميداني وأرباحي",
@@ -911,24 +904,13 @@
     },
     "units": {
       "title": "المباني والوحدات",
-      "loading": "جارٍ التحميل…",
       "summary": "{buildings} مبنى · {units} وحدة",
       "source": "محتسبة من مسح المباني — وهي الأرقام نفسها في «سجل المباني». تُستثنى طوابق الأعمدة والطوابق الفارغة، والوحدات في منشآت لا يمكن أن تؤوي أسراً.",
       "filings": "سُجّلت {filings} بطاقة عقارية على {withFilings} من هذه المباني، و{without} مبنى لم يُسجّل عليه أحد بعد.",
-      "duplicates": "تم استبعاد {properties} بطاقة عقارية و{units} وحدة مسجّلة مرتين من هذا الرقم — الوحدة المؤجَّرة من مالكها المسجَّل تُحتسب مرة واحدة فقط.",
-      "cards": {
-        "APARTMENT": "شقق سكنية",
-        "INDEPENDENT_HOUSE": "منازل مستقلة",
-        "SHOP": "أقسام ووحدات تجارية",
-        "CLINIC": "مستوصفات وعيادات",
-        "WAREHOUSE": "مستودعات",
-        "GARAGE": "كراجات",
-        "OFFICE": "مكاتب"
-      }
+      "duplicates": "تم استبعاد {properties} بطاقة عقارية و{units} وحدة مسجّلة مرتين من هذا الرقم — الوحدة المؤجَّرة من مالكها المسجَّل تُحتسب مرة واحدة فقط."
     },
     "analytics": {
       "title": "التحليلات",
-      "summary": "توزيع أحجام الأسر، والتحصيل الشهري",
       "familyTitle": "توزيع أحجام الأسر",
       "familyDescription": "عدد الأسر المسجّلة حسب عدد أفرادها",
       "familySize": "عدد الأفراد",
@@ -948,20 +930,49 @@
       "thousand": "ألف ل.ل",
       "one": "ل.ل"
     },
-    "quickAccess": "الانتقال السريع",
-    "shortcuts": {
-      "citizens": "المواطنون",
-      "citizensDescription": "السجل الكامل، الإضافة والتعديل",
-      "fees": "الرسوم والمدفوعات",
-      "feesDescription": "إصدار الرسوم وتأكيد الدفعات",
-      "map": "الخريطة",
-      "mapDescription": "العقارات المسجّلة على السجل العقاري",
-      "zones": "القطاعات",
-      "zonesDescription": "تقسيم البلدية إلى مناطق"
+    "strip": {
+      "families": "{families} أسرة",
+      "average": "متوسط {value} أفراد",
+      "unitsInBuildings": "{units} وحدة في {buildings} مبنى",
+      "overdue": "{bills} فاتورة · {percent}% من الرسوم"
     },
-    "fold": {
-      "collapse": "طيّ القسم",
-      "expand": "فتح القسم"
+    "unitTypes": {
+      "description": "من قائمة البلدية",
+      "empty": "لا وحدات مسجّلة بعد"
+    },
+    "chartTable": {
+      "show": "عرض البيانات كجدول",
+      "hide": "إخفاء الجدول"
+    },
+    "unitStatus": {
+      "title": "حالة الوحدات",
+      "description": "الوحدات حسب حالتها",
+      "total": "{count, plural, one {وحدة واحدة} two {وحدتان} few {{shown} وحدات} other {{shown} وحدة}}",
+      "vacantConfirmed": "شاغرة مؤكدة",
+      "vacantUnconfirmed": "شاغرة غير مؤكدة",
+      "notStated": "غير محددة الحالة",
+      "awaiting": "بانتظار تأكيد المكتب: {count}",
+      "empty": "لا وحدات مسجّلة بعد"
+    },
+    "collection": {
+      "title": "نسبة التحصيل حسب السنة",
+      "description": "حسب سنة استحقاق الفاتورة",
+      "year": "السنة",
+      "billed": "المطلوب",
+      "collected": "المحصّل",
+      "rate": "النسبة",
+      "byMethod": "المقبوضات حسب طريقة الدفع",
+      "empty": "لا فواتير ولا مقبوضات بعد"
+    },
+    "requests": {
+      "title": "طلبات المعاملات",
+      "description": "الأيام من تقديم الطلب حتى تسليمه",
+      "turnaround": "متوسط الإنجاز الكلي",
+      "processing": "متوسط المعالجة بعد تسديد الرسم: {duration}",
+      "days": "{count, plural, one {يوم واحد} two {يومان} few {{shown} أيام} many {{shown} يوماً} other {{shown} يوم}}",
+      "open": "الطلبات المفتوحة: {shown}",
+      "oldest": "عمر أقدمها: {duration}",
+      "empty": "لا طلبات بعد"
     }
   },
   "payments": {

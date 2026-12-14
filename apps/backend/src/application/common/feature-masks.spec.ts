@@ -1,4 +1,4 @@
-import { FEATURE_KEYS, QUALITY_FINDING_KIND } from '@mechanization/shared-schemas';
+import { FEATURE_KEYS, QUALITY_FINDING_KIND, STAFF_ROLE, type DashboardManagerStats } from '@mechanization/shared-schemas';
 import { maskAnalytics, maskCitizenProfile, maskCitizenRegister, maskFindings } from './feature-masks';
 
 /**
@@ -63,6 +63,11 @@ describe('maskCitizenRegister', () => {
 });
 
 describe('maskAnalytics', () => {
+  const manager = (): DashboardManagerStats => ({
+    units: { byStatus: { VACANT: 1 }, vacancy: { confirmed: 1, awaiting: 0, neither: 0 } },
+    collection: { byYear: [], byMethod: [] },
+    requests: { byStatus: {}, averageTurnaroundDays: null, averageProcessingDays: null, open: 0, oldestOpenDays: null },
+  });
   const analytics = () => ({
     citizenRecords: 4,
     census: { buildings: 2 },
@@ -73,17 +78,41 @@ describe('maskAnalytics', () => {
     overdueCount: 1,
     pendingReviewCount: 1,
     monthly: [],
+    manager: manager(),
   });
 
   it('removes the collection widgets with fees off and the census with buildings off, independently', () => {
-    expect(maskAnalytics(analytics(), without('fees'))).toEqual({ citizenRecords: 4, census: { buildings: 2 } });
-    expect(maskAnalytics(analytics(), without('buildings')).census).toBeUndefined();
-    expect(maskAnalytics(analytics(), without('buildings'))).toHaveProperty('billedTotal', 1);
-    expect(maskAnalytics(analytics(), [])).toEqual({ citizenRecords: 4 });
+    expect(maskAnalytics(analytics(), without('fees'), 'AUDITOR')).toEqual({ citizenRecords: 4, census: { buildings: 2 } });
+    expect(maskAnalytics(analytics(), without('buildings'), 'AUDITOR').census).toBeUndefined();
+    expect(maskAnalytics(analytics(), without('buildings'), 'AUDITOR')).toHaveProperty('billedTotal', 1);
+    expect(maskAnalytics(analytics(), [], 'AUDITOR')).toEqual({ citizenRecords: 4 });
   });
 
-  it('leaves the answer whole with both on', () => {
-    expect(maskAnalytics(analytics(), ALL)).toEqual(analytics());
+  it.each(STAFF_ROLE)('gives the manager section to %s only if the role is one of DASHBOARD_STATS_ROLES', (role) => {
+    const { manager: section, ...rest } = analytics();
+    const allowed = role === 'SUPER_ADMIN' || role === 'VIEWER';
+    expect(maskAnalytics(analytics(), ALL, role)).toEqual(allowed ? { ...rest, manager: section } : rest);
+    expect('manager' in maskAnalytics(analytics(), ALL, role)).toBe(allowed);
+  });
+
+  it.each([
+    ['buildings', 'units'],
+    ['fees', 'collection'],
+    ['requests', 'requests'],
+  ] as const)('with %s off, only manager.%s goes', (feature, part) => {
+    const { [part]: _hidden, ...kept } = manager();
+    expect(maskAnalytics(analytics(), without(feature), 'SUPER_ADMIN').manager).toEqual(kept);
+  });
+
+  it('drops the manager section when none of its parts is left', () => {
+    expect('manager' in maskAnalytics(analytics(), without('buildings', 'fees', 'requests'), 'SUPER_ADMIN')).toBe(false);
+  });
+
+  it('does not change the object it was given, which is the cached one', () => {
+    const cached = analytics();
+    maskAnalytics(cached, [], 'AUDITOR');
+    maskAnalytics(cached, without('fees'), 'SUPER_ADMIN');
+    expect(cached).toEqual(analytics());
   });
 });
 

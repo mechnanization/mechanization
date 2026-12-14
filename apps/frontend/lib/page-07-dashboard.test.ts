@@ -14,8 +14,8 @@ import en from '../messages/en.json';
 /*
   PAGE-07 (cleanup sprint, 2026-12-01), part 2: the net under «لوحة التحكم», written against the page before its
   reads, words and split moved. It mounts the real page in both languages and pins what a reader sees: the four
-  figures and their rows, the unit tiles, the captions, the two charts' titles and tables, the shortcuts and the
-  inspector's own section. The charts are stood in for by their words (jsdom draws no SVG worth reading).
+  figures, the cards of the grid (DR-10), the captions, the two charts' titles and tables and the inspector's own
+  section. The charts are stood in for by their words (jsdom draws no SVG worth reading).
 
   The test runner's React is 18.3, which has no `use`; Next's bundled one does. `use` is stood in for here, reading
   params that are already resolved.
@@ -28,6 +28,17 @@ vi.mock('react', async (importOriginal) => {
   return { ...actual, use: (resolved: { __value: unknown }) => resolved.__value };
 });
 const session = vi.hoisted(() => ({ role: 'SUPER_ADMIN' }));
+/** The municipality's own types: two system ones and one it added, which only the id can name. */
+const unitTypes = vi.hoisted(() => ({
+  data: [
+    { id: 'apt', nameAr: 'شقة', nameEn: 'Apartment' },
+    { id: 'shop', nameAr: 'محل', nameEn: 'Shop' },
+    { id: 'rest', nameAr: 'مطعم', nameEn: 'Restaurant' },
+    { id: 'none-yet', nameAr: 'كشك', nameEn: 'Kiosk' },
+  ] as Array<{ id: string; nameAr: string; nameEn: string }> | undefined,
+  error: null as string | null,
+  refetch: () => {},
+}));
 // Stable across renders, as Next's router is: the page's load callback depends on it.
 const router = vi.hoisted(() => ({ push: () => {}, replace: () => {}, back: () => {}, prefetch: () => {} }));
 vi.mock('next/navigation', () => ({
@@ -46,6 +57,10 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
 vi.mock('@/lib/building-types', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/building-types')>()),
   useBuildingTypes: () => ({ data: [], loading: false, error: null }),
+}));
+vi.mock('@/lib/unit-types', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/unit-types')>()),
+  useUnitTypes: () => unitTypes,
 }));
 vi.mock('@/components/admin/charts', async () => {
   const { createElement: h } = await import('react');
@@ -80,7 +95,22 @@ const DATA = {
     unitsTotal: 1912,
     buildingsWithFilings: 600,
     unitsByType: { APARTMENT: 1200, INDEPENDENT_HOUSE: 300, SHOP: 200, CLINIC: 10, WAREHOUSE: 50, GARAGE: 40, OFFICE: 112 },
+    unitsByTypeId: { shop: 200, apt: 1200, rest: 38, 'none-yet': 0 },
     buildingsByType: {},
+  },
+  manager: {
+    units: { byStatus: { OWNER_OCCUPIED: 1022, RENTED: 488, VACANT: 465, NOT_STATED: 12 }, vacancy: { confirmed: 279, awaiting: 6, neither: 180 } },
+    collection: {
+      byYear: [
+        { year: 2024, currency: 'LBP', billed: 0, collected: 0 },
+        { year: 2025, currency: 'LBP', billed: 1_000_000, collected: 530_000 },
+      ],
+      byMethod: [
+        { method: 'CASH', currency: 'LBP', collected: 750_000 },
+        { method: 'WHISH_MONEY', currency: 'LBP', collected: 250_000 },
+      ],
+    },
+    requests: { byStatus: { IN_REVIEW: 71, COMPLETED: 120 }, averageTurnaroundDays: 4.2, averageProcessingDays: 1, open: 71, oldestOpenDays: 23 },
   },
   duplicateFilingsExcluded: { properties: 4, units: 6 },
   monthly: [
@@ -90,6 +120,7 @@ const DATA = {
   ],
 } as never;
 
+const TYPES = unitTypes.data!;
 let container: HTMLDivElement;
 let root: Root;
 
@@ -116,8 +147,6 @@ async function mount(locale: 'ar' | 'en'): Promise<void> {
 const text = () => container.textContent ?? '';
 
 beforeEach(() => {
-  // Both sections open, so the unit tiles and the charts are mounted.
-  localStorage.setItem('mechanization.dashboard.folds', '[]');
   session.role = 'SUPER_ADMIN';
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -129,7 +158,8 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = '';
-  localStorage.clear();
+  unitTypes.error = null;
+  unitTypes.data = [...TYPES];
 });
 
 describe('the dashboard’s words, in both languages (the net)', () => {
@@ -137,38 +167,82 @@ describe('the dashboard’s words, in both languages (the net)', () => {
     [
       'ar',
       [
-        '3 أسرة بلا عدد أفراد مسجّل', 'فواتير تجاوزت الاستحقاق', 'حصّتها من الرسوم', 'من إجمالي الرسوم',
-        'المباني والوحدات', '713 مبنى · 1,912 وحدة', 'شقق سكنية', 'منازل مستقلة', 'أقسام ووحدات تجارية', 'مستوصفات وعيادات',
-        'مستودعات', 'كراجات', 'مكاتب', 'محتسبة من مسح المباني', 'سُجّلت 900 بطاقة عقارية على 600 من هذه المباني، و113 مبنى',
+        '3 أسرة بلا عدد أفراد مسجّل', '3,100 أسرة', 'متوسط 3.8 أفراد', '1,912 وحدة في 713 مبنى', '42 فاتورة · 15% من الرسوم', 'نسبة التحصيل 75%',
+        'أنواع الوحدات', 'من قائمة البلدية', 'شقة', 'محل', 'مطعم',
+        'المباني والوحدات', '713 مبنى · 1,912 وحدة', 'محتسبة من مسح المباني', 'سُجّلت 900 بطاقة عقارية على 600 من هذه المباني، و113 مبنى',
         'تم استبعاد 4 بطاقة عقارية و6 وحدة مسجّلة مرتين',
-        'التحليلات', 'توزيع أحجام الأسر، والتحصيل الشهري', 'توزيع أحجام الأسر', 'عدد الأسر المسجّلة حسب عدد أفرادها',
-        'عدد الأفراد|عدد الأسر', 'التحصيل والمتأخرات شهرياً', 'آخر ٦ أشهر حسب تاريخ الاستحقاق — بـألف ل.ل', 'الشهر|محصّل|متأخر',
-        'المبالغ بـألف ل.ل محصّل,متأخر', 'الانتقال السريع', 'المواطنون', 'السجل الكامل، الإضافة والتعديل', 'الرسوم والمدفوعات',
-        'إصدار الرسوم وتأكيد الدفعات', 'الخريطة', 'العقارات المسجّلة على السجل العقاري', 'القطاعات', 'تقسيم البلدية إلى مناطق',
-        '3.8 أفراد', '4 أفراد', 'الأسر بلا عدد أفراد تُحتسب بصفر',
+        'توزيع أحجام الأسر', 'عدد الأسر المسجّلة حسب عدد أفرادها', 'عدد الأفراد|عدد الأسر', '4 أفراد', 'الأسر بلا عدد أفراد تُحتسب بصفر',
+        'التحصيل والمتأخرات شهرياً', 'آخر ٦ أشهر حسب تاريخ الاستحقاق — بـألف ل.ل', 'الشهر|محصّل|متأخر', 'المبالغ بـألف ل.ل محصّل,متأخر',
+        'غير مسدّد', 'قيد المراجعة', 'عقارات مسجّلة', 'وحدات مسجّلة',
+        'حالة الوحدات', '1,987 وحدة', 'مشغولة من المالك', 'شاغرة مؤكدة', 'شاغرة غير مؤكدة', 'غير محددة الحالة', 'بانتظار تأكيد المكتب: 6',
+        'نسبة التحصيل حسب السنة', 'السنة|المطلوب|المحصّل|النسبة', '53%', 'نقداً في البلدية 75%',
+        'طلبات المعاملات', 'متوسط الإنجاز الكلي', '4.2 يوم', 'متوسط المعالجة بعد تسديد الرسم: يوم واحد', 'قيد المعالجة', 'الطلبات المفتوحة: 71', 'عمر أقدمها: 23 يوماً',
       ],
     ],
     [
       'en',
       [
-        '3 households without registered size', 'Overdue Invoices', 'Share of Total Fees', 'Total Billed',
-        'Buildings & Units', '713 buildings · 1,912 units', 'Residential Apartments', 'Standalone Houses', 'Commercial Units & Shops',
-        'Clinics & Dispensaries', 'Warehouses', 'Garages', 'Offices', 'Counted from the building census',
+        '3 households without registered size', '3,100 households', '3.8 members on average', '1,912 units in 713 buildings', '42 bills · 15% of fees billed', 'Collection Rate 75%',
+        'Unit types', 'From the municipality’s own list', 'Apartment', 'Shop', 'Restaurant',
+        'Buildings & Units', '713 buildings · 1,912 units', 'Counted from the building census',
         '900 property filing(s) on 600 of these buildings; 113 have none yet.', '4 duplicate property filing(s) and 6 duplicate unit filing(s)',
-        'Analytics', 'Household size distribution and monthly collection', 'Household Size Distribution', 'Registered households by member count',
-        'Household Size|Households', 'Monthly Collection & Arrears', 'Past 6 months by due date — in k LBP', 'Month|Collected|Overdue',
-        'Amounts in k LBP Collected,Overdue', 'Quick Access', 'Citizens', 'Full registry, search and edit', 'Fees & Billing',
-        'Issue bills and verify payments', 'Cadastral Map', 'Properties mapped on cadastre', 'Zones', 'Municipal district zones',
-        '3.8 members', '4 members', 'Households without registered size count as zero',
+        'Household Size Distribution', 'Registered households by member count', 'Household Size|Households', '4 members', 'Households without registered size count as zero',
+        'Monthly Collection & Arrears', 'Past 6 months by due date — in k LBP', 'Month|Collected|Overdue', 'Amounts in k LBP Collected,Overdue',
+        'Unpaid Balance', 'Pending Review', 'Registered Properties', 'Registered Units',
+        'Unit status', '1,987 units', 'Owner-occupied', 'Vacant, confirmed', 'Vacant, unconfirmed', 'Status not stated', 'Awaiting office confirmation: 6',
+        'Collection rate by year', 'Year|Billed|Collected|Rate', '53%', 'Cash at Municipality 75%',
+        'Requests', 'Average total turnaround', '4.2 days', 'Average processing after payment: 1 day', 'In review', 'Open requests: 71', 'Oldest: 23 days',
       ],
     ],
-  ] as const)('the figures, sections, charts and shortcuts in %s', async (locale, words) => {
+  ] as const)('the figures, cards and charts in %s', async (locale, words) => {
     await mount(locale);
     for (const phrase of words) expect(text(), phrase).toContain(phrase);
     expect(text()).toContain(locale === 'en' ? en.dashboard.kpiPopulation : ar.dashboard.kpiPopulation);
     expect(text()).toContain('12,480');
-    expect(text()).toContain('15%');
-    expect(text()).toContain('75%');
+    // A type with no unit is left out.
+    expect(text()).not.toContain(locale === 'en' ? 'Kiosk' : 'كشك');
+    expect(container.querySelector('[role="meter"]')?.getAttribute('aria-valuenow')).toBe('75');
+  });
+
+  it('lists the municipality’s types largest first, and opens each figure’s own page', async () => {
+    await mount('en');
+    expect(text()).toMatch(/Apartment.*Shop.*Restaurant/s);
+    const hrefs = [...container.querySelectorAll('dl a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(['/t/en/a/citizens', '/t/en/a/fees', '/t/en/a/fees', '/t/en/a/fees']);
+  });
+
+  it('says the unit types could not load, and keeps the rest of the page', async () => {
+    unitTypes.data = undefined;
+    unitTypes.error = en.unitTypes.loadError;
+    await mount('en');
+    expect(text()).toContain(en.unitTypes.loadError);
+    expect(text()).toContain('12,480');
+  });
+
+  it('says «—», not 0%, for a year with nothing billed', async () => {
+    await mount('en');
+    expect(text()).toContain('2024|0 LBP|0 LBP|—');
+  });
+
+  it('gives each of the manager’s cards its own empty state', async () => {
+    vi.mocked(getDashboardAnalytics).mockResolvedValue({
+      ...(DATA as object),
+      manager: {
+        units: { byStatus: {}, vacancy: { confirmed: 0, awaiting: 0, neither: 0 } },
+        collection: { byYear: [], byMethod: [] },
+        requests: { byStatus: {}, averageTurnaroundDays: null, averageProcessingDays: null, open: 0, oldestOpenDays: null },
+      },
+    } as never);
+    await mount('en');
+    for (const key of ['unitStatus', 'collection', 'requests'] as const) expect(text()).toContain(en.dashboard[key].empty);
+  });
+
+  it('gives an auditor the same cards, with no hole', async () => {
+    session.role = 'AUDITOR';
+    await mount('en');
+    for (const word of [en.unitTypes.title, en.dashboard.units.title, en.dashboard.analytics.familyTitle, en.dashboard.analytics.monthlyTitle]) expect(text(), word).toContain(word);
+    // Not the manager's three, even if an answer carried them.
+    for (const key of ['unitStatus', 'collection', 'requests'] as const) expect(text()).not.toContain(en.dashboard[key].title);
   });
 
   it.each([
@@ -192,7 +266,6 @@ describe('the dashboard against the page contract (PAGE-07)', () => {
     await mount('en');
     expect(text()).not.toMatch(/[؀-ۿ]/);
     expect(text()).toContain('8 members or more');
-    expect(container.querySelector('button[aria-expanded] .sr-only')?.textContent).toBe(en.dashboard.fold.collapse);
     expect(text()).toContain('500,000 LBP');
   });
 
