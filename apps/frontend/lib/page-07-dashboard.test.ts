@@ -232,7 +232,7 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'Damage by level', '92 damaged buildings', 'Units not fit to live in: 143', 'Not assessed: 227',
         'Field visits', '7/12', 'Monday', 'No answer 14% (14 of 100)', 'Households registered in the same weeks: 40', 'Visits per inspector per week: 38',
         'Old debts from earlier years', 'Total', 'Cancelled: 50,000 LBP', 'Written off: 25,000 LBP', 'Approved, not billed yet: 80,000 LBP',
-        'Treasury', 'Main safe', 'Dollar box', '4,150 $', 'Held by collectors', 'Pending expense requests', 'Month|Income|Expenses', 'Last daily count:', 'Short by −10,000 LBP', 'Over by +5 $',
+        'Treasury', 'Main safe', 'Dollar box', '4,150 $', 'Held by collectors', 'Pending expense requests', 'Month|Income|Expenses', 'Last daily count:', 'Short by 10,000 LBP', 'Over by 5 $',
         'A negative income is not drawn', 'Requests', 'Average total turnaround', '4.2 days', 'Average processing, not counting the wait for payment: 1 day', 'In review', 'Open requests: 71', 'Oldest: 23 days',
       ],
     ],
