@@ -17,8 +17,9 @@
  * noded and pruned, so the traversal below is hand-rolled.
  */
 import * as turf from '@turf/turf';
-import type { Feature, Polygon, Position } from 'geojson';
+import type { Position } from 'geojson';
 import type { CadastreLine, ParcelPoint } from './kmz-parser';
+import { deriveCityBoundary } from './town-boundary';
 
 /**
  * Vertices are matched by their printed coordinate, so two segments meet only
@@ -30,18 +31,6 @@ const VERTEX_PRECISION = 6;
 
 /** Faces below this are slivers from near-duplicate lines, not parcels. */
 const MIN_PARCEL_AREA_SQM = 1;
-
-/**
- * Longest edge the municipality outline may bridge. Tuned against the reference
- * survey: at 0.32 km the hull closes over the road corridors and wadis that
- * separate outlying blocks into a single polygon covering every parcel, while
- * staying ~16% tighter than a convex hull, which would swallow land the
- * municipality does not administer.
- */
-const BOUNDARY_MAX_EDGE_KM = 0.32;
-
-/** Keeps edge parcels off the hairline so a point on the hull reads as inside. */
-const BOUNDARY_PAD_KM = 0.015;
 
 export interface ParcelShape {
   parcelNumber: string;
@@ -332,50 +321,6 @@ export function buildParcelShapes(
   return { shapes, unmatched };
 }
 
-/**
- * Derives the municipality outline from the parcels themselves.
- *
- * The survey ships no boundary polygon, and the layer named as though it were
- * one is a scatter of disconnected fragments. What the municipality administers
- * is exactly the land its cadastre covers, so a concave hull over every parcel
- * point reconstructs the outline without anyone having to supply one.
- *
- * Returns null when the hull cannot close — too few or too scattered a set of
- * points — and callers treat a missing boundary as "unknown", never as "empty".
- */
-export function deriveCityBoundary(points: readonly ParcelPoint[]): Feature<Polygon> | null {
-  if (points.length < 3) return null;
-
-  const cloud = turf.featureCollection(
-    points.map((p) => turf.point([p.longitude, p.latitude])),
-  );
-
-  let hull;
-  try {
-    hull = turf.concave(cloud, { maxEdge: BOUNDARY_MAX_EDGE_KM, units: 'kilometers' });
-  } catch {
-    hull = null;
-  }
-  if (!hull) hull = turf.convex(cloud);
-  if (!hull) return null;
-
-  const padded = turf.buffer(hull, BOUNDARY_PAD_KM, { units: 'kilometers' });
-  if (!padded) return null;
-
-  const simplified = turf.simplify(padded, { tolerance: 0.00003, highQuality: true });
-
-  // A hull over a cadastre split by a wide wadi can still come back multipart;
-  // the municipality outline is one shape, so the largest piece wins.
-  if (simplified.geometry.type === 'MultiPolygon') {
-    const largest = simplified.geometry.coordinates
-      .map((coords) => turf.polygon(coords))
-      .sort((a, b) => turf.area(b) - turf.area(a))[0];
-    return largest ?? null;
-  }
-
-  return simplified as Feature<Polygon>;
-}
-
 const round = (value: number): number => Number(value.toFixed(VERTEX_PRECISION));
 const roundRing = (ring: Position[]): Position[] => ring.map(([x, y]) => [round(x), round(y)]);
 
@@ -392,7 +337,10 @@ export function buildCadastreGeometryAssets(
   points: readonly ParcelPoint[],
 ): CadastreGeometryAssets {
   const { shapes, unmatched } = buildParcelShapes(lines, points);
-  const boundary = deriveCityBoundary(points);
+  const boundary = deriveCityBoundary(
+    points,
+    shapes.map((shape) => shape.ring),
+  );
 
   /*
     Rounded once, and the same rings feed both consumers below.
