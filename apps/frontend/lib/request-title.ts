@@ -14,3 +14,11 @@ export function requestTitle(
   if (form) return locale === 'en' && form.nameEn ? form.nameEn : form.nameAr;
   return typeLabels[request.requestType];
 }
+
+/**
+ * A request number inside a sentence: isolated left to right, and joined at its hyphens so a narrow dialog never breaks
+ * it over two lines, which in Arabic read as two numbers.
+ */
+export function unbrokenNumber(requestNumber: string): string {
+  return `\u2066${requestNumber.replace(/-/g, '\u2060-\u2060')}\u2069`;
+}

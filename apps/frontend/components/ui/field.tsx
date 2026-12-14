@@ -246,7 +246,7 @@ export function Field({
             type="button"
             onClick={() => flagging?.set(path, '')}
             aria-pressed={false}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground/70 transition-colors select-none coarse:min-h-touch coarse:px-3 hover:bg-muted hover:text-foreground"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors select-none coarse:min-h-touch coarse:px-3 hover:bg-muted hover:text-foreground"
           >
             <FileQuestion className="size-3 shrink-0" aria-hidden />
             {locale === 'en' ? 'Unverified' : 'غير مؤكَّد'}

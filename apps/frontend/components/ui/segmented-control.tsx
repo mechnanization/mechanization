@@ -68,7 +68,7 @@ export function SegmentedControl({
             className={cn(
               'inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
               /*
-                `min-w-0` is what makes `truncate` below work at all. A flex
+                `min-w-0` is what lets the label below wrap or truncate. A flex
                 item's `min-width` is `auto`, so a button refuses to shrink
                 past its icon, padding and full label — four segments of
                 «ملاحظات الجودة» length then push the page itself sideways on a
@@ -93,7 +93,8 @@ export function SegmentedControl({
                 aria-hidden
               />
             ) : null}
-            <span className="truncate">{option.label}</span>
+            {/* The label wraps, so no choice is read half; `field` is one input high and can only truncate. */}
+            <span className={size === 'field' ? 'truncate' : 'min-w-0 text-balance break-words leading-tight'}>{option.label}</span>
           </button>
         );
       })}

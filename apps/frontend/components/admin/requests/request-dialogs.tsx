@@ -10,7 +10,7 @@ import {
   type CitizenRequestView,
 } from '@mechanization/shared-schemas';
 import { logApiError } from '@/lib/api-client';
-import { requestTitle } from '@/lib/request-title';
+import { requestTitle, unbrokenNumber } from '@/lib/request-title';
 import { formatDay } from '@/lib/dates';
 import { approveRequest, cancelRequest, completeRequest, rejectRequest } from '@/lib/requests-api';
 import { clearanceBlockersOf, type ClearanceBlocker } from '@/lib/clearance-blockers';
@@ -95,7 +95,7 @@ export function ApproveRequestDialog({ tenant, token, locale, request, onDone, o
       open
       onOpenChange={(open) => (open ? undefined : onCancel())}
       destructive={false}
-      title={t('approve.title', { number: request.requestNumber })}
+      title={t('approve.title', { number: unbrokenNumber(request.requestNumber) })}
       description={
         request.requiresNoDues
           ? t('approve.clearanceNote', { property: propertyNumber })
@@ -210,7 +210,7 @@ export function RejectRequestDialog({ tenant, token, request, onDone, onCancel, 
     <ConfirmDialog
       open
       onOpenChange={(open) => (open ? undefined : onCancel())}
-      title={t('reject.title', { number: request.requestNumber })}
+      title={t('reject.title', { number: unbrokenNumber(request.requestNumber) })}
       description={paid ? t('reject.paidNote') : t('reject.description')}
       confirmLabel={t('reject.confirm')}
       cancelLabel={t('cancel')}
@@ -252,7 +252,7 @@ export function CompleteRequestDialog({ tenant, token, request, onDone, onCancel
       open
       onOpenChange={(open) => (open ? undefined : onCancel())}
       destructive={false}
-      title={t('complete.title', { number: request.requestNumber })}
+      title={t('complete.title', { number: unbrokenNumber(request.requestNumber) })}
       description={t('complete.description', { name: request.citizen.name })}
       confirmLabel={t('complete.confirm')}
       cancelLabel={t('cancel')}
@@ -282,7 +282,7 @@ export function CancelRequestDialog({ tenant, token, request, onDone, onCancel, 
     <ConfirmDialog
       open
       onOpenChange={(open) => (open ? undefined : onCancel())}
-      title={t('cancelRequest.title', { number: request.requestNumber })}
+      title={t('cancelRequest.title', { number: unbrokenNumber(request.requestNumber) })}
       description={t('cancelRequest.description')}
       confirmLabel={t('cancelRequest.confirm')}
       cancelLabel={t('keep')}
