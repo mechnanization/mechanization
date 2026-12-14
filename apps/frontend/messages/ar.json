@@ -1002,6 +1002,37 @@
       "noAnswer": "لا يوجد جواب {percent}% ({missed} من {visits})",
       "registrations": "أسر سُجّلت في الفترة نفسها: {count}",
       "empty": "لا زيارات في الأسابيع الخمسة الأخيرة"
+    },
+    "arrears": {
+      "title": "متأخرات سنوات سابقة",
+      "description": "حسب سنة الدين",
+      "year": "السنة",
+      "billed": "المطلوب",
+      "collected": "المحصّل",
+      "owed": "المتبقي",
+      "total": "المجموع",
+      "cancelled": "ملغاة",
+      "writtenOff": "مشطوبة",
+      "waiting": "معتمدة دون فاتورة بعد",
+      "empty": "لا متأخرات مسجّلة بعد"
+    },
+    "treasury": {
+      "title": "الخزينة",
+      "description": "الأرصدة الحالية وحركة آخر ٦ أشهر",
+      "inactive": "الخزينة غير مفعّلة بعد",
+      "heldByCollectors": "بحوزة الجباة",
+      "pendingRequests": "طلبات صرف معلّقة",
+      "income": "إيرادات",
+      "expenses": "نفقات",
+      "month": "الشهر",
+      "amountsIn": "المبالغ بـ{unit}",
+      "noMovement": "لا حركة في آخر ٦ أشهر",
+      "negativeNote": "الإيراد السالب لا يُرسم في الرسم البياني؛ قيمته في الجدول.",
+      "lastCount": "آخر جرد يومي: {date}",
+      "neverCounted": "لم يُجرَ أي جرد بعد",
+      "matched": "مطابق",
+      "short": "نقص",
+      "over": "زيادة"
     }
   },
   "payments": {

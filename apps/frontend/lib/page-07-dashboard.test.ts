@@ -115,6 +115,32 @@ const DATA = {
     survey: { byZone: [{ code: 'Z1', name: 'Sector 1', units: 200, surveyed: 199 }, { code: 'Z2', name: 'Sector 2', units: 0, surveyed: 0 }], noZone: { units: 50, surveyed: 31 } },
     visits: { weeks: [{ startsOn: '2026-12-07', days: [22, 31, 18, 27, 8, 0, null] }], visits: 100, noAnswer: 14, registrations: 40, averagePerInspectorWeek: 38 },
     nonResidents: { abroad: 45, elsewhereInLebanon: 12, notAsked: 61 },
+    arrears: {
+      byYear: [
+        { year: 2023, billed: 700_000, collected: 400_000, cancelled: 50_000, writtenOff: 25_000, owed: 225_000, waiting: 0 },
+        { year: 2024, billed: 300_000, collected: 100_000, cancelled: 0, writtenOff: 0, owed: 200_000, waiting: 80_000 },
+      ],
+    },
+    treasury: {
+      active: true,
+      wallets: [
+        { name: 'Main safe', type: 'CASH_BOX', currency: 'LBP', balance: 842_000 },
+        { name: 'Dollar box', type: 'CASH_BOX', currency: 'USD', balance: 4150 },
+      ],
+      heldByCollectors: [{ currency: 'LBP', amount: 90_000 }],
+      pendingExpenseRequests: 5,
+      byMonth: [
+        { currency: 'LBP', months: [{ month: '2026-10', income: null, expenses: null }, { month: '2026-11', income: -20_000, expenses: 60_000 }] },
+        { currency: 'USD', months: [{ month: '2026-11', income: 300, expenses: 0 }] },
+      ],
+      lastCount: {
+        date: '2026-12-13',
+        wallets: [
+          { name: 'Main safe', type: 'CASH_BOX', currency: 'LBP', expected: 850_000, counted: 840_000, difference: -10_000 },
+          { name: 'Dollar box', type: 'CASH_BOX', currency: 'USD', expected: 4150, counted: 4155, difference: 5 },
+        ],
+      },
+    },
   },
   duplicateFilingsExcluded: { properties: 4, units: 6 },
   monthly: [
@@ -184,6 +210,8 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'تقدّم المسح حسب القطاع', '230 من 250 وحدة', 'Sector 1', '99%', 'بلا قطاع', '62%',
         'الأضرار حسب المستوى', '92 مبنى متضرراً', 'وحدات غير صالحة للسكن: 143', 'لم يُكشف عليه: 227',
         'الزيارات الميدانية', '7/12', 'الاثنين', 'لا يوجد جواب 14% (14 من 100)', 'أسر سُجّلت في الفترة نفسها: 40', 'متوسط زيارات المفتّش الواحد في الأسبوع: 38',
+        'متأخرات سنوات سابقة', 'المجموع', 'ملغاة: 50,000', 'مشطوبة: 25,000', 'معتمدة دون فاتورة بعد: 80,000',
+        'الخزينة', 'Main safe', 'بحوزة الجباة', 'طلبات صرف معلّقة', 'الشهر|إيرادات|نفقات', 'آخر جرد يومي', 'نقص', 'زيادة',
         'طلبات المعاملات', 'متوسط الإنجاز الكلي', '4.2 يوم', 'متوسط المعالجة بعد تسديد الرسم: يوم واحد', 'قيد المعالجة', 'الطلبات المفتوحة: 71', 'عمر أقدمها: 23 يوماً',
       ],
     ],
@@ -203,7 +231,9 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         'Survey progress by zone', '230 of 250 units', '99%', 'In no zone', '62%',
         'Damage by level', '92 damaged buildings', 'Units not fit to live in: 143', 'Not assessed: 227',
         'Field visits', '7/12', 'Monday', 'No answer 14% (14 of 100)', 'Households registered in the same weeks: 40', 'Visits per inspector per week: 38',
-        'Requests', 'Average total turnaround', '4.2 days', 'Average processing after payment: 1 day', 'In review', 'Open requests: 71', 'Oldest: 23 days',
+        'Old debts from earlier years', 'Total', 'Cancelled: 50,000 LBP', 'Written off: 25,000 LBP', 'Approved, not billed yet: 80,000 LBP',
+        'Treasury', 'Main safe', 'Dollar box', '4,150 $', 'Held by collectors', 'Pending expense requests', 'Month|Income|Expenses', 'Last daily count:', 'Short by −10,000 LBP', 'Over by +5 $',
+        'A negative income is not drawn', 'Requests', 'Average total turnaround', '4.2 days', 'Average processing after payment: 1 day', 'In review', 'Open requests: 71', 'Oldest: 23 days',
       ],
     ],
   ] as const)('the figures, cards and charts in %s', async (locale, words) => {
@@ -247,15 +277,42 @@ describe('the dashboard’s words, in both languages (the net)', () => {
         nonResidents: { abroad: 0, elsewhereInLebanon: 0, notAsked: 0 },
         collection: { byYear: [], byMethod: [] },
         requests: { byStatus: {}, averageTurnaroundDays: null, averageProcessingDays: null, open: 0, oldestOpenDays: null },
+        arrears: { byYear: [] },
+        treasury: { active: false },
       },
     } as never);
     await mount('en');
-    for (const key of ['unitStatus', 'collection', 'requests', 'survey', 'damage', 'visits'] as const) expect(text()).toContain(en.dashboard[key].empty);
+    for (const key of ['unitStatus', 'collection', 'requests', 'survey', 'damage', 'visits', 'arrears'] as const) expect(text()).toContain(en.dashboard[key].empty);
+    // Not switched on is its own state, not an empty safe.
+    expect(text()).toContain(en.dashboard.treasury.inactive);
+    expect(text()).not.toContain(en.dashboard.treasury.pendingRequests);
+  });
+
+  it('lists each currency apart, and a month before the go-live as «—», not zero', async () => {
+    await mount('en');
+    // The figure is isolated, so a minus stays on its left in Arabic.
+    expect(text()).toContain('November 2026 · LBP|\u2066−20,000\u2069 LBP|\u206660,000\u2069 LBP');
+    expect(text()).toContain('October 2026 · LBP|—|—');
+    expect(text()).toContain('November 2026 · USD|\u2066300\u2069 $|\u20660\u2069 $');
+    expect(text()).toContain('Amounts in $');
+  });
+
+  it('says a count with no difference is matching', async () => {
+    const data = DATA as unknown as { manager: { treasury: { lastCount: { wallets: Array<{ difference: number }> } } } };
+    const treasury = data.manager.treasury;
+    vi.mocked(getDashboardAnalytics).mockResolvedValue({
+      ...data,
+      manager: { ...data.manager, treasury: { ...treasury, lastCount: { ...treasury.lastCount, wallets: treasury.lastCount.wallets.map((wallet) => ({ ...wallet, difference: 0 })) } } },
+    } as never);
+    await mount('en');
+    expect(text()).toContain(en.dashboard.treasury.matched);
+    expect(text()).not.toContain(en.dashboard.treasury.short);
   });
 
   it('draws each visit day as a cell of a table, and says a day still to come', async () => {
     await mount('en');
-    const cells = [...container.querySelectorAll('table td')].map((cell) => cell.textContent);
+    const card = [...container.querySelectorAll('h3')].find((h) => h.textContent === en.dashboard.visits.title)!.closest('header')!.parentElement!;
+    const cells = [...card.querySelectorAll('table td')].map((cell) => cell.textContent);
     expect(cells).toEqual(['22', '31', '18', '27', '8', '0', '—Still to come']);
   });
 
@@ -264,7 +321,7 @@ describe('the dashboard’s words, in both languages (the net)', () => {
     await mount('en');
     for (const word of [en.unitTypes.title, en.dashboard.units.title, en.dashboard.analytics.familyTitle, en.dashboard.analytics.monthlyTitle]) expect(text(), word).toContain(word);
     // Not the manager's cards or line, even if an answer carried them.
-    for (const key of ['unitStatus', 'collection', 'requests', 'survey', 'damage', 'visits'] as const) expect(text()).not.toContain(en.dashboard[key].title);
+    for (const key of ['unitStatus', 'collection', 'requests', 'survey', 'damage', 'visits', 'arrears', 'treasury'] as const) expect(text()).not.toContain(en.dashboard[key].title);
     expect(text()).not.toContain('Expatriate');
   });
 

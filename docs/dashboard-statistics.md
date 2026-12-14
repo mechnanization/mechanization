@@ -1,8 +1,8 @@
 # The dashboard's statistics: what each figure counts
 
-Last verified against the code: `feat/dr-13-dashboard-batch-2b-backend` (on `feat/dr-14-dashboard-batch-2a-cards`, D3-721): batch 2's old debts and treasury in the API, 2026-12-14; `feat/dr-14-dashboard-batch-2a-cards` (on `feat/dr-12-dashboard-batch-2a-backend`, D3-722): batch 2's field-work cards, 2026-12-14; `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
-**Built:** batch 1's figures in the API (DR-09) and its cards (DR-11); batch 2's field-work figures in the API (DR-12) and their cards (DR-14); batch 2's old debts and treasury in the API (DR-13).
-**Not built yet:** the old-debt and treasury cards (DR-15). Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
+Last verified against the code: `feat/dr-15-dashboard-batch-2b-cards` (on `feat/dr-13-dashboard-batch-2b-backend`, D3-723): the old-debt and treasury cards, 2026-12-14; `feat/dr-13-dashboard-batch-2b-backend` (on `feat/dr-14-dashboard-batch-2a-cards`, D3-721): batch 2's old debts and treasury in the API, 2026-12-14; `feat/dr-14-dashboard-batch-2a-cards` (on `feat/dr-12-dashboard-batch-2a-backend`, D3-722): batch 2's field-work cards, 2026-12-14; `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
+**Built:** batch 1's figures in the API (DR-09) and its cards (DR-11); batch 2's field-work figures in the API (DR-12) and their cards (DR-14); batch 2's old debts and treasury in the API (DR-13) and their cards (DR-15).
+Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
 
 **Who sees them:** SUPER_ADMIN and VIEWER (decided 2026-12-12). AUDITOR keeps today's dashboard. Counts and totals
 only: no citizen, inspector, collector or payee is named.
@@ -75,6 +75,13 @@ live abroad, with the files nobody asked about.
 not zero.
 
 Nothing was dropped from the two batches: every row has a working query.
+
+**The old-debt and treasury cards (DR-15).** Both are for `DASHBOARD_STATS_ROLES`, each with its own feature on
+(`arrears`, `treasury`). The old-debts table has one row per year (billed, collected, still owed) and a totals row, with
+cancelled, written off and approved-not-billed in one line under it. The design's files-per-year, late-penalty and
+«للمطابقة» figures are not drawn: the API does not send them. The treasury card says «not active» as its own state, draws
+one plot per currency, gives a month before the go-live no column («—» in the table), and draws no bar for a negative
+income (the table and the tooltip say it). The last count is «matching», or each differing wallet in words and colour.
 
 ## What to watch when building
 

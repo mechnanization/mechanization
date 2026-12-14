@@ -113,6 +113,32 @@ const DATA = {
     survey: { byZone: [{ code: 'Z1', name: 'Sector 1', units: 200, surveyed: 199 }, { code: 'Z2', name: 'Sector 2', units: 0, surveyed: 0 }], noZone: { units: 50, surveyed: 31 } },
     visits: { weeks: [{ startsOn: '2026-12-07', days: [22, 31, 18, 27, 8, 0, null] }], visits: 100, noAnswer: 14, registrations: 40, averagePerInspectorWeek: 38 },
     nonResidents: { abroad: 45, elsewhereInLebanon: 12, notAsked: 61 },
+    arrears: {
+      byYear: [
+        { year: 2023, billed: 700_000, collected: 400_000, cancelled: 50_000, writtenOff: 25_000, owed: 225_000, waiting: 0 },
+        { year: 2024, billed: 300_000, collected: 100_000, cancelled: 0, writtenOff: 0, owed: 200_000, waiting: 80_000 },
+      ],
+    },
+    treasury: {
+      active: true,
+      wallets: [
+        { name: 'Main safe', type: 'CASH_BOX', currency: 'LBP', balance: 842_000 },
+        { name: 'Dollar box', type: 'CASH_BOX', currency: 'USD', balance: 4150 },
+      ],
+      heldByCollectors: [{ currency: 'LBP', amount: 90_000 }],
+      pendingExpenseRequests: 5,
+      byMonth: [
+        { currency: 'LBP', months: [{ month: '2026-10', income: null, expenses: null }, { month: '2026-11', income: -20_000, expenses: 60_000 }] },
+        { currency: 'USD', months: [{ month: '2026-11', income: 300, expenses: 0 }] },
+      ],
+      lastCount: {
+        date: '2026-12-13',
+        wallets: [
+          { name: 'Main safe', type: 'CASH_BOX', currency: 'LBP', expected: 850_000, counted: 840_000, difference: -10_000 },
+          { name: 'Dollar box', type: 'CASH_BOX', currency: 'USD', expected: 4150, counted: 4155, difference: 5 },
+        ],
+      },
+    },
   },
   duplicateFilingsExcluded: { properties: 4, units: 6 },
   monthly: [
@@ -171,6 +197,15 @@ const FEE_WORDS = [en.dashboard.kpiFees, en.dashboard.kpiOverdue, en.dashboard.k
 const CENSUS_WORDS = [en.unitTypes.title, en.dashboard.units.title, en.dashboard.unitStatus.title, en.dashboard.survey.title, en.dashboard.damage.title, en.dashboard.visits.title];
 
 describe('the dashboard hides what the platform has not enabled', () => {
+  it.each([
+    ['arrears', 'arrears', 'treasury'],
+    ['treasury', 'treasury', 'arrears'],
+  ] as const)('draws no %s card when it is off, and keeps the other', async (feature, gone, kept) => {
+    await mount('en', without(feature));
+    expect(text()).not.toContain(en.dashboard[gone].title);
+    expect(text()).toContain(en.dashboard[kept].title);
+  });
+
   it('shows everything when every feature is on, and when the set is not known', async () => {
     await mount('en', known(FEATURE_KEYS));
     for (const word of [...FEE_WORDS, ...CENSUS_WORDS, en.dashboard.kpiPopulation]) expect(text(), word).toContain(word);

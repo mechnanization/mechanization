@@ -17,6 +17,7 @@ import { REGISTER_EXPORT_ROLES, hasRole } from '@/lib/staff-roles';
 import { buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState } from '@/components/ui/states';
+import { ArrearsCard } from '@/components/admin/dashboard/arrears-card';
 import { BuildingsCard } from '@/components/admin/dashboard/buildings-card';
 import { CollectionByYearCard } from '@/components/admin/dashboard/collection-by-year-card';
 import { DamageCard } from '@/components/admin/dashboard/damage-card';
@@ -26,6 +27,7 @@ import { InspectorActivity } from '@/components/admin/dashboard/inspector-activi
 import { MonthlyCollectionCard } from '@/components/admin/dashboard/monthly-collection-card';
 import { RequestsCard } from '@/components/admin/dashboard/requests-card';
 import { SurveyCard } from '@/components/admin/dashboard/survey-card';
+import { TreasuryCard } from '@/components/admin/dashboard/treasury-card';
 import { UnitStatusCard } from '@/components/admin/dashboard/unit-status-card';
 import { UnitTypesCard } from '@/components/admin/dashboard/unit-types-card';
 import { VisitsCard } from '@/components/admin/dashboard/visits-card';
@@ -51,6 +53,8 @@ export default function StaffDashboard({
   const feesShown = useFeatureShown('fees');
   const buildingsShown = useFeatureShown('buildings');
   const requestsShown = useFeatureShown('requests');
+  const arrearsShown = useFeatureShown('arrears');
+  const treasuryShown = useFeatureShown('treasury');
   const t = useTranslations('dashboard');
   const tCommon = useTranslations('common');
   const tTypes = useTranslations('buildingTypes');
@@ -137,6 +141,8 @@ export default function StaffDashboard({
             {drawn(feesShown, manager?.collection) ? <CollectionByYearCard collection={manager?.collection} locale={locale} /> : null}
             {drawn(requestsShown, manager?.requests) ? <RequestsCard requests={manager?.requests} locale={locale} /> : null}
             {drawn(buildingsShown, manager?.survey) ? <SurveyCard survey={manager?.survey} /> : null}
+            {drawn(arrearsShown, manager?.arrears) ? <ArrearsCard arrears={manager?.arrears} locale={locale} /> : null}
+            {drawn(treasuryShown, manager?.treasury) ? <TreasuryCard treasury={manager?.treasury} locale={locale} /> : null}
             {drawn(buildingsShown, manager?.damage) ? <DamageCard damage={manager?.damage} locale={locale} /> : null}
             {drawn(buildingsShown, manager?.visits) ? <VisitsCard visits={manager?.visits} locale={locale} /> : null}
             {buildingsShown ? <BuildingsCard data={data} types={buildingTypes.data} locale={locale} /> : null}

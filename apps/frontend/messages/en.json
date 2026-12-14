@@ -1002,6 +1002,37 @@
       "noAnswer": "No answer {percent}% ({missed} of {visits})",
       "registrations": "Households registered in the same weeks: {count}",
       "empty": "No visits in the last five weeks"
+    },
+    "arrears": {
+      "title": "Old debts from earlier years",
+      "description": "By the year of the debt",
+      "year": "Year",
+      "billed": "Billed",
+      "collected": "Collected",
+      "owed": "Still owed",
+      "total": "Total",
+      "cancelled": "Cancelled",
+      "writtenOff": "Written off",
+      "waiting": "Approved, not billed yet",
+      "empty": "No old debts recorded yet"
+    },
+    "treasury": {
+      "title": "Treasury",
+      "description": "Current balances and the last 6 months",
+      "inactive": "The treasury is not active yet",
+      "heldByCollectors": "Held by collectors",
+      "pendingRequests": "Pending expense requests",
+      "income": "Income",
+      "expenses": "Expenses",
+      "month": "Month",
+      "amountsIn": "Amounts in {unit}",
+      "noMovement": "No movement in the last 6 months",
+      "negativeNote": "A negative income is not drawn in the chart; the table shows it.",
+      "lastCount": "Last daily count: {date}",
+      "neverCounted": "No count has been made yet",
+      "matched": "Matching",
+      "short": "Short by",
+      "over": "Over by"
     }
   },
   "payments": {
