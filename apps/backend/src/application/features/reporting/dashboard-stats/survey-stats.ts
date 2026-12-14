@@ -3,6 +3,9 @@ import { Prisma } from '../../../../generated/tenant-client';
 import type { StatsDb } from './stats-db';
 import { countedUnits } from './unit-stats';
 
+/** Whether the unit `u` is surveyed: `census.unitsSurveyed`'s rule. */
+export const surveyedSql = Prisma.sql`u."surveyStatus"::text IN ('COMPLETE', 'VACANT_CONFIRMED')`;
+
 /**
  * Survey progress by zone. A building is in the zone that holds its own
  * `parcelNumber`; `sharedParcelNumbers` is not read, so a building across two zones
@@ -17,7 +20,7 @@ export async function surveyStats(db: StatsDb, S: Prisma.Sql): Promise<Dashboard
         FROM ${S}zones z CROSS JOIN LATERAL unnest(z."parcelNumbers") AS parcel
        ORDER BY parcel, z.code
     ), counted AS (
-      SELECT zp."zoneId", u."surveyStatus"::text IN ('COMPLETE', 'VACANT_CONFIRMED') AS surveyed
+      SELECT zp."zoneId", ${surveyedSql} AS surveyed
         ${from}
         LEFT JOIN zone_parcels zp ON zp.parcel = b."parcelNumber"
         ${where}
