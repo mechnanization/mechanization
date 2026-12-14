@@ -12,6 +12,7 @@ import { AuditService } from '../../audit/audit.service';
 import { FeeExemptionService } from '../../buildings/fee-exemption.service';
 import { CitizenMergeService } from '../../citizens/citizen-merge.service';
 import { CitizenProfileService } from '../../reporting/citizen-profile.service';
+import { DashboardStatsService } from '../../reporting/dashboard-stats/dashboard-stats.service';
 import { ReportingService } from '../../reporting/reporting.service';
 import { TreasuryLedgerService } from '../../treasury/treasury-ledger.service';
 import { feeServices, feeServicesInTenantScope, type FeeServices } from '../fee-services.testing';
@@ -374,7 +375,13 @@ describeIfDb('thirteen months of a town, each month checked (BF-70 «Time»)', (
     const events = { emit: jest.fn() } as unknown as EventEmitter2;
     services = feeServicesInTenantScope(feeServices(context, events, {} as never, cache, payments, auditService), context, scope());
     profiles = new CitizenProfileService(context, cache, { getOrThrow: () => 60 } as never);
-    reporting = new ReportingService(context, events, cache, { getOrThrow: () => 60 } as never);
+    reporting = new ReportingService(
+      context,
+      events,
+      cache,
+      { getOrThrow: () => 60 } as never,
+      new DashboardStatsService(context),
+    );
     exemptions = new FeeExemptionService(context, auditService, new Emitter());
     merges = new CitizenMergeService(context, new Emitter(), auditService);
     await db.systemSettings.create({ data: { baseCurrency: 'LBP' } });

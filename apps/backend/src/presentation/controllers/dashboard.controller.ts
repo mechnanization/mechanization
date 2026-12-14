@@ -61,9 +61,9 @@ export class DashboardController {
    */
   @Roles(...DASHBOARD_READ_ROLES)
   @Get('analytics')
-  async analytics(@CurrentTenant('features') features: readonly string[]) {
-    // Masked after the cache (plan §5.4): the collection widgets go with fees, the census stock with the census.
-    return maskAnalytics(await this.reporting.getAnalytics(), features);
+  async analytics(@CurrentTenant('features') features: readonly string[], @CurrentActor() actor: StaffActor) {
+    // Masked after the cache (plan §5.4), by feature and by role: one cached answer serves every reader.
+    return maskAnalytics(await this.reporting.getAnalytics(), features, actor.role);
   }
 
   /** Marker coordinates for the MapLibre panel. */

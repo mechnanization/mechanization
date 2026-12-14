@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { count, familyBuckets, FAMILY_BUCKET_CAP, householdShape, moneyAxis, monthlyTrend } from './dashboard-figures';
+import { collectionYears, count, days, methodShares, unitStatusRows, familyBuckets, FAMILY_BUCKET_CAP, householdShape, moneyAxis, monthlyTrend } from './dashboard-figures';
 
 /* PAGE-07 (2026-12-01): the dashboard's figure rules, moved out of its page so they can be read and tested alone. */
 
@@ -69,5 +69,56 @@ describe('count', () => {
   it('writes Latin digits with separators, and a dash before the figure loads', () => {
     expect(count(12480)).toBe('12,480');
     expect(count(undefined)).toBe('—');
+  });
+});
+
+describe('unitStatusRows', () => {
+  it('splits the vacant units, keeps the card’s order and leaves out an empty status', () => {
+    const rows = unitStatusRows({
+      byStatus: { RENTED: 4, VACANT: 6, OWNER_OCCUPIED: 9, NOT_STATED: 2 },
+      vacancy: { confirmed: 1, awaiting: 2, neither: 3 },
+    });
+    expect(rows.map((row) => [row.key, row.value])).toEqual([
+      ['OWNER_OCCUPIED', 9],
+      ['RENTED', 4],
+      ['VACANT_CONFIRMED', 1],
+      ['VACANT_UNCONFIRMED', 5],
+      ['NOT_STATED', 2],
+    ]);
+  });
+});
+
+describe('collectionYears', () => {
+  it('keeps each currency apart, oldest year first, with no rate where nothing was billed', () => {
+    const result = collectionYears([
+      { year: 2026, currency: 'LBP', billed: 300, collected: 100 },
+      { year: 2025, currency: 'LBP', billed: 0, collected: 0 },
+      { year: 2026, currency: 'USD', billed: 10, collected: 10 },
+    ]);
+    expect(result.map((entry) => entry.currency)).toEqual(['LBP', 'USD']);
+    expect(result[0]!.years.map((row) => [row.year, row.rate])).toEqual([[2025, null], [2026, 33]]);
+    expect(result[1]!.years[0]!.rate).toBe(100);
+  });
+});
+
+describe('methodShares', () => {
+  it('shares each currency on its own, largest first, and leaves out a method that nets to nothing', () => {
+    expect(
+      methodShares([
+        { method: 'CASH', currency: 'LBP', collected: 100 },
+        { method: 'COLLECTOR', currency: 'LBP', collected: 300 },
+        { method: 'WHISH_MONEY', currency: 'LBP', collected: 0 },
+        { method: 'CASH', currency: 'USD', collected: 5 },
+      ]),
+    ).toEqual([
+      { currency: 'LBP', shares: [{ method: 'COLLECTOR', percent: 75 }, { method: 'CASH', percent: 25 }] },
+      { currency: 'USD', shares: [{ method: 'CASH', percent: 100 }] },
+    ]);
+  });
+});
+
+describe('days', () => {
+  it('keeps one decimal at most, and a dash when there is none', () => {
+    expect([days(4.25), days(3), days(null)]).toEqual(['4.3', '3', '—']);
   });
 });
