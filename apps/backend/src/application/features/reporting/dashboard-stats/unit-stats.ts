@@ -5,10 +5,11 @@ import {
   type DashboardUnitStats,
 } from '@mechanization/shared-schemas';
 import { Prisma } from '../../../../generated/tenant-client';
+import { feeExemptSql } from '../../buildings/fee-exemption';
 import type { StatsDb } from './stats-db';
 
 /** The units `census.unitsTotal` counts, as `u` in their building `b`: every figure here sums to it. */
-function countedUnits(S: Prisma.Sql): { from: Prisma.Sql; where: Prisma.Sql } {
+export function countedUnits(S: Prisma.Sql): { from: Prisma.Sql; where: Prisma.Sql } {
   return {
     from: Prisma.sql`FROM ${S}units u JOIN ${S}buildings b ON b.id = u."buildingId"`,
     where: Prisma.sql`WHERE u."unitType"::text <> ALL(${[...STRUCTURAL_UNIT_TYPE]}::text[])
@@ -33,8 +34,12 @@ export async function unitsByTypeId(db: StatsDb, S: Prisma.Sql): Promise<Record<
   return Object.fromEntries(rows.map((row) => [row.typeId, row.units]));
 }
 
-/** `year` is the municipal year: a confirmation proves a vacancy in its own year only (`vacancyProvenFor`). */
-export async function unitStats(db: StatsDb, S: Prisma.Sql, year: number): Promise<DashboardUnitStats> {
+/**
+ * `today` is the municipal day (`YYYY-MM-DD`): an exemption holds to its last day, and a
+ * confirmation proves a vacancy in its own year only (`vacancyProvenFor`).
+ */
+export async function unitStats(db: StatsDb, S: Prisma.Sql, today: string): Promise<DashboardUnitStats> {
+  const year = Number(today.slice(0, 4));
   const { from, where } = countedUnits(S);
   const statuses = await db.$queryRaw<Array<{ status: string; units: number }>>`
     SELECT COALESCE(u."unitStatus"::text, ${UNIT_STATUS_NOT_STATED}) AS status, count(*)::int AS units
@@ -56,5 +61,9 @@ export async function unitStats(db: StatsDb, S: Prisma.Sql, year: number): Promi
          ORDER BY c."observedAt" DESC LIMIT 1
       ) v ON true
       ${where} AND u."unitStatus" = 'VACANT'`;
-  return { byStatus: Object.fromEntries(statuses.map((row) => [row.status, row.units])), vacancy };
+  const [marks] = await db.$queryRaw<[Pick<DashboardUnitStats, 'feeExempt' | 'withoutArea'>]>`
+    SELECT count(*) FILTER (WHERE ${feeExemptSql(Prisma.sql`u`, today)})::int AS "feeExempt",
+           count(*) FILTER (WHERE u."unitArea" IS NULL)::int AS "withoutArea"
+      ${from} ${where}`;
+  return { byStatus: Object.fromEntries(statuses.map((row) => [row.status, row.units])), vacancy, ...marks };
 }

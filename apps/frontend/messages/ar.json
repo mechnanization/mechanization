@@ -934,7 +934,8 @@
       "families": "{families} أسرة",
       "average": "متوسط {value} أفراد",
       "unitsInBuildings": "{units} وحدة في {buildings} مبنى",
-      "overdue": "{bills} فاتورة · {percent}% من الرسوم"
+      "overdue": "{bills} فاتورة · {percent}% من الرسوم",
+      "expatriates": "أسر مغتربة: {abroad} · ملفات لم يُسأل عنها: {notAsked}"
     },
     "unitTypes": {
       "description": "من قائمة البلدية",
@@ -952,7 +953,9 @@
       "vacantUnconfirmed": "شاغرة غير مؤكدة",
       "notStated": "غير محددة الحالة",
       "awaiting": "بانتظار تأكيد المكتب: {count}",
-      "empty": "لا وحدات مسجّلة بعد"
+      "empty": "لا وحدات مسجّلة بعد",
+      "feeExempt": "معفاة من الرسوم: {count}",
+      "withoutArea": "بلا مساحة مسجّلة: {count}"
     },
     "collection": {
       "title": "نسبة التحصيل حسب السنة",
@@ -973,6 +976,63 @@
       "open": "الطلبات المفتوحة: {shown}",
       "oldest": "عمر أقدمها: {duration}",
       "empty": "لا طلبات بعد"
+    },
+    "survey": {
+      "title": "تقدّم المسح حسب القطاع",
+      "total": "{surveyed} من {units} وحدة",
+      "note": "الممسوحة: مكتملة أو شاغرة مؤكدة",
+      "noZone": "بلا قطاع",
+      "empty": "لا وحدات مسجّلة بعد"
+    },
+    "damage": {
+      "title": "الأضرار حسب المستوى",
+      "description": "المباني حسب مستوى الضرر",
+      "damaged": "{count, plural, =0 {لا مباني متضررة} one {مبنى متضرر واحد} two {مبنيان متضرران} few {{shown} مبانٍ متضررة} many {{shown} مبنى متضرراً} other {{shown} مبنى متضرر}}",
+      "uninhabitable": "وحدات غير صالحة للسكن: {count}",
+      "neverAssessed": "لم يُكشف عليه: {count}",
+      "empty": "لا مباني مسجّلة بعد"
+    },
+    "visits": {
+      "title": "الزيارات الميدانية",
+      "description": "عدد الزيارات في اليوم، آخر خمسة أسابيع",
+      "caption": "الزيارات الميدانية حسب اليوم والأسبوع",
+      "week": "أسبوع",
+      "toCome": "لم يأتِ بعد",
+      "average": "متوسط زيارات المفتّش الواحد في الأسبوع: {value}",
+      "noAnswer": "لا يوجد جواب {percent}% ({missed} من {visits})",
+      "registrations": "أسر سُجّلت في الفترة نفسها: {count}",
+      "empty": "لا زيارات في الأسابيع الخمسة الأخيرة"
+    },
+    "arrears": {
+      "title": "متأخرات سنوات سابقة",
+      "description": "حسب سنة الدين",
+      "year": "السنة",
+      "billed": "المطلوب",
+      "collected": "المحصّل",
+      "owed": "المتبقي",
+      "total": "المجموع",
+      "cancelled": "ملغاة",
+      "writtenOff": "مشطوبة",
+      "waiting": "معتمدة دون فاتورة بعد",
+      "empty": "لا متأخرات مسجّلة بعد"
+    },
+    "treasury": {
+      "title": "الخزينة",
+      "description": "الأرصدة الحالية وحركة آخر ٦ أشهر",
+      "inactive": "الخزينة غير مفعّلة بعد",
+      "heldByCollectors": "بحوزة الجباة",
+      "pendingRequests": "طلبات صرف معلّقة",
+      "income": "إيرادات",
+      "expenses": "نفقات",
+      "month": "الشهر",
+      "amountsIn": "المبالغ بـ{unit}",
+      "noMovement": "لا حركة في آخر ٦ أشهر",
+      "negativeNote": "الإيراد السالب لا يُرسم في الرسم البياني؛ قيمته في الجدول.",
+      "lastCount": "آخر جرد يومي: {date}",
+      "neverCounted": "لم يُجرَ أي جرد بعد",
+      "matched": "مطابق",
+      "short": "نقص",
+      "over": "زيادة"
     }
   },
   "payments": {

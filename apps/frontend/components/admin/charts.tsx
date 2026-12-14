@@ -374,6 +374,7 @@ export function ColumnChart({
                     // on the side the reader starts from.
                     x={width - 6}
                     y={y + 4}
+                    direction="ltr"
                     textAnchor="end"
                     className="fill-muted-foreground text-xs tabular-nums"
                   >
@@ -523,7 +524,7 @@ export function GroupedColumnChart({
     <div ref={ref} className="relative">
       {width > 0 ? (
         <>
-          <svg width={width} height={PLOT_H + AXIS_H} role="img" aria-label={yLabel}>
+          <svg className="overflow-visible" width={width} height={PLOT_H + AXIS_H} role="img" aria-label={yLabel}>
             {ticks.map((tick) => {
               const y = PLOT_H - (tick / top) * PLOT_H;
               return (
@@ -540,6 +541,7 @@ export function GroupedColumnChart({
                   <text
                     x={width - 6}
                     y={y + 4}
+                    direction="ltr"
                     textAnchor="end"
                     className="fill-muted-foreground text-xs tabular-nums"
                   >
@@ -556,7 +558,8 @@ export function GroupedColumnChart({
               return (
                 <g key={group.label}>
                   {group.values.map((value, seriesIndex) => {
-                    const h = top > 0 ? (value / top) * PLOT_H : 0;
+                    // A negative value draws no bar; the tooltip still says it.
+                    const h = top > 0 ? (Math.max(value, 0) / top) * PLOT_H : 0;
                     const y = PLOT_H - h;
                     // Series order mirrors too, so the first series stays on
                     // the reader's starting (right) side within each pair.
@@ -596,7 +599,7 @@ export function GroupedColumnChart({
                     onMouseEnter={() =>
                       setHover({
                         x: bandX + band / 2,
-                        y: PLOT_H - (Math.max(...group.values) / top) * PLOT_H,
+                        y: PLOT_H - (Math.max(...group.values, 0) / top) * PLOT_H,
                         title: group.title ?? group.label,
                         rows: group.values.map((value, i) => ({
                           label: series[i].label,
@@ -608,7 +611,7 @@ export function GroupedColumnChart({
                     onFocus={() =>
                       setHover({
                         x: bandX + band / 2,
-                        y: PLOT_H - (Math.max(...group.values) / top) * PLOT_H,
+                        y: PLOT_H - (Math.max(...group.values, 0) / top) * PLOT_H,
                         title: group.title ?? group.label,
                         rows: group.values.map((value, i) => ({
                           label: series[i].label,

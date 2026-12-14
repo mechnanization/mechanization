@@ -1,6 +1,7 @@
 import {
   UNIT_STATUS_NOT_STATED,
   type DashboardCollectionStats,
+  type DashboardSurveyStats,
   type DashboardUnitStats,
   type PaymentMethod,
 } from '@mechanization/shared-schemas';
@@ -178,4 +179,49 @@ export function methodShares(
         .map((row) => ({ method: row.method, percent: Math.round((row.collected / total) * 100) })),
     };
   });
+}
+
+/**
+ * Survey progress, zone by zone, the units in no zone last (`name: null`, left out when there are none). Percentages
+ * round down, so «100%» means every unit. A zone with no units has no percentage.
+ */
+export function surveyProgress({ byZone, noZone }: DashboardSurveyStats): {
+  rows: Array<{ key: string; name: string | null; percent: number | null }>;
+  units: number;
+  surveyed: number;
+} {
+  const percent = (surveyed: number, units: number) => (units > 0 ? Math.floor((surveyed / units) * 100) : null);
+  const rows: Array<{ key: string; name: string | null; percent: number | null }> = byZone.map((zone) => ({
+    key: zone.code,
+    name: zone.name,
+    percent: percent(zone.surveyed, zone.units),
+  }));
+  if (noZone.units > 0) rows.push({ key: 'NO_ZONE', name: null, percent: percent(noZone.surveyed, noZone.units) });
+  return {
+    rows,
+    units: byZone.reduce((sum, zone) => sum + zone.units, noZone.units),
+    surveyed: byZone.reduce((sum, zone) => sum + zone.surveyed, noZone.surveyed),
+  };
+}
+
+/** A visits cell's fill: none for no visit, else one of three strengths of the series blue, by the busiest day. */
+export function visitShade(value: number, max: number): string | undefined {
+  if (value <= 0 || max <= 0) return undefined;
+  const strength = value <= max / 3 ? 18 : value <= (max * 2) / 3 ? 32 : 48;
+  return `color-mix(in srgb, var(--viz-series-1) ${strength}%, transparent)`;
+}
+
+/** Monday is 0, as in the visits' weeks. */
+export function weekdayName(index: number, locale: string): string {
+  // 2024-01-01 was a Monday; midday UTC, so no zone moves it.
+  return new Date(Date.UTC(2024, 0, 1 + index, 12)).toLocaleDateString(locale === 'en' ? 'en-GB' : 'ar-LB', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  });
+}
+
+/** `2026-11-03` → `3/11`. */
+export function dayAndMonth(day: string): string {
+  const [, month, date] = day.split('-').map(Number);
+  return `${date}/${month}`;
 }
