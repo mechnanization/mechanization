@@ -404,6 +404,9 @@ from) are settled in the integration tests (see 12.2).
 - Statement for an account over a period: opening, entries, closing.
 - Dashboard: live balance of each wallet and the month's totals of income and
   expenses **per currency**.
+  **[built in the API, DR-13, D3-721, `feat/dr-13-dashboard-batch-2b-backend`, 2026-12-14; its card is DR-15]**: `manager.treasury` in
+  `GET dashboard/analytics`, for SUPER_ADMIN and VIEWER, holds the balances, custody per currency, the waiting requests,
+  six months and the last count. `{ active: false }` before the go-live. Definitions: docs/dashboard-statistics.md.
 - **Currency toggle:** totals can be shown in one currency using the rate from
   settings, with buttons "convert to $" / "convert to LBP". The screen labels the
   rate used. Each ledger entry always keeps its own original currency, amount and
