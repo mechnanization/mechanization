@@ -901,6 +901,8 @@
       },
       "empty": "No square reaches the minimum to be shown.",
       "mapLabel": "Map of the municipality",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
       "noMap": "The map cannot be shown.",
       "loading": "Loading the map…",
       "loadFailed": "Could not load the heat map.",
@@ -5321,6 +5323,7 @@
     "saveNew": "Save as a new record"
   },
   "citizenForm": {
+    "unitCount": "{count, plural, one {{count} unit} other {{count} units}}",
     "unverifiedReview": {
       "title": "Unverified Fields Manager",
       "description": "Review flagged fields or flag information you could not verify.",
@@ -5376,7 +5379,7 @@
       "primaryPhone": "Primary phone number",
       "whatsappNumber": "WhatsApp number",
       "sameAsPhone": "Same as phone",
-      "usingPrimaryForWhatsapp": "✓ Using the primary phone for WhatsApp",
+      "usingPrimaryForWhatsapp": "Uses the primary phone",
       "maritalStatus": "Marital status",
       "householdMembers": "Family members living in the house (without married children)",
       "householdMembersPlaceholder": "e.g. 4"
@@ -6579,6 +6582,7 @@
     "nonPerson": "Estate or body",
     "livesHere": "Does this person live in the town most of the year?",
     "whichBody": "Which kind?",
+    "kindRequired": "Choose one of the two to continue.",
     "estateHint": "The file of an owner who has died, named «heirs of the late». An estate only owns: the widow, the children or a tenant are each filed in their own name and pay the occupancy fee; the owner's fees and empty units stay with the estate.",
     "institutionHint": "A waqf, an association or a public body that owns property. The place of worship itself is exempted from the unit's page («exempt from fees»); what the body rents out is billed to its tenant.",
     "ownsOnly": "An estate only owns — whoever lives in or rents the unit is filed in their own name.",

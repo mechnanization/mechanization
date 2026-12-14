@@ -51,7 +51,7 @@ export function HeatmapCard({
   const view = readView(query.data, query.error);
   const data = view.state === 'ready' ? view.data : undefined;
   return (
-    <DashboardCard title={t('title')} description={t('description')}>
+    <DashboardCard title={t('title')} description={t('description')} className="flex flex-col">
       <SegmentedControl
         aria-label={t('layer')}
         value={layer}
@@ -63,11 +63,11 @@ export function HeatmapCard({
       ) : !data ? (
         <Skeleton className="h-80 w-full" aria-label={t('loading')} />
       ) : (
-        <div className={cn('space-y-4 transition-opacity', query.fetching && 'opacity-60')}>
+        <div className={cn('flex flex-1 flex-col gap-4 transition-opacity', query.fetching && 'opacity-60')}>
           <HeatmapBody tenant={tenant} token={token} locale={locale} heatmap={data} />
         </div>
       )}
-      <Link href={`${base}/dashboard/heatmap`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+      <Link href={`${base}/dashboard/heatmap`} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'self-start')}>
         {t('full')}
       </Link>
     </DashboardCard>
@@ -116,8 +116,11 @@ function HeatmapBody({
           t(`total.${layer}`, { shown: layer === 'survey' ? `${Math.round(total * 100)}%` : count(total) })
         )}
       </p>
-      <div className="relative h-80 overflow-hidden rounded-lg border bg-muted sm:h-96">
-        <HeatmapMap tenant={tenant} token={token} locale={locale} squares={squares} max={max} />
+      {/* Grows with the card when the cards beside it are taller, so neither column ends in blank space. */}
+      <div className="relative min-h-80 flex-1 overflow-hidden rounded-lg border bg-muted sm:min-h-96">
+        <div className="absolute inset-0">
+          <HeatmapMap tenant={tenant} token={token} locale={locale} squares={squares} max={max} />
+        </div>
       </div>
       {top ? (
         <div className="flex flex-wrap items-center justify-between gap-2">

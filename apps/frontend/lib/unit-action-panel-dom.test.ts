@@ -18,6 +18,8 @@ import en from '../messages/en.json';
   snapshot is the old markup: a diff here is a change to the screen, never a regenerated baseline.
   FX-19 (D3-696) changed the actions block on purpose (a primary and 56px tiles), so that part of the baseline was regenerated
   once, in that commit; the rest of the panel is unchanged.
+  Regenerated again on purpose on 2026-12-14: the occupants are drawn as cards at every width (`compact`), as the
+  table printed its columns over each other in this panel. Only classes moved, on the table and on the card list.
 */
 afterEach(() => {
   cleanup();

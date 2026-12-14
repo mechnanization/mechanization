@@ -622,6 +622,29 @@ describe('saving', () => {
     expect(form.container.querySelector('[data-section-invalid="true"]'), 'a page marked invalid').toBeTruthy();
   });
 
+  it('refuses «Next» and both saves while «Which kind?» is unanswered, and lets them through once it is', async () => {
+    const onSubmit = vi.fn();
+    const form = await mount(filledRecord(), { onSubmit });
+    const radio = (text: string) =>
+      [...form.container.querySelectorAll('[role="radio"]')].find((option) => option.textContent?.trim() === text)!;
+    const words = messages.citizenKind.kindRequired;
+    const step = () => form.container.querySelector('[aria-current="step"]')?.getAttribute('aria-label');
+
+    await click(radio(messages.citizenKind.nonPerson));
+    expect(form.container.textContent).not.toContain(words);
+    await click(buttonWithText(desktopBar(form.container), 'Next'));
+    expect(step()).toBe('Personal Info');
+    expect(form.container.textContent).toContain(words);
+
+    await click(buttonWithText(form.container, 'Save & Create'));
+    expect(onSubmit, 'it used to be saved as a resident family').not.toHaveBeenCalled();
+
+    await click(radio(messages.citizenKind.person));
+    expect(form.container.textContent).not.toContain(words);
+    await click(buttonWithText(form.container, 'Save & Create'));
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
   it('a refused save whose form is gone before its scroll never reaches for the page afterwards', async () => {
     // The scroll to the page with an error waits 50 ms. A test run that ended inside that wait failed
     // on «document is not defined» (CI on #271 and #280), so the form must cancel it when it goes.

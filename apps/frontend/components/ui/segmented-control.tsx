@@ -46,10 +46,10 @@ export function SegmentedControl({
       role="radiogroup"
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex items-center rounded-lg border bg-muted/30 text-muted-foreground select-none',
-        size === 'field' ? 'h-10 p-0.5 coarse:h-12' : 'p-1',
+        'inline-flex rounded-lg border bg-muted/30 text-muted-foreground select-none',
+        size === 'field' ? 'min-h-10 p-0.5 coarse:min-h-12' : 'p-1',
         invalid && 'border-destructive/60 bg-destructive/5 ring-1 ring-destructive/30',
-        fullWidth && 'w-full',
+        fullWidth ? 'w-full flex-wrap' : 'items-center',
         className,
       )}
     >
@@ -68,17 +68,16 @@ export function SegmentedControl({
             className={cn(
               'inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
               /*
-                `min-w-0` is what makes `truncate` below work at all. A flex
-                item's `min-width` is `auto`, so a button refuses to shrink
-                past its icon, padding and full label — four segments of
-                «ملاحظات الجودة» length then push the page itself sideways on a
-                390px screen, which is the width of the phones this is used on.
+                No label is ever cut short. The segments are equal while every
+                label fits; a long one then takes more of the row, and when the
+                row cannot hold them all they wrap onto a second line, so four
+                long labels neither hide a word nor push a 390px page sideways.
               */
-              fullWidth ? 'min-w-0 flex-1' : 'shrink-0',
+              fullWidth ? 'min-w-fit flex-1' : 'shrink-0',
               size === 'sm' && 'min-h-[34px] coarse:min-h-touch px-2.5 py-1 text-xs',
               size === 'default' && 'min-h-[40px] coarse:min-h-touch px-3 py-1.5 text-xs sm:text-sm',
               size === 'lg' && 'min-h-[46px] coarse:min-h-touch px-4 py-2 text-sm',
-              size === 'field' && 'h-full px-3 text-xs sm:text-sm',
+              size === 'field' && 'min-h-[34px] coarse:min-h-[42px] px-2 text-xs sm:text-sm',
               isSelected
                 ? 'bg-primary text-primary-foreground shadow-xs font-semibold'
                 : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -93,7 +92,7 @@ export function SegmentedControl({
                 aria-hidden
               />
             ) : null}
-            <span className="truncate">{option.label}</span>
+            <span>{option.label}</span>
           </button>
         );
       })}

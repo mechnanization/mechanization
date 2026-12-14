@@ -92,6 +92,21 @@ export default function StaffDashboard({
 
   if (!token) return null;
 
+  const unitCards = (
+    <>
+      {drawn(buildingsShown, manager?.units) ? <UnitStatusCard units={manager?.units} locale={locale} feesShown={feesShown} /> : null}
+      {buildingsShown ? (
+        <UnitTypesCard
+          counts={data?.census?.unitsByTypeId}
+          types={unitTypes.data}
+          error={unitTypes.error}
+          onRetry={unitTypes.refetch}
+          locale={locale}
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
@@ -133,17 +148,15 @@ export default function StaffDashboard({
           <h2 className="sr-only">{t('analytics.title')}</h2>
           {/* An odd last card takes the whole row, so a hidden card leaves no hole. */}
           <div className="grid gap-4 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
-            {heatmapShown ? <HeatmapCard tenant={tenant} base={base} token={token} locale={locale} feesShown={feesShown} /> : null}
-            {drawn(buildingsShown, manager?.units) ? <UnitStatusCard units={manager?.units} locale={locale} feesShown={feesShown} /> : null}
-            {buildingsShown ? (
-              <UnitTypesCard
-                counts={data?.census?.unitsByTypeId}
-                types={unitTypes.data}
-                error={unitTypes.error}
-                onRetry={unitTypes.refetch}
-                locale={locale}
-              />
-            ) : null}
+            {heatmapShown ? (
+              <>
+                <HeatmapCard tenant={tenant} base={base} token={token} locale={locale} feesShown={feesShown} />
+                {/* The map's card is as tall as two of the others, so both unit cards stand beside it. */}
+                <div className="flex min-w-0 flex-col gap-4 [&>*:last-child]:flex-1">{unitCards}</div>
+              </>
+            ) : (
+              unitCards
+            )}
             {drawn(feesShown, manager?.collection) ? <CollectionByYearCard collection={manager?.collection} locale={locale} /> : null}
             {drawn(requestsShown, manager?.requests) ? <RequestsCard requests={manager?.requests} locale={locale} /> : null}
             {drawn(buildingsShown, manager?.survey) ? <SurveyCard survey={manager?.survey} /> : null}

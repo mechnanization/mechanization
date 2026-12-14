@@ -7,10 +7,10 @@ import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import { Loader2, MapPinOff } from 'lucide-react';
 import type { HeatmapSquare } from '@mechanization/shared-schemas';
-import { bandTokens, outsideTown, squareFeatures } from '@/components/admin/heatmap/heatmap-layers';
+import { backToTown, bandTokens, outsideTown, squareFeatures } from '@/components/admin/heatmap/heatmap-layers';
 import { ensureRtlTextPlugin, styleFor } from '@/components/admin/map-styles';
 import { fetchCadastreAsset } from '@/lib/cadastre-assets';
-import { FALLBACK_CENTRE, municipalityFrame } from '@/lib/municipality-frame';
+import { FALLBACK_CENTRE, municipalityFrame, type FrameBounds } from '@/lib/municipality-frame';
 import { MAPBOX_ACCESS_TOKEN } from '@/lib/public-config';
 
 const LOAD_TIMEOUT_MS = 12_000;
@@ -20,6 +20,35 @@ const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 function tokenColour(element: Element, token: string): string {
   const value = getComputedStyle(element).getPropertyValue(token).trim();
   return value.startsWith('#') ? value : `hsl(${value.split(/\s+/).join(', ')})`;
+}
+
+/** Room around the town in the opening view, in pixels. */
+const TOWN_PADDING = 16;
+
+/** A box still being laid out, or hidden, has no view to fit the town to. */
+const hasRoom = ({ clientWidth, clientHeight }: HTMLElement) => Math.min(clientWidth, clientHeight) > 2 * TOWN_PADDING;
+
+const isZoomedIn = (map: mapboxgl.Map) => map.getZoom() > map.getMinZoom() + 0.01;
+
+/**
+ * Opens the map on the town and keeps it there: the opening view is as far out as it goes, and no move shows
+ * ground beyond it. Called again when the box changes size; a reader who had zoomed in stays where they were.
+ */
+function holdTown(map: mapboxgl.Map, bounds: FrameBounds) {
+  if (!hasRoom(map.getContainer())) return;
+  const zoomedIn = map.getMinZoom() > 0 && isZoomedIn(map);
+  const view = { center: map.getCenter(), zoom: map.getZoom() };
+  // Mapbox clears the limit on a missing value; its types do not say so.
+  map.setMaxBounds(undefined as unknown as mapboxgl.LngLatBoundsLike);
+  map.setMinZoom(0);
+  map.fitBounds(bounds, { padding: TOWN_PADDING, animate: false });
+  // Read at the corners: `getBounds` leaves out the padding just given to `fitBounds`.
+  const { clientWidth, clientHeight } = map.getContainer();
+  const opening = new mapboxgl.LngLatBounds(map.unproject([0, clientHeight]), map.unproject([clientWidth, 0]));
+  map.setMaxBounds(opening);
+  // Last, and a hair above: the limit rounds the zoom up, and a floor under it leaves «تصغير» lit with nothing to do.
+  map.setMinZoom(map.getZoom() + 1e-9);
+  if (zoomedIn) map.jumpTo({ center: view.center, zoom: Math.max(view.zoom, map.getMinZoom()) });
 }
 
 /**
@@ -51,6 +80,7 @@ export default function HeatmapMap({
     if (!MAPBOX_ACCESS_TOKEN || !container) return;
     let cancelled = false;
     let instance: mapboxgl.Map;
+    let town: FrameBounds | null = null;
     try {
       mapboxgl.accessToken = MAPBOX_ACCESS_TOKEN;
       ensureRtlTextPlugin();
@@ -59,14 +89,26 @@ export default function HeatmapMap({
         style: styleFor(dark ? 'dark' : 'light'),
         center: FALLBACK_CENTRE,
         zoom: 13,
+        // On the default globe, `maxBounds` holds the centre of the map only, and its edges leave the town.
+        projection: 'mercator',
         // One finger scrolls the page past the map; two move it.
         cooperativeGestures: true,
+        // The observer below resizes it: left to itself it also resizes to a hidden box, which throws the zoom to its maximum.
+        trackResize: false,
+        // North stays up and the view flat: turned or tilted, the map would show ground outside the town.
+        dragRotate: false,
+        touchPitch: false,
         locale: {
+          'NavigationControl.ZoomIn': t('zoomIn'),
+          'NavigationControl.ZoomOut': t('zoomOut'),
           'ScrollZoomBlocker.CtrlMessage': t('gesture.ctrl'),
           'ScrollZoomBlocker.CmdMessage': t('gesture.cmd'),
           'TouchPanBlocker.Message': t('gesture.touch'),
         },
       });
+      instance.touchZoomRotate.disableRotation();
+      instance.keyboard.disableRotation();
+      instance.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-left');
     } catch {
       // No WebGL.
       setFailed(true);
@@ -122,11 +164,26 @@ export default function HeatmapMap({
           (instance.getSource('outside') as mapboxgl.GeoJSONSource).setData(outside);
           (instance.getSource('border') as mapboxgl.GeoJSONSource).setData(border);
         }
-        if (frame.bounds) instance.fitBounds(frame.bounds, { padding: 16, animate: false });
-        else instance.jumpTo({ center: frame.centre });
+        town = frame.bounds;
+        if (!town) {
+          instance.jumpTo({ center: frame.centre });
+          return;
+        }
+        holdTown(instance, town);
+        // Zoomed in, the corners of the opening view are empty ground: a move that ends there slides back to the border.
+        instance.on('moveend', (event) => {
+          if ((event as { heldBack?: boolean }).heldBack || !isZoomedIn(instance)) return;
+          const { lng, lat } = instance.getCenter();
+          const back = backToTown(border, [lng, lat]);
+          if (back) instance.easeTo({ center: back, duration: 300 }, { heldBack: true });
+        });
       });
     });
-    const observer = new ResizeObserver(() => instance.resize());
+    const observer = new ResizeObserver(() => {
+      if (!hasRoom(container)) return;
+      instance.resize();
+      if (town) holdTown(instance, town);
+    });
     observer.observe(container);
     return () => {
       cancelled = true;

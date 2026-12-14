@@ -1,42 +1,42 @@
 {
   "estate-ar": {
-    "length": 27784,
-    "sha256": "df77c052b097341a9b6defc33336e4a0ec5a86077c665c355beb29e7aeb5624e"
+    "length": 28217,
+    "sha256": "723919bbe0dfebd733244dc5bb081b7a9afb29b2c35cfe0d39560c9b2bda58c0"
   },
   "estate-death-edit-ar": {
-    "length": 28516,
-    "sha256": "9d4df4c0f06e66463fbccc9c0058cd32033b53788d9b953f5e27353df574aed8"
+    "length": 28949,
+    "sha256": "bb40bf42fd05d9051597518dc6b7a7152c5eb08fc852221dad1c8b827d742444"
   },
   "household-create-ar": {
-    "length": 46846,
-    "sha256": "49fdb03c9b9e7030188755b2fef9c82d986308060e77427678e08a67d3fe49d8"
+    "length": 48265,
+    "sha256": "27d6b9795f079743d26fbc6298b08b28b77b1a9ff843722a3d5a12a6d480ec6c"
   },
   "household-create-en": {
-    "length": 47105,
-    "sha256": "fc41e296bb46fdd51f8dbf2dbcd4eb49867c32df3b173a793235ff312ae361d9"
+    "length": 48523,
+    "sha256": "00830dcbd096a0564ba41b55909089b993d1f80727f66c0df37c0abcf32b40b5"
   },
   "household-no-phone-edit-ar": {
-    "length": 46904,
-    "sha256": "535e3c7308ba769e532c1df5dd3c668b68f81bb4c5644026fa0b0085da67c4d2"
+    "length": 48337,
+    "sha256": "77f38833ac284fbe694d598a06bb3a01713940131bdfcf1ecb138160c5d57d8d"
   },
   "household-offline-saving-ar": {
-    "length": 47460,
-    "sha256": "95875261fca452674c7c07b42b8d7911c9109cfacaa0048fdd41215a5c14f475"
+    "length": 48879,
+    "sha256": "7e249104ad833d688e4e17d1735f46383a07c1cf3e6f0ae4f67c0091bc6642e0"
   },
   "household-with-cards-edit-ar": {
-    "length": 138569,
-    "sha256": "c89b3ee283eda92599fc91c91e0eedb0062184103e57bc75082b3049c2a84a58"
+    "length": 141264,
+    "sha256": "1f72fdb47ef818a7f83e5d14932ca87dc20ee9f880533c34376125cd66167faa"
   },
   "institution-ar": {
-    "length": 25181,
-    "sha256": "4c4c542953e06fefb7b1f1ba40877bfbf6fe8dc1489bf124bd050a13baac9d76"
+    "length": 25339,
+    "sha256": "0dddcb7cd75791905dc32b775cf6fc9adbaca7fa3b6e3c21c6535874666bc6f5"
   },
   "non-resident-moved-edit-ar": {
-    "length": 32575,
-    "sha256": "303ce1ec5768e1b524db4e19738c9a8398000db288a98eb1686bd59e0c9515ca"
+    "length": 33037,
+    "sha256": "3e71cf1ca3228bf3a0e22c61c4d27812a5bf168f0cd7632a72e671c220f62c18"
   },
   "non-resident-owner-ar": {
-    "length": 31933,
-    "sha256": "7e95b7fe88ebe9800e11304b54163bf2c49da4d6031fea3a643bc3973c197558"
+    "length": 32395,
+    "sha256": "63affb13605bf5a0d1764a11c14306ef4509edf11a640692b63958615ee533cd"
   }
 }
