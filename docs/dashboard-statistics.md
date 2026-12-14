@@ -1,8 +1,8 @@
 # The dashboard's statistics: what each figure counts
 
-Last verified against the code: `docs/dr-08-dashboard-statistics` (on `develop@ac4b24a4`, D3-716), 2026-12-14.
-**Not built yet:** the figures ship with DR-09, DR-12 and DR-13 (backend) and DR-11, DR-14 and DR-15 (cards). Each
-definition below was proven with a query; the queries and their results are in D3-716's pull request.
+Last verified against the code: `feat/dr-09-dashboard-stats-backend` (on `docs/dr-08-dashboard-statistics`, D3-717), 2026-12-14.
+**Built:** batch 1's figures in the API (DR-09). **Not built yet:** batch 2's (DR-12, DR-13) and every card (DR-11,
+DR-14, DR-15). Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
 
 **Who sees them:** SUPER_ADMIN and VIEWER (decided 2026-12-12). AUDITOR keeps today's dashboard. Counts and totals
 only: no citizen, inspector, collector or payee is named.
@@ -15,6 +15,14 @@ only: no citizen, inspector, collector or payee is named.
   itself and no time of day.
 - **A file merged into another is not counted** (`citizen_merges` with `undoneAt` null).
 - **Currencies are never added together.** A money figure is one amount per currency.
+
+## Where they are
+
+`GET dashboard/analytics` carries them. Units by type is `census.unitsByTypeId`, for every dashboard reader; the rest
+is `manager`, for `DASHBOARD_STATS_ROLES`, its shape in `packages/shared-schemas/src/dashboard-stats.ts`. One query file
+per domain in `application/features/reporting/dashboard-stats/`, read in the same database snapshot as the totals beside
+them. `maskAnalytics` removes the section by role and each part by feature **after** the cache; a part is absent, never
+null.
 
 ## Batch 1 (DR-09, DR-11)
 
@@ -62,7 +70,11 @@ Nothing was dropped from the two batches: every row has a working query.
 4. **«Neither» is not the «شغور بحاجة إلى تأكيد» worklist.** The worklist also takes in units under construction and
    standing buildings outside the counted lifecycles, and leaves out flats with a current tenant.
 5. **An empty month has no row.** The chart needs the month list generated, as the analytics query does.
-6. **`billedTotal` adds every currency together.** The years match it only while all bills are in pounds.
+6. **`billedTotal` adds every currency together**, so the years match it only when theirs are added the same way.
+7. **Request figures lag by up to the cache's life** (`DASHBOARD_CACHE_TTL_SECONDS`, 60 seconds by default). A request
+   changing status does not clear the dashboard's cache (accepted 2026-12-14).
+8. **Test on fixtures.** The local seed has no bills, requests or treasury entries. `dashboard-fixture.testing.ts` has
+   all three, the treasury's for DR-13.
 
 ## Left out
 

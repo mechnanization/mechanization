@@ -68,3 +68,4 @@ export * from './error-codes';
 export * from './password-reset-link';
 export * from './csv';
 export * from './sentry-redaction';
+export * from './dashboard-stats';

@@ -1,4 +1,4 @@
-import { PROPERTY_TYPE, type FeatureKey } from '@mechanization/shared-schemas';
+import { PROPERTY_TYPE, type DashboardManagerStats, type FeatureKey } from '@mechanization/shared-schemas';
 import {
   cachedRequest,
 } from './request-cache';
@@ -538,6 +538,11 @@ export interface DashboardAnalytics {
     /** The same units as `unitsTotal`, split by نوع الوحدة. Sums to it. */
     unitsByType: Record<string, number>;
     /**
+     * The same units by the municipality's own types (0109), keyed by the type's id.
+     * Optional on the wire for an answer from before it.
+     */
+    unitsByTypeId?: Record<string, number>;
+    /**
      * Every structure by «نوع المبنى» (0106), keyed by the type's id — `NONE` for one
      * not typed yet. Optional on the wire for an answer from before it.
      */
@@ -565,6 +570,9 @@ export interface DashboardAnalytics {
   pendingReviewCount: number;
 
   monthly: MonthlyFees[];
+
+  /** For `DASHBOARD_STATS_ROLES` only, each part with its feature on (docs/dashboard-statistics.md). */
+  manager?: Partial<DashboardManagerStats>;
 }
 
 /** The analytics dashboard's whole dataset. Cached server-side. */
