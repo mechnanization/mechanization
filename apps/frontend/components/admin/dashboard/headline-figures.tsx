@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import type { DashboardNonResidentStats } from '@mechanization/shared-schemas';
 import type { DashboardAnalytics } from '@/lib/api-client';
 import { count, householdShape } from '@/lib/dashboard-figures';
 import { Money } from '@/components/ui/money';
@@ -17,12 +18,15 @@ export function HeadlineFigures({
   locale,
   feesShown,
   buildingsShown,
+  nonResidents,
 }: {
   data: DashboardAnalytics | undefined;
   base: string;
   locale: string;
   feesShown: boolean;
   buildingsShown: boolean;
+  /** For the manager's roles only: the page passes nothing to anyone else. */
+  nonResidents: DashboardNonResidentStats | undefined;
 }) {
   const t = useTranslations('dashboard');
   const household = householdShape(data?.familySizes);
@@ -42,11 +46,20 @@ export function HeadlineFigures({
           href={`${base}/citizens`}
           value={data ? count(data.populationTotal) : loading}
           hint={
-            data
-              ? [t('strip.families', { families: count(data.citizenRecords) }), household ? t('strip.average', { value: household.average }) : null]
-                  .filter(Boolean)
-                  .join(' · ')
-              : undefined
+            data ? (
+              <>
+                <span className="block">
+                  {[t('strip.families', { families: count(data.citizenRecords) }), household ? t('strip.average', { value: household.average }) : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                {nonResidents ? (
+                  <span className="block">
+                    {t('strip.expatriates', { abroad: count(nonResidents.abroad), notAsked: count(nonResidents.notAsked) })}
+                  </span>
+                ) : null}
+              </>
+            ) : undefined
           }
         />
         {feesShown ? (

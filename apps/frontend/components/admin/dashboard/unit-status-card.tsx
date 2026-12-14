@@ -8,7 +8,15 @@ import { DashboardCard } from '@/components/admin/dashboard/dashboard-card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /** «حالة الوحدات»: the census units by status, the vacant ones split by their standing vacancy record. */
-export function UnitStatusCard({ units, locale }: { units: DashboardUnitStats | undefined; locale: string }) {
+export function UnitStatusCard({
+  units,
+  locale,
+  feesShown,
+}: {
+  units: DashboardUnitStats | undefined;
+  locale: string;
+  feesShown: boolean;
+}) {
   const t = useTranslations('dashboard.unitStatus');
   const labels = getLabels(locale).unitStatus;
   const name = (key: UnitStatusRowKey) =>
@@ -31,9 +39,13 @@ export function UnitStatusCard({ units, locale }: { units: DashboardUnitStats | 
       ) : (
         <>
           <BarList rows={rows} />
-          {units.vacancy.awaiting > 0 ? (
-            <p className="border-t pt-3 text-xs text-muted-foreground">{t('awaiting', { count: count(units.vacancy.awaiting) })}</p>
-          ) : null}
+          <div className="space-y-1 border-t pt-3 text-xs text-muted-foreground">
+            {units.vacancy.awaiting > 0 ? <p>{t('awaiting', { count: count(units.vacancy.awaiting) })}</p> : null}
+            <p className="flex flex-wrap gap-x-3 gap-y-1">
+              {feesShown ? <span>{t('feeExempt', { count: count(units.feeExempt) })}</span> : null}
+              <span>{t('withoutArea', { count: count(units.withoutArea) })}</span>
+            </p>
+          </div>
         </>
       )}
     </DashboardCard>
