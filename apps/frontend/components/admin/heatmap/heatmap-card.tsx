@@ -2,12 +2,14 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { HEATMAP_LAYERS, HEATMAP_MIN_UNITS, type Heatmap, type HeatmapLayer } from '@mechanization/shared-schemas';
+import { HEATMAP_LAYERS, HEATMAP_MIN_UNITS, type HeatmapLayer } from '@mechanization/shared-schemas';
 import { DashboardCard } from '@/components/admin/dashboard/dashboard-card';
+import { HeatmapGaps, HeatmapValue, type LayeredHeatmap } from '@/components/admin/heatmap/heatmap-figures';
 import { scaleMax } from '@/components/admin/heatmap/heatmap-layers';
 import { HeatmapLegend } from '@/components/admin/heatmap/heatmap-legend';
-import { Money } from '@/components/ui/money';
+import { buttonVariants } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/states';
@@ -65,6 +67,9 @@ export function HeatmapCard({
           <HeatmapBody tenant={tenant} token={token} locale={locale} heatmap={data} />
         </div>
       )}
+      <Link href={`${base}/dashboard/heatmap`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+        {t('full')}
+      </Link>
     </DashboardCard>
   );
 }
@@ -78,10 +83,10 @@ function HeatmapBody({
   tenant: string;
   token: string;
   locale: string;
-  heatmap: Heatmap & { layer: HeatmapLayer };
+  heatmap: LayeredHeatmap;
 }) {
   const t = useTranslations('dashboard.heatmap');
-  const { layer, squares, hiddenUnits, unlocatedUnits, valueWithoutUnit, currency, otherCurrencies } = heatmap;
+  const { layer, squares, hiddenUnits, unlocatedUnits } = heatmap;
   const max = scaleMax(layer, squares);
   const units = squares.reduce((sum, square) => sum + square.units, 0);
   // A share is averaged over the units, not added up across squares.
@@ -90,12 +95,7 @@ function HeatmapBody({
       ? squares.reduce((sum, square) => sum + square.value * square.units, 0) / (units || 1)
       : squares.reduce((sum, square) => sum + square.value, 0);
 
-  const figure = (value: number) =>
-    currency !== null ? (
-      <Money amount={value} currency={currency} locale={locale} />
-    ) : (
-      <bdi>{layer === 'survey' ? `${Math.round(value * 100)}%` : count(value)}</bdi>
-    );
+  const figure = (value: number) => <HeatmapValue heatmap={heatmap} value={value} locale={locale} />;
   const top = squares[0];
 
   return (
@@ -136,17 +136,7 @@ function HeatmapBody({
         <p className="flex flex-wrap gap-x-3 gap-y-1">
           <span>{t('hidden', { shown: count(hiddenUnits) })}</span>
           <span>{t('unlocated', { shown: count(unlocatedUnits) })}</span>
-          {layer === 'people' && valueWithoutUnit > 0 ? <span>{t('noHome', { shown: count(valueWithoutUnit) })}</span> : null}
-          {currency !== null && valueWithoutUnit > 0 ? (
-            <span>
-              {t('noUnit')} {figure(valueWithoutUnit)}
-            </span>
-          ) : null}
-          {otherCurrencies.map((other) => (
-            <span key={other.currency}>
-              {t('otherCurrency')} <Money amount={other.overdue} currency={other.currency} locale={locale} />
-            </span>
-          ))}
+          <HeatmapGaps heatmap={heatmap} locale={locale} />
         </p>
       </div>
     </>

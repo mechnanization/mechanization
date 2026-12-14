@@ -621,7 +621,8 @@
     "title": "This page is not for your role",
     "registerCitizen": "Your role reads the register but does not add to it. You can read it from this page.",
     "feeCorrections": "Your role does not read the bills affected by corrections. Your work is on the fees page.",
-    "fieldWorklists": "Your role has no field worklists. The building register is open to you."
+    "fieldWorklists": "Your role has no field worklists. The building register is open to you.",
+    "heatmap": "Your role does not read the heat map. The dashboard is open to you."
   },
   "nav": {
     "items": {
@@ -660,7 +661,8 @@
       "account": "Account security",
       "complaints": "Complaints",
       "complaintStats": "Complaint statistics",
-      "complaintSettings": "Complaint settings"
+      "complaintSettings": "Complaint settings",
+      "heatmap": "Heat map"
     },
     "groups": {
       "citizens": "Citizens",
@@ -906,7 +908,38 @@
         "ctrl": "Use Ctrl + scroll to zoom the map",
         "cmd": "Use ⌘ + scroll to zoom the map",
         "touch": "Use two fingers to move the map"
-      }
+      },
+      "full": "Open the full view",
+      "back": "Dashboard",
+      "lead": {
+        "people": "Where people live, counts only",
+        "units": "Where the units of the chosen types are, counts only",
+        "arrears": "Where overdue fees gather, counts only",
+        "survey": "How far the field survey has got, counts only"
+      },
+      "types": "Unit type",
+      "allTypes": "All types",
+      "typesHint": "From the municipality’s own «Unit types» list. Every type you add appears here.",
+      "switched": "Switched to Units: a business type has no residents.",
+      "minUnits": "Fewest units that are coloured",
+      "minHint": "Each square is 150 × 150 m. A square with fewer units stays uncoloured, so the map never points at one home.",
+      "businessTitle": "All of them show",
+      "businessHint": "Shops, restaurants and clinics are public places, so the minimum of {min} units does not apply to them. It returns with homes, people or overdue fees.",
+      "noMinimum": "No minimum applies: every square with a unit of the chosen types is coloured.",
+      "counts": {
+        "chosen": "Units in the selection",
+        "onMap": "Shown on the map",
+        "hidden": "Left out for privacy",
+        "unlocated": "With no location",
+        "squares": "Coloured squares"
+      },
+      "topValue": {
+        "people": "people",
+        "units": "units",
+        "arrears": "overdue",
+        "survey": "surveyed"
+      },
+      "emptyFiltered": "No square reaches this minimum. Choose more types or lower the minimum."
     },
     "kpiPopulation": "Registered Population",
     "kpiCommonFamily": "Most Common Size",

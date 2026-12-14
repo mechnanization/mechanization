@@ -49,7 +49,9 @@ describe('OFF_SIDEBAR_PAGES', () => {
   // queue's header opens (named for the crumb only).
   it('names exactly those pages, in both languages, with an icon each', () => {
     expect(OFF_SIDEBAR_PAGES.map((page) => page.path)).toEqual([
-      ...GONE.slice(0, 2),
+      GONE[0],
+      '/dashboard/heatmap',
+      GONE[1],
       '/fees/fines',
       '/fees/violation-types',
       '/news/categories',
