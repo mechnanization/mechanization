@@ -8,7 +8,7 @@ import { useStaffSession } from '@/lib/use-staff-session';
 import { useToast } from '@/components/ui/toast';
 
 /** The `access` message that says why a page is not for the role (`messages.access`). */
-export type TurnedAwayReason = 'registerCitizen' | 'feeCorrections' | 'fieldWorklists';
+export type TurnedAwayReason = 'registerCitizen' | 'feeCorrections' | 'fieldWorklists' | 'heatmap';
 
 /**
  * A page turning away a role it is not for (NAV-02, NAV-07, and the field worklists, NAV-04).
