@@ -1,0 +1,73 @@
+# The dashboard's statistics: what each figure counts
+
+Last verified against the code: `docs/dr-08-dashboard-statistics` (on `develop@ac4b24a4`, D3-716), 2026-12-14.
+**Not built yet:** the figures ship with DR-09, DR-12 and DR-13 (backend) and DR-11, DR-14 and DR-15 (cards). Each
+definition below was proven with a query; the queries and their results are in D3-716's pull request.
+
+**Who sees them:** SUPER_ADMIN and VIEWER (decided 2026-12-12). AUDITOR keeps today's dashboard. Counts and totals
+only: no citizen, inspector, collector or payee is named.
+
+## Rules every figure follows
+
+- **A unit counts** when its building's lifecycle is `IN_USE` or `DERELICT` and its type is not `PILOTIS` or
+  `EMPTY_FLOOR`. This is `census.unitsTotal`'s rule, so the unit figures add up to it.
+- **Days, months and years are Beirut's.** A bill's due year is read straight from `dueDate`, which holds the due day
+  itself and no time of day.
+- **A file merged into another is not counted** (`citizen_merges` with `undoneAt` null).
+- **Currencies are never added together.** A money figure is one amount per currency.
+
+## Batch 1 (DR-09, DR-11)
+
+| Figure | Definition | Needs |
+|---|---|---|
+| Units by status | Counted units by `units.unitStatus`; empty is «not stated». | `buildings` |
+| Vacant: confirmed, awaiting, neither | Counted units whose status is `VACANT`, by their standing vacancy record (`endedAt` null). **Confirmed:** observed this calendar year and not awaiting (`vacancyProvenFor`). **Awaiting:** an inspector's report the office has not confirmed. **Neither:** no standing record, or a confirmation from an earlier year. | `buildings` |
+| Units by type | Counted units by `units.unitTypeId`, named from `unit_types`; `NONE` when empty. | `buildings` |
+| Collection rate by year | By the year a bill fell due. **Billed:** bill amounts less what was written off, without cancelled bills. **Collected:** `paidAmount` on those bills, whenever it was paid. Rate = collected ÷ billed; no rate when nothing was billed. Old debts are in, under their own years. | `fees` |
+| Collected by method | Receipts (`payment_transactions.amount`) by method, all time. A reversal is a negative row, so the sum is net. | `fees` |
+| Requests by status | `citizen_requests` by status. | `requests` |
+| Average days to complete | From filing (`createdAt`) to hand-over (`completedAt`), over completed requests. The wait for payment is included. | `requests` |
+| Open requests, oldest | `OPEN_REQUEST_STATUSES`: awaiting payment, in review, ready for pickup. Oldest = days since the earliest of them was filed. | `requests` |
+
+## Batch 2 (DR-12 to DR-15)
+
+| Figure | Definition | Needs |
+|---|---|---|
+| Buildings by damage level | Every building by its current level: the newest assessment on it or on any of its units. Reuse `BuildingsService.currentDamageLevels`. A building with none is «never assessed». | `buildings` |
+| Survey progress by zone | Counted units, and those surveyed (`COMPLETE` or `VACANT_CONFIRMED`), by the zone holding the building's `parcelNumber`. `sharedParcelNumbers` is not read, so a building counts once. No zone is its own row. | `buildings` |
+| Field visits | `unit_visits` by month, and by weekday and week for five weeks (Monday first). | `buildings` |
+| No-answer rate | Visits with outcome `VISITED_NO_ANSWER` ÷ all visits of the period. | `buildings` |
+| Average per inspector | Visits that name an officer ÷ the officers with at least one visit in the period. | `buildings` |
+| Expatriate files | Non-resident files (`NON_RESIDENT_OWNER`) by `users.livesAbroad`: abroad, elsewhere in Lebanon, not asked. Files, not people. | — |
+| Old debts by year | Billed, collected, cancelled, written off, owed and waiting, summed over the fee types of `ArrearsReportService.report()`. | `arrears` |
+| Wallet balances | The sum of each wallet's entries, from `TreasuryService.overview()`. Collectors' custody is one total per currency: a custody wallet's name can identify its collector. | `treasury` |
+| Pending expense requests | `expense_requests` with no decision, from the same overview. | `treasury` |
+| Income and expenses by month | Six months of `treasury_entries` by `occurredAt`. **Income:** `CITIZEN_PAYMENT` and `INCOME_VOUCHER`. **Expenses:** `EXPENSE_VOUCHER`. Opening balances and transfers are left out. A reversal lowers the month it was made in. | `treasury` |
+| Last daily count | Every wallet counted on the latest counted day: expected, counted and the signed difference. | `treasury` |
+
+Nothing was dropped from the two batches: every row has a working query.
+
+## What to watch when building
+
+1. **Methods do not add up to `collectedTotal` once credits exist.** Lowering a paid charge takes the excess off the
+   bill and holds it as a credit, while the receipt stays. Receipts = paid on bills + credits raised − credits applied.
+   Show the two figures as different things; do not test them as equal.
+2. **Many units may have no type of their own.** In the seeded local town 27 of 44 units have no `unitTypeId`, so
+   `NONE` would be the largest row. How many there are in production was not checked.
+3. **A visit is not always a knock on a door.** Registering a household on a unit also writes a `COMPLETE` visit
+   (`census-sync.service.ts`), under whoever registered it, office staff included. This lowers the no-answer rate and
+   changes the average per inspector. `unit_visits` has no column that tells the two apart.
+4. **«Neither» is not the «شغور بحاجة إلى تأكيد» worklist.** The worklist also takes in units under construction and
+   standing buildings outside the counted lifecycles, and leaves out flats with a current tenant.
+5. **An empty month has no row.** The chart needs the month list generated, as the analytics query does.
+6. **`billedTotal` adds every currency together.** The years match it only while all bills are in pounds.
+
+## Left out
+
+- **Possible later** (the data supports them; the approved design does not show them): co-owned, multi-level and
+  fee-exempt units; areas, and units with none; residency status; files with no phone; unverified fields; merges;
+  registrations per month; late penalties; fines; credits; billing runs; open and overdue cases; requests by type;
+  staff by role; quality checks; damaged units.
+- **Already on screen:** household sizes, duplicate suspects.
+- **Would show names:** visits per inspector, recent audit activity.
+- **Not ours:** complaints by status. They live in Day3ati.
