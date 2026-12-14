@@ -1,6 +1,6 @@
 # The dashboard's statistics: what each figure counts
 
-Last verified against the code: `feat/dr-17-heatmap-backend` (D3-725): the heat map in the API, 2026-12-14; `feat/dr-15-dashboard-batch-2b-cards` (on `feat/dr-13-dashboard-batch-2b-backend`, D3-723): the old-debt and treasury cards, 2026-12-14; `feat/dr-13-dashboard-batch-2b-backend` (on `feat/dr-14-dashboard-batch-2a-cards`, D3-721): batch 2's old debts and treasury in the API, 2026-12-14; `feat/dr-14-dashboard-batch-2a-cards` (on `feat/dr-12-dashboard-batch-2a-backend`, D3-722): batch 2's field-work cards, 2026-12-14; `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
+Last verified for the heat map card and its shared grid (DR-18), 2026-12-14; before that against the code: `feat/dr-17-heatmap-backend` (D3-725): the heat map in the API, 2026-12-14; `feat/dr-15-dashboard-batch-2b-cards` (on `feat/dr-13-dashboard-batch-2b-backend`, D3-723): the old-debt and treasury cards, 2026-12-14; `feat/dr-13-dashboard-batch-2b-backend` (on `feat/dr-14-dashboard-batch-2a-cards`, D3-721): batch 2's old debts and treasury in the API, 2026-12-14; `feat/dr-14-dashboard-batch-2a-cards` (on `feat/dr-12-dashboard-batch-2a-backend`, D3-722): batch 2's field-work cards, 2026-12-14; `feat/dr-12-dashboard-batch-2a-backend` (on `feat/dr-11-dashboard-batch-1-cards`, D3-720), 2026-12-14.
 **Built:** batch 1's figures in the API (DR-09) and its cards (DR-11); batch 2's field-work figures in the API (DR-12) and their cards (DR-14); batch 2's old debts and treasury in the API (DR-13) and their cards (DR-15).
 Each definition below was proven with a query; the queries and their results are in D3-716's pull request.
 
@@ -86,7 +86,11 @@ income (the table and the tooltip say it). The last count is «matching», or ea
 ## The heat map (DR-17)
 
 `GET dashboard/heatmap?layer=&unitTypeIds=&min=`, for the same two roles, needs `reporting`, `buildings` and `cadastre`.
-**In the API only:** its card (DR-18) and its full view (DR-19) are not built. The shapes are in
+The card on «لوحة التحكم» (DR-18, `components/admin/heatmap/`) shows the four layers without type filters or a limit
+control; those come with the full view (DR-19), which is not built, so the card has no link to it yet. It fills each
+square the server sent, on the server's own grid (`HEATMAP_LATITUDE_STEP`, `HEATMAP_LONGITUDE_STEP`), in four
+`--viz-step-*` bands against the highest square (the survey: against 100%), fades what is outside `city-boundary.geojson`
+(no file: nothing is faded), and never smooths, so no colour spreads over a dropped square. The shapes are in
 `packages/shared-schemas/src/heatmap.schema.ts`, the code in `application/features/reporting/heatmap/`. Not cached.
 
 It answers squares of 150 m, highest value first. Each adds up the counted units in it, narrowed to the types chosen. A
