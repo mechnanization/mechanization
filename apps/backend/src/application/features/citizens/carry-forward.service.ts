@@ -35,6 +35,7 @@ const PERSON_SELECT = {
   actualHouseholdMembers: true,
   residence: true,
   residencePlace: true,
+  livesAbroad: true,
   localContactName: true,
   localContactPhone: true,
 } as const;

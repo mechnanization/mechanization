@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { count, familyBuckets, FAMILY_BUCKET_CAP, householdShape, moneyAxis, monthlyTrend } from './dashboard-figures';
+import {
+  collectionYears,
+  count,
+  days,
+  methodShares,
+  unitStatusRows,
+  familyBuckets,
+  FAMILY_BUCKET_CAP,
+  householdShape,
+  moneyAxis,
+  monthlyTrend,
+  dayAndMonth,
+  surveyProgress,
+  visitShade,
+  weekdayName,
+} from './dashboard-figures';
 
 /* PAGE-07 (2026-12-01): the dashboard's figure rules, moved out of its page so they can be read and tested alone. */
 
@@ -69,5 +84,85 @@ describe('count', () => {
   it('writes Latin digits with separators, and a dash before the figure loads', () => {
     expect(count(12480)).toBe('12,480');
     expect(count(undefined)).toBe('—');
+  });
+});
+
+describe('unitStatusRows', () => {
+  it('splits the vacant units, keeps the card’s order and leaves out an empty status', () => {
+    const rows = unitStatusRows({
+      byStatus: { RENTED: 4, VACANT: 6, OWNER_OCCUPIED: 9, NOT_STATED: 2 },
+      vacancy: { confirmed: 1, awaiting: 2, neither: 3 },
+      feeExempt: 0,
+      withoutArea: 0,
+    });
+    expect(rows.map((row) => [row.key, row.value])).toEqual([
+      ['OWNER_OCCUPIED', 9],
+      ['RENTED', 4],
+      ['VACANT_CONFIRMED', 1],
+      ['VACANT_UNCONFIRMED', 5],
+      ['NOT_STATED', 2],
+    ]);
+  });
+});
+
+describe('collectionYears', () => {
+  it('keeps each currency apart, oldest year first, with no rate where nothing was billed', () => {
+    const result = collectionYears([
+      { year: 2026, currency: 'LBP', billed: 300, collected: 100 },
+      { year: 2025, currency: 'LBP', billed: 0, collected: 0 },
+      { year: 2026, currency: 'USD', billed: 10, collected: 10 },
+    ]);
+    expect(result.map((entry) => entry.currency)).toEqual(['LBP', 'USD']);
+    expect(result[0]!.years.map((row) => [row.year, row.rate])).toEqual([[2025, null], [2026, 33]]);
+    expect(result[1]!.years[0]!.rate).toBe(100);
+  });
+});
+
+describe('methodShares', () => {
+  it('shares each currency on its own, largest first, and leaves out a method that nets to nothing', () => {
+    expect(
+      methodShares([
+        { method: 'CASH', currency: 'LBP', collected: 100 },
+        { method: 'COLLECTOR', currency: 'LBP', collected: 300 },
+        { method: 'WHISH_MONEY', currency: 'LBP', collected: 0 },
+        { method: 'CASH', currency: 'USD', collected: 5 },
+      ]),
+    ).toEqual([
+      { currency: 'LBP', shares: [{ method: 'COLLECTOR', percent: 75 }, { method: 'CASH', percent: 25 }] },
+      { currency: 'USD', shares: [{ method: 'CASH', percent: 100 }] },
+    ]);
+  });
+});
+
+describe('days', () => {
+  it('keeps one decimal at most, and a dash when there is none', () => {
+    expect([days(4.25), days(3), days(null)]).toEqual(['4.3', '3', '—']);
+  });
+});
+
+describe('surveyProgress', () => {
+  const zone = (code: string, units: number, surveyed: number) => ({ code, name: code, units, surveyed });
+
+  it('rounds down, leaves a zone with no units without a percentage, and counts the units in no zone', () => {
+    const progress = surveyProgress({ byZone: [zone('A', 200, 199), zone('B', 0, 0)], noZone: { units: 8, surveyed: 1 } });
+    expect(progress.rows.map((row) => row.percent)).toEqual([99, null, 12]);
+    expect(progress.rows.at(-1)?.name).toBeNull();
+    expect({ units: progress.units, surveyed: progress.surveyed }).toEqual({ units: 208, surveyed: 200 });
+  });
+
+  it('draws no «no zone» row when every unit has one', () => {
+    expect(surveyProgress({ byZone: [zone('A', 1, 1)], noZone: { units: 0, surveyed: 0 } }).rows).toHaveLength(1);
+  });
+});
+
+describe('visits', () => {
+  it('shades a day by the busiest one, and leaves a day with no visit plain', () => {
+    expect(visitShade(0, 30)).toBeUndefined();
+    expect([10, 20, 30].map((value) => visitShade(value, 30)?.match(/\d+%/)?.[0])).toEqual(['18%', '32%', '48%']);
+  });
+
+  it('names the weekdays from Monday, and writes a day as day/month', () => {
+    expect([weekdayName(0, 'en'), weekdayName(6, 'en')]).toEqual(['Monday', 'Sunday']);
+    expect(dayAndMonth('2026-11-03')).toBe('3/11');
   });
 });

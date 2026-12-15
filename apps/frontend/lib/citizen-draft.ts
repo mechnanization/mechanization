@@ -103,7 +103,7 @@ interface StoredDraft {
  * A restore notice that fires on an empty form teaches people to ignore
  * restore notices.
  *
- * `isLebanese` and `whatsappSameAsPhone` are excluded because `emptyCitizen()`
+ * `isLebanese`, `livesAbroad` and `whatsappSameAsPhone` are excluded because `emptyCitizen()`
  * sets them: they are the form's defaults, not the officer's answers.
  */
 export function draftWorthKeeping(values: CitizenFormValues): boolean {
@@ -116,7 +116,7 @@ export function draftWorthKeeping(values: CitizenFormValues): boolean {
   return (
     // Choosing a kind other than a household is an answer in itself.
     (values.residence !== undefined && values.residence !== 'RESIDENT') ||
-    typed(values.personal, ['isLebanese']) ||
+    typed(values.personal, ['isLebanese', 'livesAbroad']) ||
     typed(values.contact, ['whatsappSameAsPhone']) ||
     values.properties.length > 0 ||
     values.flags.size > 0 ||

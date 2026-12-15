@@ -89,6 +89,24 @@ export function unverifiedFromArray(flags: readonly FieldFlag[]): Map<string, st
   );
 }
 
+/** True for a `Field` standing directly in a `FieldRow`. */
+const FieldRowContext = createContext(false);
+
+/**
+ * Fields side by side, with their controls on one line.
+ *
+ * Each `Field` inside takes two rows of this grid, its caption and its control, on a subgrid. So a caption that
+ * wraps, or one that carries the «غير مؤكَّد» button, moves every control of its row and not its own alone. One
+ * column on a phone; `className` sets the columns. Put `Field`s directly inside, with no wrapper of their own.
+ */
+export function FieldRow({ className, children }: { className?: string; children: React.ReactNode }) {
+  return (
+    <FieldRowContext.Provider value={true}>
+      <div className={cn('grid grid-cols-1 gap-x-3.5 gap-y-4 sm:gap-y-5', className)}>{children}</div>
+    </FieldRowContext.Provider>
+  );
+}
+
 /**
  * One field, one job. The caption is the shared `Label`, so its typography is
  * the reference platform's; only the row layout that carries the required/
@@ -117,6 +135,7 @@ export function Field({
   path,
   className,
   errorElsewhere,
+  footer,
   children,
 }: {
   label: string;
@@ -174,9 +193,12 @@ export function Field({
    * The fee wizard only (FRM-2's exception, the user's decision 2026-10-27).
    */
   errorElsewhere?: boolean;
+  /** Something that belongs to the field but not to its value: it stays when the field is flagged. */
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const flagging = useContext(FieldFlagContext);
+  const inRow = useContext(FieldRowContext);
   const reasonId = useId();
 
   // A path the schema will not accept a flag on renders as an ordinary field,
@@ -197,63 +219,61 @@ export function Field({
   const pageLocale = useLocale();
   const locale = flagging?.locale ?? pageLocale;
 
-  return (
-    /*
-      The unverified-fields review uses `data-field-path` to find and focus
-      this field after revealing its step and property card.
-    */
-    <div className={cn('space-y-1.5', className)} data-field-path={path}>
-      <div className="flex items-baseline justify-between gap-2">
-        <Label
-          htmlFor={htmlFor}
-          className={cn(
-            'flex items-baseline gap-1.5 text-xs font-medium',
-            error && errorElsewhere ? 'text-destructive' : 'text-foreground/90',
-          )}
-        >
-          <span>{label}</span>
-          {required ? (
-            <span className="text-xs font-bold text-destructive" aria-label={locale === 'en' ? 'Required field' : 'حقل إلزامي'}>
-              *
-            </span>
-          ) : (
-            <span className="text-xs font-normal text-muted-foreground">
-              {optionalLabel ?? (locale === 'en' ? '(optional)' : '(اختياري)')}
-            </span>
-          )}
-        </Label>
-
-        {/*
-          The server's verdict outranks the officer's control on the same
-          field. Not to take the decision away — flagging it «غير مؤكَّد» is
-          still available from the manager dialog if the number turns out to be
-          unusable — but because the two read as contradictory side by side,
-          and the useful next action here is to check the value, not to erase
-          it.
-        */}
-        {unverifiedNote !== undefined ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-xs font-medium text-warning ring-1 ring-warning/30">
-            <ShieldQuestion className="size-3 shrink-0" aria-hidden />
-            <span>{locale === 'en' ? 'Needs verification' : 'بانتظار التحقق'}</span>
+  const caption = (
+    <div className={cn('flex items-baseline justify-between gap-2', inRow && 'self-end')}>
+      <Label
+        htmlFor={htmlFor}
+        className={cn(
+          'flex items-baseline gap-1.5 text-xs font-medium',
+          error && errorElsewhere ? 'text-destructive' : 'text-foreground/90',
+        )}
+      >
+        <span>{label}</span>
+        {required ? (
+          <span className="text-xs font-bold text-destructive" aria-label={locale === 'en' ? 'Required field' : 'حقل إلزامي'}>
+            *
           </span>
-        ) : flaggable && path && !flagged ? (
-          /*
-            Offered only while the field is answerable. Once flagged, the
-            reason box below carries its own «تراجع», and a second one up here
-            was the same button twice.
-          */
-          <button
-            type="button"
-            onClick={() => flagging?.set(path, '')}
-            aria-pressed={false}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground/70 transition-colors select-none coarse:min-h-touch coarse:px-3 hover:bg-muted hover:text-foreground"
-          >
-            <FileQuestion className="size-3 shrink-0" aria-hidden />
-            {locale === 'en' ? 'Unverified' : 'غير مؤكَّد'}
-          </button>
-        ) : null}
-      </div>
+        ) : (
+          <span className="text-xs font-normal text-muted-foreground">
+            {optionalLabel ?? (locale === 'en' ? '(optional)' : '(اختياري)')}
+          </span>
+        )}
+      </Label>
 
+      {/*
+        The server's verdict outranks the officer's control on the same
+        field. Not to take the decision away — flagging it «غير مؤكَّد» is
+        still available from the manager dialog if the number turns out to be
+        unusable — but because the two read as contradictory side by side,
+        and the useful next action here is to check the value, not to erase
+        it.
+      */}
+      {unverifiedNote !== undefined ? (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-xs font-medium text-warning ring-1 ring-warning/30">
+          <ShieldQuestion className="size-3 shrink-0" aria-hidden />
+          <span>{locale === 'en' ? 'Needs verification' : 'بانتظار التحقق'}</span>
+        </span>
+      ) : flaggable && path && !flagged ? (
+        /*
+          Offered only while the field is answerable. Once flagged, the
+          reason box below carries its own «تراجع», and a second one up here
+          was the same button twice.
+        */
+        <button
+          type="button"
+          onClick={() => flagging?.set(path, '')}
+          aria-pressed={false}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors select-none coarse:min-h-touch coarse:px-3 hover:bg-muted hover:text-foreground"
+        >
+          <FileQuestion className="size-3 shrink-0" aria-hidden />
+          {locale === 'en' ? 'Unverified' : 'غير مؤكَّد'}
+        </button>
+      ) : null}
+    </div>
+  );
+
+  const body = (
+    <>
       {/*
         A flagged field's input is replaced by the reason input.
       */}
@@ -321,6 +341,27 @@ export function Field({
           {error}
         </p>
       ) : null}
+      {footer}
+    </>
+  );
+
+  return (
+    /*
+      The unverified-fields review uses `data-field-path` to find and focus
+      this field after revealing its step and property card.
+    */
+    <div
+      className={cn(inRow ? 'row-span-2 grid min-w-0 grid-rows-subgrid gap-y-1.5' : 'space-y-1.5', className)}
+      data-field-path={path}
+    >
+      {caption}
+      {inRow ? (
+        <FieldRowContext.Provider value={false}>
+          <div className="min-w-0 space-y-1.5">{body}</div>
+        </FieldRowContext.Provider>
+      ) : (
+        body
+      )}
     </div>
   );
 }

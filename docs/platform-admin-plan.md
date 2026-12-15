@@ -933,7 +933,7 @@ From the imports between the feature folders (§1.7, §33 P6) and the services t
 |---|---|---|
 | `CitizenProfileService.getCitizenProfile` (the citizen file, and «ملفّي» through `CitizenController.mySummary`) | bills (`billsOwedBy`), old debts (`arrearsView`), write-offs | the section is **left out of the answer** (the field absent, not `null` with a reason) |
 | `CitizensService.list` (the register) | what each person owes (`billsOwedBy`, the SQL `owes`) | the figures are not computed and not sent |
-| `ReportingService` (the dashboard) | fee totals, census counts | the widget's section is left out |
+| `ReportingService` (the dashboard) | fee totals, census counts; the `manager` section's units (`buildings`), collection (`fees`) and requests (`requests`) (DR-09), its damage, survey and visits (`buildings`), its non-resident files (core, DR-12), its old debts (`arrears`) and its treasury (`treasury`) (DR-13) | the widget's section is left out; `manager` for any role outside `DASHBOARD_STATS_ROLES` |
 | `DataQualityService` | findings about billing (`OWNER_BILLING_BLOCKED`, `FEE_EXEMPTION_ENDED`, …) | findings of a disabled feature are not listed |
 
 - **Mask after the cache, never bake into it.** The profile and the dashboard are cached per municipality
@@ -1402,6 +1402,7 @@ with `CitizenLandlordLinksController` and `CorrectionsController` on `buildings`
 | `BuildingsController` | `PUT units/:unitId/owner-billing` | `fees` | how co-owners are billed (`OwnerBillingService`) |
 | `BuildingsController` | `PUT units/:unitId/fee-exemption` | `fees` | a unit taken off bills |
 | `DashboardController` | `GET map`, `GET map/buildings`, `GET map/parcels` | `cadastre` | «الخريطة»'s layers; `nav.ts` says these routes serve the map, not the dashboard |
+| `HeatmapController` | `GET dashboard/heatmap` (DR-17) | `reporting`, `buildings` and `cadastre`, all three | squares of census units on the cadastre; its arrears layer is refused while `fees` is off |
 | `DashboardController` | `GET export.csv` | core | the citizen register's export (`REGISTER_EXPORT_ROLES`, `registrations.csv`), not a dashboard figure |
 | `StaffController` | `POST inspectors/:id/payouts` | `treasury` | a commission paid from a wallet |
 | `StaffController` | `GET day3ati-roles`, `POST :id/day3ati-sync` | `news_complaints` | a staff account's Day3ati role exists only for News and complaints |

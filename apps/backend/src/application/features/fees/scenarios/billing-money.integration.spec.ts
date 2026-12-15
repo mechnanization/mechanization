@@ -9,6 +9,7 @@ import { tenantTestClient } from '../../../../infrastructure/prisma/tenant-test-
 import { PrismaAuditRepository } from '../../../../infrastructure/repositories/audit.repository';
 import { AuditService } from '../../audit/audit.service';
 import { CitizenProfileService } from '../../reporting/citizen-profile.service';
+import { dashboardStatsService } from '../../reporting/dashboard-stats/dashboard-stats-service.testing';
 import { ReportingService } from '../../reporting/reporting.service';
 import { TreasuryLedgerService } from '../../treasury/treasury-ledger.service';
 import { feeServices, feeServicesInTenantScope, type FeeServices } from '../fee-services.testing';
@@ -140,7 +141,13 @@ describeIfDb('money and races on one town, the invariants after every step (BF-7
     services = feeServicesInTenantScope(feeServices(context, events, {} as never, cache, payments, auditService), context, scope());
     penalties = new LatePenaltyService(context, events, payments, auditService);
     profiles = new CitizenProfileService(context, cache, { getOrThrow: () => 60 } as never);
-    reporting = new ReportingService(context, events, cache, { getOrThrow: () => 60 } as never);
+    reporting = new ReportingService(
+      context,
+      events,
+      cache,
+      { getOrThrow: () => 60 } as never,
+      dashboardStatsService(context, events),
+    );
     parcelDues = new ParcelDuesService(context);
     await db.systemSettings.create({ data: { baseCurrency: 'LBP' } });
 

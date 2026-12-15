@@ -8,6 +8,7 @@ import { TenantContextService } from '../../../infrastructure/context/tenant-con
 import { inTenantScope } from '../../../infrastructure/context/in-tenant-scope.testing';
 import { CasesService } from '../cases/cases.service';
 import { PrismaCaseRepository } from '../../../infrastructure/repositories/case.repository';
+import { dashboardStatsService } from '../reporting/dashboard-stats/dashboard-stats-service.testing';
 import { ReportingService } from '../reporting/reporting.service';
 import { BuildingsService } from './buildings.service';
 import { CensusSyncService } from './census-sync.service';
@@ -145,6 +146,7 @@ describeIfDb('CensusSyncService', () => {
       events,
       { get: async () => null, set: async () => undefined } as never,
       { getOrThrow: () => 60 } as never,
+      dashboardStatsService(context, events),
     );
 
     officerId = randomUUID();
@@ -331,6 +333,8 @@ describeIfDb('CensusSyncService', () => {
     expect(visits).toHaveLength(1);
     expect(visits[0]?.outcome).toBe('COMPLETE');
     expect(visits[0]?.officerId).toBe(officerId);
+    // Written out, not the constant: the dashboard tells stored registrations from door visits by this text (`registrationVisitSql`).
+    expect(visits[0]).toMatchObject({ notes: 'تسجيل أسرة عبر نموذج التسجيل', clientRequestId: null });
   });
 
   it('moves the building’s surveyed counter, which is what colours the map', async () => {

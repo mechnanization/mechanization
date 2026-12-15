@@ -693,6 +693,18 @@ describeIfDb('CitizenMergeService', () => {
     expect([restored.hasNoPhone, restored.contactPhone]).toEqual([false, null]);
   });
 
+  it('fills «مغترب» on a kept non-resident file that was never asked, and empties it again on undo (migration 0138)', async () => {
+    const f = await filedTwice();
+    await db.user.update({ where: { id: f.keepId }, data: { residence: 'NON_RESIDENT_OWNER' } });
+    await db.user.update({ where: { id: f.absorbId }, data: { residence: 'NON_RESIDENT_OWNER', livesAbroad: false } });
+    const stored = async () => (await db.user.findUniqueOrThrow({ where: { id: f.keepId } })).livesAbroad;
+
+    await mergeIt(f);
+    expect(await stored()).toBe(false);
+    await undoOf(f.absorbId);
+    expect(await stored()).toBeNull();
+  });
+
   it('undoes a chain of merges in reverse order', async () => {
     const f = await filedTwice();
     await mergeIt(f);

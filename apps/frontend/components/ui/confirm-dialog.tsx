@@ -41,6 +41,7 @@ export function ConfirmDialog({
   requireTextHint,
   confirmDisabled = false,
   children,
+  onCloseAutoFocus,
   onConfirm,
 }: {
   open: boolean;
@@ -70,6 +71,8 @@ export function ConfirmDialog({
    * so a choice or a date field goes here rather than inside it.
    */
   children?: React.ReactNode;
+  /** Restore focus to the caller's trigger or its replacement after a write. */
+  onCloseAutoFocus?: React.ComponentPropsWithoutRef<typeof DialogContent>['onCloseAutoFocus'];
   /** Awaited — the dialog stays open and busy until it settles. */
   onConfirm: () => Promise<void> | void;
 }): React.JSX.Element {
@@ -126,7 +129,7 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={busy ? undefined : onOpenChange}>
-      <DialogContent className="max-w-md" closeLabel={cancelLabel}>
+      <DialogContent className="max-w-md" closeLabel={cancelLabel} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <div className="flex items-start gap-3">
             <span

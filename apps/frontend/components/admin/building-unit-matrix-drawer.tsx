@@ -806,7 +806,7 @@ export function BuildingUnitMatrixDrawer({
                                 {typeName(unit)}
                               </span>
                             </div>
-                            <Badge variant={badge.variant} className="mt-1.5 max-w-full truncate">
+                            <Badge variant={badge.variant} className="mt-1.5 max-w-full whitespace-normal break-words">
                               {badge.short}
                             </Badge>
                             {badge.detail ? (

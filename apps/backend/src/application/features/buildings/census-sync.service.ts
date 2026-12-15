@@ -10,6 +10,7 @@ import {
 } from '@mechanization/shared-schemas';
 import type { OccupancyRole, OccupancyType, SurveyStatus, UnitStatus } from '@mechanization/shared-schemas';
 import { CasesService } from '../cases/cases.service';
+import { REGISTRATION_VISIT_NOTE } from './registration-visit';
 import { activeVacancy, closeActiveVacancy, openVacancy } from './unit-vacancy';
 import { settleUnit } from './unit-status';
 import { StaffActor } from '../../common/actor';
@@ -657,7 +658,7 @@ export class CensusSyncService {
           unitId: input.unitId,
           officerId: input.actor.id,
           outcome: 'COMPLETE',
-          notes: 'تسجيل أسرة عبر نموذج التسجيل',
+          notes: REGISTRATION_VISIT_NOTE,
         },
       });
     }

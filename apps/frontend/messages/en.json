@@ -153,7 +153,10 @@
       "retainedTitle": "Kept from an Earlier Household File",
       "motherName": "Mother's Full Name",
       "fieldCount": "{count} fields",
-      "showAll": "Show all {count}"
+      "showAll": "Show all {count}",
+      "livesAbroad": "Expatriate",
+      "yes": "Yes",
+      "no": "No"
     },
     "landlordOf": {
       "capacity": "Capacity",
@@ -618,7 +621,8 @@
     "title": "This page is not for your role",
     "registerCitizen": "Your role reads the register but does not add to it. You can read it from this page.",
     "feeCorrections": "Your role does not read the bills affected by corrections. Your work is on the fees page.",
-    "fieldWorklists": "Your role has no field worklists. The building register is open to you."
+    "fieldWorklists": "Your role has no field worklists. The building register is open to you.",
+    "heatmap": "Your role does not read the heat map. The dashboard is open to you."
   },
   "nav": {
     "items": {
@@ -657,7 +661,8 @@
       "account": "Account security",
       "complaints": "Complaints",
       "complaintStats": "Complaint statistics",
-      "complaintSettings": "Complaint settings"
+      "complaintSettings": "Complaint settings",
+      "heatmap": "Heat map"
     },
     "groups": {
       "citizens": "Citizens",
@@ -863,9 +868,82 @@
     "resetColumns": "Reset to default"
   },
   "dashboard": {
+    "heatmap": {
+      "title": "Heat map",
+      "description": "Counts per 150 m square inside the town, no names",
+      "layer": "Layer",
+      "layers": {
+        "people": "People",
+        "units": "Units",
+        "arrears": "Overdue",
+        "survey": "Survey"
+      },
+      "legend": {
+        "people": "People per square",
+        "units": "Units per square",
+        "arrears": "Overdue per square",
+        "survey": "Share of units surveyed"
+      },
+      "top": "Highest square",
+      "topUnits": "{shown} units",
+      "privacy": "A square with fewer than {min} units stays uncoloured, for privacy",
+      "hidden": "Units left uncoloured for privacy: {shown}",
+      "unlocated": "Units with no location: {shown}",
+      "noHome": "People with no home in the census: {shown}",
+      "noUnit": "Overdue on no counted unit:",
+      "otherCurrency": "Overdue in another currency, not on the map:",
+      "summary": "Heat map, {layer} layer: {squares} coloured squares holding {units} units. Uncoloured: {hidden}. No location: {unlocated}.",
+      "total": {
+        "people": "People in the coloured squares: {shown}",
+        "units": "Units in the coloured squares: {shown}",
+        "arrears": "Overdue in the coloured squares:",
+        "survey": "Surveyed share of the coloured squares: {shown}"
+      },
+      "empty": "No square reaches the minimum to be shown.",
+      "mapLabel": "Map of the municipality",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "noMap": "The map cannot be shown.",
+      "loading": "Loading the map…",
+      "loadFailed": "Could not load the heat map.",
+      "gesture": {
+        "ctrl": "Use Ctrl + scroll to zoom the map",
+        "cmd": "Use ⌘ + scroll to zoom the map",
+        "touch": "Use two fingers to move the map"
+      },
+      "full": "Open the full view",
+      "back": "Dashboard",
+      "lead": {
+        "people": "Where people live, counts only",
+        "units": "Where the units of the chosen types are, counts only",
+        "arrears": "Where overdue fees gather, counts only",
+        "survey": "How far the field survey has got, counts only"
+      },
+      "types": "Unit type",
+      "allTypes": "All types",
+      "typesHint": "From the municipality’s own «Unit types» list. Every type you add appears here.",
+      "switched": "Switched to Units: a business type has no residents.",
+      "minUnits": "Fewest units that are coloured",
+      "minHint": "Each square is 150 × 150 m. A square with fewer units stays uncoloured, so the map never points at one home.",
+      "businessTitle": "All of them show",
+      "businessHint": "Shops, restaurants and clinics are public places, so the minimum of {min} units does not apply to them. It returns with homes, people or overdue fees.",
+      "noMinimum": "No minimum applies: every square with a unit of the chosen types is coloured.",
+      "counts": {
+        "chosen": "Units in the selection",
+        "onMap": "Shown on the map",
+        "hidden": "Left out for privacy",
+        "unlocated": "With no location",
+        "squares": "Coloured squares"
+      },
+      "topValue": {
+        "people": "people",
+        "units": "units",
+        "arrears": "overdue",
+        "survey": "surveyed"
+      },
+      "emptyFiltered": "No square reaches this minimum. Choose more types or lower the minimum."
+    },
     "kpiPopulation": "Registered Population",
-    "kpiFamilies": "Registered Households",
-    "kpiAvgFamily": "Average Household Size",
     "kpiCommonFamily": "Most Common Size",
     "kpiGrossRegistered": "Gross Civil Registrants",
     "kpiFees": "Total Fees Billed",
@@ -879,17 +957,12 @@
     "recentActivity": "Recent Activity",
     "unitsDistribution": "Housing & Commercial Units Breakdown",
     "monthlyCollection": "Monthly Collection",
-    "citizensShortcut": "Open Citizens Registry",
-    "feesShortcut": "Open Fees & Billing",
     "mapShortcut": "Open Map",
     "loadFailed": "Could not load the dashboard.",
     "keyMetrics": "Key Metrics",
     "householdsWithoutSize": "{count, plural, one {{shown} household without registered size} other {{shown} households without registered size}}",
     "members": "{value} members",
     "householdsZeroNote": "Households without registered size count as zero; total population may be higher than displayed.",
-    "overdueInvoices": "Overdue Invoices",
-    "overdueShare": "Share of Total Fees",
-    "overdueOfBilled": "Total Billed",
     "trendCaption": "{current} vs {previous}",
     "inspector": {
       "label": "My Field Performance & Earnings",
@@ -908,24 +981,13 @@
     },
     "units": {
       "title": "Buildings & Units",
-      "loading": "Loading…",
       "summary": "{buildings} buildings · {units} units",
       "source": "Counted from the building census — the same figures as the Census Ledger. Column floors and empty floors are excluded, as are units in structures that cannot hold households.",
       "filings": "{filings} property filing(s) on {withFilings} of these buildings; {without} have none yet.",
-      "duplicates": "{properties} duplicate property filing(s) and {units} duplicate unit filing(s) already excluded from that figure — a unit rented from its registered owner is counted once, not twice.",
-      "cards": {
-        "APARTMENT": "Residential Apartments",
-        "INDEPENDENT_HOUSE": "Standalone Houses",
-        "SHOP": "Commercial Units & Shops",
-        "CLINIC": "Clinics & Dispensaries",
-        "WAREHOUSE": "Warehouses",
-        "GARAGE": "Garages",
-        "OFFICE": "Offices"
-      }
+      "duplicates": "{properties} duplicate property filing(s) and {units} duplicate unit filing(s) already excluded from that figure — a unit rented from its registered owner is counted once, not twice."
     },
     "analytics": {
       "title": "Analytics",
-      "summary": "Household size distribution and monthly collection",
       "familyTitle": "Household Size Distribution",
       "familyDescription": "Registered households by member count",
       "familySize": "Household Size",
@@ -945,20 +1007,109 @@
       "thousand": "k LBP",
       "one": "LBP"
     },
-    "quickAccess": "Quick Access",
-    "shortcuts": {
-      "citizens": "Citizens",
-      "citizensDescription": "Full registry, search and edit",
-      "fees": "Fees & Billing",
-      "feesDescription": "Issue bills and verify payments",
-      "map": "Cadastral Map",
-      "mapDescription": "Properties mapped on cadastre",
-      "zones": "Zones",
-      "zonesDescription": "Municipal district zones"
+    "strip": {
+      "families": "{families} households",
+      "average": "{value} members on average",
+      "unitsInBuildings": "{units} units in {buildings} buildings",
+      "overdue": "{bills} bills · {percent}% of fees billed",
+      "expatriates": "Expatriate households: {abroad} · Files not asked: {notAsked}"
     },
-    "fold": {
-      "collapse": "Collapse the section",
-      "expand": "Expand the section"
+    "unitTypes": {
+      "description": "From the municipality’s own list",
+      "empty": "No units recorded yet"
+    },
+    "chartTable": {
+      "show": "Show the data as a table",
+      "hide": "Hide the table"
+    },
+    "unitStatus": {
+      "title": "Unit status",
+      "description": "Units by status",
+      "total": "{count, plural, one {# unit} other {{shown} units}}",
+      "vacantConfirmed": "Vacant, confirmed",
+      "vacantUnconfirmed": "Vacant, unconfirmed",
+      "notStated": "Status not stated",
+      "awaiting": "Awaiting office confirmation: {count}",
+      "empty": "No units registered yet",
+      "feeExempt": "Exempt from fees: {count}",
+      "withoutArea": "No recorded area: {count}"
+    },
+    "collection": {
+      "title": "Collection rate by year",
+      "description": "By the year a bill fell due",
+      "year": "Year",
+      "billed": "Billed",
+      "collected": "Collected",
+      "rate": "Rate",
+      "byMethod": "Receipts by payment method",
+      "empty": "No bills or receipts yet"
+    },
+    "requests": {
+      "title": "Requests",
+      "description": "Days from filing a request to handing it over",
+      "turnaround": "Average total turnaround",
+      "processing": "Average processing, not counting the wait for payment: {duration}",
+      "days": "{count, plural, one {{shown} day} other {{shown} days}}",
+      "open": "Open requests: {shown}",
+      "oldest": "Oldest: {duration}",
+      "empty": "No requests yet"
+    },
+    "survey": {
+      "title": "Survey progress by zone",
+      "total": "{surveyed} of {units} units",
+      "note": "Surveyed means complete or confirmed vacant",
+      "noZone": "In no zone",
+      "empty": "No units registered yet"
+    },
+    "damage": {
+      "title": "Damage by level",
+      "description": "Buildings by damage level",
+      "damaged": "{count, plural, =0 {No damaged buildings} one {# damaged building} other {{shown} damaged buildings}}",
+      "uninhabitable": "Units not fit to live in: {count}",
+      "neverAssessed": "Not assessed: {count}",
+      "empty": "No buildings registered yet"
+    },
+    "visits": {
+      "title": "Field visits",
+      "description": "Visits per day, last five weeks",
+      "caption": "Field visits by weekday and week",
+      "week": "Week",
+      "toCome": "Still to come",
+      "average": "Visits per inspector per week: {value}",
+      "noAnswer": "No answer {percent}% ({missed} of {visits})",
+      "registrations": "Households registered in the same weeks: {count}",
+      "empty": "No visits in the last five weeks"
+    },
+    "arrears": {
+      "title": "Old debts from earlier years",
+      "description": "By the year of the debt",
+      "year": "Year",
+      "billed": "Billed",
+      "collected": "Collected",
+      "owed": "Still owed",
+      "total": "Total",
+      "cancelled": "Cancelled",
+      "writtenOff": "Written off",
+      "waiting": "Approved, not billed yet",
+      "empty": "No old debts recorded yet"
+    },
+    "treasury": {
+      "title": "Treasury",
+      "description": "Current balances and the last 6 months",
+      "inactive": "The treasury is not active yet",
+      "heldByCollectors": "Held by collectors",
+      "pendingRequests": "Pending expense requests",
+      "income": "Income",
+      "expenses": "Expenses",
+      "month": "Month",
+      "amountsIn": "Amounts in {unit}",
+      "noMovement": "No movement in the last 6 months",
+      "negativeNote": "A negative income is not drawn in the chart; the table shows it.",
+      "lastCount": "Last daily count: {date}",
+      "neverCounted": "No count has been made yet",
+      "matched": "Matching",
+      "short": "Short by",
+      "over": "Over by"
     }
   },
   "payments": {
@@ -2605,7 +2756,7 @@
     "queue": {
       "title": "Requests & certificates",
       "loadError": "Could not load the requests.",
-      "searchPlaceholder": "Request number or citizen name",
+      "searchPlaceholder": "Number or citizen name",
       "empty": "No requests yet",
       "emptyHint": "Requests citizens file through the portal or at the counter appear here.",
       "emptyFiltered": "No requests match",
@@ -3170,6 +3321,7 @@
       "keep": "Keep it",
       "cancelling": "Cancelling…",
       "cancelFailed": "Could not cancel the request.",
+      "cancelUnavailable": "This request can no longer be cancelled.",
       "capacity": "Your capacity",
       "property": "Property",
       "noProperty": "Not about a property",
@@ -5171,6 +5323,7 @@
     "saveNew": "Save as a new record"
   },
   "citizenForm": {
+    "unitCount": "{count, plural, one {{count} unit} other {{count} units}}",
     "unverifiedReview": {
       "title": "Unverified Fields Manager",
       "description": "Review flagged fields or flag information you could not verify.",
@@ -5226,7 +5379,7 @@
       "primaryPhone": "Primary phone number",
       "whatsappNumber": "WhatsApp number",
       "sameAsPhone": "Same as phone",
-      "usingPrimaryForWhatsapp": "✓ Using the primary phone for WhatsApp",
+      "usingPrimaryForWhatsapp": "Uses the primary phone",
       "maritalStatus": "Marital status",
       "householdMembers": "Family members living in the house (without married children)",
       "householdMembersPlaceholder": "e.g. 4"
@@ -6429,6 +6582,7 @@
     "nonPerson": "Estate or body",
     "livesHere": "Does this person live in the town most of the year?",
     "whichBody": "Which kind?",
+    "kindRequired": "Choose one of the two to continue.",
     "estateHint": "The file of an owner who has died, named «heirs of the late». An estate only owns: the widow, the children or a tenant are each filed in their own name and pay the occupancy fee; the owner's fees and empty units stay with the estate.",
     "institutionHint": "A waqf, an association or a public body that owns property. The place of worship itself is exempted from the unit's page («exempt from fees»); what the body rents out is billed to its tenant.",
     "ownsOnly": "An estate only owns — whoever lives in or rents the unit is filed in their own name.",
@@ -9436,5 +9590,12 @@
     "tag": "Violation fine",
     "summary": "{type} · report {reference}",
     "parcel": "Parcel {number}"
+  },
+  "nonResidentResidence": {
+    "place": "Where they live",
+    "placeExample": "e.g. Beirut, Ivory Coast",
+    "placeNow": "Where do they live now?",
+    "townOrCountry": "Town or country",
+    "livesAbroad": "Lives outside Lebanon (expatriate)"
   }
 }

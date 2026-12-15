@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextIntlClientProvider } from 'next-intl';
-import { getMySummary, openByReference, startWhishCheckout, type CitizenProfileProperty } from '@/lib/api-client';
+import { ApiRequestError, getMySummary, openByReference, startWhishCheckout, type CitizenProfileProperty } from '@/lib/api-client';
 import {
   cancelMyRequest,
   getMyRequest,
@@ -16,7 +16,7 @@ import {
   type MyCitizenRequestView,
 } from '@/lib/requests-api';
 import { getMyOfferedForms } from '@/lib/request-forms-api';
-import type { OfferedRequestForm } from '@mechanization/shared-schemas';
+import { getLabels, type OfferedRequestForm, type RequestBillView } from '@mechanization/shared-schemas';
 import { clearSession, loadSession, saveSession } from '@/lib/session';
 import { MyRequests } from '@/components/citizen/my-requests';
 import NewMyRequestPage from '@/app/[tenant]/[locale]/(citizen)/my-file/requests/new/page';
@@ -193,6 +193,27 @@ const request = (patch: Partial<MyCitizenRequestView> = {}): MyCitizenRequestVie
     cancelledAt: null,
     ...patch,
   }) as MyCitizenRequestView;
+
+const PAID_BILL: RequestBillView = {
+  citizenPaymentId: 'paid1',
+  invoiceNumber: 'INV-1',
+  amount: 50_000,
+  paidAmount: 50_000,
+  currency: 'LBP',
+  paymentStatus: 'PAID',
+  dueDate: '2026-12-31',
+};
+const REJECTION_REASON = 'The submitted copy is blurry.\nPlease include the entire page when filing again.';
+const cancellationCases: { status: MyCitizenRequestView['status']; bill: RequestBillView | null; offered: boolean }[] = [
+  { status: 'AWAITING_PAYMENT', bill: null, offered: true },
+  { status: 'AWAITING_PAYMENT', bill: { ...PAID_BILL, paymentStatus: 'UNPAID', paidAmount: 0 }, offered: false },
+  { status: 'IN_REVIEW', bill: null, offered: true },
+  { status: 'IN_REVIEW', bill: PAID_BILL, offered: false },
+  { status: 'READY_FOR_PICKUP', bill: null, offered: false },
+  { status: 'COMPLETED', bill: null, offered: false },
+  { status: 'REJECTED', bill: null, offered: false },
+  { status: 'CANCELLED', bill: null, offered: false },
+];
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -384,56 +405,107 @@ describe('a filed request', () => {
     expect(document.body.textContent).toContain('REQ-2612-0001');
   });
 
-  it('cancels the request', async () => {
+  it.each(cancellationCases)('offers cancellation for $status with bill $bill only if eligible', async ({ status, bill, offered }) => {
+    vi.mocked(getMyRequest).mockResolvedValue(request({ status, bill }));
+    await mount('en', MyRequestPage, { requestId: 'r1' });
+    expect(buttons([messages.en.citizenRequests.detail.cancel])).toHaveLength(offered ? 1 : 0);
+  });
+
+  it('shows the full rejection reason on the request page', async () => {
+    vi.mocked(getMyRequest).mockResolvedValue(request({ status: 'REJECTED', rejectionReason: REJECTION_REASON }));
+    await mount('en', MyRequestPage, { requestId: 'r1' });
+    expect(document.body.textContent).toContain(REJECTION_REASON);
+  });
+
+  it('shows a free request as cancelled without another read', async () => {
+    vi.mocked(getMyRequest).mockResolvedValue(request({ status: 'IN_REVIEW' }));
     vi.mocked(cancelMyRequest).mockResolvedValue(request({ status: 'CANCELLED' }));
     await mount('ar', MyRequestPage, { requestId: 'r1' });
     await click(buttons([messages.ar.citizenRequests.detail.cancel]).find((b) => !b.closest('[role="dialog"]')));
     await click(buttons([messages.ar.citizenRequests.detail.cancelConfirm]).at(-1));
     expect(cancelMyRequest).toHaveBeenCalledWith('t', 'tok', { id: 'r1' });
+    expect(getMyRequest).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(getLabels('ar').requestStatus.CANCELLED);
+    expect(buttons([messages.ar.citizenRequests.detail.cancel])).toHaveLength(0);
   });
 });
 
-describe('«طلباتي»', () => {
-  const noop = () => false;
+async function mountList(locale: Locale): Promise<void> {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    root!.render(
+      createElement(NextIntlClientProvider, {
+        locale,
+        timeZone: 'Asia/Beirut',
+        messages: messages[locale],
+        children: createElement(MyRequests, {
+          tenant: 't', locale, token: 'tok', base: `/t/${locale}`, onSignedOut: () => false,
+        }),
+      }),
+    );
+  });
+  await settle();
+}
 
+describe('«طلباتي»', () => {
   for (const locale of LOCALES) {
     it(`a list of requests, in ${locale}`, async () => {
-      container = document.createElement('div');
-      document.body.appendChild(container);
-      root = createRoot(container);
-      await act(async () => {
-        root!.render(
-          createElement(NextIntlClientProvider, {
-            locale,
-            timeZone: 'Asia/Beirut',
-            messages: messages[locale],
-            children: createElement(MyRequests, { tenant: 't', locale, token: 'tok', base: `/t/${locale}`, onSignedOut: noop }),
-          }),
-        );
-      });
-      await settle();
+      await mountList(locale);
       check(`my-requests-list-${locale}`);
     });
 
     it(`no requests filed yet, in ${locale}`, async () => {
       vi.mocked(getMyRequests).mockResolvedValue([]);
-      container = document.createElement('div');
-      document.body.appendChild(container);
-      root = createRoot(container);
-      await act(async () => {
-        root!.render(
-          createElement(NextIntlClientProvider, {
-            locale,
-            timeZone: 'Asia/Beirut',
-            messages: messages[locale],
-            children: createElement(MyRequests, { tenant: 't', locale, token: 'tok', base: `/t/${locale}`, onSignedOut: noop }),
-          }),
-        );
-      });
-      await settle();
+      await mountList(locale);
       check(`my-requests-empty-${locale}`);
     });
   }
+
+  it('shows rejection reasons under the badge and offers a separate cancel button per eligible row', async () => {
+    vi.mocked(getMyRequests).mockResolvedValue(cancellationCases.map(({ status, bill }, index) => request({
+      id: `r${index}`, status, bill, rejectionReason: status === 'REJECTED' ? REJECTION_REASON : null,
+    })));
+    await mountList('en');
+    for (const [index, { offered, status }] of cancellationCases.entries()) {
+      const link = document.querySelector(`a[href="/t/en/my-file/requests/r${index}"]`);
+      expect(link).not.toBeNull();
+      const button = link?.parentElement?.querySelector('button');
+      expect(Boolean(button)).toBe(offered);
+      expect(link?.querySelector('button')).toBeNull();
+      if (status === 'REJECTED') {
+        const reason = link?.querySelector('[role="status"]')?.parentElement?.nextElementSibling;
+        expect(reason?.textContent).toBe(REJECTION_REASON);
+        expect(reason?.classList.contains('line-clamp-2')).toBe(true);
+      }
+    }
+  });
+
+  it('keeps a refused cancellation inline, then updates just the cancelled row after a successful retry', async () => {
+    vi.mocked(getMyRequests).mockResolvedValue([
+      request({ status: 'IN_REVIEW' }),
+      request({ id: 'r2', status: 'IN_REVIEW', bill: PAID_BILL }),
+    ]);
+    vi.mocked(cancelMyRequest)
+      .mockRejectedValueOnce(new ApiRequestError(409, { code: 'REQUEST_BILL_OPEN', message: 'Refused' }))
+      .mockResolvedValueOnce(request({ status: 'CANCELLED' }));
+    const copy = messages.en.citizenRequests.detail;
+    await mountList('en');
+    await click(buttons([copy.cancel])[0]);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(copy.cancelBody);
+    await click(buttons([copy.cancelConfirm]).at(-1));
+    expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe(copy.cancelUnavailable);
+    await click(buttons([copy.cancelConfirm]).at(-1));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(getMyRequests).toHaveBeenCalledTimes(1);
+    expect(cancelMyRequest).toHaveBeenLastCalledWith('t', 'tok', { id: 'r1' });
+    const labels = getLabels('en').requestStatus;
+    expect([...document.querySelectorAll('li [role="status"]')].map((badge) => badge.textContent)).toEqual([
+      labels.CANCELLED, labels.IN_REVIEW,
+    ]);
+    expect(buttons([copy.cancel])).toHaveLength(0);
+  });
 });
 
 describe('the front door', () => {

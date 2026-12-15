@@ -1,15 +1,17 @@
-import { citizenDisplayName, csvCell, municipalToday } from '@mechanization/shared-schemas';
+import { citizenDisplayName, csvCell, municipalToday, type DashboardManagerStats } from '@mechanization/shared-schemas';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { RedisCacheService } from '../../../infrastructure/cache/redis-cache.service';
 import { TenantContextService } from '../../../infrastructure/context/tenant-context.service';
+import { readInTenantSnapshot } from '../../../infrastructure/context/tenant-transaction';
 import { Prisma } from '../../../generated/tenant-client';
 import { tenantSchemaRef } from '../../../infrastructure/prisma/tenant-schema-ref';
 import { withConnectionRetry } from '../../../infrastructure/prisma/with-connection-retry';
 import { EVENTS, OnAppEvent, publish } from '../../common/events';
 import { overdueSql } from '../fees/overdue';
 import { NEWEST_FILING_FIRST } from '../../../infrastructure/prisma/newest-filing';
+import { DashboardStatsService } from './dashboard-stats/dashboard-stats.service';
 
 export interface DashboardCounters {
   total: number;
@@ -110,6 +112,8 @@ export interface DashboardAnalytics {
     unitsSurveyed: number;
     /** The same units as `unitsTotal`, split by نوع الوحدة. Sums to it. */
     unitsByType: Record<string, number>;
+    /** The same units by the municipality's own types (0109), keyed by the type's id. Sums to `unitsTotal`. */
+    unitsByTypeId: Record<string, number>;
     /**
      * Every structure on the register by «نوع المبنى» (0106), keyed by the type's
      * id — `NONE` for a building not typed yet. Sums to `buildings`. The names
@@ -149,6 +153,9 @@ export interface DashboardAnalytics {
    * populations of rows on one chart and invite the reader to subtract them.
    */
   monthly: Array<{ month: string; billed: number; collected: number; overdue: number }>;
+
+  /** For `DASHBOARD_STATS_ROLES` only: `maskAnalytics` removes it for every other reader. */
+  manager: DashboardManagerStats;
 }
 
 export interface SpatialFeature {
@@ -269,6 +276,7 @@ export class ReportingService {
     private readonly events: EventEmitter2,
     private readonly cache: RedisCacheService,
     private readonly config: ConfigService,
+    private readonly stats: DashboardStatsService,
   ) {}
 
   private get db() {
@@ -355,14 +363,26 @@ export class ReportingService {
    *
    * Shares the `dashboard:{tenant}:` namespace, so the existing event-driven
    * invalidation — registration, citizen and money events alike — already
-   * clears it without a listener of its own.
+   * clears it without a listener of its own. A request moving between statuses
+   * publishes no event, nor does a voucher, a transfer or a count, so their
+   * figures wait for the TTL.
+   *
+   * Raise the key's version whenever `manager` gains a part: a process of the build
+   * before, alive during a deploy, would serve one it does not know to remove.
    */
   async getAnalytics(): Promise<DashboardAnalytics> {
-    const key = this.cacheKey('analytics');
+    const key = this.cacheKey('analytics:v4');
     const cached = await this.cache.get<DashboardAnalytics>(key);
     if (cached) return cached;
 
-    const analytics = await this.computeAnalytics();
+    // One snapshot, so a total and its breakdown cannot disagree. Retried whole: nothing inside a transaction can be.
+    const analytics = await withConnectionRetry(() =>
+      readInTenantSnapshot(this.tenantContext, async () => {
+        const { census, ...rest } = await this.computeAnalytics();
+        const { unitsByTypeId, manager } = await this.stats.read();
+        return { ...rest, census: { ...census, unitsByTypeId }, manager };
+      }),
+    );
     await this.cache.set(key, analytics, this.cacheTtlSeconds);
     return analytics;
   }
@@ -376,8 +396,10 @@ export class ReportingService {
    * of them at once. Scalar subqueries in one statement remove the contention
    * rather than widening the pool to tolerate it.
    */
-  private async computeAnalytics(): Promise<DashboardAnalytics> {
-    type AnalyticsRow = Omit<DashboardAnalytics, 'duplicateFilingsExcluded' | 'census'> & {
+  private async computeAnalytics(): Promise<
+    Omit<DashboardAnalytics, 'census' | 'manager'> & { census: Omit<DashboardAnalytics['census'], 'unitsByTypeId'> }
+  > {
+    type AnalyticsRow = Omit<DashboardAnalytics, 'duplicateFilingsExcluded' | 'census' | 'manager'> & {
       duplicatePropertiesExcluded: number;
       duplicateUnitsExcluded: number;
       censusBuildings: number;
@@ -392,8 +414,7 @@ export class ReportingService {
     const today = municipalToday();
     const pastDue = overdueSql(Prisma.sql`"dueDate"`, today);
     const billPastDue = overdueSql(Prisma.sql`p."dueDate"`, today);
-    const [row] = await withConnectionRetry(() =>
-      this.db.$queryRaw<AnalyticsRow[]>`
+    const [row] = await this.db.$queryRaw<AnalyticsRow[]>`
         WITH owned_parcels AS (
           SELECT DISTINCT "propertyNumber" FROM ${this.S}property_entries
            WHERE "occupancyType" = 'OWNER' AND "propertyNumber" IS NOT NULL AND "endedAt" IS NULL
@@ -562,8 +583,7 @@ export class ReportingService {
                         ON date_trunc('month', p."dueDate") = d.m
                 GROUP BY d.m) m)
             AS "monthly"
-      `,
-    );
+      `;
 
     const {
       duplicatePropertiesExcluded,

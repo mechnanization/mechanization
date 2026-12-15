@@ -236,6 +236,19 @@ describe('citizenFieldPatch', () => {
     expect(patch.contact.phone).toBe('+96170123456');
   });
 
+  it('keeps a stored «مغترب» through a one-field edit, and adds none to a file never asked', () => {
+    const edit = (livesAbroad: boolean | null | undefined) =>
+      citizenFieldPatch(
+        form({ residence: 'NON_RESIDENT_OWNER', personal: { ...form().personal, livesAbroad } }),
+        { lastName: 'خليل حمود' },
+      ).personal;
+
+    expect(edit(true).livesAbroad).toBe(true);
+    expect(edit(false).livesAbroad).toBe(false);
+    expect(edit(null)).not.toHaveProperty('livesAbroad');
+    expect(edit(undefined).livesAbroad).toBeUndefined();
+  });
+
   it('asks an estate the deceased’s three names and an institution its one line, and nothing of a household (0076)', () => {
     const estate = citizenFieldPatch(
       form({ residence: 'ESTATE', personal: { ...form().personal, residencePlace: 'بيروت' } }),

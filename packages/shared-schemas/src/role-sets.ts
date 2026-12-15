@@ -350,6 +350,12 @@ export const DASHBOARD_READ_ROLES = [
 ] as const satisfies readonly StaffRole[];
 
 /**
+ * The dashboard's `manager` section: units by status, collection, requests (decided
+ * 2026-12-12). Within `DASHBOARD_READ_ROLES`; AUDITOR keeps the rest of the dashboard.
+ */
+export const DASHBOARD_STATS_ROLES = ['SUPER_ADMIN', 'VIEWER'] as const satisfies readonly StaffRole[];
+
+/**
  * The bulk register export, `dashboard/export.csv` — the one action that moves
  * every citizen's details off the system and onto someone's laptop.
  * Deliberately not VIEWER: the leader's account reads on screen and takes

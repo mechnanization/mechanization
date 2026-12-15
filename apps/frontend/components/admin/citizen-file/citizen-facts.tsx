@@ -6,6 +6,7 @@ import {
   Droplet,
   FileDigit,
   Flag,
+  Globe,
   Hash,
   Home,
   IdCard,
@@ -73,6 +74,16 @@ export function citizenFacts({
                 icon: Home,
                 label: t('facts.lives'),
                 value: citizen.residencePlace ?? undefined,
+              },
+              {
+                icon: Globe,
+                label: t('facts.livesAbroad'),
+                value:
+                  typeof citizen.livesAbroad === 'boolean' ? (
+                    t(citizen.livesAbroad ? 'facts.yes' : 'facts.no')
+                  ) : (
+                    <NotAsked />
+                  ),
               },
             ]),
       ]

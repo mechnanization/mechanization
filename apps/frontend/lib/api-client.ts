@@ -1,4 +1,4 @@
-import { PROPERTY_TYPE, type FeatureKey } from '@mechanization/shared-schemas';
+import { PROPERTY_TYPE, type DashboardManagerStats, type FeatureKey } from '@mechanization/shared-schemas';
 import {
   cachedRequest,
 } from './request-cache';
@@ -9,6 +9,7 @@ import {
   withRefreshLock,
   type Session,
 } from './api/core';
+import type { Heatmap, HeatmapLayer } from '@mechanization/shared-schemas';
 
 export {
   caseResidents,
@@ -528,7 +529,7 @@ export interface DashboardAnalytics {
    * «مبنى» cards and one structure. The dashboard's headline figures come
    * from here instead; the filing counts stay, named as what they are.
    */
-  census: {
+  census?: {
     /** Every structure on the register — matches «عدد المباني» on the ledger. */
     buildings: number;
     /** Units in structures that can hold households — the ledger's denominator. */
@@ -537,6 +538,11 @@ export interface DashboardAnalytics {
     unitsSurveyed: number;
     /** The same units as `unitsTotal`, split by نوع الوحدة. Sums to it. */
     unitsByType: Record<string, number>;
+    /**
+     * The same units by the municipality's own types (0109), keyed by the type's id.
+     * Optional on the wire for an answer from before it.
+     */
+    unitsByTypeId?: Record<string, number>;
     /**
      * Every structure by «نوع المبنى» (0106), keyed by the type's id — `NONE` for one
      * not typed yet. Optional on the wire for an answer from before it.
@@ -565,6 +571,29 @@ export interface DashboardAnalytics {
   pendingReviewCount: number;
 
   monthly: MonthlyFees[];
+
+  /** For `DASHBOARD_STATS_ROLES` only, each part with its feature on (docs/dashboard-statistics.md). */
+  manager?: Partial<DashboardManagerStats>;
+}
+
+/** The dashboard's heat map for one layer: squares and totals only. */
+export function getDashboardHeatmap(
+  tenant: string,
+  token: string,
+  layer: HeatmapLayer,
+  signal?: AbortSignal,
+  filters?: HeatmapFilters,
+) {
+  const query = new URLSearchParams({ layer });
+  if (filters?.unitTypeIds.length) query.set('unitTypeIds', filters.unitTypeIds.join(','));
+  if (filters) query.set('min', String(filters.min));
+  return apiFetch<Heatmap>(tenant, `/dashboard/heatmap?${query}`, { token, signal });
+}
+
+/** What the full heat map narrows by. None of the types is every type. */
+export interface HeatmapFilters {
+  unitTypeIds: readonly string[];
+  min: number;
 }
 
 /** The analytics dashboard's whole dataset. Cached server-side. */

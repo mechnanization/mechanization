@@ -41,56 +41,78 @@ interface DialogContentProps
   fullScreen?: boolean;
 }
 
+/**
+ * Notes what had the focus as the content mounts, before anything inside takes it (an `autoFocus` field included).
+ * Radix returns focus to a `DialogTrigger`; a dialog opened by state has none, and the keyboard lost its place.
+ */
+function RememberOpener({ into }: { into: React.MutableRefObject<HTMLElement | null> }): null {
+  React.useState(() => {
+    into.current = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null);
+  });
+  return null;
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, closeLabel = 'إغلاق', fullScreen = false, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        'fixed left-1/2 top-1/2 z-50 grid -translate-x-1/2 -translate-y-1/2 gap-4 border bg-card shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
-        /*
-         * Fits the phone it opens on.
-         *
-         * This was `w-full max-w-lg p-6` with no height bound, which on a
-         * 360px screen meant a panel wider than the viewport — the 24px
-         * padding pushed its content edge past the screen — and, for anything
-         * taller than the screen (the citizen form, the fee issuance steps), a
-         * bottom half including the Save button that simply could not be
-         * reached: the overlay stops the page behind it from scrolling and the
-         * panel itself had no scroll of its own.
-         *
-         * `dvh` rather than `vh` so the bound survives a mobile browser's
-         * collapsing address bar; with `vh` the footer sits under the chrome
-         * until the first scroll.
-         */
-        'max-h-[calc(100dvh-2rem)] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto rounded-xl p-4 sm:w-full sm:p-6',
-        fullScreen &&
-          'left-0 top-0 flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:w-screen sm:p-0',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-      <DialogPrimitive.Close
-        /*
-         * The X draws at 16px, which is the right visual weight in a corner
-         * and half the tap target a thumb needs. Rather than grow the icon,
-         * `::before` extends the hit area 16px past every edge on a coarse
-         * pointer — 48px of button around an unchanged 16px glyph, with no
-         * layout shift and nothing overlapping the title beside it. Same
-         * technique as `Checkbox`, for the same reason.
-         */
-        className="absolute end-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none coarse:before:absolute coarse:before:-inset-4 coarse:before:content-['']"
-        aria-label={closeLabel}
+>(({ className, children, closeLabel = 'إغلاق', fullScreen = false, onCloseAutoFocus, ...props }, ref) => {
+  const opener = React.useRef<HTMLElement | null>(null);
+  return (
+    <DialogPortal>
+      <DialogOverlay />
+      <DialogPrimitive.Content
+        ref={ref}
+        className={cn(
+          'fixed left-1/2 top-1/2 z-50 grid -translate-x-1/2 -translate-y-1/2 gap-4 border bg-card shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+          /*
+           * Fits the phone it opens on.
+           *
+           * This was `w-full max-w-lg p-6` with no height bound, which on a
+           * 360px screen meant a panel wider than the viewport — the 24px
+           * padding pushed its content edge past the screen — and, for anything
+           * taller than the screen (the citizen form, the fee issuance steps), a
+           * bottom half including the Save button that simply could not be
+           * reached: the overlay stops the page behind it from scrolling and the
+           * panel itself had no scroll of its own.
+           *
+           * `dvh` rather than `vh` so the bound survives a mobile browser's
+           * collapsing address bar; with `vh` the footer sits under the chrome
+           * until the first scroll.
+           */
+          'max-h-[calc(100dvh-2rem)] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto rounded-xl p-4 sm:w-full sm:p-6',
+          fullScreen &&
+            'left-0 top-0 flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:w-screen sm:p-0',
+          className,
+        )}
+        {...props}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          const from = opener.current;
+          if (event.defaultPrevented || !from?.isConnected || from === document.body) return;
+          event.preventDefault();
+          from.focus();
+        }}
       >
-        <X className="h-4 w-4" />
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
-  </DialogPortal>
-));
+        <RememberOpener into={opener} />
+        {children}
+        <DialogPrimitive.Close
+          /*
+           * The X draws at 16px, which is the right visual weight in a corner
+           * and half the tap target a thumb needs. Rather than grow the icon,
+           * `::before` extends the hit area 16px past every edge on a coarse
+           * pointer — 48px of button around an unchanged 16px glyph, with no
+           * layout shift and nothing overlapping the title beside it. Same
+           * technique as `Checkbox`, for the same reason.
+           */
+          className="absolute end-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none coarse:before:absolute coarse:before:-inset-4 coarse:before:content-['']"
+          aria-label={closeLabel}
+        >
+          <X className="h-4 w-4" />
+        </DialogPrimitive.Close>
+      </DialogPrimitive.Content>
+    </DialogPortal>
+  );
+});
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 const DialogHeader = ({
@@ -132,7 +154,7 @@ const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn('text-lg font-semibold leading-none tracking-tight', className)}
+    className={cn('text-lg font-semibold leading-snug tracking-tight', className)}
     {...props}
   />
 ));
