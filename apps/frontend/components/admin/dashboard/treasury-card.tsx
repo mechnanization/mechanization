@@ -124,7 +124,7 @@ export function TreasuryCard({ treasury, locale }: { treasury: DashboardTreasury
   );
 }
 
-/** The latest counted day: «مطابق», or each wallet that differs, in words as well as colour. */
+/** The latest counted day: «مطابق», or each wallet that differs, in words as well as colour. The words carry the direction, so the figure has no sign. */
 function LastCount({ lastCount, locale }: { lastCount: ActiveTreasury['lastCount']; locale: string }) {
   const t = useTranslations('dashboard.treasury');
   if (!lastCount) return <p className="border-t pt-3 text-xs text-muted-foreground">{t('neverCounted')}</p>;
@@ -146,7 +146,7 @@ function LastCount({ lastCount, locale }: { lastCount: ActiveTreasury['lastCount
               <bdi>{wallet.name}</bdi>
               <span>
                 {wallet.difference < 0 ? t('short') : t('over')}{' '}
-                <Money amount={wallet.difference} currency={wallet.currency} locale={locale} exact signed />
+                <Money amount={Math.abs(wallet.difference)} currency={wallet.currency} locale={locale} exact />
               </span>
             </li>
           ))}
