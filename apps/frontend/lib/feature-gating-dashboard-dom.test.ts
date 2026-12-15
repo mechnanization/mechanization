@@ -60,6 +60,11 @@ vi.mock('@/lib/unit-types', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/unit-types')>()),
   useUnitTypes: () => unitTypes,
 }));
+/** The heat map card has its own test (`page-07-heatmap.test.ts`); here only whether the page draws it. */
+vi.mock('@/components/admin/heatmap/heatmap-card', async () => {
+  const { createElement: h } = await import('react');
+  return { HeatmapCard: () => h('p', null, 'heatmap-card') };
+});
 vi.mock('@/components/admin/charts', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -231,6 +236,21 @@ describe('the dashboard hides what the platform has not enabled', () => {
     expect(text()).not.toContain('units in');
     expect(text()).toContain(en.dashboard.kpiPopulation);
     expect(text()).toContain(en.dashboard.kpiFees);
+  });
+
+  it.each(['reporting', 'buildings', 'cadastre'] as const)('draws no heat map when %s is off', async (feature) => {
+    await mount('en', known(FEATURE_KEYS));
+    expect(text()).toContain('heatmap-card');
+    act(() => root.unmount());
+    root = createRoot(container);
+    await mount('en', without(feature));
+    expect(text()).not.toContain('heatmap-card');
+  });
+
+  it('draws no heat map for an auditor', async () => {
+    session.role = 'AUDITOR';
+    await mount('en', known(FEATURE_KEYS));
+    expect(text()).not.toContain('heatmap-card');
   });
 
   it('draws no requests card when Requests is off', async () => {

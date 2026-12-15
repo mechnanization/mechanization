@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { NonPersonPersonalStep, OwnerPersonalStep, PersonalStep } from '@/components/citizen/steps';
 import type { CitizenFormValues } from '@/lib/citizen-form-values';
 import { FormSection } from './form-section';
-import { ResidenceChooser } from './residence-chooser';
+import { ResidenceChooser, type PendingKind } from './residence-chooser';
 
 /*
   Page 1 of the citizen form, «البيانات الشخصية» (GOD-22, phase 2b): the kind of
@@ -26,6 +26,8 @@ export function PersonalSection({
   errors,
   nonPerson,
   isNonResident,
+  pendingKind,
+  onPendingKindChange,
   onChooseResidence,
   onUndoMove,
   onChange,
@@ -40,6 +42,8 @@ export function PersonalSection({
   /** An estate or an institution, else null. */
   nonPerson: 'ESTATE' | 'INSTITUTION' | null;
   isNonResident: boolean;
+  pendingKind: PendingKind | null;
+  onPendingKindChange: (next: PendingKind | null) => void;
   onChooseResidence: (residence: CitizenResidence) => void;
   onUndoMove: () => void;
   onChange: (patch: Partial<CitizenFormValues>) => void;
@@ -53,7 +57,14 @@ export function PersonalSection({
       title={title}
       invalid={invalid}
     >
-      <ResidenceChooser value={residence ?? 'RESIDENT'} onChange={onChooseResidence} locale={locale} />
+      <ResidenceChooser
+        value={residence ?? 'RESIDENT'}
+        pending={pendingKind}
+        error={errors['personal.residence']}
+        onChange={onChooseResidence}
+        onPendingChange={onPendingKindChange}
+        locale={locale}
+      />
       {residenceMove ? (
         <p className="-mt-2 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-primary/5 px-3 py-2 text-sm">
           <span>

@@ -1402,6 +1402,7 @@ with `CitizenLandlordLinksController` and `CorrectionsController` on `buildings`
 | `BuildingsController` | `PUT units/:unitId/owner-billing` | `fees` | how co-owners are billed (`OwnerBillingService`) |
 | `BuildingsController` | `PUT units/:unitId/fee-exemption` | `fees` | a unit taken off bills |
 | `DashboardController` | `GET map`, `GET map/buildings`, `GET map/parcels` | `cadastre` | «الخريطة»'s layers; `nav.ts` says these routes serve the map, not the dashboard |
+| `HeatmapController` | `GET dashboard/heatmap` (DR-17) | `reporting`, `buildings` and `cadastre`, all three | squares of census units on the cadastre; its arrears layer is refused while `fees` is off |
 | `DashboardController` | `GET export.csv` | core | the citizen register's export (`REGISTER_EXPORT_ROLES`, `registrations.csv`), not a dashboard figure |
 | `StaffController` | `POST inspectors/:id/payouts` | `treasury` | a commission paid from a wallet |
 | `StaffController` | `GET day3ati-roles`, `POST :id/day3ati-sync` | `news_complaints` | a staff account's Day3ati role exists only for News and complaints |

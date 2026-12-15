@@ -11,6 +11,7 @@ import {
   FileCheck,
   FileQuestion,
   FileWarning,
+  Flame,
   Gavel,
   HandCoins,
   KeyRound,
@@ -40,6 +41,7 @@ import {
 import {
   AUDIT_READ_ROLES,
   COMPLAINTS_OFFICER_ROLES,
+  DASHBOARD_STATS_ROLES,
   DASHBOARD_READ_ROLES,
   EVERY_STAFF_ROLE,
   MAP_READ_ROLES,
@@ -865,6 +867,16 @@ export const OFF_SIDEBAR_PAGES: ReadonlyArray<NavItem & { inPalette: boolean }> 
     roles: CITIZEN_RECORD_EDIT_ROLES,
     keywords: ['تسجيل', 'مواطن', 'جديد', 'إضافة', 'أسرة', 'نموذج', 'register', 'new', 'add'],
     inPalette: true,
+  },
+  // The dashboard card's full view (DR-19). Its feature is the narrowest of the three it needs; the page asks the rest.
+  {
+    path: '/dashboard/heatmap',
+    key: 'heatmap',
+    feature: 'cadastre',
+    icon: Flame,
+    roles: DASHBOARD_STATS_ROLES,
+    keywords: ['خريطة', 'حرارية', 'heat', 'map'],
+    inPalette: false,
   },
   {
     path: '/fees/corrections',

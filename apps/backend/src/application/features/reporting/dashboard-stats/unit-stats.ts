@@ -17,6 +17,12 @@ export function countedUnits(S: Prisma.Sql): { from: Prisma.Sql; where: Prisma.S
   };
 }
 
+/** A unit's type as `t`: its own, or its base's system type when it has none. */
+export function unitTypeJoin(S: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`LEFT JOIN ${S}unit_types t
+    ON t.id = u."unitTypeId" OR (u."unitTypeId" IS NULL AND t."isSystem" AND t."baseType" = u."unitType")`;
+}
+
 /**
  * Units by the municipality's own types, keyed by the type's id. A unit with no type
  * counts under its base's system type, the one `indexUnitTypes` gives it on its next
@@ -27,8 +33,7 @@ export async function unitsByTypeId(db: StatsDb, S: Prisma.Sql): Promise<Record<
   const rows = await db.$queryRaw<Array<{ typeId: string; units: number }>>`
     SELECT COALESCE(t.id::text, 'NONE') AS "typeId", count(*)::int AS units
       ${from}
-      LEFT JOIN ${S}unit_types t
-        ON t.id = u."unitTypeId" OR (u."unitTypeId" IS NULL AND t."isSystem" AND t."baseType" = u."unitType")
+      ${unitTypeJoin(S)}
       ${where}
      GROUP BY 1`;
   return Object.fromEntries(rows.map((row) => [row.typeId, row.units]));

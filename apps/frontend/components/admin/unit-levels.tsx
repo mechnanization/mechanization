@@ -207,7 +207,7 @@ export function UnitContinuationTile({
       <span className="font-mono text-xs font-bold" dir="ltr">
         {t('continuation', { unitCode })}
       </span>
-      <span className="block max-w-full truncate text-xs leading-tight">{unitLevelsLabel(levels, locale)}</span>
+      <span className="block max-w-full break-words text-xs leading-tight">{unitLevelsLabel(levels, locale)}</span>
     </button>
   );
 }

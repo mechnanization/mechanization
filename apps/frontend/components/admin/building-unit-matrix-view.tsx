@@ -120,7 +120,14 @@ const STATUS_BLOCK_CLASSES: Record<
  * clipped the two state lines — a fixed height has to fit the fullest tile, or
  * the fullest tile is the one whose state disappears.
  */
-const MATRIX_ROW_HEIGHT = 'h-20';
+/*
+  A tile writes its state in full, wrapping it, so the rows are tall enough for it and a column is never narrower
+  than a word. A duplex adds its «طابقان» line, so a building that has one takes taller rows, and the English words
+  run longer than the Arabic ones («Owner recorded — occupancy not established» is four lines at 6rem).
+*/
+const MATRIX_ROW_HEIGHT = { ar: 'h-24', en: 'h-28' } as const;
+const MATRIX_ROW_HEIGHT_LEVELS = { ar: 'h-28', en: 'h-32' } as const;
+const MATRIX_COLUMN_MIN = '6rem';
 
 export function BuildingUnitMatrixView({
   tenant,
@@ -385,6 +392,7 @@ export function BuildingUnitMatrixView({
         : null;
 
   const gridWidth = Math.max(baseWidth, preview?.endCol ?? 1);
+  const rowHeight = building?.units.some((unit) => (unit.levels ?? 1) > 1) ? MATRIX_ROW_HEIGHT_LEVELS[en ? 'en' : 'ar'] : MATRIX_ROW_HEIGHT[en ? 'en' : 'ar'];
 
   /*
     Why «تأكيد الشغور» cannot be pressed here — a مستأجر or شاغل بتسامح living
@@ -761,7 +769,7 @@ export function BuildingUnitMatrixView({
                   <div
                     key={floor}
                     className={cn(
-                      MATRIX_ROW_HEIGHT,
+                      rowHeight,
                       'flex w-12 items-center justify-end text-xs font-medium tabular-nums text-muted-foreground sm:w-20',
                       floor < 0 && 'font-mono text-foreground/70',
                     )}
@@ -787,16 +795,15 @@ export function BuildingUnitMatrixView({
                 need one, off the bottom row of tiles.
               */}
               <div className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-1 [scrollbar-width:thin]">
-                <div className="flex flex-col gap-1.5 sm:gap-2">
+                {/* As wide as its columns, past the screen if need be: a drag reads the column from the row’s width. */}
+                <div className="flex min-w-min flex-col gap-1.5 sm:gap-2">
                   {floors.map(({ floor, blocks }) => (
                     <div
                       key={floor}
                       data-matrix-row
-                      className={cn(MATRIX_ROW_HEIGHT, 'grid gap-1.5 sm:gap-2', drag && 'cursor-ew-resize select-none')}
+                      className={cn(rowHeight, 'grid gap-1.5 sm:gap-2', drag && 'cursor-ew-resize select-none')}
                       style={{
-                        // 2.75rem = 44px, the smallest block an officer can hit
-                        // reliably while holding a tablet in one hand.
-                        gridTemplateColumns: `repeat(${gridWidth}, minmax(2.75rem, 1fr))`,
+                        gridTemplateColumns: `repeat(${gridWidth}, minmax(${MATRIX_COLUMN_MIN}, 1fr))`,
                       }}
                     >
                       {blocks.map(({ unit, startCol, endCol, continuation }) => {
@@ -896,9 +903,17 @@ export function BuildingUnitMatrixView({
                               drag?.unit.id === unit.id && 'cursor-ew-resize',
                             )}
                           >
-                            <span className="font-mono text-xs font-bold">{unit.unitCode}</span>
+                            <span className="flex items-center gap-1.5">
+                              <span className="font-mono text-xs font-bold">{unit.unitCode}</span>
+                              {unit.visitCount > 0 ? (
+                                <span className="flex items-center gap-0.5 text-xs opacity-80">
+                                  <Footprints className="size-2.5 shrink-0" aria-hidden />
+                                  {unit.visitCount}
+                                </span>
+                              ) : null}
+                            </span>
                             {(unit.levels ?? 1) > 1 ? (
-                              <span className="block max-w-full truncate text-xs leading-tight opacity-80">
+                              <span className="block max-w-full break-words text-xs leading-tight opacity-80">
                                 {unitLevelsLabel(unit.levels, locale)}
                               </span>
                             ) : null}
@@ -906,21 +921,15 @@ export function BuildingUnitMatrixView({
                               The state is written on the tile, not only in its
                               tooltip: a phone has no hover, and «شاغرة» beside an
                               owner's name was the one thing the matrix could
-                              not show. Truncated rather than wrapped so a
-                              narrow block keeps its height.
+                              not show. Wrapped, never cut (LAY-6); the name
+                              under it is cut, and whole in the tooltip.
                             */}
-                            <span className="block max-w-full truncate text-xs font-medium leading-tight">
+                            <span className="block max-w-full break-words text-xs font-medium leading-tight">
                               {badge.short}
                             </span>
                             {badge.detail ? (
                               <span className="hidden max-w-full truncate text-xs leading-tight opacity-80 sm:block">
                                 {badge.detail}
-                              </span>
-                            ) : null}
-                            {unit.visitCount > 0 ? (
-                              <span className="flex items-center gap-0.5 text-xs opacity-80">
-                                <Footprints className="size-2.5 shrink-0" aria-hidden />
-                                {unit.visitCount}
                               </span>
                             ) : null}
                           </button>
@@ -1005,7 +1014,7 @@ export function BuildingUnitMatrixView({
                         would shorten this column by one and slide every floor
                         beneath it up against the wrong label.
                       */
-                      <div key={floor} className={cn(MATRIX_ROW_HEIGHT, 'w-11')} aria-hidden />
+                      <div key={floor} className={cn(rowHeight, 'w-11')} aria-hidden />
                     ) : (
                       <button
                         key={floor}
@@ -1022,7 +1031,7 @@ export function BuildingUnitMatrixView({
                             : `إضافة وحدة على الطابق ${floorLabel(floor, en)}`
                         }
                         className={cn(
-                          MATRIX_ROW_HEIGHT,
+                          rowHeight,
                           'flex w-11 items-center justify-center rounded-md border border-dashed border-border/70 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50',
                         )}
                       >

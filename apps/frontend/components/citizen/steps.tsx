@@ -12,9 +12,8 @@ import {
 } from '@mechanization/shared-schemas';
 import { NonResidentResidenceFields } from '@/components/citizen/non-resident-residence-fields';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Field } from '@/components/ui/field';
+import { Field, FieldRow } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -84,16 +83,16 @@ export function PersonalStep({
       1. الاسم الأول · اسم الأب · الشهرة — the name, read as it is written
       2. اسم الأم وشهرتها — its own line; it is one phrase of two words
       3. الجنسية · الجنس (and الجنسية بالتفصيل between them when not Lebanese)
-      4. صفة الإقامة · رقم السجل · فئة الدم (passport and residency in place of
-         رقم السجل for a non-Lebanese person)
+      4. صفة الإقامة · رقم السجل · فئة الدم (for a non-Lebanese person, two rows
+         of two: صفة الإقامة · جواز السفر, then رقم الإقامة · فئة الدم)
 
-    `items-start` on every row, so a field showing an error grows downwards
-    without pulling its neighbours' inputs out of line.
+    `FieldRow` keeps each row's inputs on one line, whatever its captions hold,
+    and a field showing an error grows downwards.
   */
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Row 1 — the name */}
-      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
+      <FieldRow className="sm:grid-cols-3">
         <Field
           label={locale === 'en' ? 'First Name' : 'الاسم الأول'}
           htmlFor="firstName"
@@ -144,7 +143,7 @@ export function PersonalStep({
             onChange={(e) => set({ lastName: e.target.value })}
           />
         </Field>
-      </div>
+      </FieldRow>
 
       {/*
         1b. اسم الأم وشهرتها — what tells two people with the same three names apart.
@@ -191,8 +190,9 @@ export function PersonalStep({
       </Field>
 
       {/* Row 3 — nationality and gender */}
-      <div className={cn('grid grid-cols-1 items-start gap-3.5 sm:grid-cols-2', !isLebanese && 'lg:grid-cols-3')}>
+      <FieldRow className={cn('sm:grid-cols-2', !isLebanese && 'md:grid-cols-3')}>
         <Field
+          className={cn(!isLebanese && 'sm:col-span-2 md:col-span-1')}
           label={locale === 'en' ? 'Nationality' : 'الجنسية'}
           htmlFor="isLebanese"
           path="personal.isLebanese"
@@ -228,7 +228,7 @@ export function PersonalStep({
           >
             <Input
               id="nationality"
-              placeholder={locale === 'en' ? 'e.g. Syrian, Palestinian, Egyptian' : 'مثال: سوري، فلسطيني، مصري'}
+              placeholder={locale === 'en' ? 'e.g. Syrian, Egyptian' : 'مثال: سوري، فلسطيني، مصري'}
               invalid={Boolean(errors['personal.nationality'])}
               value={value.nationality === 'لبناني' || value.nationality === 'Lebanese' ? '' : str(value.nationality)}
               onChange={(e) => set({ nationality: e.target.value })}
@@ -254,18 +254,16 @@ export function PersonalStep({
             }))}
           />
         </Field>
-      </div>
+      </FieldRow>
 
-      {/* Row 4 — residency, the register number, blood type */}
-      <div
-        className={cn(
-          'grid grid-cols-1 items-start gap-3.5 md:grid-cols-2',
-          // Four across only where four fit: «من سكان الضيعة» is one of three
-          // segments in صفة الإقامة, and a quarter of a laptop is not enough.
-          isLebanese ? 'lg:grid-cols-3' : '2xl:grid-cols-4',
-        )}
-      >
+      {/*
+        Row 4 — residency, the register number, blood type. Never four across:
+        the form is `max-w-3xl`, and a quarter of it holds neither the three
+        segments of صفة الإقامة nor «رقم جواز السفر (إلزامي إن وجد)».
+      */}
+      <FieldRow className={cn('sm:grid-cols-2', isLebanese && 'md:grid-cols-3')}>
         <Field
+          className={cn(isLebanese && 'sm:col-span-2 md:col-span-1')}
           label={locale === 'en' ? 'Residency Status' : 'صفة الإقامة'}
           htmlFor="residentStatus"
           path="personal.residentStatus"
@@ -309,7 +307,7 @@ export function PersonalStep({
                 id="civilRecordNumber"
                 inputMode="numeric"
                 dir="ltr"
-                placeholder={locale === 'en' ? 'e.g. 42' : 'مثال: ٤٢'}
+                placeholder={locale === 'en' ? 'e.g. 42' : 'مثال: 42'}
                 className="text-start"
                 invalid={Boolean(errors['personal.civilRecordNumber'])}
                 value={str(value.civilRecordNumber)}
@@ -329,7 +327,7 @@ export function PersonalStep({
               <Input
                 id="identityDocNumber"
                 dir="ltr"
-                placeholder="Passport number"
+                placeholder={locale === 'en' ? 'As written in the passport' : 'كما هو في جواز السفر'}
                 className="text-start"
                 invalid={Boolean(errors['personal.identityDocNumber'])}
                 value={str(value.identityDocNumber)}
@@ -348,7 +346,7 @@ export function PersonalStep({
                 id="residencyNumber"
                 inputMode="numeric"
                 dir="ltr"
-                placeholder="Residency number"
+                placeholder={locale === 'en' ? 'As written on the permit' : 'كما هو في بطاقة الإقامة'}
                 className="text-start"
                 invalid={Boolean(errors['personal.residencyNumber'])}
                 value={str(value.residencyNumber)}
@@ -389,7 +387,7 @@ export function PersonalStep({
             </SelectContent>
           </Select>
         </Field>
-      </div>
+      </FieldRow>
     </div>
   );
 }
@@ -462,11 +460,10 @@ export function ContactStep({
       <div className="rounded-lg border border-border/80 bg-muted/20 p-3">
         <label
           htmlFor="hasNoPhone"
-          className="flex cursor-pointer select-none items-start gap-2.5 text-sm"
+          className={cn('flex cursor-pointer select-none gap-2.5 text-sm', hasNoPhone ? 'items-start' : 'items-center')}
         >
           <Checkbox
             id="hasNoPhone"
-            className="mt-0.5"
             checked={hasNoPhone}
             onCheckedChange={(checked) =>
               /*
@@ -497,7 +494,7 @@ export function ContactStep({
       </div>
 
       {/* Row 1 — the numbers */}
-      <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
+      <FieldRow className="md:grid-cols-2">
         <Field
           label={t('primaryPhone')}
           htmlFor="phone"
@@ -537,26 +534,20 @@ export function ContactStep({
           exist. The box says the state instead.
         */}
         {hasNoPhone ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="whatsapp" className="text-xs font-medium text-foreground/90">
-              {t('whatsappNumber')}
-            </Label>
-            <div className="flex h-10 min-w-0 items-center rounded-md border border-dashed border-border/80 bg-muted/20 px-3 text-xs text-muted-foreground coarse:h-12">
-              <span className="truncate">{tNoPhone('noNumber')}</span>
+          <Field label={t('whatsappNumber')} htmlFor="whatsapp" optionalLabel="">
+            <div className="flex min-h-10 min-w-0 items-center rounded-md border border-dashed border-border/80 bg-muted/20 px-3 text-xs text-muted-foreground coarse:min-h-12">
+              {tNoPhone('noNumber')}
             </div>
-          </div>
+          </Field>
         ) : sameAsPhone ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="whatsappSameAsPhone" className="text-xs font-medium text-foreground/90">
-              {t('whatsappNumber')}
-            </Label>
+          <Field label={t('whatsappNumber')} htmlFor="whatsappSameAsPhone" optionalLabel="">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 min-w-0 flex-1 items-center rounded-md border border-dashed border-border/80 bg-muted/20 px-3 text-xs text-muted-foreground coarse:h-12">
-                <span className="truncate">{t('usingPrimaryForWhatsapp')}</span>
+              <div className="flex min-h-10 min-w-0 flex-1 items-center rounded-md border border-dashed border-border/80 bg-muted/20 px-3 text-xs text-muted-foreground coarse:min-h-12">
+                {t('usingPrimaryForWhatsapp')}
               </div>
               {sameAsPhoneToggle}
             </div>
-          </div>
+          </Field>
         ) : (
           <Field
             label={t('whatsappNumber')}
@@ -593,8 +584,12 @@ export function ContactStep({
           excluded from citizen sign-in and from «شخص مسجَّل مرتين» on
           purpose, so a father, a mother and a grandmother reached on one
           son's phone collide with nothing (0069).
+
+          The whole row: it has no partner, and half a row beside an empty cell
+          read as a field out of place.
         */}
         <Field
+          className="md:col-span-2"
           label={tNoPhone('contactPhone')}
           htmlFor="contactPhone"
           path="contact.contactPhone"
@@ -612,12 +607,12 @@ export function ContactStep({
             onChange={(e) => set({ contactPhone: e.target.value })}
           />
         </Field>
-      </div>
+      </FieldRow>
 
       {afterPhone}
 
       {/* Row 2 — the household */}
-      <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-2">
+      <FieldRow className="md:grid-cols-2">
         <Field
           label={t('maritalStatus')}
           htmlFor="maritalStatus"
@@ -680,7 +675,7 @@ export function ContactStep({
             }
           />
         </Field>
-      </div>
+      </FieldRow>
     </div>
   );
 }
@@ -736,7 +731,7 @@ export function OwnerPersonalStep({
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* The name on one line, as on a household file. */}
-      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
+      <FieldRow className="sm:grid-cols-3">
         <Field
           label={en ? 'First Name' : 'الاسم الأول'}
           htmlFor="owner-firstName"
@@ -778,7 +773,7 @@ export function OwnerPersonalStep({
             onChange={(e) => set({ lastName: e.target.value })}
           />
         </Field>
-      </div>
+      </FieldRow>
 
       <NonResidentResidenceFields
         label={tResidence('place')}
@@ -820,40 +815,39 @@ export function OwnerContactStep({
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Row 1 — their own numbers */}
-      <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
-        <div className="space-y-2">
-          <Field
-            label={en ? 'Phone' : 'رقم الهاتف'}
-            htmlFor="owner-phone"
-            path="contact.phone"
-            required
-            error={errors['contact.phone']}
-          >
-            <Input
-              id="owner-phone"
-              type="tel"
-              inputMode="tel"
-              dir="ltr"
-              placeholder="+225 07 12 34 56 78"
-              className="text-start"
-              invalid={Boolean(errors['contact.phone'])}
-              value={str(value.phone)}
-              onChange={(e) => set({ phone: e.target.value })}
-            />
-          </Field>
-
-          <label
-            htmlFor="owner-whatsappSameAsPhone"
-            className="flex cursor-pointer select-none items-center gap-1.5 text-xs text-muted-foreground"
-          >
-            <Checkbox
-              id="owner-whatsappSameAsPhone"
-              checked={sameAsPhone}
-              onCheckedChange={(checked) => set({ whatsappSameAsPhone: checked === true })}
-            />
-            <span className="font-medium">{en ? 'WhatsApp on the same number' : 'واتساب على الرقم نفسه'}</span>
-          </label>
-        </div>
+      <FieldRow className="md:grid-cols-2">
+        <Field
+          label={en ? 'Phone' : 'رقم الهاتف'}
+          htmlFor="owner-phone"
+          path="contact.phone"
+          required
+          error={errors['contact.phone']}
+          footer={
+            <label
+              htmlFor="owner-whatsappSameAsPhone"
+              className="flex cursor-pointer select-none items-center gap-1.5 text-xs text-muted-foreground"
+            >
+              <Checkbox
+                id="owner-whatsappSameAsPhone"
+                checked={sameAsPhone}
+                onCheckedChange={(checked) => set({ whatsappSameAsPhone: checked === true })}
+              />
+              <span className="font-medium">{en ? 'WhatsApp on the same number' : 'واتساب على الرقم نفسه'}</span>
+            </label>
+          }
+        >
+          <Input
+            id="owner-phone"
+            type="tel"
+            inputMode="tel"
+            dir="ltr"
+            placeholder="+225 07 12 34 56 78"
+            className="text-start"
+            invalid={Boolean(errors['contact.phone'])}
+            value={str(value.phone)}
+            onChange={(e) => set({ phone: e.target.value })}
+          />
+        </Field>
 
         {!sameAsPhone ? (
           <Field
@@ -875,12 +869,12 @@ export function OwnerContactStep({
             />
           </Field>
         ) : null}
-      </div>
+      </FieldRow>
 
       {afterPhone}
 
       {/* Row 2 — somebody local */}
-      <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
+      <FieldRow className="md:grid-cols-2">
         <Field
           label={en ? 'Local contact (relative, caretaker or staff)' : 'جهة اتصال محلية (قريب أو ناطور أو موظف)'}
           htmlFor="owner-localContactName"
@@ -910,7 +904,7 @@ export function OwnerContactStep({
             onChange={(e) => set({ localContactPhone: e.target.value })}
           />
         </Field>
-      </div>
+      </FieldRow>
     </div>
   );
 }
@@ -977,7 +971,7 @@ export function NonPersonPersonalStep({
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
+      <FieldRow className="sm:grid-cols-3">
         <Field
           label={t('estateFirstName')}
           htmlFor="estate-firstName"
@@ -1019,7 +1013,7 @@ export function NonPersonPersonalStep({
             onChange={(e) => set({ lastName: e.target.value })}
           />
         </Field>
-      </div>
+      </FieldRow>
       {str(value.firstName).trim() ? (
         <p className="text-sm text-muted-foreground">{t('shownAs', { name: shown })}</p>
       ) : null}
@@ -1057,22 +1051,20 @@ export function NonPersonContactStep({
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
-        <div className="space-y-1">
-          <Field
-            label={estate ? t('estateRepresentative') : t('institutionRepresentative')}
-            htmlFor="body-representative"
-            error={errors['contact.localContactName']}
-          >
-            <Input
-              id="body-representative"
-              invalid={Boolean(errors['contact.localContactName'])}
-              value={str(value.localContactName)}
-              onChange={(e) => set({ localContactName: e.target.value })}
-            />
-          </Field>
-          {estate ? <p className="text-xs text-muted-foreground">{t('estateRepresentativeHint')}</p> : null}
-        </div>
+      <FieldRow className="md:grid-cols-2">
+        <Field
+          label={estate ? t('estateRepresentative') : t('institutionRepresentative')}
+          htmlFor="body-representative"
+          error={errors['contact.localContactName']}
+          footer={estate ? <p className="text-xs text-muted-foreground">{t('estateRepresentativeHint')}</p> : null}
+        >
+          <Input
+            id="body-representative"
+            invalid={Boolean(errors['contact.localContactName'])}
+            value={str(value.localContactName)}
+            onChange={(e) => set({ localContactName: e.target.value })}
+          />
+        </Field>
         <Field
           label={t('representativePhone')}
           htmlFor="body-representativePhone"
@@ -1090,41 +1082,41 @@ export function NonPersonContactStep({
             onChange={(e) => set({ localContactPhone: e.target.value })}
           />
         </Field>
-      </div>
+      </FieldRow>
 
-      <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
-        <div className="space-y-2">
-          <Field
-            label={estate ? t('estatePhone') : t('institutionPhone')}
-            htmlFor="body-phone"
-            error={errors['contact.phone']}
-          >
-            <Input
-              id="body-phone"
-              type="tel"
-              inputMode="tel"
-              dir="ltr"
-              placeholder="03 123456"
-              className="text-start"
-              invalid={Boolean(errors['contact.phone'])}
-              value={str(value.phone)}
-              onChange={(e) => set({ phone: e.target.value })}
-            />
-          </Field>
-          {hasPhone ? (
-            <label
-              htmlFor="body-whatsappSameAsPhone"
-              className="flex cursor-pointer select-none items-center gap-1.5 text-xs text-muted-foreground"
-            >
-              <Checkbox
-                id="body-whatsappSameAsPhone"
-                checked={sameAsPhone}
-                onCheckedChange={(checked) => set({ whatsappSameAsPhone: checked === true })}
-              />
-              <span className="font-medium">{t('whatsappSame')}</span>
-            </label>
-          ) : null}
-        </div>
+      <FieldRow className="md:grid-cols-2">
+        <Field
+          label={estate ? t('estatePhone') : t('institutionPhone')}
+          htmlFor="body-phone"
+          error={errors['contact.phone']}
+          footer={
+            hasPhone ? (
+              <label
+                htmlFor="body-whatsappSameAsPhone"
+                className="flex cursor-pointer select-none items-center gap-1.5 text-xs text-muted-foreground"
+              >
+                <Checkbox
+                  id="body-whatsappSameAsPhone"
+                  checked={sameAsPhone}
+                  onCheckedChange={(checked) => set({ whatsappSameAsPhone: checked === true })}
+                />
+                <span className="font-medium">{t('whatsappSame')}</span>
+              </label>
+            ) : null
+          }
+        >
+          <Input
+            id="body-phone"
+            type="tel"
+            inputMode="tel"
+            dir="ltr"
+            placeholder="03 123456"
+            className="text-start"
+            invalid={Boolean(errors['contact.phone'])}
+            value={str(value.phone)}
+            onChange={(e) => set({ phone: e.target.value })}
+          />
+        </Field>
         {hasPhone && !sameAsPhone ? (
           <Field label={t('whatsapp')} htmlFor="body-whatsapp" error={errors['contact.whatsapp']}>
             <Input
@@ -1139,7 +1131,7 @@ export function NonPersonContactStep({
             />
           </Field>
         ) : null}
-      </div>
+      </FieldRow>
 
       {afterPhone}
     </div>

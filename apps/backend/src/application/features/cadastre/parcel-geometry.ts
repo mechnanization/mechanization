@@ -9,7 +9,7 @@
  * The segments do, however, form a planar graph: every parcel is a face of it.
  * Tracing those faces turns ~9,500 disconnected lines into ~1,800 real parcel
  * polygons, and matching the label points back into them attaches the parcel
- * numbers. Against the reference survey this recovers a shape for 98.5% of
+ * numbers. Against the reference survey this recovers a shape for 99.8% of
  * parcels; the rest keep their point and are handled as points everywhere.
  *
  * Turf's own `polygonize` is the obvious thing to reach for here and does not
@@ -17,8 +17,10 @@
  * noded and pruned, so the traversal below is hand-rolled.
  */
 import * as turf from '@turf/turf';
-import type { Feature, Polygon, Position } from 'geojson';
+import type { Position } from 'geojson';
 import type { CadastreLine, ParcelPoint } from './kmz-parser';
+import { recoverFaces, smallestFaceAround, type ParcelFace } from './parcel-outline-recovery';
+import { deriveCityBoundary } from './town-boundary';
 
 /**
  * Vertices are matched by their printed coordinate, so two segments meet only
@@ -30,18 +32,6 @@ const VERTEX_PRECISION = 6;
 
 /** Faces below this are slivers from near-duplicate lines, not parcels. */
 const MIN_PARCEL_AREA_SQM = 1;
-
-/**
- * Longest edge the municipality outline may bridge. Tuned against the reference
- * survey: at 0.32 km the hull closes over the road corridors and wadis that
- * separate outlying blocks into a single polygon covering every parcel, while
- * staying ~16% tighter than a convex hull, which would swallow land the
- * municipality does not administer.
- */
-const BOUNDARY_MAX_EDGE_KM = 0.32;
-
-/** Keeps edge parcels off the hairline so a point on the hull reads as inside. */
-const BOUNDARY_PAD_KM = 0.015;
 
 export interface ParcelShape {
   parcelNumber: string;
@@ -142,29 +132,32 @@ function nodeSegments(segments: readonly Position[][]): Position[][] {
  * A survey tie line or an overshot boundary hangs off the graph with one free
  * end. It bounds no face, but the traversal would still walk up and back down
  * it, welding two neighbouring parcels into one ring. Removing a dangle can
- * expose another behind it, so this runs to a fixed point.
+ * expose another behind it, so each corner it leaves is looked at again.
  */
 function pruneDangles(segments: readonly Position[][]): Position[][] {
-  let edges = [...segments];
+  const ends = segments.map((s) => [vertexKey(s[0]), vertexKey(s[s.length - 1])] as const);
+  const at = new Map<string, Set<number>>();
+  ends.forEach(([a, b], i) => {
+    // A segment back to its own start is closed, and never a dangle.
+    if (a === b) return;
+    for (const key of [a, b]) at.set(key, (at.get(key) ?? new Set()).add(i));
+  });
+  const closed = new Set(ends.flatMap(([a, b]) => (a === b ? [a] : [])));
 
-  for (;;) {
-    const degree = new Map<string, number>();
-    for (const s of edges) {
-      for (const key of [vertexKey(s[0]), vertexKey(s[s.length - 1])]) {
-        degree.set(key, (degree.get(key) ?? 0) + 1);
-      }
-    }
-
-    const kept = edges.filter((s) => {
-      const a = vertexKey(s[0]);
-      const b = vertexKey(s[s.length - 1]);
-      if (a === b) return true;
-      return (degree.get(a) ?? 0) > 1 && (degree.get(b) ?? 0) > 1;
-    });
-
-    if (kept.length === edges.length) return kept;
-    edges = kept;
+  const dropped = new Set<number>();
+  const corners = [...at.keys()];
+  for (let key = corners.pop(); key !== undefined; key = corners.pop()) {
+    const here = at.get(key)!;
+    if (here.size !== 1 || closed.has(key)) continue;
+    const [i] = here as Set<number>;
+    const [a, b] = ends[i];
+    const other = a === key ? b : a;
+    here.delete(i);
+    at.get(other)!.delete(i);
+    dropped.add(i);
+    corners.push(other);
   }
+  return segments.filter((_, i) => !dropped.has(i));
 }
 
 /** Two segments between the same pair of corners would trace a zero-width face. */
@@ -269,6 +262,26 @@ function traceFaces(segments: readonly Position[][]): Ring[] {
   return faces;
 }
 
+/** Every line as its separate edges, so any corner two lines share is a junction. */
+const singleEdges = (segments: readonly Position[][]): Position[][] =>
+  segments.flatMap((s) =>
+    s
+      .slice(1)
+      .map((p, i): Position[] => [s[i], p])
+      .filter(([a, b]) => vertexKey(a) !== vertexKey(b)),
+  );
+
+/** The closed areas of a set of noded segments, without the outer rings and the slivers. */
+function closedFaces(segments: readonly Position[][]): ParcelFace[] {
+  return traceFaces(dedupe(pruneDangles(segments)))
+    .filter((ring) => signedArea(ring) > 0)
+    .map((ring) => {
+      const polygon = turf.polygon([ring]);
+      return { polygon, bbox: turf.bbox(polygon), areaSqM: turf.area(polygon) };
+    })
+    .filter((face) => face.areaSqM >= MIN_PARCEL_AREA_SQM);
+}
+
 /**
  * Builds parcel polygons from the survey's line layers and labels them from the
  * parcel points.
@@ -276,6 +289,10 @@ function traceFaces(segments: readonly Position[][]): Ring[] {
  * Every line layer is fed in together rather than just the one named for parcel
  * boundaries: on the reference survey the secondary cadastral layer closes
  * blocks the primary one leaves open, taking coverage from 93.7% to 98.5%.
+ * `recoverFaces` then takes it to 99.8%.
+ *
+ * A parcel split across non-adjacent pieces has several label points, and gets
+ * a shape for each.
  */
 export function buildParcelShapes(
   lines: readonly CadastreLine[],
@@ -284,96 +301,27 @@ export function buildParcelShapes(
   const segments = lines.map((line) => line.coordinates as Position[]).filter((s) => s.length >= 2);
   if (segments.length === 0) return { shapes: [], unmatched: points.map((p) => p.parcelNumber) };
 
-  const faces = traceFaces(dedupe(pruneDangles(nodeSegments(segments))));
-
-  const candidates = faces
-    .filter((ring) => signedArea(ring) > 0)
-    .map((ring) => {
-      const polygon = turf.polygon([ring]);
-      return { polygon, bbox: turf.bbox(polygon), areaSqM: turf.area(polygon) };
-    })
-    .filter((c) => c.areaSqM >= MIN_PARCEL_AREA_SQM);
+  const faces = closedFaces(nodeSegments(segments));
+  const labels = recoverFaces(
+    points.map((point) => ({ point, face: smallestFaceAround(point, faces) })),
+    closedFaces(singleEdges(segments)),
+  );
 
   const shapes: ParcelShape[] = [];
   const unmatched: string[] = [];
-
-  for (const point of points) {
-    const position: Position = [point.longitude, point.latitude];
-
-    // A parcel split across non-adjacent pieces has several label points; the
-    // smallest containing face is the one that actually belongs to it, since a
-    // larger enclosing face is a block, not the parcel.
-    let best: (typeof candidates)[number] | null = null;
-    for (const c of candidates) {
-      if (
-        position[0] < c.bbox[0] ||
-        position[0] > c.bbox[2] ||
-        position[1] < c.bbox[1] ||
-        position[1] > c.bbox[3]
-      ) {
-        continue;
-      }
-      if (!turf.booleanPointInPolygon(position, c.polygon)) continue;
-      if (!best || c.areaSqM < best.areaSqM) best = c;
-    }
-
-    if (!best) {
+  for (const { point, face } of labels) {
+    if (!face) {
       unmatched.push(point.parcelNumber);
       continue;
     }
-
     shapes.push({
       parcelNumber: point.parcelNumber,
-      ring: best.polygon.geometry.coordinates[0],
-      areaSqM: Math.round(best.areaSqM),
+      ring: face.polygon.geometry.coordinates[0],
+      areaSqM: Math.round(face.areaSqM),
     });
   }
 
   return { shapes, unmatched };
-}
-
-/**
- * Derives the municipality outline from the parcels themselves.
- *
- * The survey ships no boundary polygon, and the layer named as though it were
- * one is a scatter of disconnected fragments. What the municipality administers
- * is exactly the land its cadastre covers, so a concave hull over every parcel
- * point reconstructs the outline without anyone having to supply one.
- *
- * Returns null when the hull cannot close — too few or too scattered a set of
- * points — and callers treat a missing boundary as "unknown", never as "empty".
- */
-export function deriveCityBoundary(points: readonly ParcelPoint[]): Feature<Polygon> | null {
-  if (points.length < 3) return null;
-
-  const cloud = turf.featureCollection(
-    points.map((p) => turf.point([p.longitude, p.latitude])),
-  );
-
-  let hull;
-  try {
-    hull = turf.concave(cloud, { maxEdge: BOUNDARY_MAX_EDGE_KM, units: 'kilometers' });
-  } catch {
-    hull = null;
-  }
-  if (!hull) hull = turf.convex(cloud);
-  if (!hull) return null;
-
-  const padded = turf.buffer(hull, BOUNDARY_PAD_KM, { units: 'kilometers' });
-  if (!padded) return null;
-
-  const simplified = turf.simplify(padded, { tolerance: 0.00003, highQuality: true });
-
-  // A hull over a cadastre split by a wide wadi can still come back multipart;
-  // the municipality outline is one shape, so the largest piece wins.
-  if (simplified.geometry.type === 'MultiPolygon') {
-    const largest = simplified.geometry.coordinates
-      .map((coords) => turf.polygon(coords))
-      .sort((a, b) => turf.area(b) - turf.area(a))[0];
-    return largest ?? null;
-  }
-
-  return simplified as Feature<Polygon>;
 }
 
 const round = (value: number): number => Number(value.toFixed(VERTEX_PRECISION));
@@ -392,7 +340,10 @@ export function buildCadastreGeometryAssets(
   points: readonly ParcelPoint[],
 ): CadastreGeometryAssets {
   const { shapes, unmatched } = buildParcelShapes(lines, points);
-  const boundary = deriveCityBoundary(points);
+  const boundary = deriveCityBoundary(
+    points,
+    shapes.map((shape) => shape.ring),
+  );
 
   /*
     Rounded once, and the same rings feed both consumers below.

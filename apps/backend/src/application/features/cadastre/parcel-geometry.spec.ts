@@ -1,6 +1,7 @@
+import { join } from 'node:path';
 import * as turf from '@turf/turf';
-import { buildParcelShapes, deriveCityBoundary } from './parcel-geometry';
-import type { CadastreLine, ParcelPoint } from './kmz-parser';
+import { buildParcelShapes } from './parcel-geometry';
+import { parseCadastre, readKmlText, type CadastreLine, type ParcelPoint } from './kmz-parser';
 
 /**
  * A 2x1 block of unit-ish squares, drawn the way a survey draws them: as loose
@@ -91,6 +92,37 @@ describe('buildParcelShapes', () => {
     expect(shapes).toHaveLength(2);
   });
 
+  /** The dividing line shares a corner with each of the others, and ends at none of them. */
+  it('splits two parcels whose dividing line only passes through their corners', () => {
+    const { shapes } = buildParcelShapes(
+      [
+        { kind: 'L', coordinates: [[0, 0], [1, 0], [2, 0]] },
+        { kind: 'L', coordinates: [[0, 0], [0, 1], [1, 1], [2, 1], [2, 0]] },
+        { kind: 'L', coordinates: [[1, -1], [1, 0], [1, 1], [1, 2]] },
+      ],
+      [point('A', 0.5, 0.5), point('B', 1.5, 0.5)],
+    );
+
+    const a = shapes.find((s) => s.parcelNumber === 'A')!;
+    expect(turf.bbox(turf.polygon([a.ring]))).toEqual([0, 0, 1, 1]);
+    const b = shapes.find((s) => s.parcelNumber === 'B')!;
+    expect(turf.bbox(turf.polygon([b.ring]))).toEqual([1, 0, 2, 1]);
+  });
+
+  /** Both halves run between the same pair of corners, so one used to be dropped as a duplicate. */
+  it('closes a parcel drawn as two lines between the same two corners', () => {
+    const { shapes, unmatched } = buildParcelShapes(
+      [
+        { kind: 'L', coordinates: [[0, 0], [1, 0], [1, 1]] },
+        { kind: 'L', coordinates: [[0, 0], [0, 1], [1, 1]] },
+      ],
+      [point('A', 0.5, 0.5)],
+    );
+
+    expect(unmatched).toEqual([]);
+    expect(turf.bbox(turf.polygon([shapes[0]!.ring]))).toEqual([0, 0, 1, 1]);
+  });
+
   it('returns every parcel as unmatched when the survey carries no lines', () => {
     const { shapes, unmatched } = buildParcelShapes([], [point('A', 0.5, 0.5)]);
     expect(shapes).toEqual([]);
@@ -98,30 +130,28 @@ describe('buildParcelShapes', () => {
   });
 });
 
-describe('deriveCityBoundary', () => {
-  /** A ring of points around a centre, in degrees — roughly a small town. */
-  const town: ParcelPoint[] = Array.from({ length: 24 }, (_, i) => {
-    const angle = (i / 24) * Math.PI * 2;
-    return point(`P${i}`, 35.27 + Math.cos(angle) * 0.01, 33.25 + Math.sin(angle) * 0.01);
+/** The survey office's own file. */
+describe('the parcels of البازورية', () => {
+  const { points, lines } = parseCadastre(
+    readKmlText(join(__dirname, '../../../../data/bazoreyye.kmz')),
+  );
+  const { shapes, unmatched } = buildParcelShapes(lines, points);
+  const areaOf = (parcelNumber: string) =>
+    shapes.find((s) => s.parcelNumber === parcelNumber)?.areaSqM;
+
+  it('outlines all but the labels whose lines the survey never closed', () => {
+    expect(unmatched).toEqual(['277', '276', '474', '876']);
+    expect(new Set(shapes.map((s) => s.parcelNumber)).size).toBe(1822);
   });
 
-  it('encloses every parcel it was derived from', () => {
-    const boundary = deriveCityBoundary(town);
-    expect(boundary).not.toBeNull();
-
-    for (const p of town) {
-      expect(turf.booleanPointInPolygon([p.longitude, p.latitude], boundary!)).toBe(true);
-    }
+  it('gives 833 and 835 the land they used to share', () => {
+    expect(areaOf('833')! + areaOf('835')!).toBeCloseTo(10_567, -1);
+    expect(areaOf('835')).toBeLessThan(areaOf('833')!);
   });
 
-  it('excludes a point well outside the cadastre', () => {
-    const boundary = deriveCityBoundary(town);
-    expect(turf.booleanPointInPolygon([35.5, 33.5], boundary!)).toBe(false);
-  });
-
-  /** Callers must distinguish "boundary unknown" from "nothing is inside it". */
-  it('returns null rather than an empty polygon when there is nothing to hull', () => {
-    expect(deriveCityBoundary([])).toBeNull();
-    expect(deriveCityBoundary([point('A', 35.27, 33.25)])).toBeNull();
+  /** No line is drawn between these two: one outline for both is all the survey says. */
+  it('keeps one outline for 125 and 136', () => {
+    expect(areaOf('125')).toBeGreaterThan(0);
+    expect(areaOf('125')).toBe(areaOf('136'));
   });
 });

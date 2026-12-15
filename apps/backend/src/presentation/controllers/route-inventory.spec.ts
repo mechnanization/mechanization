@@ -209,6 +209,7 @@ describe('the «مشاهد فقط» (VIEWER) role — the municipality leader’
     for (const name of [
       'DashboardController.counters',
       'DashboardController.analytics',
+      'HeatmapController.read',
       'CitizenController.list',
       'CitizenController.getById',
       'CitizenController.reviewQueue',
@@ -1173,6 +1174,7 @@ describe('the feature each route belongs to', () => {
       ExpensesController: 'treasury', TransfersController: 'treasury',
       CitizenRequestsController: 'requests', RequestFormsController: 'requests',
       CasesController: 'cases', QualityController: 'quality', DashboardController: 'reporting',
+      HeatmapController: 'reporting+buildings+cadastre',
       NewsController: 'news_complaints', NewsArticlesController: 'news_complaints', NewsMediaController: 'news_complaints',
       ComplaintsController: 'news_complaints', ComplaintsReportsController: 'news_complaints', ComplaintsSetupController: 'news_complaints',
     };

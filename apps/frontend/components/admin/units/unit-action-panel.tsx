@@ -614,6 +614,8 @@ export function UnitActionPanel({
       <OccupantList
         unit={selectedUnit}
         locale={locale}
+        // The panel is narrow at every width: a table here prints its columns over each other (LAY-6).
+        compact
         canWrite={canWrite}
         busy={busy}
         citizenHref={(citizenId) => `${base}/citizens/${citizenId}`}

@@ -28,7 +28,7 @@ import {
 import type { UnitStatus, UnitType } from '@mechanization/shared-schemas';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Field, useFieldFlags } from '@/components/ui/field';
+import { Field, FieldRow, useFieldFlags } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -288,7 +288,7 @@ export function SharedRightsField({
                   )
                 }
               />
-              <span className="truncate">{right}</span>
+              <span className="min-w-0">{right}</span>
             </label>
           );
         })}
@@ -684,7 +684,7 @@ export function UnitsEditor({
                       )}
                     </h4>
                     {unitCollapsed ? (
-                      <span className="mt-0.5 block truncate text-sm font-normal text-muted-foreground">
+                      <span className="mt-0.5 block break-words text-sm font-normal text-muted-foreground">
                         {summariseUnit(unit, locale)}
                       </span>
                     ) : null}
@@ -882,7 +882,7 @@ export function UnitFields({
 
   return (
     <div className="space-y-5">
-                <div className={cn('grid grid-cols-1 items-start gap-3.5', layout === 'wide' && 'md:grid-cols-2')}>
+                <FieldRow className={cn(layout === 'wide' && 'md:grid-cols-2')}>
                   <Field
                     label={tUnitTypes('picker')}
                     htmlFor={`ut-${idPrefix}`}
@@ -939,9 +939,9 @@ export function UnitFields({
                       className={cn(lockedFloor && 'bg-muted text-muted-foreground')}
                     />
                   </Field>
-                </div>
+                </FieldRow>
 
-                <div className={cn('grid grid-cols-1 items-start gap-3.5', layout === 'wide' && 'md:grid-cols-2')}>
+                <FieldRow className={cn(layout === 'wide' && 'md:grid-cols-2')}>
                   <Field
                     label={locale === 'en' ? 'Unit Area (sq. meters)' : 'مساحة الوحدة (متر مربع)'}
                     htmlFor={`ua-${idPrefix}`}
@@ -976,7 +976,7 @@ export function UnitFields({
                       className={cn(lockedSide && 'bg-muted text-muted-foreground')}
                     />
                   </Field>
-                </div>
+                </FieldRow>
 
                 <SharedRightsField
                   idPrefix={`sr-${idPrefix}`}

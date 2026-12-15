@@ -49,7 +49,7 @@ import { Button } from '@/components/ui/button';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-list';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field } from '@/components/ui/field';
+import { Field, FieldRow } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -538,7 +538,7 @@ export function PropertyCard({
           type="button"
           onClick={onToggleCollapse}
           aria-expanded={!collapsed}
-          className="-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-md p-2 text-start transition-colors hover:bg-accent"
+          className="-m-2 flex min-w-0 shrink grow basis-48 items-center gap-3 rounded-md p-2 text-start transition-colors hover:bg-accent"
         >
           <ChevronDown
             className={cn(
@@ -595,8 +595,8 @@ export function PropertyCard({
             ) : null}
 
             {collapsed ? (
-              <span className="mt-1 block truncate text-sm font-normal text-muted-foreground">
-                {summarise(draft, locale)}
+              <span className="mt-1 block break-words text-sm font-normal text-muted-foreground">
+                {summarise(draft, (count) => tForm('unitCount', { count }), locale)}
               </span>
             ) : null}
           </span>
@@ -1026,7 +1026,7 @@ export function PropertyCard({
                 ) : null}
 
                 {/* Phone and name side by side on a wide screen: one landlord, one row. */}
-                <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
+                <FieldRow className="md:grid-cols-2">
                   <Field
                     label={locale === 'en' ? 'Landlord Phone' : 'رقم هاتف المالك'}
                     htmlFor={`lp-${index}`}
@@ -1126,7 +1126,7 @@ export function PropertyCard({
                       </button>
                     ) : null}
                   </Field>
-                </div>
+                </FieldRow>
 
                 {agreementBlocked ? (
                   <Alert variant="warning">
@@ -1157,15 +1157,13 @@ export function PropertyCard({
             ) : null}
 
             {/* The short details, two to a row on a wide screen. */}
-            <div className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
+            <FieldRow className="md:grid-cols-2">
               {visible.includes('buildingName') ? (
                 <Field
                   label={
                     isBuilding
-                      ? (locale === 'en' ? 'Building Name (Optional)' : 'اسم المبنى (اختياري)')
-                      : (locale === 'en'
-                          ? 'Building / House Name (Optional)'
-                          : 'اسم المبنى/المنزل (اختياري)')
+                      ? (locale === 'en' ? 'Building Name' : 'اسم المبنى')
+                      : (locale === 'en' ? 'Building / House Name' : 'اسم المبنى/المنزل')
                   }
                   htmlFor={`bn-${index}`}
                   /*
@@ -1260,7 +1258,7 @@ export function PropertyCard({
                 >
                   <Input
                     id={`tl-${index}`}
-                    placeholder={locale === 'en' ? 'e.g. North Camp — Plot 4' : 'مثال: المخيم الشمالي — قطعة ٤'}
+                    placeholder={locale === 'en' ? 'e.g. North Camp — Plot 4' : 'مثال: المخيم الشمالي — قطعة 4'}
                     invalid={Boolean(errors.tentLocation)}
                     value={draft.tentLocation ?? ''}
                     onChange={(e) => set({ tentLocation: e.target.value })}
@@ -1302,14 +1300,14 @@ export function PropertyCard({
                     inputMode="numeric"
                     dir="ltr"
                     className="text-start"
-                    placeholder={locale === 'en' ? 'e.g. 400' : 'مثال: ٤٠٠'}
+                    placeholder={locale === 'en' ? 'e.g. 400' : 'مثال: 400'}
                     invalid={Boolean(errors.shares)}
                     value={draft.shares ?? ''}
                     onChange={(e) => set({ shares: e.target.value })}
                   />
                 </Field>
               ) : null}
-            </div>
+            </FieldRow>
 
             {/*
               Only a منزل asks this on the card itself — it is the one type whose
@@ -1742,7 +1740,7 @@ function vacancyNote(draft: PropertyDraft, locale: string): string | null {
   return locale === 'en' ? `${empty} unoccupied` : `${empty} غير مشغولة`;
 }
 
-function summarise(draft: PropertyDraft, locale: string = 'ar'): string {
+function summarise(draft: PropertyDraft, unitCount: (count: number) => string, locale: string = 'ar'): string {
   const labels = getLabels(locale);
   const parts = [
     draft.propertyType
@@ -1753,9 +1751,7 @@ function summarise(draft: PropertyDraft, locale: string = 'ar'): string {
     // field somebody has lost.
     draft.propertyNumber ? (locale === 'en' ? `#${draft.propertyNumber}` : `رقم ${draft.propertyNumber}`) : null,
     draft.buildingName || null,
-    draft.propertyType === 'BUILDING' && draft.units?.length
-      ? (locale === 'en' ? `${draft.units.length} units` : `${draft.units.length} وحدة`)
-      : null,
+    draft.propertyType === 'BUILDING' && draft.units?.length ? unitCount(draft.units.length) : null,
     vacancyNote(draft, locale),
   ];
   return parts.filter(Boolean).join(' — ');
@@ -1890,7 +1886,7 @@ function PropertyNumberField({
         id={`pn-${index}`}
         inputMode="numeric"
         dir="ltr"
-        placeholder={locale === 'en' ? 'e.g. 1024' : 'مثال: ١٠٢٤'}
+        placeholder={locale === 'en' ? 'e.g. 1024' : 'مثال: 1024'}
         className={cn('text-start', lockedToBuilding && 'bg-muted text-muted-foreground')}
         value={value}
         onChange={(e) => onChange(e.target.value)}
