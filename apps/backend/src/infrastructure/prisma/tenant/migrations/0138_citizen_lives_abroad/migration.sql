@@ -1,0 +1,24 @@
+-- 0138_citizen_lives_abroad
+--
+-- «مغترب» on a citizen file (DR-05, D3-713; decided 2026-12-12).
+--
+-- == What it is for ======================================================
+--
+-- `users.residence = NON_RESIDENT_OWNER` means «غير مقيم في البلدة», which
+-- covers someone in Beirut and someone in Abidjan alike, and `residencePlace`
+-- is free text. «مغترب» means living outside Lebanon:
+--
+--   true    outside Lebanon
+--   false   elsewhere in Lebanon
+--   NULL    not asked yet
+--
+-- == Safety ==============================================================
+--
+-- Additive: one nullable column with no default, so ADD COLUMN writes no row
+-- and every existing file reads NULL. No backfill: nothing is guessed from
+-- `residencePlace` or a phone number. The build serving production never
+-- reads or writes it. No CHECK ties it to `residence`: a file that becomes a
+-- household keeps its answer, as it keeps `residencePlace`. No citizen row is
+-- read.
+
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "livesAbroad" BOOLEAN;
