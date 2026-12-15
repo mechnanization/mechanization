@@ -144,6 +144,9 @@ model User {
   residence         CitizenResidence @default(RESIDENT)
   /// Where a non-resident owner lives — a town or a country. Free text.
   residencePlace    String?
+  /// «مغترب»: lives outside Lebanon (0138). false = elsewhere in Lebanon,
+  /// null = not asked. Never guessed from `residencePlace`.
+  livesAbroad       Boolean?
   /// The relative or caretaker who holds the keys for an owner who is not here.
   localContactName  String?
   localContactPhone String?
