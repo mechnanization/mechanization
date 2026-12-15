@@ -3,6 +3,7 @@
 import { useRef, useState, type RefObject } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { unbrokenNumber } from '@/lib/request-title';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ApiRequestError, logApiError } from '@/lib/api-client';
 import { cancelMyRequest, type MyCitizenRequestView } from '@/lib/requests-api';
@@ -49,7 +50,7 @@ export function CancelRequestDialog({
           event.preventDefault();
           (trigger.current ?? returnFocus.current)?.focus();
         }}
-        title={t('cancelTitle', { number: request.requestNumber })}
+        title={t('cancelTitle', { number: unbrokenNumber(request.requestNumber) })}
         description={t('cancelBody')}
         confirmLabel={t('cancelConfirm')}
         cancelLabel={t('keep')}

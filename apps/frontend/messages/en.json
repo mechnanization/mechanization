@@ -2756,7 +2756,7 @@
     "queue": {
       "title": "Requests & certificates",
       "loadError": "Could not load the requests.",
-      "searchPlaceholder": "Request number or citizen name",
+      "searchPlaceholder": "Number or citizen name",
       "empty": "No requests yet",
       "emptyHint": "Requests citizens file through the portal or at the counter appear here.",
       "emptyFiltered": "No requests match",
