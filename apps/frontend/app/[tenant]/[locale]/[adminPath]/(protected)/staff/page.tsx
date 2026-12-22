@@ -19,6 +19,7 @@ import type { StaffSummary } from '@/lib/api-client';
 import { useStaffSession } from '@/lib/use-staff-session';
 import { useStaffQuery } from '@/lib/use-staff-query';
 import { complaintKeys } from '@/lib/complaints';
+import { homeContentKeys } from '@/lib/home-content';
 import { day3atiPayload, useDay3atiRoles } from '@/lib/day3ati-roles';
 import { param, useTabSearch, useUrlPagination, useUrlState } from '@/lib/use-url-state';
 import { hasRole, STAFF_READ_ROLES } from '@/lib/staff-roles';
@@ -228,6 +229,7 @@ export default function StaffPage({
         void queryClient.invalidateQueries({ queryKey: complaintKeys.availability(tenant) });
         void queryClient.invalidateQueries({ queryKey: complaintKeys.officers(tenant) });
         void queryClient.invalidateQueries({ queryKey: ['news-availability', tenant] });
+        void queryClient.invalidateQueries({ queryKey: homeContentKeys.availability(tenant) });
       } catch (caught) {
         logApiError(caught);
         setFormError(caught instanceof ApiRequestError ? caught.message : t('saveFailed'));

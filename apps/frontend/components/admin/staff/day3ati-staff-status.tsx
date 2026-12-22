@@ -6,6 +6,7 @@ import { Loader2, RefreshCw, Smartphone } from 'lucide-react';
 import type { Day3atiRoleOption } from '@mechanization/shared-schemas';
 import { syncStaffDay3ati, type StaffSummary } from '@/lib/api-client';
 import { complaintKeys, useComplaintWrite } from '@/lib/complaints';
+import { homeContentKeys } from '@/lib/home-content';
 import { day3atiRoleName, day3atiRolesKey } from '@/lib/day3ati-roles';
 import { Button } from '@/components/ui/button';
 import { CellTag } from '@/components/ui/cell-tag';
@@ -67,6 +68,7 @@ export function Day3atiStaffStatus({
           client.invalidateQueries({ queryKey: day3atiRolesKey(tenant) }),
           client.invalidateQueries({ queryKey: complaintKeys.officers(tenant) }),
           client.invalidateQueries({ queryKey: complaintKeys.availability(tenant) }),
+          client.invalidateQueries({ queryKey: homeContentKeys.availability(tenant) }),
         ]);
       },
       (caught) => {

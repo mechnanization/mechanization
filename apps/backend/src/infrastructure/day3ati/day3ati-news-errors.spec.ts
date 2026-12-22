@@ -1,7 +1,7 @@
 import { ERROR_CODES } from '@mechanization/shared-schemas';
 import { Day3atiApiError } from '../../domain/interfaces/day3ati-integration.interface';
 import { Day3atiAuthError } from '../../domain/interfaces/day3ati-tokens.interface';
-import { newsErrorFromAnswer, newsErrorFromFailure } from './day3ati-news-errors';
+import { newsErrors } from './day3ati-news-errors';
 import { readProblem } from './day3ati-problem';
 
 describe('readProblem', () => {
@@ -40,21 +40,21 @@ describe('a refusal that names its field by code', () => {
     [400, 'news.invalid_category_key', 'key'],
     [400, 'news.name_required', 'nameAr'],
   ])('%i %s is shown under %s, as a refused form', (status, code, path) => {
-    const error = newsErrorFromAnswer(status, { code, title: 'That key is in use', fields: [] });
+    const error = newsErrors.fromAnswer(status, { code, title: 'That key is in use', fields: [] });
     expect(error.code).toBe('NEWS_INVALID_INPUT');
     expect(error.kind).toBe('VALIDATION_FAILED');
     expect(error.details).toEqual([{ path, message: 'That key is in use', code }]);
   });
 
   it('falls back to the code when the partner sent no title', () => {
-    const error = newsErrorFromAnswer(409, { code: 'news.category_key_taken', fields: [] });
+    const error = newsErrors.fromAnswer(409, { code: 'news.category_key_taken', fields: [] });
     expect(error.details).toEqual([{ path: 'key', message: 'news.category_key_taken', code: 'news.category_key_taken' }]);
   });
 });
 
-describe('newsErrorFromAnswer', () => {
+describe('newsErrors.fromAnswer', () => {
   const answer = (status: number, code?: string, fields: Array<{ path: string; message: string }> = []) =>
-    newsErrorFromAnswer(status, { code, fields });
+    newsErrors.fromAnswer(status, { code, fields });
 
   it.each([
     [403, 'auth.forbidden', 'NEWS_FORBIDDEN', 'FORBIDDEN'],
@@ -111,10 +111,10 @@ describe('newsErrorFromAnswer', () => {
   });
 });
 
-describe('newsErrorFromFailure', () => {
+describe('newsErrors.fromFailure', () => {
   it('a user Day3ati has no account for is not a member', () => {
-    expect(newsErrorFromFailure(new Day3atiAuthError('oauth.invalid_grant', 'x', 400)).code).toBe('NEWS_NOT_A_MEMBER');
-    expect(newsErrorFromFailure(new Day3atiApiError('oauth.invalid_grant', 'x', 400)).code).toBe('NEWS_NOT_A_MEMBER');
+    expect(newsErrors.fromFailure(new Day3atiAuthError('oauth.invalid_grant', 'x', 400)).code).toBe('NEWS_NOT_A_MEMBER');
+    expect(newsErrors.fromFailure(new Day3atiApiError('oauth.invalid_grant', 'x', 400)).code).toBe('NEWS_NOT_A_MEMBER');
   });
 
   it('any other token or call failure is News being unavailable, with no cause leaked', () => {
@@ -124,7 +124,7 @@ describe('newsErrorFromFailure', () => {
       new Day3atiApiError('day3ati.not_configured', 'x'),
       new TypeError('fetch failed: https://day3ati.example.test/user-1'),
     ]) {
-      const refusal = newsErrorFromFailure(error);
+      const refusal = newsErrors.fromFailure(error);
       expect(refusal.code).toBe('NEWS_UNAVAILABLE');
       expect(refusal.message).not.toContain('secret-looking');
       expect(refusal.message).not.toContain('user-1');
@@ -132,7 +132,7 @@ describe('newsErrorFromFailure', () => {
   });
 
   it('keeps a refusal that is already one of ours', () => {
-    const ours = newsErrorFromAnswer(403, { fields: [] });
-    expect(newsErrorFromFailure(ours)).toBe(ours);
+    const ours = newsErrors.fromAnswer(403, { fields: [] });
+    expect(newsErrors.fromFailure(ours)).toBe(ours);
   });
 });

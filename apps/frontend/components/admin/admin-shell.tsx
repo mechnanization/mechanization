@@ -12,6 +12,7 @@ import { loadSession } from '@/lib/session';
 import type { Session } from '@/lib/api-client';
 import { complaintsRowsShown, useComplaintsAvailability } from '@/lib/complaints';
 import { useRecordNavigation } from '@/lib/nav-history';
+import { useHomeContentAvailability } from '@/lib/home-content';
 import { useNewsAvailability } from '@/lib/news';
 import { TenantFeaturesProvider, useTenantFeatureState } from '@/lib/tenant-features';
 import { useServiceWorker } from '@/lib/use-service-worker';
@@ -125,6 +126,9 @@ export function AdminShell({
   // Likewise «الشكاوى», and only for an account switched on and accepted by Day3ati (`complaintsRowsShown`).
   const complaints = useComplaintsAvailability(tenant, base, session?.accessToken ?? null, role);
   const complaintsEnabled = complaintsRowsShown(complaints.data);
+  // And «واجهة التطبيق», for an account whose Day3ati role manages it.
+  const homeContentEnabled =
+    useHomeContentAvailability(tenant, base, session?.accessToken ?? null, role).data?.enabled === true;
   // The features the platform has enabled for this municipality (D3-201): every row, page and widget asks this one state.
   const featureState = useTenantFeatureState(tenant, base, session?.accessToken ?? null);
 
@@ -138,6 +142,7 @@ export function AdminShell({
           role={role}
           newsEnabled={newsEnabled}
           complaintsEnabled={complaintsEnabled}
+          homeContentEnabled={homeContentEnabled}
         />
 
         {/* Drawer. Mounted only while open so its links are not in the tab order
@@ -189,6 +194,7 @@ export function AdminShell({
                 locale={locale}
                 newsEnabled={newsEnabled}
                 complaintsEnabled={complaintsEnabled}
+                homeContentEnabled={homeContentEnabled}
                 onNavigate={() => setDrawerOpen(false)}
               />
             </aside>
@@ -233,6 +239,7 @@ export function AdminShell({
           role={role}
           newsEnabled={newsEnabled}
           complaintsEnabled={complaintsEnabled}
+          homeContentEnabled={homeContentEnabled}
         />
       </div>
     </TenantFeaturesProvider>

@@ -183,6 +183,7 @@ controllers hold about 311 routes in all.
 | `ComplaintsController` | `complaints` | 2 | News and complaints (Day3ati) |
 | `ComplaintsReportsController` | `complaints` | 11 | News and complaints (Day3ati) |
 | `ComplaintsSetupController` | `complaints` | 16 | News and complaints (Day3ati) |
+| `HomeContentController` | `home-content` | 14 | News and complaints (Day3ati) |
 
 The billing sprint, merged with the console on 2026-12-08 (`chore/merge-train-2026-12-08`), adds four controllers,
 all `@Feature('fees')`: `FeeTypesController` (`fee-types`), `PublicHolidaysController` (`public-holidays`),
@@ -958,7 +959,8 @@ From the imports between the feature folders (§1.7, §33 P6) and the services t
 - **`nav.ts`:** a `NavItem` gains `feature`, required (a key or `'core'`), like `roles`. `visibleGroups` and
   `paletteOnlyItems` filter on the enabled set, and `canAccessPath` refuses a path whose row is off, so the page
   answers with the admin 404 rather than a redirect. A frontend test fails on a row or off-sidebar page without
-  `feature`. The two path-prefix switches that exist (`newsEnabled`, `complaintsEnabled`, from Day3ati, §1.6) stay
+  `feature`. The path-prefix switches that exist (`newsEnabled`, `complaintsEnabled`, and since MECH Sprint 6
+  `homeContentEnabled`, from Day3ati, §1.6) stay
   and are combined with the platform's (AND): News shows only if the platform enables it **and** Day3ati has it.
 - **Pages, tabs and links inside other pages** (the citizen file's fees tab, the building's fees) read the same
   set. Story 12 lists each one; the API leaves the data out anyway (§5.4), so a missed tab renders empty, never

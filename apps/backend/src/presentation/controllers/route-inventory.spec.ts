@@ -9,6 +9,7 @@ import { UuidPipe } from '../pipes/uuid.pipe';
 import { ZodValidationPipe } from '../../application/common/pipes/zod-validation.pipe';
 import { ComplaintsOfficerGuard } from '../guards/complaints-officer.guard';
 import { NewsEditorGuard } from '../guards/news-editor.guard';
+import { HomeContentEditorGuard } from '../guards/home-content-editor.guard';
 import { TrustedOriginGuard } from '../guards/trusted-origin.guard';
 import { PLATFORM_ROUTE_KEY } from '../decorators/platform-route.decorator';
 import { FEATURE_KEYS } from '@mechanization/shared-schemas';
@@ -869,6 +870,33 @@ describe('the News routes', () => {
   });
 });
 
+/*
+  The residents' app's Home content (MECH Sprint 6): the accounts whose Day3ati role holds `community.manage`,
+  asked by `HomeContentEditorGuard` on every route but `availability`. A route without the guard would let any
+  working role write what the whole village reads.
+*/
+describe('the Home content routes', () => {
+  const content = routes().filter((route) => route.name.startsWith('HomeContent'));
+
+  it('are the three lists, each read, added to, edited and deleted from, plus closing a poll and availability', () => {
+    expect(content).toHaveLength(14);
+  });
+
+  it('admit the working roles, and «مشاهد فقط» never', () => {
+    const working = ['ACCOUNTANT', 'ADMINISTRATIVE_OFFICER', 'AUDITOR', 'COLLECTOR', 'FIELD_INSPECTOR', 'SUPER_ADMIN'];
+    for (const route of content) {
+      expect({ name: route.name, roles: [...(route.roles ?? [])].sort() }).toEqual({ name: route.name, roles: working });
+    }
+  });
+
+  it('ask the account’s Day3ati role on every route but availability', () => {
+    const unguarded = content.filter(
+      (route) => !((Reflect.getMetadata(GUARDS_METADATA, route.handler) as unknown[]) ?? []).includes(HomeContentEditorGuard),
+    );
+    expect(unguarded.map((route) => route.name)).toEqual(['HomeContentController.isAvailable']);
+  });
+});
+
 describe('the Day3ati role list for the staff form', () => {
   it('is the administrator’s, read only', () => {
     const route = routes().find((candidate) => candidate.name === 'StaffController.day3atiRolesList');
@@ -1177,6 +1205,7 @@ describe('the feature each route belongs to', () => {
       HeatmapController: 'reporting+buildings+cadastre',
       NewsController: 'news_complaints', NewsArticlesController: 'news_complaints', NewsMediaController: 'news_complaints',
       ComplaintsController: 'news_complaints', ComplaintsReportsController: 'news_complaints', ComplaintsSetupController: 'news_complaints',
+      HomeContentController: 'news_complaints',
     };
     const label = (route: Route) => (route.feature.core ? 'core' : route.feature.keys!.join('+'));
     const overridden = new Map(

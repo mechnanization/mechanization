@@ -30,6 +30,7 @@ export const EVENTS = {
   DAMAGE_RECORDED: 'damage.recorded',
   DOCUMENT_VIEWED: 'document.viewed',
   FEE_ISSUED: 'fee.issued',
+  HOME_CONTENT_CHANGED: 'home-content.changed',
   LATE_PENALTIES_CHANGED: 'fee.late-penalties.changed',
   NEWS_CHANGED: 'news.changed',
   PAYMENT_CANCELLED: 'payment.cancelled',
@@ -123,19 +124,11 @@ export interface StaffChange {
   actorRole: string;
 }
 
-/** A change to News on Day3ati, after Day3ati accepted it. `after` holds ids and switches, never a name. */
-export interface NewsChange {
-  tenantSlug: string;
-  action: string;
-  entityType: string;
-  entityId: string;
-  after?: Record<string, unknown>;
-  actorId: string;
-  actorRole: string;
-}
-
-/** A change to Complaints on Day3ati, after Day3ati accepted it. `after` holds ids and switches, never any text. */
-export interface ComplaintsChange {
+/**
+ * A change to News, Complaints or the Home content on Day3ati, after Day3ati accepted it. `after` holds ids and
+ * switches, never a name or any text.
+ */
+export interface Day3atiContentChange {
   tenantSlug: string;
   action: string;
   entityType: string;
@@ -309,8 +302,9 @@ export interface EventPayloads {
   [EVENTS.DOCUMENT_VIEWED]: DocumentViewed;
   [EVENTS.FEE_ISSUED]: FeeIssued;
   [EVENTS.LATE_PENALTIES_CHANGED]: LatePenaltiesChanged;
-  [EVENTS.COMPLAINTS_CHANGED]: ComplaintsChange;
-  [EVENTS.NEWS_CHANGED]: NewsChange;
+  [EVENTS.HOME_CONTENT_CHANGED]: Day3atiContentChange;
+  [EVENTS.COMPLAINTS_CHANGED]: Day3atiContentChange;
+  [EVENTS.NEWS_CHANGED]: Day3atiContentChange;
   [EVENTS.PAYMENT_CANCELLED]: PaymentCancelled;
   [EVENTS.PAYMENT_DECLARED]: PaymentDeclared;
   [EVENTS.PAYMENT_REVERSED]: PaymentReversed;

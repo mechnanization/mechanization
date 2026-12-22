@@ -675,6 +675,19 @@ export const ERROR_CODES = [
   'NEWS_REQUEST_REFUSED',
   // Scheduling an article that is already published (Day3ati's `news.already_published`, 409).
   'NEWS_ARTICLE_ALREADY_PUBLISHED',
+  // The Home content of Day3ati's residents' app: notices, useful numbers, polls (MECH Sprint 6). The same
+  // families as News above; the last two are its own: the account's Day3ati role lacks `community.manage` (403),
+  // and a poll's answers changed after someone voted (Day3ati's `community.poll_has_votes`, 409).
+  'HOME_CONTENT_FORBIDDEN',
+  'HOME_CONTENT_NOT_A_MEMBER',
+  'HOME_CONTENT_MODULE_DISABLED',
+  'HOME_CONTENT_VILLAGE_NOT_LINKED',
+  'HOME_CONTENT_UNAVAILABLE',
+  'HOME_CONTENT_INVALID_INPUT',
+  'HOME_CONTENT_NOT_FOUND',
+  'HOME_CONTENT_REQUEST_REFUSED',
+  'HOME_CONTENT_NOT_AN_EDITOR',
+  'HOME_CONTENT_POLL_HAS_VOTES',
   // Raised by the portal itself when no response arrives or it cannot be read
   'NETWORK_ERROR',
   'UNKNOWN',
