@@ -2,6 +2,7 @@ import {
   DAY3ATI_STAFF_ROLES,
   day3atiText,
   isComplaintsOfficer,
+  isHomeContentEditor,
   isNewsEditor,
   suggestedDay3atiRole,
   type Day3atiRoleOption,
@@ -50,11 +51,12 @@ export function day3atiRoleName(roles: readonly Day3atiRoleOption[], key: string
 }
 
 /** Which of our screens a role opens, from its permissions: what the form says under the picker. */
-export function screensOpenedBy(role: Pick<Day3atiRoleOption, 'permissions'>): Array<'news' | 'complaints'> {
+export function screensOpenedBy(role: Pick<Day3atiRoleOption, 'permissions'>): Array<'news' | 'complaints' | 'homeContent'> {
   const account = { role: 'SUPER_ADMIN', day3atiPermissions: role.permissions };
   return [
     ...(isNewsEditor(account) ? (['news'] as const) : []),
     ...(isComplaintsOfficer(account) ? (['complaints'] as const) : []),
+    ...(isHomeContentEditor(account) ? (['homeContent'] as const) : []),
   ];
 }
 

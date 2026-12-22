@@ -31,6 +31,7 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
   Tags,
   UserPlus,
   Users,
@@ -48,6 +49,7 @@ import {
   NEWS_EDITOR_ROLES,
   PAYMENT_REVIEW_READ_ROLES,
   REQUEST_READ_ROLES,
+  DAY3ATI_STAFF_ROLES,
   TREASURY_READ_ROLES,
   TREASURY_WORK_ROLES,
   VIOLATION_FINE_READ_ROLES,
@@ -812,6 +814,31 @@ export const NAV_GROUPS: NavGroup[] = [
           'publishers',
         ],
       },
+      // «واجهة التطبيق»: notices, numbers and polls on the residents' app (MECH Sprint 6). Its own Day3ati
+      // permission (`community.manage`), so the shell passes it apart from News, as `homeContentEnabled`.
+      {
+        path: '/home-content',
+        key: 'homeContent',
+        feature: 'news_complaints',
+        icon: Smartphone,
+        roles: DAY3ATI_STAFF_ROLES,
+        keywords: [
+          'تطبيق',
+          'الأهالي',
+          'دعيتي',
+          'تنبيه',
+          'عاجل',
+          'أرقام',
+          'هاتف',
+          'استطلاع',
+          'رأي',
+          'app',
+          'home',
+          'notice',
+          'numbers',
+          'poll',
+        ],
+      },
     ],
   },
   {
@@ -990,7 +1017,12 @@ export function pageNavItem(pathname: string | null, base: string, role: string 
  */
 export function visibleGroups(
   role: string | undefined,
-  options: { newsEnabled?: boolean; complaintsEnabled?: boolean; features?: EnabledFeatures } = {},
+  options: {
+    newsEnabled?: boolean;
+    complaintsEnabled?: boolean;
+    homeContentEnabled?: boolean;
+    features?: EnabledFeatures;
+  } = {},
 ): NavGroup[] {
   if (!role) return [];
   return NAV_GROUPS
@@ -1007,7 +1039,9 @@ export function visibleGroups(
           // the answer is yes (`newsRowsShown`). Absent, as the access check calls it, the role alone decides.
           !(options.newsEnabled === false && item.path.startsWith('/news')) &&
           // «الشكاوى» likewise, and from an account not switched on or not yet accepted (`complaintsRowsShown`).
-          !(options.complaintsEnabled === false && item.path.startsWith('/complaints')),
+          !(options.complaintsEnabled === false && item.path.startsWith('/complaints')) &&
+          // «واجهة التطبيق» likewise.
+          !(options.homeContentEnabled === false && item.path === '/home-content'),
       ),
     }))
     .filter((group) => group.items.length > 0);

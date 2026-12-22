@@ -94,6 +94,8 @@ import { ComplaintsAvailabilityService } from './features/complaints/complaints-
 import { ComplaintsOfficersService } from './features/complaints/complaints-officers.service';
 import { ComplaintsReportsService } from './features/complaints/complaints-reports.service';
 import { ComplaintsSetupService } from './features/complaints/complaints-setup.service';
+import { HomeContentAvailabilityService } from './features/home-content/home-content-availability.service';
+import { HomeContentService } from './features/home-content/home-content.service';
 import { StaffService } from './features/staff/staff.service';
 import { ZonesService } from './features/zones/zones.service';
 import { DataQualityService } from './features/quality/data-quality.service';
@@ -191,6 +193,8 @@ import { RecordReviewService } from './features/quality/record-review.service';
     NewsArticlesService,
     NewsMediaService,
     NewsAvailabilityService,
+    HomeContentAvailabilityService,
+    HomeContentService,
     ComplaintsAvailabilityService,
     ComplaintsOfficersService,
     ComplaintsSetupService,
@@ -285,6 +289,8 @@ import { RecordReviewService } from './features/quality/record-review.service';
     NewsArticlesService,
     NewsMediaService,
     NewsAvailabilityService,
+    HomeContentAvailabilityService,
+    HomeContentService,
     ComplaintsAvailabilityService,
     ComplaintsOfficersService,
     ComplaintsSetupService,

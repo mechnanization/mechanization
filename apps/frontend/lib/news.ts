@@ -5,6 +5,7 @@ import {
   MUNICIPAL_TIME_ZONE,
   NEWS_ARTICLES_PAGE_DEFAULT,
   NEWS_FIELD_ERROR_CODES,
+  municipalInstant,
   type NewsArticlePage,
   type NewsArticleStatus,
   type NewsArticleView,
@@ -199,6 +200,13 @@ export function municipalDayTime(value: string): { day: string; time: string } {
       hour12: false,
     }),
   };
+}
+
+/** The instant a day and a time picked on the municipality's clock is; `null` while either is missing or is not one. */
+export function pickedInstant(day: string, time: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  const instant = municipalInstant(day, time);
+  return Number.isNaN(instant.getTime()) ? null : instant;
 }
 
 /** The badge colour of a status. The word carries the state; the colour only repeats it (COL-3). */

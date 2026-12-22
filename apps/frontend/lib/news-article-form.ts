@@ -1,11 +1,11 @@
 import {
   NEWS_LANGUAGE,
-  municipalInstant,
   saveNewsArticleSchema,
   type NewsArticleStatus,
   type NewsArticleView,
   type NewsLanguage,
 } from '@mechanization/shared-schemas';
+import { pickedInstant } from './news';
 
 /**
  * The News article editor's form and its rules, apart from the screen.
@@ -172,9 +172,8 @@ export type ScheduleResult = { ok: true; iso: string } | { ok: false; reason: 'i
  * it (UTC). «1 December, 08:00» in Beirut is `2026-12-01T06:00:00.000Z`.
  */
 export function scheduleInstant(day: string, time: string, now: Date = new Date()): ScheduleResult {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{2}:\d{2}$/.test(time)) return { ok: false, reason: 'incomplete' };
-  const instant = municipalInstant(day, time);
-  if (Number.isNaN(instant.getTime())) return { ok: false, reason: 'incomplete' };
+  const instant = pickedInstant(day, time);
+  if (!instant) return { ok: false, reason: 'incomplete' };
   if (instant.getTime() < now.getTime() + SCHEDULE_MIN_LEAD_MS) return { ok: false, reason: 'past' };
   return { ok: true, iso: instant.toISOString() };
 }

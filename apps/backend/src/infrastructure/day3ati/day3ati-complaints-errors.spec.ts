@@ -1,10 +1,10 @@
 import { ERROR_CODES } from '@mechanization/shared-schemas';
 import { Day3atiApiError } from '../../domain/interfaces/day3ati-integration.interface';
 import { Day3atiAuthError } from '../../domain/interfaces/day3ati-tokens.interface';
-import { complaintsErrorFromAnswer, complaintsErrorFromFailure } from './day3ati-complaints-errors';
+import { complaintsErrors } from './day3ati-complaints-errors';
 
 const answer = (status: number, code?: string, fields: Array<{ path: string; message: string }> = []) =>
-  complaintsErrorFromAnswer(status, { code, title: 'Partner title', fields });
+  complaintsErrors.fromAnswer(status, { code, title: 'Partner title', fields });
 
 describe('complaints refusals', () => {
   it.each([
@@ -77,12 +77,12 @@ describe('complaints refusals', () => {
   });
 
   it('says an account Day3ati does not know is not a member, and anything else unavailable', () => {
-    expect(complaintsErrorFromFailure(new Day3atiAuthError('oauth.invalid_grant', 'no', 400)).code).toBe(
+    expect(complaintsErrors.fromFailure(new Day3atiAuthError('oauth.invalid_grant', 'no', 400)).code).toBe(
       'COMPLAINTS_NOT_A_MEMBER',
     );
-    expect(complaintsErrorFromFailure(new Day3atiApiError('day3ati.unavailable', 'down')).code).toBe(
+    expect(complaintsErrors.fromFailure(new Day3atiApiError('day3ati.unavailable', 'down')).code).toBe(
       'COMPLAINTS_UNAVAILABLE',
     );
-    expect(complaintsErrorFromFailure(new TypeError('boom')).code).toBe('COMPLAINTS_UNAVAILABLE');
+    expect(complaintsErrors.fromFailure(new TypeError('boom')).code).toBe('COMPLAINTS_UNAVAILABLE');
   });
 });
