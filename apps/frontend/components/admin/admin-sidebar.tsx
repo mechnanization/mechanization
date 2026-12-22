@@ -114,6 +114,7 @@ export function AdminSidebar({
   role,
   newsEnabled,
   complaintsEnabled,
+  homeContentEnabled,
 }: {
   tenant: string;
   locale: string;
@@ -123,6 +124,8 @@ export function AdminSidebar({
   newsEnabled?: boolean;
   /** `false` hides «الشكاوى»: off here, or the account does not handle complaints (`complaintsRowsShown`). */
   complaintsEnabled?: boolean;
+  /** `false` hides «واجهة التطبيق» likewise. */
+  homeContentEnabled?: boolean;
 }) {
   const base = `/${tenant}/${locale}/${adminPath}`;
   const [collapsed, setCollapsed] = useState(false);
@@ -196,6 +199,7 @@ export function AdminSidebar({
         locale={locale}
         newsEnabled={newsEnabled}
         complaintsEnabled={complaintsEnabled}
+        homeContentEnabled={homeContentEnabled}
       />
     </aside>
   );
@@ -218,6 +222,7 @@ export function SidebarNav({
   locale = 'ar',
   newsEnabled,
   complaintsEnabled,
+  homeContentEnabled,
   onNavigate,
 }: {
   base: string;
@@ -226,12 +231,14 @@ export function SidebarNav({
   locale?: string;
   newsEnabled?: boolean;
   complaintsEnabled?: boolean;
+  /** `false` hides «واجهة التطبيق» likewise. */
+  homeContentEnabled?: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   // A feature the platform has switched off is no row (D3-201); the shell provides what it knows.
   const features = enabledFeaturesOf(useTenantFeatures());
-  const groups = visibleGroups(role, { newsEnabled, complaintsEnabled, features });
+  const groups = visibleGroups(role, { newsEnabled, complaintsEnabled, homeContentEnabled, features });
   const active = activeNavItem(pathname, base, role, features);
   const folded = useFoldedGroups();
 

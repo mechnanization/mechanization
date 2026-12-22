@@ -34,6 +34,8 @@ export const day3atiRoleKeySchema = z
 export const DAY3ATI_NEWS_PERMISSION = 'news.write';
 /** The permission that opens our Complaints screens to an account. */
 export const DAY3ATI_COMPLAINTS_PERMISSION = 'complaints.manage';
+/** The permission that opens «واجهة التطبيق» to an account: the Home content of the residents' app. */
+export const DAY3ATI_COMMUNITY_PERMISSION = 'community.manage';
 
 /** A text Day3ati gives in its three languages; Arabic is always there, the others may be empty. */
 export interface Day3atiLocalizedText {
@@ -94,4 +96,9 @@ export function isNewsEditor(account: Day3atiAccountFacts): boolean {
 /** Whether the account handles complaints: its Day3ati role manages them. */
 export function isComplaintsOfficer(account: Day3atiAccountFacts): boolean {
   return hasDay3atiPermission(account, DAY3ATI_COMPLAINTS_PERMISSION);
+}
+
+/** Whether the account writes the residents' app's Home content: its Day3ati role manages the community. */
+export function isHomeContentEditor(account: Day3atiAccountFacts): boolean {
+  return hasDay3atiPermission(account, DAY3ATI_COMMUNITY_PERMISSION);
 }

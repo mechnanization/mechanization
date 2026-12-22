@@ -20,11 +20,10 @@ import {
   type CadastreImported,
   type CaseChange,
   type CitizenChange,
-  type ComplaintsChange,
+  type Day3atiContentChange,
   type DamageRecorded,
   type DocumentViewed,
   type FeeIssued,
-  type NewsChange,
   type QualityChange,
   type ReportExported,
   type StaffChange,
@@ -160,31 +159,15 @@ export class AuditService {
   }
 
   /**
-   * A change to News on Day3ati — a category or a publisher added or edited —
-   * after Day3ati accepted it. The content is Day3ati's; who changed it is ours.
-   * `after` holds ids and switches (a key, a kind, whether it is on), never a name.
+   * A change to what Day3ati keeps — News, Complaints, the Home content of the
+   * residents' app — after Day3ati accepted it. The content is Day3ati's (a report
+   * is a resident's); who acted on it is ours. `after` holds ids and switches,
+   * never a name or any text.
    */
   @OnAppEvent(EVENTS.NEWS_CHANGED)
-  async onNewsChanged(payload: NewsChange): Promise<void> {
-    await this.record({
-      actorId: payload.actorId,
-      actorType: 'STAFF',
-      actorRole: payload.actorRole as never,
-      action: payload.action,
-      entityType: payload.entityType,
-      entityId: payload.entityId,
-      after: payload.after,
-    });
-  }
-
-  /**
-   * A change to Complaints on Day3ati — a category, status, team or setting, or a
-   * step taken on a report — after Day3ati accepted it. The report is a
-   * resident's and stays on Day3ati; who acted on it is ours. `after` holds ids
-   * and switches, never any text.
-   */
   @OnAppEvent(EVENTS.COMPLAINTS_CHANGED)
-  async onComplaintsChanged(payload: ComplaintsChange): Promise<void> {
+  @OnAppEvent(EVENTS.HOME_CONTENT_CHANGED)
+  async onDay3atiContentChanged(payload: Day3atiContentChange): Promise<void> {
     await this.record({
       actorId: payload.actorId,
       actorType: 'STAFF',

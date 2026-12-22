@@ -19,6 +19,7 @@ export function CommandPalette({
   role,
   newsEnabled,
   complaintsEnabled,
+  homeContentEnabled,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -31,6 +32,8 @@ export function CommandPalette({
   newsEnabled?: boolean;
   /** `false` leaves «الشكاوى» out of the palette too. */
   complaintsEnabled?: boolean;
+  /** `false` hides «واجهة التطبيق» likewise. */
+  homeContentEnabled?: boolean;
 }): React.JSX.Element | null {
   const router = useRouter();
   const [query, setQuery] = React.useState('');
@@ -41,7 +44,7 @@ export function CommandPalette({
   const features = enabledFeaturesOf(useTenantFeatures());
 
   const sections = React.useMemo(() => {
-    const shown = visibleGroups(role, { newsEnabled, complaintsEnabled, features });
+    const shown = visibleGroups(role, { newsEnabled, complaintsEnabled, homeContentEnabled, features });
     const all = [...shown.flatMap((group) => group.items), ...paletteOnlyItems(role, features)];
     const term = query.trim();
     if (!term) return all;
@@ -52,7 +55,7 @@ export function CommandPalette({
         localizedLabel(item, 'en').toLowerCase().includes(term.toLowerCase()) ||
         (item.keywords ?? []).some((keyword) => keyword.includes(term)),
     );
-  }, [query, role, newsEnabled, complaintsEnabled, features]);
+  }, [query, role, newsEnabled, complaintsEnabled, homeContentEnabled, features]);
 
   // Reset on every open so the palette never re-opens showing the previous
   // search — a clerk pressing Ctrl+K expects an empty box.

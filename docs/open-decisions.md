@@ -1471,7 +1471,8 @@ held (0125). A new administrator or administrative officer starts ticked as `new
 may change. «مشاهد فقط» never holds one.
 
 **Our screens follow the role's permissions.** Decided by Hashem the same day: «الأخبار» opens for a role with
-`news.write`, «الشكاوى» for one with `complaints.manage`, whatever the staff role, as Day3ati checks permissions and
+`news.write`, «الشكاوى» for one with `complaints.manage`, «واجهة التطبيق» for one with `community.manage` (MECH Sprint 6,
+2026-12-21), whatever the staff role, as Day3ati checks permissions and
 never role names. The permissions are stored as Day3ati listed them when the role was given or last synced.
 
 **Still to do.** `users.handlesComplaints` is no longer read; its drop is a later contract release. Day3ati staging

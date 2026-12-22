@@ -116,6 +116,7 @@ export {
   getNewsAvailability,
 } from './api/news';
 export * from './api/news';
+export * from './api/home-content';
 
 export * from './api/complaints';
 

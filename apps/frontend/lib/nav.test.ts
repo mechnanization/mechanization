@@ -63,14 +63,14 @@ describe('the sidebar’s shape', () => {
   });
 
   // NAV-05 (decided 2026-11-25): «الأخبار» is one row under its own name, with no heading above it;
-  // «الشكاوى» follows it on the same pattern (2026-12-01).
-  it('lets two other groups go without a heading: «الشكاوى» and «الأخبار», one row each', () => {
+  // «الشكاوى» follows it on the same pattern (2026-12-01), and «واجهة التطبيق» joins «الأخبار» (MECH Sprint 6).
+  it('lets two other groups go without a heading: «الشكاوى», and «الأخبار» with «واجهة التطبيق»', () => {
     const unlabelled = NAV_GROUPS.filter((group) => group.key === undefined);
     expect(unlabelled).toHaveLength(3);
     expect(unlabelled[0]).toBe(NAV_GROUPS[0]);
     expect(unlabelled.slice(1).map((group) => group.items.map((item) => item.path))).toEqual([
       ['/complaints'],
-      ['/news/articles'],
+      ['/news/articles', '/home-content'],
     ]);
     expect(unlabelled.slice(1).map((group) => localizedLabel(group.items[0]!, 'ar'))).toEqual(['الشكاوى', 'الأخبار']);
     for (const group of unlabelled) expect(localizedGroupLabel(group)).toBe('');
@@ -259,6 +259,23 @@ describe('activeNavItem', () => {
   it('does not match a path that only shares a prefix of letters', () => {
     expect(activeNavItem(`${BASE}/financed`, BASE, 'SUPER_ADMIN')).toBeUndefined();
     expect(activeNavItem(`${BASE}/finance/incomes`, BASE, 'SUPER_ADMIN')?.path).toBe('/finance');
+  });
+});
+
+describe('«واجهة التطبيق» in the navigation', () => {
+  const shows = (role: string, homeContentEnabled?: boolean) =>
+    visibleGroups(role, { newsEnabled: false, homeContentEnabled }).some((group) =>
+      group.items.some((item) => item.path === '/home-content'),
+    );
+
+  it('shows on its own answer from Day3ati, whether or not the account manages News', () => {
+    expect(shows('FIELD_INSPECTOR', true)).toBe(true);
+    expect(shows('FIELD_INSPECTOR', false)).toBe(false);
+    expect(shows('VIEWER', true)).toBe(false);
+  });
+
+  it('opens by address to the working roles, never «مشاهد فقط»', () => {
+    for (const role of STAFF_ROLE) expect(canAccessPath(`${BASE}/home-content`, BASE, role)).toBe(role !== 'VIEWER');
   });
 });
 

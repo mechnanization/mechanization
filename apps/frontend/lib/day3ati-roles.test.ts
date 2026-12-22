@@ -136,6 +136,7 @@ describe('how a role is shown', () => {
     expect(screensOpenedBy(news)).toEqual(['news']);
     expect(screensOpenedBy(complaints)).toEqual(['complaints']);
     expect(screensOpenedBy({ permissions: ['news.write', 'complaints.manage'] })).toEqual(['news', 'complaints']);
+    expect(screensOpenedBy({ permissions: ['community.manage'] })).toEqual(['homeContent']);
     expect(screensOpenedBy({ permissions: ['dashboard.access', 'complaints.view'] })).toEqual([]);
   });
 });

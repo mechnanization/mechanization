@@ -662,7 +662,8 @@
       "complaints": "Complaints",
       "complaintStats": "Complaint statistics",
       "complaintSettings": "Complaint settings",
-      "heatmap": "Heat map"
+      "heatmap": "Heat map",
+      "homeContent": "App home screen"
     },
     "groups": {
       "citizens": "Citizens",
@@ -2222,7 +2223,17 @@
     "VIOLATION_FINE_ALREADY_CANCELLED": "This fine has already been cancelled",
     "VIOLATION_FINE_SELF_APPROVAL": "Whoever recorded a fine does not approve it: another manager does",
     "VIOLATION_FINE_PROPERTY_NOT_HELD": "The property or unit chosen is not one this person holds now",
-    "VIOLATION_FINE_REQUEST_REUSED": "This request id was already used to record another fine; reopen the form and record it again"
+    "VIOLATION_FINE_REQUEST_REUSED": "This request id was already used to record another fine; reopen the form and record it again",
+    "HOME_CONTENT_FORBIDDEN": "Your role is not allowed to do this on the app home screen. Ask the municipality administrator.",
+    "HOME_CONTENT_NOT_A_MEMBER": "Your account has no access on Day3ati. Ask the municipality administrator to sync it.",
+    "HOME_CONTENT_MODULE_DISABLED": "This service is not switched on for this municipality on Day3ati.",
+    "HOME_CONTENT_VILLAGE_NOT_LINKED": "This municipality is not linked to a village on Day3ati.",
+    "HOME_CONTENT_UNAVAILABLE": "The app home screen is not available right now. Please try again in a few minutes.",
+    "HOME_CONTENT_INVALID_INPUT": "Some of the details are not valid. Check the fields and try again.",
+    "HOME_CONTENT_NOT_FOUND": "This item no longer exists on Day3ati. It may have been deleted.",
+    "HOME_CONTENT_REQUEST_REFUSED": "Day3ati refused this request (code: {code}).",
+    "HOME_CONTENT_NOT_AN_EDITOR": "Your Day3ati role does not manage the app home screen. The municipality’s administrator changes it on the “Staff” page.",
+    "HOME_CONTENT_POLL_HAS_VOTES": "Residents have voted in this poll, so its answers are back as they were and cannot change. Save again to keep the question and the end."
   },
   "damage": {
     "readFailed": {
@@ -3670,7 +3681,8 @@
       "opensNone": "Opens no screens in the municipality dashboard; works in Day3ati only.",
       "screens": {
         "news": "News",
-        "complaints": "Complaints"
+        "complaints": "Complaints",
+        "homeContent": "App home screen"
       },
       "change": {
         "replace": "The new role replaces the current one on Day3ati.",
@@ -5009,7 +5021,17 @@
     "VIOLATION_TYPE_UPDATED": "Violation type changed",
     "VIOLATION_FINE_RECORDED": "Violation fine recorded",
     "VIOLATION_FINE_APPROVED": "Violation fine approved",
-    "VIOLATION_FINE_CANCELLED": "Violation fine cancelled"
+    "VIOLATION_FINE_CANCELLED": "Violation fine cancelled",
+    "HOME_NOTICE_CREATED": "Urgent notice added",
+    "HOME_NOTICE_UPDATED": "Urgent notice edited",
+    "HOME_NOTICE_DELETED": "Urgent notice deleted",
+    "USEFUL_NUMBER_CREATED": "Useful number added",
+    "USEFUL_NUMBER_UPDATED": "Useful number edited",
+    "USEFUL_NUMBER_DELETED": "Useful number deleted",
+    "HOME_POLL_CREATED": "Poll added",
+    "HOME_POLL_UPDATED": "Poll edited",
+    "HOME_POLL_CLOSED": "Poll closed",
+    "HOME_POLL_DELETED": "Poll deleted"
   },
   "auditEntities": {
     "User": "Citizen or staff",
@@ -5054,7 +5076,10 @@
     "ComplaintSettings": "Complaint settings",
     "ComplaintReport": "Complaint",
     "ViolationType": "Violation type",
-    "ViolationFine": "Violation fine"
+    "ViolationFine": "Violation fine",
+    "HomeNotice": "Urgent notice",
+    "UsefulNumber": "Useful number",
+    "HomePoll": "Poll"
   },
   "censusReplay": {
     "caseOpened": "This case was already opened by an earlier save; nothing new was added.",
@@ -9597,5 +9622,144 @@
     "placeNow": "Where do they live now?",
     "townOrCountry": "Town or country",
     "livesAbroad": "Lives outside Lebanon (expatriate)"
+  },
+  "homeContent": {
+    "tabsLabel": "Content of the residents’ app Home screen",
+    "tabs": {
+      "notices": "Urgent notices",
+      "useful-numbers": "Useful numbers",
+      "polls": "Polls"
+    },
+    "gate": {
+      "loadError": "Could not check whether the app home screen is available.",
+      "title": "The app home screen is not available to your account",
+      "checkAgain": "Check again",
+      "reason": {
+        "NOT_AN_EDITOR": "Your Day3ati role does not manage the app home screen. The municipality’s administrator chooses the role on the “Staff” page, then presses “Sync with Day3ati”.",
+        "NOT_CONFIGURED": "This system is not connected to the residents’ app yet.",
+        "NOT_LINKED": "This municipality is not linked to a village on Day3ati."
+      }
+    },
+    "language": "Text language",
+    "languageHint": "Arabic is required. English and French are optional; the Arabic shows where they are missing.",
+    "failed": "Could not complete the request. Try again.",
+    "deleting": "Deleting…",
+    "editNamed": "Edit “{name}”",
+    "deleteNamed": "Delete “{name}”",
+    "problems": {
+      "required": "This field is required",
+      "tooLong": "This text is longer than allowed",
+      "endBeforeStart": "The notice must end after it starts",
+      "invalidNumber": "Enter a valid number: digits only, with an optional leading +",
+      "endInPast": "Choose a time that has not passed yet",
+      "optionCount": "A poll has two to four answers",
+      "invalid": "Day3ati did not accept this value"
+    },
+    "notices": {
+      "intro": "A notice shows at the top of the residents’ app Home screen for as long as it lasts, such as a water cut or a closed road. The app shows one notice: the latest to start.",
+      "loadError": "Could not load the notices",
+      "empty": "No notices",
+      "add": "Add a notice",
+      "editTitle": "Edit the notice",
+      "added": "Notice added",
+      "saved": "Notice saved",
+      "deleted": "Notice deleted",
+      "deleteTitle": "Delete the notice “{name}”?",
+      "deleteBody": "It disappears from the residents’ app at once and cannot be brought back.",
+      "deleteConfirm": "Delete the notice",
+      "columns": {
+        "title": "Notice",
+        "kind": "Kind",
+        "window": "Duration",
+        "state": "Status"
+      },
+      "from": "From {when}",
+      "until": "Until {when}",
+      "kinds": {
+        "water": "Water",
+        "electricity": "Electricity",
+        "road": "Roads",
+        "other": "Other"
+      },
+      "states": {
+        "shown": "Showing now",
+        "upcoming": "Not started yet",
+        "ended": "Ended",
+        "replaced": "Hidden by a newer notice"
+      },
+      "fields": {
+        "kind": "Kind",
+        "kindPlaceholder": "Choose a kind",
+        "title": "Title",
+        "detail": "Details",
+        "startDay": "Starts on",
+        "startTime": "At",
+        "endDay": "Ends on",
+        "endTime": "At"
+      }
+    },
+    "useful-numbers": {
+      "intro": "Numbers residents can call straight from the app, such as civil defence or the clinic. The smallest order comes first.",
+      "loadError": "Could not load the numbers",
+      "empty": "No numbers yet",
+      "add": "Add a number",
+      "editTitle": "Edit the number",
+      "added": "Number added",
+      "saved": "Number saved",
+      "deleted": "Number deleted",
+      "deleteTitle": "Delete the number “{name}”?",
+      "deleteBody": "It disappears from the residents’ app and cannot be brought back. To hide it for a while, edit it and untick “Shown in the app”.",
+      "deleteConfirm": "Delete the number",
+      "columns": {
+        "label": "Name",
+        "number": "Number",
+        "sortOrder": "Order",
+        "state": "Status"
+      },
+      "shown": "Shown",
+      "hidden": "Hidden",
+      "fields": {
+        "label": "Name",
+        "number": "Phone number",
+        "sortOrder": "Order (smallest first)",
+        "isActive": "Shown in the app"
+      }
+    },
+    "polls": {
+      "intro": "A short question residents answer in the app, where they see its result. The app shows one open poll.",
+      "loadError": "Could not load the polls",
+      "empty": "No polls yet",
+      "add": "Add a poll",
+      "editTitle": "Edit the poll",
+      "added": "Poll added",
+      "saved": "Poll saved",
+      "deleted": "Poll deleted",
+      "deleteTitle": "Delete the poll “{name}”?",
+      "deleteBody": "The residents’ votes and its result are deleted with it and cannot be brought back.",
+      "deleteConfirm": "Delete the poll",
+      "open": "Open",
+      "ended": "Closed",
+      "endsAt": "Ends {when}",
+      "endedAt": "Ended {when}",
+      "totalVotes": "{count, plural, =0 {no votes yet} one {1 vote} other {{count} votes}}",
+      "votes": "{count, plural, one {1 vote} other {{count} votes}}",
+      "close": "Close now",
+      "closeNamed": "Close the poll “{name}” now",
+      "closeTitle": "Close the poll “{name}” now?",
+      "closeBody": "Voting stops at once and the result stays here. To open it again, change its end.",
+      "closing": "Closing…",
+      "closed": "Poll closed",
+      "closeFailed": "Could not close the poll.",
+      "answersLocked": "Residents have voted in this poll, so its answers cannot change. You can edit the question and the end.",
+      "addAnswer": "Add an answer",
+      "removeAnswer": "Remove answer {n}",
+      "fields": {
+        "question": "Question",
+        "answer": "Answer {n}",
+        "endDay": "Ends on",
+        "endTime": "At"
+      }
+    },
+    "refusedTitle": "Day3ati did not accept the save"
   }
 }

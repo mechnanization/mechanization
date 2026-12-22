@@ -1,7 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
-import { ForbiddenError } from '../../application/common/exceptions';
 import { NewsAvailabilityService } from '../../application/features/news/news-availability.service';
-import type { SessionClaims } from '../../application/features/identity/identity.service';
+import { signedInStaffId } from './signed-in-staff';
 
 /**
  * The second half of who may use the News routes, after `RolesGuard` has
@@ -16,15 +15,7 @@ export class NewsEditorGuard implements CanActivate {
   constructor(private readonly news: NewsAvailabilityService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    // `JwtAuthGuard` put the session's claims on the request before this runs.
-    const user = context.switchToHttp().getRequest<{ user?: SessionClaims }>().user;
-    if (!user || user.kind !== 'STAFF') {
-      throw new ForbiddenError({
-        code: 'STAFF_ONLY_ACTION',
-        message: 'This action is restricted to municipality staff',
-      });
-    }
-    await this.news.assertEditor(user.sub);
+    await this.news.assertEditor(signedInStaffId(context));
     return true;
   }
 }

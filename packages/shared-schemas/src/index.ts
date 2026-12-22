@@ -33,6 +33,7 @@ export * from './news-article.schema';
 export * from './news-media.schema';
 export * from './complaints.schema';
 export * from './day3ati-staff.schema';
+export * from './home-content.schema';
 export * from './fee-exemption.schema';
 export * from './arrears.schema';
 export * from './citizen-credit.schema';
